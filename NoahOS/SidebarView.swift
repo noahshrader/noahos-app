@@ -8,10 +8,6 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var store = store
         List(selection: $store.sidebarSelection) {
-            Label("All Notes", systemImage: "note.text")
-                .badge(store.index.notes.count)
-                .tag(SidebarItem.allNotes)
-
             Section {
                 FolderRows(folders: store.folderTree, parent: "")
             } header: {

@@ -36,18 +36,18 @@ extension VaultStore {
             }
             check("the sidebar accepts drags", !outline.registeredDraggedTypes.isEmpty)
             let natural = await rows()
-            check("clicking a folder selects it, in natural order", natural.map(\.item) == ["All Notes", "Archive", "Areas", "Projects", "Resources"])
+            check("clicking a folder selects it, in natural order", natural.map(\.item) == ["Archive", "Areas", "Projects", "Resources"])
 
             if let projects = natural.first(where: { $0.item == "Projects" }) { outline.expandItem(outline.item(atRow: projects.row)) }
             try? await Task.sleep(for: .milliseconds(300))
             let expanded = await rows().map(\.item)
-            check("a folder with subfolders expands, and its subfolders select", expanded == ["All Notes", "Archive", "Areas", "Projects", "Projects/Alpha", "Projects/Beta", "Resources"])
+            check("a folder with subfolders expands, and its subfolders select", expanded == ["Archive", "Areas", "Projects", "Projects/Alpha", "Projects/Beta", "Resources"])
 
             moveFolders(in: "", names: ["Archive", "Areas", "Projects", "Resources"], from: IndexSet(integer: 3), to: 0)
             moveFolders(in: "Projects", names: ["Alpha", "Beta"], from: IndexSet(integer: 1), to: 0)
             try? await Task.sleep(for: .milliseconds(500))
             let reordered = await rows().map(\.item)
-            check("a saved order changes the order shown", reordered == ["All Notes", "Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
+            check("a saved order changes the order shown", reordered == ["Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
             flushState()
             check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
                   && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
