@@ -271,6 +271,25 @@ import CryptoKit
         #expect(run(Formatting.toggle(.heading(2), in: "## title", selection: c), on: "## title") == "title")
     }
 
+    @Test func folderOrderFollowsTheDragAndUnlistedFoldersComeLast() {
+        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1])
+        var state = VaultState()
+        #expect(state.ordered(tree).map(\.name) == ["A", "B", "C"])
+        state.moveFolders(in: "", names: ["A", "B", "C"], from: IndexSet(integer: 2), to: 0)         // C to the top
+        #expect(state.ordered(tree).map(\.name) == ["C", "A", "B"])
+        state.moveFolders(in: "", names: ["C", "A", "B"], from: IndexSet(integer: 0), to: 3)         // C to the end
+        #expect(state.ordered(tree).map(\.name) == ["A", "B", "C"])
+        state.moveFolders(in: "A", names: ["x", "y"], from: IndexSet(integer: 0), to: 2)
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["y", "x"])
+        // a folder created later is not in the saved order: it follows the listed ones
+        let grown = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1, "0new": 1])
+        #expect(state.ordered(grown).map(\.name) == ["A", "B", "C", "0new"])
+        // saved order survives the state file, and an old file without it still loads
+        let data = try! JSONEncoder().encode(state)
+        #expect(try! JSONDecoder().decode(VaultState.self, from: data).folderOrder == state.folderOrder)
+        #expect(try! JSONDecoder().decode(VaultState.self, from: Data("{\"pins\":[]}".utf8)).folderOrder.isEmpty)
+    }
+
     @Test func inlineStylesComeOffSpansWhoseMarkersAreHidden() {
         func toggled(_ i: Formatting.Inline, _ text: String, _ at: NSRange) -> String { Formatting.toggle(i, in: text, selection: at).applied(to: text) }
         let t = "a **bold** b"

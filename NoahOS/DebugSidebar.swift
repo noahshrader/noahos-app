@@ -1,0 +1,61 @@
+#if DEBUG
+import AppKit
+
+extension VaultStore {
+    /// Debug builds only. `-devSidebar` (with `-devVault` on a disposable vault that has `Projects/Alpha`, `Projects/Beta`,
+    /// `Areas` and `Archive`) checks the sidebar's folder tree in the real outline view: that rows select, that the list
+    /// takes drags, and that a saved order changes what is shown.
+    func runSidebarScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            let check = s.check
+            _ = await s.wait(15) { !index.folders.isEmpty }
+            try? await Task.sleep(for: .milliseconds(500))
+            // the window has an outline view per list (sidebar, note list): the sidebar is the leftmost
+            guard let outline = NSApp.windows.compactMap({ $0.contentView }).flatMap(Self.outlineViews(in:))
+                .min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }) else {
+                check("found the sidebar's outline view", false); s.finish()
+            }
+            /// What each selectable row selects, top to bottom. (SwiftUI draws the row text itself, so rows are identified by what
+            /// clicking them does.)
+            @MainActor func rows() async -> [(row: Int, item: String)] {
+                var result: [(Int, String)] = []
+                for row in 0..<outline.numberOfRows {
+                    outline.deselectAll(nil)
+                    sidebarSelection = nil
+                    try? await Task.sleep(for: .milliseconds(20))
+                    outline.selectRowIndexes([row], byExtendingSelection: false)
+                    try? await Task.sleep(for: .milliseconds(40))
+                    switch sidebarSelection {
+                    case .allNotes?: result.append((row, "All Notes"))
+                    case .folder(let path)?: result.append((row, path))
+                    default: break
+                    }
+                }
+                return result
+            }
+            check("the sidebar accepts drags", !outline.registeredDraggedTypes.isEmpty)
+            let natural = await rows()
+            check("clicking a folder selects it, in natural order", natural.map(\.item) == ["All Notes", "Archive", "Areas", "Projects", "Resources"])
+
+            if let projects = natural.first(where: { $0.item == "Projects" }) { outline.expandItem(outline.item(atRow: projects.row)) }
+            try? await Task.sleep(for: .milliseconds(300))
+            let expanded = await rows().map(\.item)
+            check("a folder with subfolders expands, and its subfolders select", expanded == ["All Notes", "Archive", "Areas", "Projects", "Projects/Alpha", "Projects/Beta", "Resources"])
+
+            moveFolders(in: "", names: ["Archive", "Areas", "Projects", "Resources"], from: IndexSet(integer: 3), to: 0)
+            moveFolders(in: "Projects", names: ["Alpha", "Beta"], from: IndexSet(integer: 1), to: 0)
+            try? await Task.sleep(for: .milliseconds(500))
+            let reordered = await rows().map(\.item)
+            check("a saved order changes the order shown", reordered == ["All Notes", "Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
+            check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
+                  && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
+            s.finish()
+        }
+    }
+
+    private static func outlineViews(in view: NSView) -> [NSOutlineView] {
+        (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlineViews(in:))
+    }
+}
+#endif

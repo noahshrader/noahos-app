@@ -256,4 +256,11 @@ enum SidebarItem: Hashable {
 
     /// Changes the settings and saves them.
     func updateState(_ change: (inout VaultState) -> Void) { var s = state; change(&s); state = s }
+
+    /// The sidebar's folder tree, in the order the person dragged it into.
+    var folderTree: [FolderNode] { state.ordered(index.folders) }
+
+    func moveFolders(in parent: String, names: [String], from source: IndexSet, to destination: Int) {
+        updateState { $0.moveFolders(in: parent, names: names, from: source, to: destination) }
+    }
 }

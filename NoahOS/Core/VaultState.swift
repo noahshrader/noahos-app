@@ -27,6 +27,9 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     var pins: [String] = []
     /// Sort order per folder path. The empty path holds the order used everywhere else (All Notes, tags).
     var sortByFolder: [String: NoteSort] = [:]
+    /// The order folders were dragged into in the sidebar: for each parent folder path (the empty path is the top level),
+    /// its subfolders' names in order. A folder that is not listed follows the listed ones, in natural order.
+    var folderOrder: [String: [String]] = [:]
     var dailyNote = DailyNoteSettings()
 
     init() {}
@@ -39,12 +42,31 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         pins = try c.decodeIfPresent([String].self, forKey: .pins) ?? pins
         let sorts = try c.decodeIfPresent([String: String].self, forKey: .sortByFolder) ?? [:]
         sortByFolder = sorts.compactMapValues(NoteSort.init(rawValue:))
+        folderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .folderOrder) ?? folderOrder
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
     }
 
     func sort(forFolder path: String) -> NoteSort { sortByFolder[path] ?? sortByFolder[""] ?? .modified }
 
     mutating func setSort(_ sort: NoteSort, forFolder path: String) { sortByFolder[path] = sort }
+
+    /// `folders` (the scan's natural order) with every level in the order the person dragged it into.
+    func ordered(_ folders: [FolderNode], parent: String = "") -> [FolderNode] {
+        let saved = folderOrder[parent] ?? []
+        let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return folders.enumerated().sorted {   // listed folders by their saved position, the others after them as scanned
+            (rank[$0.element.name] ?? saved.count, $0.offset) < (rank[$1.element.name] ?? saved.count, $1.offset)
+        }.map { var node = $0.element; node.children = node.children.map { ordered($0, parent: node.id) }; return node }
+    }
+
+    /// A drag in the sidebar: `names` are the folders at one level as shown, `source` and `destination` as a list's
+    /// move gives them. Only that level's order changes, and it is saved in full.
+    mutating func moveFolders(in parent: String, names: [String], from source: IndexSet, to destination: Int) {
+        let moving = source.map { names[$0] }
+        var rest = names.enumerated().filter { !source.contains($0.offset) }.map(\.element)
+        rest.insert(contentsOf: moving, at: destination - source.filter { $0 < destination }.count)
+        folderOrder[parent] = rest
+    }
 
     mutating func togglePin(_ id: String) {
         if let i = pins.firstIndex(of: id) { pins.remove(at: i) } else { pins.append(id) }
