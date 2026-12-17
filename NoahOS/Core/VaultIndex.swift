@@ -38,6 +38,19 @@ nonisolated struct VaultIndex: Sendable {
     var attachmentsByName: [String: [String]] = [:]
     /// lowercased extensions of every non-Markdown file in the vault (used to tell `![[photo.png]]` from `![[Plan v1.2]]`)
     var attachmentExtensions: Set<String> = []
+    /// note id -> targets of the wiki links in it, as written (notes and attachments alike; resolution tells them apart)
+    var links: [String: [String]] = [:]
+    /// note id -> the note's source text (for snippets) and the same text folded for matching (see `NoteSearch.fold`).
+    /// Notes that are iCloud placeholders have neither.
+    var texts: [String: String] = [:]
+    var foldedTexts: [String: [UInt8]] = [:]
+    /// Titles in the same folded form, so a query does not fold every title again.
+    var foldedTitles: [String: [UInt8]] = [:]
+    /// note id -> ids of the notes that link to it
+    var backlinks: [String: [String]] = [:]
+    /// normalized path without ".md" -> id, and normalized file name without ".md" -> ids (for link resolution)
+    var noteIDsByPathKey: [String: String] = [:]
+    var noteIDsByName: [String: [String]] = [:]
     var skippedContentCount = 0
     var indexSeconds: Double = 0
 
@@ -85,10 +98,18 @@ nonisolated enum VaultIndexer {
                 let modified = values.contentModificationDate ?? .distantPast
                 let byteCount = values.fileSize ?? 0
                 var tags: [String] = []
-                if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount {
+                if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount,
+                   previous?.texts[rel] != nil {          // a note whose first read failed is read again
                     tags = old.tags
+                    index.links[rel] = previous?.links[rel]
+                    index.texts[rel] = previous?.texts[rel]
+                    index.foldedTexts[rel] = previous?.foldedTexts[rel]
                 } else if !skipped, let data = try? Data(contentsOf: url) {
-                    tags = TagParser.tags(in: String(decoding: data, as: UTF8.self))
+                    let text = String(decoding: data, as: UTF8.self)
+                    tags = TagParser.tags(in: text)
+                    index.links[rel] = WikiLinkFinder.find(in: text).map(\.target)
+                    index.texts[rel] = text
+                    index.foldedTexts[rel] = Array(NoteSearch.fold(text).utf8)
                 }
                 if skipped { index.skippedContentCount += 1 }
                 let record = NoteRecord(
@@ -97,6 +118,10 @@ nonisolated enum VaultIndexer {
                     byteCount: byteCount, tags: tags, contentSkipped: skipped)
                 index.notes.append(record)
                 index.notesByID[rel] = record
+                index.foldedTitles[rel] = Array(NoteSearch.fold(record.title).utf8)
+                let pathKey = PathKey.normalize(String(rel.dropLast(3)))
+                index.noteIDsByPathKey[pathKey] = rel
+                index.noteIDsByName[PathKey.normalize(record.title), default: []].append(rel)
                 var path = ""
                 for dir in parts.dropLast() { path = path.isEmpty ? dir : path + "/" + dir; folderCounts[path, default: 0] += 1 }
                 for t in tags { tagCounts[t, default: 0] += 1 }
@@ -106,10 +131,23 @@ nonisolated enum VaultIndexer {
                 index.attachmentExtensions.insert(url.pathExtension.lowercased())
             }
         }
+        index.backlinks = backlinks(in: index)
         index.folders = folderTree(counts: folderCounts)
         index.tags = tagCounts.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
         index.indexSeconds = Date().timeIntervalSince(start)
         return index
+    }
+
+    /// Who links to whom, from the links each note holds. A note's own links to itself do not count.
+    static func backlinks(in index: VaultIndex) -> [String: [String]] {
+        var result: [String: Set<String>] = [:]
+        for (source, targets) in index.links {
+            let folder = index.notesByID[source]?.folder ?? ""
+            for target in Set(targets) {
+                if case .found(let id) = index.resolveNote(target, from: folder), id != source { result[id, default: []].insert(source) }
+            }
+        }
+        return result.mapValues { $0.sorted { naturalOrder($0, $1) } }
     }
 
     /// Folder tree from per-folder recursive note counts. Folders with no notes below them do not appear.

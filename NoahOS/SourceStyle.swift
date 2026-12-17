@@ -1,7 +1,6 @@
 import AppKit
 
 enum SourceStyle {
-    private static let wikilink = try! NSRegularExpression(pattern: #"!?\[\[[^\]\n]+\]\]"#)
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+.*$"#, options: .anchorsMatchLines)
     private static let task = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] \[[ xX]\]"#, options: .anchorsMatchLines)
     private static let headingStyles: [NSFont.TextStyle] = [.title1, .title2, .title3, .headline, .headline, .headline]
@@ -32,7 +31,10 @@ enum SourceStyle {
             let font = NSFontManager.shared.convert(NSFont.preferredFont(forTextStyle: style), toHaveTrait: .boldFontMask)
             storage.addAttribute(.font, value: font, range: m.range)
         }
-        each(wikilink) { storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: $0.range) }
+        for link in WikiLinkFinder.find(in: text, blocks: blocks) {
+            if link.isEmbed { storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: link.range) }   // shown in the inspector
+            else if let url = WikiLinkURL.make(target: link.target, heading: link.heading) { storage.addAttribute(.link, value: url, range: link.range) }
+        }
         each(task) { storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: $0.range) }
         storage.endEditing()
     }

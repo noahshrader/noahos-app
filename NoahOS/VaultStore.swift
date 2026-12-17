@@ -7,16 +7,6 @@ enum SidebarItem: Hashable {
     case tag(String)
 }
 
-enum NoteSort: String, CaseIterable, Identifiable {
-    case modified = "Date Modified"
-    case created = "Date Created"
-    case title = "Title"
-    var id: String { rawValue }
-
-    /// The date a row shows and a section groups by.
-    func date(of note: NoteRecord) -> Date { self == .created ? note.created : note.modified }
-}
-
 @MainActor @Observable final class VaultStore {
     private(set) var vaultURL: URL?
     private(set) var index = VaultIndex.empty
@@ -29,13 +19,29 @@ enum NoteSort: String, CaseIterable, Identifiable {
     private(set) var editor: NoteEditor?
     /// A message the user must see (for example, edits that were rescued into a copy).
     var notice: String?
-    var sort: NoteSort = .modified { didSet { refreshList() } }
+    /// The app's own per-vault settings (pins, sort order per folder). Loaded with the vault, saved beside its notes.
+    private(set) var state = VaultState() { didSet { if state != oldValue { refreshList(); saveState() } } }
+    var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
+    /// While searching: the text around each match, by note id.
+    private(set) var snippets: [String: String] = [:]
+    /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
+    var prompt: Prompt?
+    var promptText = ""
+    /// Bumped to move the keyboard focus to the search field.
+    var searchFocusRequests = 0
     /// The note list for the current sidebar selection and sort, computed once per change rather than on every redraw.
     private(set) var noteGroups: [NoteGroup] = []
 
     @ObservationIgnored private var scopedURL: URL?
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var reindexTask: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var searchHits: [SearchHit] = []
+    /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
+    @ObservationIgnored private var stateCanSave = false
+    /// Set just before selecting a note: what its editor should do once the text is shown.
+    @ObservationIgnored var pendingHeading: String?
+    @ObservationIgnored var focusNextEditor = false
     /// A bookmark keeps the access it was created with. Folders chosen while the app was read-only (key "vaultBookmark")
     /// stay read-only and would refuse every save, so they are not reused: the person chooses the folder once more.
     private let bookmarkKey = "vaultBookmark.readWrite"
@@ -100,6 +106,8 @@ enum NoteSort: String, CaseIterable, Identifiable {
         scopedURL = url
         vaultURL = url
         index = .empty
+        loadState(from: url)
+        searchText = ""
         sidebarSelection = .allNotes
         noteSelection = nil
         errorMessage = nil
@@ -109,14 +117,26 @@ enum NoteSort: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Off-main full re-scan. A newer reload cancels the one in flight; unchanged notes reuse their parsed tags.
+    func reload() { _ = startReindex() }
+
+    /// Resolves once the index reflects the disk as of now, even if a newer re-scan replaced this one meanwhile.
+    func refreshIndex() async {
+        var task = startReindex()
+        while let t = task {
+            await t.value
+            if reindexTask == t { return }
+            task = reindexTask
+        }
+    }
+
+    /// Off-main full re-scan. A newer one cancels the one in flight; unchanged notes reuse what was parsed from them.
     /// Selections are keyed by relative path, so they survive a re-scan.
-    func reload() {
-        guard let root = vaultURL else { return }
+    private func startReindex() -> Task<Void, Never>? {
+        guard let root = vaultURL else { return nil }
         reindexTask?.cancel()
         isIndexing = true
         let previous = index
-        reindexTask = Task {
+        let task = Task {
             let scan = Task.detached(priority: .userInitiated) {
                 VaultIndexer.build(root: root, previous: previous, isCancelled: { Task.isCancelled })
             }
@@ -131,7 +151,10 @@ enum NoteSort: String, CaseIterable, Identifiable {
             case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): sidebarSelection = .allNotes
             default: refreshList()
             }
+            if isSearching { searchChanged() }
         }
+        reindexTask = task
+        return task
     }
 
     private static func containsFolder(_ nodes: [FolderNode], _ path: String) -> Bool {
@@ -143,7 +166,8 @@ enum NoteSort: String, CaseIterable, Identifiable {
     var selectedNote: NoteRecord? { noteSelection.flatMap { index.notesByID[$0] } }
 
     var sidebarTitle: String {
-        switch sidebarSelection {
+        if isSearching { return "Search" }
+        return switch sidebarSelection {
         case .allNotes, nil: "All Notes"
         case .folder(let path): path.split(separator: "/").last.map(String.init) ?? path
         case .tag(let t): "#" + t
@@ -156,39 +180,80 @@ enum NoteSort: String, CaseIterable, Identifiable {
     private func openEditor() {
         editor?.close()                                  // switching notes saves; it never discards
         guard let id = noteSelection, let root = vaultURL else { editor = nil; return }
+        let folder = (id as NSString).deletingLastPathComponent
         let editor = NoteEditor(
-            noteID: id, url: root.appendingPathComponent(id),
-            environment: { [weak self] in (self?.index ?? .empty, (id as NSString).deletingLastPathComponent) },
-            notify: { [weak self] message in self?.notice = [self?.notice, message].compactMap { $0 }.joined(separator: "\n\n") })
+            noteID: id, url: root.appendingPathComponent(id), heading: pendingHeading, focus: focusNextEditor,
+            environment: { [weak self] in (self?.index ?? .empty, folder) },
+            notify: { [weak self] message in self?.addNotice(message) },
+            followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
+        pendingHeading = nil; focusNextEditor = false
         self.editor = editor
         editor.load()
     }
 
+    // MARK: Sorting, pins and search
+
+    /// Folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
+    private var sortKey: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
+
+    var sort: NoteSort {
+        get { state.sort(forFolder: sortKey) }
+        set { state.setSort(newValue, forFolder: sortKey) }
+    }
+
+    var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func searchChanged() {
+        searchTask?.cancel()
+        guard isSearching else { searchHits = []; snippets = [:]; refreshList(); return }
+        let query = searchText, index = index
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))      // wait for a pause in typing
+            guard !Task.isCancelled else { return }
+            let scan = Task.detached(priority: .userInitiated) { NoteSearch.search(query, in: index, isCancelled: { Task.isCancelled }) }
+            let hits = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+            guard !Task.isCancelled else { return }
+            searchHits = hits
+            snippets = Dictionary(hits.compactMap { hit in hit.snippet.map { (hit.id, $0) } }, uniquingKeysWith: { first, _ in first })
+            refreshList()
+        }
+    }
+
     private func refreshList() {
+        if isSearching {
+            noteGroups = [NoteGroup(title: "", notes: searchHits.compactMap { index.notesByID[$0.id] })]
+            return
+        }
         let base: [NoteRecord]
         switch sidebarSelection {
         case .allNotes, nil: base = index.notes
         case .folder(let path): base = index.notes.filter { $0.folder == path || $0.folder.hasPrefix(path + "/") }
         case .tag(let t): base = index.notes.filter { $0.tags.contains(t) }
         }
-        guard sort != .title else {
-            noteGroups = [NoteGroup(title: "", notes: base.sorted { naturalOrder($0.title, $1.title) })]
-            return
-        }
-        // Apple Notes style date sections; the newest first, so a title can only repeat if sorting and bucketing disagree (they do not)
-        let now = Date()
-        var groups: [NoteGroup] = []
-        for note in base.sorted(by: { sort.date(of: $0) > sort.date(of: $1) }) {
-            let title = DateBuckets.title(for: sort.date(of: note), now: now)
-            if groups.last?.title == title { groups[groups.count - 1].notes.append(note) }
-            else { groups.append(NoteGroup(title: title, notes: [note])) }
-        }
-        noteGroups = groups
+        noteGroups = NoteListing.groups(base, sort: sort, pinned: state.pins)
     }
-}
 
-struct NoteGroup: Identifiable {
-    var id: String { title }
-    let title: String
-    var notes: [NoteRecord]
+    // MARK: App-owned state
+
+    private func loadState(from root: URL) {
+        stateCanSave = false
+        do {
+            let (loaded, recovered) = try VaultStateFile.load(from: root)
+            state = loaded
+            stateCanSave = true
+            if recovered { addNotice("The app’s settings for this vault (pins and sort orders) could not be read, so they were reset. The old file was kept beside it in .noahos.") }
+        } catch {
+            state = VaultState()      // stateCanSave stays false: the file is there but unreadable, so never replace it with defaults
+            addNotice("The app’s settings for this vault (pins and sort orders) could not be read (\(error.localizedDescription)), so they are not used or changed in this session.")
+        }
+    }
+
+    private func saveState() {
+        guard stateCanSave, let root = vaultURL else { return }
+        do { try VaultStateFile.save(state, to: root) }
+        catch { errorMessage = "The app’s settings for this vault could not be saved: \(error.localizedDescription)" }
+    }
+
+    /// Changes the settings and saves them.
+    func updateState(_ change: (inout VaultState) -> Void) { var s = state; change(&s); state = s }
 }

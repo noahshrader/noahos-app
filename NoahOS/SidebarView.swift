@@ -16,6 +16,10 @@ struct SidebarView: View {
                     Label(folder.name, systemImage: "folder")
                         .badge(folder.count)
                         .tag(SidebarItem.folder(folder.id))
+                        .contextMenu {
+                            Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
+                            Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
+                        }
                 }
             }
 
@@ -32,6 +36,12 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .toolbar {
+            ToolbarItem {
+                Button { store.beginNewFolder(in: store.currentFolder) } label: { Label("New Folder", systemImage: "folder.badge.plus") }
+                    .help("New folder")
+            }
+        }
         .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
     }
 }

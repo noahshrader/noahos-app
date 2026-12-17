@@ -1,0 +1,194 @@
+import SwiftUI
+
+/// Something the person is asked before an operation runs.
+enum Prompt: Identifiable, Equatable {
+    case newFolder(parent: String)
+    case rename(id: String)
+    case createLinked(name: String, folder: String)
+
+    var id: String {
+        switch self {
+        case .newFolder(let p): "folder|\(p)"
+        case .rename(let id): "rename|\(id)"
+        case .createLinked(let n, let f): "link|\(f)|\(n)"
+        }
+    }
+}
+
+/// Everything that changes the vault or moves around it, as the person does it: new notes and folders, rename, trash,
+/// pins, links and the daily note. The file work is in Core (`VaultOperations`, `NoteRenamer`); this decides what the
+/// app does around it: saving first, refreshing the index, and selecting the result.
+extension VaultStore {
+    func addNotice(_ message: String) { notice = [notice, message].compactMap { $0 }.joined(separator: "\n\n") }
+
+    // MARK: Going to a note
+
+    /// Shows a note: clears any search, switches the sidebar to a place where the note is listed, and selects it.
+    func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
+        guard let note = index.notesByID[id] else { return }
+        searchText = ""
+        if !noteGroups.contains(where: { $0.notes.contains { $0.id == id } }) {
+            sidebarSelection = note.folder.isEmpty ? .allNotes : .folder(note.folder)
+        }
+        if noteSelection == id {
+            if let heading { editor?.jump(toHeading: heading) }
+        } else {
+            pendingHeading = heading; focusNextEditor = focus
+            noteSelection = id
+        }
+    }
+
+    /// A `[[link]]` was followed from the note in `fromFolder`.
+    func follow(target: String, heading: String?, fromFolder folder: String, noteID source: String) {
+        if target.isEmpty {                                           // [[#Heading]]: this note
+            if let heading { editor?.jump(toHeading: heading) }
+            return
+        }
+        if EmbedFinder.isAttachment(target, vaultExtensions: index.attachmentExtensions) {
+            if case .found(let path) = EmbedResolver.resolve(EmbedRef(raw: target, kind: .wiki), noteFolder: folder, index: index), let root = vaultURL {
+                AttachmentOpener.open(root.appendingPathComponent(path))
+            } else {
+                errorMessage = "“\(target)” was not found in the vault."
+            }
+            return
+        }
+        switch index.resolveNote(target, from: folder) {
+        case .found(let id): open(noteID: id, heading: heading)
+        case .ambiguous(let ids): errorMessage = "More than one note is called “\(target)”: \(ids.joined(separator: ", ")). Use the folder in the link to say which."
+        case .missing:
+            // a link with a folder in it names that folder (from the vault root); a bare name is made beside the linking note
+            var path = target
+            while path.hasPrefix("/") { path.removeFirst() }
+            if path.lowercased().hasSuffix(".md") { path.removeLast(3) }
+            let inFolder = (path as NSString).deletingLastPathComponent
+            prompt = .createLinked(name: (path as NSString).lastPathComponent, folder: path.contains("/") ? inFolder : folder)
+        }
+    }
+
+    // MARK: Creating
+
+    /// The folder new notes go in: the open folder, else the vault root.
+    var currentFolder: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
+
+    func newNote(title: String = "Untitled", inFolder folder: String? = nil, contents: Data = Data()) {
+        let folder = folder ?? currentFolder
+        perform("The note could not be created") { root in
+            Outcome(id: try VaultOperations.createNote(titled: title, inFolder: folder, root: root, contents: contents))
+        } then: { self.open(noteID: $0, focus: true) }
+    }
+
+    func newFolder(named name: String, inFolder parent: String) {
+        perform("The folder could not be created") { root in
+            let path = try VaultOperations.createFolder(named: name, inFolder: parent, root: root)
+            // folders show once they hold a note, so a new folder starts with one
+            return Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: path, root: root))
+        } then: { self.open(noteID: $0, focus: true) }
+    }
+
+    func openDailyNote() {
+        guard let root = vaultURL else { return }
+        let settings = state.dailyNote
+        let today = Date()
+        let path = DailyNote.path(for: today, settings: settings)
+        if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
+            if index.notesByID[path] != nil { open(noteID: path) } else { Task { await refreshIndex(); open(noteID: path) } }
+            return
+        }
+        let template = settings.template.flatMap { path in      // the template cannot lead out of the vault
+            path.split(separator: "/").contains("..") ? nil : try? Data(contentsOf: root.appendingPathComponent(path))
+        } ?? Data()
+        let folder = (path as NSString).deletingLastPathComponent, name = DailyNote.name(for: today)
+        perform("Today’s note could not be created") { root in
+            do { return Outcome(id: try VaultOperations.createNote(titled: name, inFolder: folder, root: root, contents: template, uniquely: false)) }
+            catch OperationError.alreadyExists { return Outcome(id: path) }    // made by someone else a moment ago: open that one
+        } then: { self.open(noteID: $0, focus: true) }
+    }
+
+    // MARK: Changing
+
+    func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
+
+    func togglePin(_ id: String) { updateState { $0.togglePin(id) } }
+
+    func beginNewFolder(in parent: String) {
+        promptText = ""
+        prompt = .newFolder(parent: parent)
+    }
+
+    func beginRename(_ id: String) {
+        guard let note = index.notesByID[id] else { return }
+        promptText = note.title
+        prompt = .rename(id: id)
+    }
+
+    func trash(_ id: String) {
+        let name = (id as NSString).lastPathComponent
+        Task {
+            await editor?.save()             // keeps the edits of the note being trashed, so “Put Back” brings them too
+            perform("“\(name)” could not be moved to the Trash") { root in
+                try VaultOperations.trash(id, root: root)
+                return Outcome(id: id)
+            } then: { id in
+                self.updateState { $0.removed(id) }
+                if self.noteSelection == id { self.noteSelection = nil }
+            }
+        }
+    }
+
+    private func rename(_ id: String, to title: String) {
+        Task {
+            await editor?.save()             // this note, or one whose links are about to be rewritten
+            await refreshIndex()             // so every note that links here, as of now, is updated
+            let before = index
+            perform("The note could not be renamed") { root in
+                let result = try NoteRenamer.rename(id, to: title, root: root, index: before)
+                var notices: [String] = []
+                if !result.skipped.isEmpty {
+                    notices.append("Renamed, but links in these notes could not be updated: "
+                        + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
+                }
+                if before.skippedContentCount > 0 {
+                    notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
+                }
+                return Outcome(id: result.newID, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
+            } then: { newID in
+                self.updateState { $0.renamed(id, to: newID) }
+                if self.noteSelection == id || self.noteSelection == nil { self.open(noteID: newID) }
+            }
+        }
+    }
+
+    // MARK: Prompts
+
+    /// Runs the confirmed prompt with the text the person typed.
+    func submit(_ confirmed: Prompt) {
+        let text = promptText
+        prompt = nil
+        switch confirmed {
+        case .newFolder(let parent): newFolder(named: text, inFolder: parent)
+        case .rename(let id): rename(id, to: text)
+        case .createLinked(let name, let folder): newNote(title: name, inFolder: folder)
+        }
+    }
+
+    // MARK: Plumbing
+
+    /// What a piece of file work produced: the note it concerns, and anything the person should be told.
+    struct Outcome: Sendable { var id: String; var notice: String? = nil }
+
+    /// Runs file work off the main actor, waits for the index to see it, then continues with the result. A failure is
+    /// shown to the person, with the reason.
+    private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome, then next: @escaping (String) -> Void) {
+        guard let root = vaultURL else { return }
+        Task {
+            do {
+                let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
+                await refreshIndex()
+                if let notice = outcome.notice { addNotice(notice) }
+                next(outcome.id)
+            } catch {
+                errorMessage = "\(failure). \(error.localizedDescription)"
+            }
+        }
+    }
+}

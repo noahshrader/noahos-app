@@ -17,7 +17,7 @@ struct NoteDetailView: View {
 private struct EditorScreen: View {
     @Environment(VaultStore.self) private var store
     @Bindable var editor: NoteEditor
-    @AppStorage("showAttachments") private var showAttachments = false
+    @AppStorage("showInspector") private var showInspector = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -36,15 +36,14 @@ private struct EditorScreen: View {
                 EmptyView()
             }
         }
-        .inspector(isPresented: $showAttachments) {
-            AttachmentsInspector(embeds: editor.embeds)
+        .inspector(isPresented: $showInspector) {
+            NoteInspector(noteID: editor.noteID, embeds: editor.embeds)
                 .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         }
         .toolbar {
             ToolbarItem {
-                Button { showAttachments.toggle() } label: { Label("Attachments", systemImage: "paperclip") }
-                    .help("Show attachments embedded in this note")
-                    .disabled(editor.embeds.isEmpty)
+                Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "info.circle") }
+                    .help("Show backlinks and attachments")
             }
         }
         .task(id: store.selectedNote) { await editor.diskMayHaveChanged() }   // the index saw the file change
@@ -95,43 +94,57 @@ private struct EditorScreen: View {
     private var folder: String { (editor.noteID as NSString).deletingLastPathComponent }
 }
 
-// MARK: Attachments (standard inspector, system thumbnails)
+// MARK: Inspector
 
-struct AttachmentsInspector: View {
+/// What surrounds the open note: the notes that link to it, and the files embedded in it.
+struct NoteInspector: View {
     @Environment(VaultStore.self) private var store
+    let noteID: String
     let embeds: [ResolvedEmbed]
 
     var body: some View {
-        List(embeds) { embed in
-            switch embed.resolution {
-            case .found(let rel):
-                if let root = store.vaultURL {
-                    let url = root.appendingPathComponent(rel)
-                    Button { open(url) } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Thumbnail(url: url)
-                            Text(url.lastPathComponent).font(.caption).lineLimit(2)
+        let backlinks = store.index.backlinks[noteID] ?? []
+        List {
+            Section("Backlinks") {
+                if backlinks.isEmpty {
+                    Text("No notes link here").foregroundStyle(.secondary)
+                }
+                ForEach(backlinks, id: \.self) { id in
+                    Button { store.open(noteID: id) } label: {
+                        VStack(alignment: .leading) {
+                            Text(store.index.notesByID[id]?.title ?? id).lineLimit(1)
+                            if let folder = store.index.notesByID[id]?.folder, !folder.isEmpty {
+                                Text(folder).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                     }
                     .buttonStyle(.plain)
                 }
-            case .ambiguous(let paths):
-                unresolved(embed.ref.raw, "\(paths.count) files share this name", icon: "questionmark.circle")
-            case .missing:
-                unresolved(embed.ref.raw, "Not found in the vault", icon: "exclamationmark.triangle")
+            }
+            Section("Attachments") {
+                if embeds.isEmpty { Text("None").foregroundStyle(.secondary) }
+                ForEach(embeds) { embed in attachment(embed) }
             }
         }
-        .navigationTitle("Attachments")
     }
 
-    /// Opens what the system can preview (images, PDFs, media, text). Anything else, such as a script or app, is only
-    /// revealed in Finder: embedding a link to an executable must never run it.
-    private func open(_ url: URL) {
-        let safe: [UTType] = [.image, .pdf, .movie, .audio, .text]
-        if let type = UTType(filenameExtension: url.pathExtension), safe.contains(where: type.conforms(to:)) {
-            NSWorkspace.shared.open(url)
-        } else {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+    @ViewBuilder private func attachment(_ embed: ResolvedEmbed) -> some View {
+        switch embed.resolution {
+        case .found(let rel):
+            if let root = store.vaultURL {
+                let url = root.appendingPathComponent(rel)
+                Button { AttachmentOpener.open(url) } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Thumbnail(url: url)
+                        Text(url.lastPathComponent).font(.caption).lineLimit(2)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        case .ambiguous(let paths):
+            unresolved(embed.ref.raw, "\(paths.count) files share this name", icon: "questionmark.circle")
+        case .missing:
+            unresolved(embed.ref.raw, "Not found in the vault", icon: "exclamationmark.triangle")
         }
     }
 

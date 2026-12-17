@@ -59,6 +59,7 @@ struct EditorTextView: NSViewRepresentable {
             if let storage = tv.textStorage { SourceStyle.apply(to: storage) }
             tv.undoManager?.removeAllActions()
             isLoading = false
+            defer { editor.didShowText() }
             if keepingPosition {
                 tv.setSelectedRange(NSRange(location: min(selected.location, (text as NSString).length), length: 0))
                 scroll.contentView.scroll(to: origin)
@@ -81,6 +82,11 @@ struct EditorTextView: NSViewRepresentable {
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             tv.insertText(normalized, replacementRange: range)
             return false
+        }
+
+        func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL else { return false }
+            return editor.follow(url)
         }
 
         func textView(_ tv: NSTextView, doCommandBy selector: Selector) -> Bool {

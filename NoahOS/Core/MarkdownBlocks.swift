@@ -1,14 +1,24 @@
 import Foundation
 
-/// Where YAML frontmatter and fenced code blocks sit in a note. One scanner shared by the styler and the tag parser,
-/// so both agree on what is "prose". Ranges are UTF-16 (NSRange) and never modify the text.
+/// Where YAML frontmatter, fenced code blocks and inline code spans sit in a note. One scanner shared by the styler, the
+/// tag parser and the link finder, so all of them agree on what is "prose". Ranges are UTF-16 (NSRange) and never modify the text.
 nonisolated struct MarkdownBlocks: Sendable {
     var frontmatter: NSRange?       // opening fence through the end of the closing fence line
     var codeFences: [NSRange]       // opening fence line through the end of the closing fence line (or end of text)
+    var codeSpans: [NSRange] = []   // `inline code` outside the above
 
-    var excluded: [NSRange] { (frontmatter.map { [$0] } ?? []) + codeFences }
+    var excluded: [NSRange] { (frontmatter.map { [$0] } ?? []) + codeFences + codeSpans }
 
-    func isProse(_ location: Int) -> Bool { !excluded.contains { NSLocationInRange(location, $0) } }
+    private static let codeSpan = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
+
+    /// Inside a fenced block or an inline code span.
+    func isCode(_ location: Int) -> Bool {
+        codeFences.contains { NSLocationInRange(location, $0) } || codeSpans.contains { NSLocationInRange(location, $0) }
+    }
+
+    func isProse(_ location: Int) -> Bool {
+        !isCode(location) && !(frontmatter.map { NSLocationInRange(location, $0) } ?? false)
+    }
 
     static func scan(_ text: String) -> MarkdownBlocks {
         let ns = text as NSString
@@ -44,6 +54,9 @@ nonisolated struct MarkdownBlocks: Sendable {
         }
         if inFront { blocks.frontmatter = nil }   // never closed: not frontmatter
         if let open = fence { blocks.codeFences.append(NSRange(location: open.start, length: ns.length - open.start)) }
+        let blocked = blocks.excluded
+        blocks.codeSpans = codeSpan.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+            .filter { span in !blocked.contains { NSLocationInRange(span.location, $0) } }
         return blocks
     }
 }

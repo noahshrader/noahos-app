@@ -19,7 +19,6 @@ nonisolated struct ResolvedEmbed: Identifiable, Hashable, Sendable {
 }
 
 nonisolated enum EmbedFinder {
-    private static let wiki = try! NSRegularExpression(pattern: #"!\[\[([^\]\n]+)\]\]"#)
     private static let markdown = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\(([^)\n]+)\)"#)
 
     /// Extensions treated as attachments even when the vault has none of that kind yet (so a missing image is reported, not dropped).
@@ -27,18 +26,16 @@ nonisolated enum EmbedFinder {
 
     /// Attachment embeds found in the source, in document order, de-duplicated. Web images and note embeds are ignored; a target is an
     /// attachment only if its extension is a common media type or one the vault already has (`![[Plan v1.2]]` is a note, not a file).
+    static func isAttachment(_ target: String, vaultExtensions: Set<String> = []) -> Bool {
+        commonMediaExtensions.union(vaultExtensions).contains((target as NSString).pathExtension.lowercased())
+    }
+
     static func find(in text: String, vaultExtensions: Set<String> = []) -> [EmbedRef] {
-        let known = commonMediaExtensions.union(vaultExtensions)
-        func isAttachment(_ target: String) -> Bool { known.contains((target as NSString).pathExtension.lowercased()) }
         let ns = text as NSString
         let full = NSRange(location: 0, length: ns.length)
         var hits: [(Int, EmbedRef)] = []
-        for m in wiki.matches(in: text, range: full) {
-            var t = ns.substring(with: m.range(at: 1))
-            if let cut = t.firstIndex(where: { $0 == "|" || $0 == "#" }) { t = String(t[..<cut]) }
-            t = t.trimmingCharacters(in: .whitespaces)
-            guard isAttachment(t) else { continue }
-            hits.append((m.range.location, EmbedRef(raw: t, kind: .wiki)))
+        for link in WikiLinkFinder.find(in: text) where link.isEmbed && isAttachment(link.target, vaultExtensions: vaultExtensions) {
+            hits.append((link.range.location, EmbedRef(raw: link.target, kind: .wiki)))
         }
         for m in markdown.matches(in: text, range: full) {
             var t = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
@@ -46,7 +43,7 @@ nonisolated enum EmbedFinder {
             else if let q = t.range(of: " \"") { t = String(t[..<q.lowerBound]) }
             if t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://") || t.hasPrefix("data:") { continue }
             t = t.removingPercentEncoding ?? t
-            guard isAttachment(t) else { continue }
+            guard isAttachment(t, vaultExtensions: vaultExtensions) else { continue }
             hits.append((m.range.location, EmbedRef(raw: t, kind: .markdown)))
         }
         var seen = Set<EmbedRef>()

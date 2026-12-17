@@ -27,11 +27,21 @@ import AppKit
     @ObservationIgnored private var isSaving = false
     @ObservationIgnored private let environment: () -> (index: VaultIndex, folder: String)
     @ObservationIgnored private let notify: @MainActor (String) -> Void
+    @ObservationIgnored private let followLink: @MainActor (_ target: String, _ heading: String?) -> Void
+    @ObservationIgnored private var pendingHeading: String?
+    @ObservationIgnored private var focusOnLoad: Bool
 
     private static let autosaveDelay: Duration = .seconds(1.5)
 
-    init(noteID: String, url: URL, environment: @escaping () -> (index: VaultIndex, folder: String), notify: @escaping @MainActor (String) -> Void) {
-        self.noteID = noteID; self.url = url; self.environment = environment; self.notify = notify
+    /// - Parameters:
+    ///   - heading: scroll here once the note is shown (`[[Note#Heading]]`)
+    ///   - focus: put the caret in the note once it is shown (a note just created)
+    init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false,
+         environment: @escaping () -> (index: VaultIndex, folder: String),
+         notify: @escaping @MainActor (String) -> Void,
+         followLink: @escaping @MainActor (_ target: String, _ heading: String?) -> Void) {
+        self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus
+        self.environment = environment; self.notify = notify; self.followLink = followLink
     }
 
     // MARK: Loading
@@ -63,6 +73,34 @@ import AppKit
         embeds = EmbedFinder.find(in: text, vaultExtensions: index.attachmentExtensions).map {
             ResolvedEmbed(ref: $0, resolution: EmbedResolver.resolve($0, noteFolder: folder, index: index))
         }
+    }
+
+    // MARK: Links and focus
+
+    /// Called by the text view after it shows text. Only the first real load counts; the empty text shown while loading does not.
+    func didShowText() {
+        guard loadCount > 0 else { return }
+        if let heading = pendingHeading { pendingHeading = nil; jump(toHeading: heading) }
+        if focusOnLoad, let tv = textView { focusOnLoad = false; tv.window?.makeFirstResponder(tv) }
+    }
+
+    func jump(toHeading heading: String) {
+        guard let tv = textView, let range = WikiLinkFinder.headingRange(heading, in: tv.string) else { return }
+        tv.setSelectedRange(NSRange(location: range.location, length: 0))
+        tv.scrollRangeToVisible(range)
+        tv.showFindIndicator(for: range)
+    }
+
+    /// A click on a link in the text, or "Open Link" with the caret in one. `[[#Heading]]` stays in this note.
+    func follow(_ url: URL) -> Bool {
+        guard let (target, heading) = WikiLinkURL.parse(url) else { return false }
+        followLink(target, heading)
+        return true
+    }
+
+    func followLinkAtCaret() {
+        guard let tv = textView, let link = WikiLinkFinder.link(at: tv.selectedRange().location, in: tv.string), !link.isEmbed else { return }
+        followLink(link.target, link.heading)
     }
 
     // MARK: Editing

@@ -16,9 +16,12 @@ struct NoteListView: View {
                 }
             }
         }
+        .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
+            } else if store.isSearching && noteCount == 0 {
+                ContentUnavailableView.search(text: store.searchText)
             } else if noteCount == 0 {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
@@ -29,9 +32,14 @@ struct NoteListView: View {
         .toolbar {
             ToolbarItem {
                 Picker("Sort By", selection: $store.sort) {
-                    ForEach(NoteSort.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(NoteSort.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.menu)
+                .disabled(store.isSearching)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { store.newNote() } label: { Label("New Note", systemImage: "square.and.pencil") }
+                    .help("New note")
             }
         }
     }
@@ -39,15 +47,25 @@ struct NoteListView: View {
     private func rows(_ notes: [NoteRecord]) -> some View {
         ForEach(notes) { note in
             VStack(alignment: .leading, spacing: 2) {
-                Text(note.title).lineLimit(1)
+                Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
+                    .labelStyle(.titleAndIcon)
+                if let snippet = store.snippets[note.id] {
+                    Text(snippet).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                }
                 HStack(spacing: 6) {
                     Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
-                    if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
+                    if (!store.isFolderView || store.isSearching) && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
             .tag(note.id)
+            .contextMenu {
+                Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
+                Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
+                Divider()
+                Button("Move to Trash", systemImage: "trash", role: .destructive) { store.trash(note.id) }
+            }
         }
     }
 }

@@ -2,7 +2,6 @@ import Foundation
 
 nonisolated enum TagParser {
     private static let inline = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}_#/&\\])#([\p{L}\p{N}_\-/]*\p{L}[\p{L}\p{N}_\-/]*)"#)
-    private static let codeSpan = try! NSRegularExpression(pattern: #"`[^`\n]*`"#)
     /// `[[Note#Heading]]` and `[text](#anchor)`: a `#` inside a link target is not a tag
     private static let linkTarget = try! NSRegularExpression(pattern: #"\[\[[^\]\n]*\]\]|\]\([^)\n]*\)"#)
 
@@ -13,13 +12,11 @@ nonisolated enum TagParser {
         let ns = text as NSString
         var found = Set<String>()
         if let f = blocks.frontmatter { found.formUnion(frontmatterTags(ns.substring(with: f))) }
-        // inline tags: blank out frontmatter and fenced code (same length, so offsets stay valid), then drop inline code spans
+        // inline tags: blank out frontmatter and code (same length, so offsets stay valid), then drop link targets
         let prose = NSMutableString(string: text)
         for r in blocks.excluded { prose.replaceCharacters(in: r, with: String(repeating: " ", count: r.length)) }
         var cleaned = prose as String
-        for regex in [codeSpan, linkTarget] {
-            cleaned = regex.stringByReplacingMatches(in: cleaned, range: NSRange(location: 0, length: (cleaned as NSString).length), withTemplate: " ")
-        }
+        cleaned = linkTarget.stringByReplacingMatches(in: cleaned, range: NSRange(location: 0, length: (cleaned as NSString).length), withTemplate: " ")
         let cleanedNS = cleaned as NSString
         for m in inline.matches(in: cleaned, range: NSRange(location: 0, length: cleanedNS.length)) {
             found.insert(cleanedNS.substring(with: m.range(at: 1)))

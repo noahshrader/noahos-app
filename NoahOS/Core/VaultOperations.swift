@@ -1,0 +1,121 @@
+import Foundation
+
+nonisolated enum OperationError: Error, LocalizedError, Equatable, Sendable {
+    case invalidName(String)
+    case alreadyExists(String)
+    case notFound(String)
+    case failed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidName(let why): why
+        case .alreadyExists(let name): "“\(name)” already exists in that folder."
+        case .notFound(let name): "“\(name)” is no longer there."
+        case .failed(let why): why
+        }
+    }
+}
+
+/// The only code that creates, renames or deletes files in the vault. Every operation refuses to overwrite anything and
+/// reports what it did. Renaming and trashing existing files go through file coordination (so iCloud and other
+/// coordinated writers see them); creating a new file cannot collide with anyone's edits.
+nonisolated enum VaultOperations {
+    /// A name fit for a file or folder: trimmed, no path separators, not hidden, not empty.
+    static func validName(_ raw: String) throws -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { throw OperationError.invalidName("A name can’t be empty.") }
+        if name.contains("/") || name.contains(":") { throw OperationError.invalidName("A name can’t contain “/” or “:”.") }
+        if name.hasPrefix(".") { throw OperationError.invalidName("A name can’t start with a period.") }
+        if name.utf8.count > 200 { throw OperationError.invalidName("That name is too long.") }
+        return name
+    }
+
+    /// A note's name: as `validName`, without a `.md` the person typed (the file gets it once).
+    static func validNoteName(_ raw: String) throws -> String {
+        var name = try validName(raw)
+        if name.lowercased().hasSuffix(".md") { name = try validName(String(name.dropLast(3))) }
+        return name
+    }
+
+    /// A new, empty-by-default note in `folder`. A name that is taken becomes “Name 2”, “Name 3”… (or, with `uniquely`
+    /// off, is an error, for notes that must have exactly that name); nothing is overwritten.
+    static func createNote(titled title: String, inFolder folder: String, root: URL, contents: Data = Data(), uniquely: Bool = true) throws -> String {
+        let name = try validNoteName(title)
+        let dir = folder.isEmpty ? root : root.appendingPathComponent(folder)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for n in 1...(uniquely ? 200 : 1) {
+            let file = n == 1 ? "\(name).md" : "\(name) \(n).md"
+            do {
+                try contents.write(to: dir.appendingPathComponent(file), options: .withoutOverwriting)
+                return folder.isEmpty ? file : folder + "/" + file
+            } catch let e as CocoaError where e.code == .fileWriteFileExists { continue }
+            catch { throw OperationError.failed("The note could not be created: \(error.localizedDescription)") }
+        }
+        throw OperationError.alreadyExists(name)
+    }
+
+    /// A new folder. An empty folder does not show in the index (folders appear once they hold a note), so the
+    /// caller opens a first note in it.
+    static func createFolder(named raw: String, inFolder parent: String, root: URL) throws -> String {
+        let name = try validName(raw)
+        let path = parent.isEmpty ? name : parent + "/" + name
+        let url = root.appendingPathComponent(path)
+        if FileManager.default.fileExists(atPath: url.path) { throw OperationError.alreadyExists(name) }
+        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
+        catch { throw OperationError.failed("The folder could not be created: \(error.localizedDescription)") }
+        return path
+    }
+
+    /// Moves a note to the Trash, where it can be put back from.
+    static func trash(_ id: String, root: URL) throws {
+        let url = root.appendingPathComponent(id)
+        guard FileManager.default.fileExists(atPath: url.path) else { throw OperationError.notFound((id as NSString).lastPathComponent) }
+        var coordError: NSError?
+        var failure: Error?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { u in
+            do { try FileManager.default.trashItem(at: u, resultingItemURL: nil) } catch { failure = error }
+        }
+        if let error = coordError ?? failure { throw OperationError.failed("The note could not be moved to the Trash: \(error.localizedDescription)") }
+    }
+
+    private static func isSameFile(_ a: URL, _ b: URL) -> Bool {
+        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let x = try? a.resourceValues(forKeys: key).fileResourceIdentifier,
+              let y = try? b.resourceValues(forKeys: key).fileResourceIdentifier else { return false }
+        return x.isEqual(y)
+    }
+
+    /// Renames a note's file within its folder and returns its new id. Only the file is renamed; see `NoteRenamer`
+    /// for what else has to follow.
+    static func rename(_ id: String, to newTitle: String, root: URL) throws -> String {
+        let title = try validNoteName(newTitle)
+        let folder = (id as NSString).deletingLastPathComponent
+        let newID = (folder.isEmpty ? "" : folder + "/") + title + ".md"
+        if newID == id { return id }
+        let from = root.appendingPathComponent(id), to = root.appendingPathComponent(newID)
+        guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound((id as NSString).lastPathComponent) }
+        // a name that already exists is refused, unless it is this very file under another spelling (only the case changed)
+        let taken = FileManager.default.fileExists(atPath: to.path)
+        let sameFile = taken && isSameFile(from, to)
+        if taken && !sameFile { throw OperationError.alreadyExists(title) }
+        var coordError: NSError?
+        var failure: Error?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: from, options: .forMoving, writingItemAt: to, options: .forReplacing, error: &coordError) { src, dst in
+            do {
+                if sameFile {   // a file system that ignores case refuses a direct move; go through a temporary name
+                    let temp = src.deletingLastPathComponent().appendingPathComponent(".rename-\(UUID().uuidString)")
+                    try FileManager.default.moveItem(at: src, to: temp)
+                    do { try FileManager.default.moveItem(at: temp, to: dst) }
+                    catch { try? FileManager.default.moveItem(at: temp, to: src); throw error }   // never leave it under the hidden name
+                } else {
+                    try FileManager.default.moveItem(at: src, to: dst)
+                }
+                coordinator.item(at: src, willMoveTo: dst)
+                coordinator.item(at: src, didMoveTo: dst)
+            } catch { failure = error }
+        }
+        if let error = coordError ?? failure { throw OperationError.failed("The note could not be renamed: \(error.localizedDescription)") }
+        return newID
+    }
+}

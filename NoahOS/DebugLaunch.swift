@@ -3,7 +3,7 @@ import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devVault <path>` opens a folder without the picker (for UI checks and screenshots);
-    /// `-devNote <relative path>` also selects a note. Compiled out of Release builds.
+    /// `-devNote <relative path>` also selects a note, `-devSearch <text>` searches. Compiled out of Release builds.
     func openDebugLaunchVault() -> Bool {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -13,6 +13,7 @@ extension VaultStore {
         guard let path = value("-devVault") else { return false }
         open(URL(fileURLWithPath: path))
         noteSelection = value("-devNote")
+        if let query = value("-devSearch") { searchText = query }
         return true
     }
 
@@ -20,15 +21,11 @@ extension VaultStore {
     /// undo, conflict, external-change and deletion cases inside the sandbox, prints PASS/FAIL lines to stderr, and exits.
     /// Run it with `-devVault` and `-devNote` pointing at a disposable copy: it overwrites that note.
     func runDebugScenarioIfRequested() {
+        if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         guard CommandLine.arguments.contains("-devScenario") else { return }
         Task { @MainActor in
-            var failed = 0
-            func check(_ name: String, _ ok: Bool) { if !ok { failed += 1 }; FileHandle.standardError.write(Data("SCENARIO \(ok ? "PASS" : "FAIL") \(name)\n".utf8)) }
-            func wait(_ seconds: Double, _ done: () -> Bool) async -> Bool {
-                let end = Date().addingTimeInterval(seconds)
-                while Date() < end { if done() { return true }; try? await Task.sleep(for: .milliseconds(50)) }
-                return done()
-            }
+            let scenario = Scenario()
+            let check = scenario.check, wait = scenario.wait
             guard await wait(15, { editor?.status == .ready && editor?.textView?.string.isEmpty == false && editor?.textView?.string == editor?.text }), let editor, let tv = editor.textView else {
                 check("editor became ready", false); exit(1)
             }
@@ -111,9 +108,26 @@ extension VaultStore {
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             check("styling \(big.length / 1000) K characters takes under a second (\(ms) ms, unoptimised build)", ms < 1000)
 
-            FileHandle.standardError.write(Data("SCENARIO DONE failed=\(failed)\n".utf8))
-            exit(failed == 0 ? 0 : 1)
+            scenario.finish()
         }
+    }
+}
+
+/// Counts and prints the checks of a debug scenario.
+@MainActor final class Scenario {
+    private var failed = 0
+    func check(_ name: String, _ ok: Bool) {
+        if !ok { failed += 1 }
+        FileHandle.standardError.write(Data("SCENARIO \(ok ? "PASS" : "FAIL") \(name)\n".utf8))
+    }
+    func wait(_ seconds: Double, _ done: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if done() { return true }; try? await Task.sleep(for: .milliseconds(50)) }
+        return done()
+    }
+    func finish() -> Never {
+        FileHandle.standardError.write(Data("SCENARIO DONE failed=\(failed)\n".utf8))
+        exit(failed == 0 ? 0 : 1)
     }
 }
 #endif
