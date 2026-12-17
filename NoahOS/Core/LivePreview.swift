@@ -59,6 +59,7 @@ nonisolated struct PreviewLine: Equatable, Sendable {
         case code                        // a line inside a code block
         case rule                        // --- *** ___
         case frontmatter
+        case table                       // a line of a Markdown table (see `TableBlock`)
     }
 
     let range: NSRange                   // the line without its line break
@@ -78,7 +79,7 @@ nonisolated struct PreviewLine: Equatable, Sendable {
     var isProse: Bool {
         switch kind {
         case .paragraph, .heading, .quote, .bullet, .ordered, .task: true
-        case .fence, .code, .rule, .frontmatter: false
+        case .fence, .code, .rule, .frontmatter, .table: false
         }
     }
 
@@ -142,16 +143,27 @@ nonisolated struct CodeBlock: Equatable, Sendable {
     var hidesFences: Bool { closer.map { $0 - opener >= 2 } ?? false }
 }
 
+/// A Markdown table: its lines (the header, the delimiter and the rows), the text they take, and the table they hold.
+nonisolated struct TableBlock: Equatable, Sendable {
+    let lines: ClosedRange<Int>
+    /// From the start of the first line to the end of the last, without its line break.
+    let range: NSRange
+    let table: MarkdownTable
+}
+
 nonisolated struct LivePreviewModel: Sendable {
     let lines: [PreviewLine]
     let headings: [FoldableHeading]
     let codeBlocks: [CodeBlock]
-    /// The lines shown as a file (a `soleEmbed` of a picture or another file, which the editor knows from the vault, not the
-    /// text): they are selected and deleted whole, and no text is typed into them. Set by the editor after parsing.
-    var objectLines: Set<Int> = []
+    let tables: [TableBlock]
+    /// The lines shown as an object: a table, or a `soleEmbed` of a picture or another file (which the editor knows from the
+    /// vault, not the text). An object is selected and deleted whole, and no text is typed into it. The tables' lines are here
+    /// from the start; the editor adds the files after parsing.
+    var objectLines: Set<Int>
 
-    init(lines: [PreviewLine], headings: [FoldableHeading]) {
-        self.lines = lines; self.headings = headings
+    init(lines: [PreviewLine], headings: [FoldableHeading], tables: [TableBlock] = []) {
+        self.lines = lines; self.headings = headings; self.tables = tables
+        objectLines = Set(tables.flatMap { Array($0.lines) })
         var blocks: [CodeBlock] = []
         var open: Int?
         for (i, line) in lines.enumerated() where line.kind == .fence {
@@ -160,6 +172,12 @@ nonisolated struct LivePreviewModel: Sendable {
         if let o = open { blocks.append(CodeBlock(opener: o, closer: nil, last: lines.count - 1)) }
         codeBlocks = blocks
     }
+
+    /// The table that has line `index` among its lines.
+    func table(containingLine index: Int) -> TableBlock? { tables.first { $0.lines.contains(index) } }
+
+    /// The lines of the object that line `index` is part of: a table's, or the line itself for a file.
+    func objectBlock(at index: Int) -> ClosedRange<Int> { table(containingLine: index)?.lines ?? index...index }
 
     /// The foldable heading on line `index` (`headings` are in line order).
     func heading(atLine index: Int) -> FoldableHeading? {
@@ -230,7 +248,7 @@ nonisolated struct LivePreviewModel: Sendable {
         case .task: f.task = true
         case .quote: f.quote = true
         case .fence, .code: f.codeBlock = true
-        case .paragraph, .rule, .frontmatter: break
+        case .paragraph, .rule, .frontmatter, .table: break
         }
         for inline in line.inlines where selection.location >= inline.content.location && selection.location <= NSMaxRange(inline.content) {
             switch inline.kind {
@@ -259,9 +277,11 @@ nonisolated struct LivePreviewModel: Sendable {
         if isHiddenFence(index) { return caretBeside(hiddenFence: index, forward: new >= old) }
         let line = lines[index]
         if objectLines.contains(index) {
-            // an object is one place for the caret, at the end of its line, where it is selected; a step left from there leaves it
-            if new == old - 1, old == NSMaxRange(line.range), line.range.location > 0 { return line.range.location - 1 }
-            return NSMaxRange(line.range)
+            // an object is one place for the caret, at the end of its last line, where it is selected; a step left from there leaves it
+            let block = objectBlock(at: index)
+            let start = lines[block.lowerBound].range.location, end = NSMaxRange(lines[block.upperBound].range)
+            if new == old - 1, old == end, start > 0 { return start - 1 }
+            return end
         }
         if let hidden = line.hiddenPrefix, hidden.length > 0, NSLocationInRange(new, hidden) {
             if old == NSMaxRange(hidden) && new == NSMaxRange(hidden) - 1 && line.range.location > 0 { return line.range.location - 1 }
@@ -354,18 +374,19 @@ nonisolated struct LivePreviewModel: Sendable {
         return deletion(of: caret - 1, line: lines[lineIndex(at: caret - 1)], caret: caret, in: text)
     }
 
-    /// Deleting an object takes its whole line and one line break, so no empty line is left where it was.
+    /// Deleting an object takes all its lines and one line break, so no empty line is left where it was.
     func removal(ofObject index: Int) -> TextEdit {
-        let line = lines[index]
-        if index + 1 < lines.count {
-            return TextEdit(range: NSRange(location: line.range.location, length: line.range.length + 1), replacement: "", selection: NSRange(location: line.range.location, length: 0))
+        let block = objectBlock(at: index)
+        let first = lines[block.lowerBound].range, last = lines[block.upperBound].range
+        if block.upperBound + 1 < lines.count {
+            return TextEdit(range: NSRange(location: first.location, length: NSMaxRange(last) + 1 - first.location), replacement: "", selection: NSRange(location: first.location, length: 0))
         }
-        let start = max(line.range.location - 1, 0)   // the last line: the break before it goes
-        return TextEdit(range: NSRange(location: start, length: NSMaxRange(line.range) - start), replacement: "", selection: NSRange(location: start, length: 0))
+        let start = max(first.location - 1, 0)   // the last lines of the note: the break before them goes
+        return TextEdit(range: NSRange(location: start, length: NSMaxRange(last) - start), replacement: "", selection: NSRange(location: start, length: 0))
     }
 
     private func selection(ofObject index: Int) -> TextEdit {
-        let end = NSMaxRange(lines[index].range)
+        let end = NSMaxRange(lines[objectBlock(at: index).upperBound].range)
         return TextEdit(range: NSRange(location: end, length: 0), replacement: "", selection: NSRange(location: end, length: 0))
     }
 
@@ -375,14 +396,14 @@ nonisolated struct LivePreviewModel: Sendable {
         guard range.length == 0, !objectLines.isEmpty, range.location <= endOffset else { return false }
         let index = lineIndex(at: range.location)
         guard objectLines.contains(index) else { return false }
-        return !(range.location == NSMaxRange(lines[index].range) && replacement.hasPrefix("\n"))   // a line break at its end goes on below it
+        return !(range.location == NSMaxRange(lines[objectBlock(at: index).upperBound].range) && replacement.hasPrefix("\n"))   // a line break at its end goes on below it
     }
 
     /// Where something that is put at `offset` goes: after the object, if `offset` is in one.
     func placeOutsideObject(_ offset: Int) -> Int {
         guard !lines.isEmpty, offset <= endOffset else { return offset }
         let index = lineIndex(at: offset)
-        return objectLines.contains(index) ? NSMaxRange(lines[index].range) : offset
+        return objectLines.contains(index) ? NSMaxRange(lines[objectBlock(at: index).upperBound].range) : offset
     }
 
     /// Forward delete, the same way: before a styled span it deletes the span's first character.
@@ -435,11 +456,21 @@ nonisolated struct LivePreviewModel: Sendable {
 
     private static let markdownLink = try! NSRegularExpression(pattern: #"(?<![!\\])\[([^\]\n]+)\]\(([^)\n]*)\)"#)
 
-    static func parse(_ text: String) -> LivePreviewModel {
+    static func parse(_ text: String) -> LivePreviewModel { parse(text, inCell: false) }
+
+    /// The text of a table's cell: only its inline elements (`**bold**`, links, code) are Markdown; a `#` or `- ` at the start of it
+    /// is just text, as it is in a table.
+    static func parse(cell text: String) -> LivePreviewModel { parse(text, inCell: true) }
+
+    private static func parse(_ text: String, inCell: Bool) -> LivePreviewModel {
         let ns = text as NSString
         let chars = Array(text.utf16)
         let blocks = MarkdownBlocks.scan(text)
         var lines = classifyLines(chars, blocks: blocks)
+        if inCell {
+            lines = lines.map { PreviewLine(range: $0.range, kind: .paragraph, indent: 0, markerStart: $0.range.location, textStart: $0.range.location) }
+        }
+        let tables = inCell ? [] : findTables(in: &lines, text: ns)
 
         // Inline elements are found in the whole text at once, then handed to the line they sit in. A candidate is
         // dropped if it only partly overlaps one already accepted (priority order), or sits in code or in a link's markers.
@@ -495,7 +526,27 @@ nonisolated struct LivePreviewModel: Sendable {
         emphasis(highlight, .highlight, marker: 2)
 
         for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
-        return LivePreviewModel(lines: lines, headings: foldableHeadings(in: lines, of: ns))
+        return LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables)
+    }
+
+    /// The tables in the text, whose lines are made `.table` lines: a line with a pipe, the delimiter row under it with as many
+    /// cells, and the lines under those that have a pipe, up to a blank line or any other block. Not in code or frontmatter.
+    private static func findTables(in lines: inout [PreviewLine], text: NSString) -> [TableBlock] {
+        func line(_ i: Int) -> String { text.substring(with: lines[i].range) }
+        func isPlain(_ i: Int) -> Bool { lines[i].kind == .paragraph }
+        func hasPipe(_ i: Int) -> Bool { text.range(of: "|", range: lines[i].range).location != NSNotFound }   // most lines have none: no need to read them
+        var tables: [TableBlock] = []
+        var i = 0
+        while i + 1 < lines.count {
+            guard isPlain(i), isPlain(i + 1), hasPipe(i), hasPipe(i + 1), MarkdownTable.parse([line(i), line(i + 1)]) != nil else { i += 1; continue }
+            var last = i + 1
+            while last + 1 < lines.count, isPlain(last + 1), MarkdownTable.hasPipe(line(last + 1)) { last += 1 }
+            guard let table = MarkdownTable.parse((i...last).map(line)) else { i += 1; continue }
+            for j in i...last { let l = lines[j]; lines[j] = PreviewLine(range: l.range, kind: .table, indent: 0, markerStart: l.range.location, textStart: l.range.location) }
+            tables.append(TableBlock(lines: i...last, range: NSRange(location: lines[i].range.location, length: NSMaxRange(lines[last].range) - lines[i].range.location), table: table))
+            i = last + 1
+        }
+        return tables
     }
 
     private static func foldableHeadings(in lines: [PreviewLine], of text: NSString) -> [FoldableHeading] {

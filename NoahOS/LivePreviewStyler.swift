@@ -230,7 +230,7 @@ import AppKit
         var role = Typography.Role.body
         var lineFont = body
         switch line.kind {
-        case .paragraph:
+        case .paragraph, .table:   // a table is drawn as a table once the text's width is known; until then it is as written
             break
         case .heading(let level):
             role = .heading(level)

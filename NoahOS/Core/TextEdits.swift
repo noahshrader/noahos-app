@@ -129,6 +129,36 @@ nonisolated enum Formatting {
         return TextEdit(range: NSRange(location: at, length: 0), replacement: before + embeds + after, selection: NSRange(location: at + (before + embeds).utf16.count, length: 0))
     }
 
+    // MARK: Tables
+
+    /// A new empty table (`rows` counts the header) on lines of its own where the caret is: after the line that has it, or on it
+    /// if it is blank, with a blank line round it, as Markdown needs. The caret ends at the end of the table.
+    static func insertingTable(rows: Int, columns: Int, in text: String, at index: Int) -> TextEdit {
+        let ns = text as NSString
+        let line = ns.lineRange(for: NSRange(location: min(max(index, 0), ns.length), length: 0))
+        var content = line   // the line without its line break
+        if content.length > 0, ns.character(at: NSMaxRange(content) - 1) == 0x0A { content.length -= 1 }
+        func hasText(_ range: NSRange) -> Bool { !ns.substring(with: range).trimmingCharacters(in: .whitespaces).isEmpty }
+        let table = MarkdownTable.blank(rows: rows, columns: columns).formatted()
+        let hasNext = NSMaxRange(line) < ns.length
+        if !hasText(content) {
+            let textBefore = line.location > 0 && hasText(ns.lineRange(for: NSRange(location: line.location - 1, length: 0)))
+            let textAfter = hasNext && hasText(ns.lineRange(for: NSRange(location: NSMaxRange(line), length: 0)))
+            let replacement = (textBefore ? "\n" : "") + table + (textAfter || !hasNext ? "\n" : "")
+            let end = content.location + replacement.utf16.count - (replacement.hasSuffix("\n") ? 1 : 0)
+            return TextEdit(range: NSRange(location: content.location, length: 0), replacement: replacement, selection: NSRange(location: end, length: 0))
+        }
+        let replacement = "\n\n" + table + (hasNext ? "\n" : "")
+        return TextEdit(range: NSRange(location: NSMaxRange(content), length: 0), replacement: replacement,
+                        selection: NSRange(location: NSMaxRange(content) + 2 + table.utf16.count, length: 0))
+    }
+
+    /// A table written again as `table`, in the place of the one it was. The caret ends at the end of it.
+    static func replacing(_ block: TableBlock, with table: MarkdownTable) -> TextEdit {
+        let formatted = table.formatted()
+        return TextEdit(range: block.range, replacement: formatted, selection: NSRange(location: block.range.location + formatted.utf16.count, length: 0))
+    }
+
     // MARK: Title, code block, return key
 
     /// A blank line at the end of the note, to write on: what a click below the last line makes. Nil if the last line is empty
