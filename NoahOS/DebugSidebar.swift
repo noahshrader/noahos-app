@@ -50,6 +50,23 @@ extension VaultStore {
             check("a saved order changes the order shown", reordered == ["All Notes", "Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
             check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
                   && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
+
+            // a folder dragged into another folder: the drop calls `moveFolder`, which is what this drives (a scenario cannot drag)
+            @MainActor func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: vaultURL!.appendingPathComponent(path).path) }
+            sidebarSelection = .folder("Archive")
+            moveFolder("Archive", into: "Areas")
+            _ = await s.wait(10) { exists("Areas/Archive/d.md") && index.folders.contains { $0.name == "Areas" && $0.children?.contains { $0.name == "Archive" } == true } }
+            try? await Task.sleep(for: .milliseconds(300))
+            check("a folder moved into another is moved on disk, with its notes", exists("Areas/Archive/d.md") && !exists("Archive") && exists("Areas/c.md"))
+            check("the sidebar follows it: the selected folder is still selected", sidebarSelection == .folder("Areas/Archive"))
+            moveFolder("Projects/Alpha", into: "", placement: (names: ["Areas", "Projects", "Resources"], index: 0))
+            _ = await s.wait(10) { exists("Alpha/a.md") }
+            try? await Task.sleep(for: .milliseconds(300))
+            check("a folder dragged out to the top level lands where it was dropped", exists("Alpha/a.md") && !exists("Projects/Alpha") && state.folderOrder[""] == ["Alpha", "Areas", "Projects", "Resources"])
+            check("and the tree shows it first", folderTree.map(\.name).prefix(2) == ["Alpha", "Areas"])
+            moveFolder("Projects", into: "Projects/Beta")
+            try? await Task.sleep(for: .milliseconds(500))
+            check("a folder is never moved into itself: it is refused and nothing moves", exists("Projects/Beta/b.md") && !exists("Projects/Beta/Projects") && errorMessage != nil)
             s.finish()
         }
     }

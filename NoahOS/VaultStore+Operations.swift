@@ -158,6 +158,40 @@ extension VaultStore {
         }
     }
 
+    /// A folder dragged into another folder (`parent`, `""` for the top level), with everything in it. `placement` is where
+    /// it was dropped among that folder's subfolders (`names` as shown, `index` the slot), when it was dropped between them.
+    func moveFolder(_ folder: String, into parent: String, placement: (names: [String], index: Int)? = nil) {
+        guard (folder as NSString).deletingLastPathComponent != parent else { return }       // same level: that is a reorder
+        let name = (folder as NSString).lastPathComponent
+        let selectedFolder = sidebarSelection, selectedNote = noteSelection
+        Task {
+            await editor?.save()             // the open note, which may move or have its links rewritten
+            await refreshIndex()
+            let before = index
+            perform("The folder could not be moved") { root in
+                let result = try FolderMover.move(folder, into: parent, root: root, index: before)
+                var notices: [String] = []
+                if !result.skipped.isEmpty {
+                    notices.append("Moved, but links in these notes could not be updated: "
+                        + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
+                }
+                if before.skippedContentCount > 0 {
+                    notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
+                }
+                return Outcome(id: result.newPath, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
+            } then: { newPath in
+                self.updateState {
+                    $0.movedFolder(from: folder, to: newPath)
+                    if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
+                }
+                if case .folder(let path)? = selectedFolder { self.sidebarSelection = .folder(VaultState.path(path, afterMoving: folder, to: newPath)) }
+                if let note = selectedNote, self.noteSelection == nil || self.noteSelection == note {
+                    self.open(noteID: VaultState.path(note, afterMoving: folder, to: newPath))
+                }
+            }
+        }
+    }
+
     // MARK: Prompts
 
     /// Runs the confirmed prompt with the text the person typed.

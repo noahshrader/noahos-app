@@ -118,4 +118,32 @@ nonisolated enum VaultOperations {
         if let error = coordError ?? failure { throw OperationError.failed("The note could not be renamed: \(error.localizedDescription)") }
         return newID
     }
+
+    /// Moves a folder, with everything in it, into `parent` (`""` is the top of the vault) and returns its new path. Refuses
+    /// to move a folder into itself or its own subfolders, and to replace a folder or note of the same name.
+    static func moveFolder(_ folder: String, into parent: String, root: URL) throws -> String {
+        let name = (folder as NSString).lastPathComponent
+        let newPath = parent.isEmpty ? name : parent + "/" + name
+        if newPath == folder { return folder }
+        if parent == folder || parent.hasPrefix(folder + "/") { throw OperationError.invalidName("A folder can’t be moved into itself.") }
+        let from = root.appendingPathComponent(folder), to = root.appendingPathComponent(newPath)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: from.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw OperationError.notFound(name) }
+        var parentIsDirectory: ObjCBool = true
+        guard parent.isEmpty || (FileManager.default.fileExists(atPath: root.appendingPathComponent(parent).path, isDirectory: &parentIsDirectory) && parentIsDirectory.boolValue)
+        else { throw OperationError.notFound((parent as NSString).lastPathComponent) }
+        if FileManager.default.fileExists(atPath: to.path) { throw OperationError.alreadyExists(name) }
+        var coordError: NSError?
+        var failure: Error?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: from, options: .forMoving, writingItemAt: to, options: .forReplacing, error: &coordError) { src, dst in
+            do {
+                try FileManager.default.moveItem(at: src, to: dst)
+                coordinator.item(at: src, willMoveTo: dst)
+                coordinator.item(at: src, didMoveTo: dst)
+            } catch { failure = error }
+        }
+        if let error = coordError ?? failure { throw OperationError.failed("The folder could not be moved: \(error.localizedDescription)") }
+        return newPath
+    }
 }

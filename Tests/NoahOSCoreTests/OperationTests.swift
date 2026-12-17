@@ -235,3 +235,67 @@ import Foundation
         #expect(try Data(contentsOf: bad) == bytes)
     }
 }
+
+@Suite struct FolderMoveTests {
+    func vault() -> ScratchVault {
+        let v = ScratchVault()
+        v.write("Projects/Alpha/One.md", "to [[Projects/Alpha/Two]] and [[Two]] and [[Alpha/Two]] and self [[Projects/Alpha/One|me]]")
+        v.write("Projects/Alpha/Two.md", "back [[Projects/Alpha/One.md]] out [[Elsewhere]]")
+        v.write("Projects/Alpha/Deep/Three.md", "deep")
+        v.write("Areas/Elsewhere.md", "path [[Projects/Alpha/Two#Head|shown]] bare [[One]] embed ![[Projects/Alpha/Deep/Three]] other [[Areas/Elsewhere]]")
+        v.write("Resources/Other.md", "[[Projects/Alpha/Two]] ```[[Projects/Alpha/Two]]```")
+        v.write("Archive/Old.md", "old")
+        return v
+    }
+
+    @Test func aFolderMovesWithItsNotesAndPathLinksFollow() throws {
+        let v = vault()
+        let result = try FolderMover.move("Projects/Alpha", into: "Areas", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newPath == "Areas/Alpha" && result.skipped.isEmpty)
+        #expect(!v.exists("Projects/Alpha/One.md") && v.exists("Areas/Alpha/One.md") && v.exists("Areas/Alpha/Deep/Three.md"))
+        #expect(result.moves["Projects/Alpha/Deep/Three.md"] == "Areas/Alpha/Deep/Three.md" && result.moves.count == 3)
+        // full paths are updated; bare names and the end of a path still name the note, so they are left alone
+        #expect(v.read("Areas/Alpha/One.md") == "to [[Areas/Alpha/Two]] and [[Two]] and [[Alpha/Two]] and self [[Areas/Alpha/One|me]]")
+        #expect(v.read("Areas/Alpha/Two.md") == "back [[Areas/Alpha/One.md]] out [[Elsewhere]]")
+        #expect(v.read("Areas/Elsewhere.md") == "path [[Areas/Alpha/Two#Head|shown]] bare [[One]] embed ![[Areas/Alpha/Deep/Three]] other [[Areas/Elsewhere]]")
+        #expect(v.read("Resources/Other.md") == "[[Areas/Alpha/Two]] ```[[Projects/Alpha/Two]]```")          // code is not a link
+        #expect(v.read("Archive/Old.md") == "old")
+        #expect(Set(result.rewritten) == ["Areas/Alpha/One.md", "Areas/Alpha/Two.md", "Areas/Elsewhere.md", "Resources/Other.md"])
+        #expect(VaultIndexer.build(root: v.root).backlinks["Areas/Alpha/Two.md"]?.count == 3)                // every link still resolves
+    }
+
+    @Test func aFolderMovesToTheTopOfTheVault() throws {
+        let v = vault()
+        let result = try FolderMover.move("Projects/Alpha", into: "", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newPath == "Alpha" && v.exists("Alpha/Two.md"))
+        #expect(v.read("Resources/Other.md") == "[[Alpha/Two]] ```[[Projects/Alpha/Two]]```")
+    }
+
+    @Test func movesThatCouldLoseDataAreRefused() throws {
+        let v = vault()
+        v.write("Areas/Alpha/Clash.md", "already a folder called Alpha there")
+        let index = VaultIndexer.build(root: v.root)
+        #expect(throws: OperationError.alreadyExists("Alpha")) { try FolderMover.move("Projects/Alpha", into: "Areas", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.move("Projects", into: "Projects/Alpha", root: v.root, index: index) }     // into itself
+        #expect(throws: (any Error).self) { try FolderMover.move("Projects", into: "Projects", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.move("Nope", into: "Areas", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.move("Archive", into: "Missing", root: v.root, index: index) }
+        #expect(v.exists("Projects/Alpha/One.md") && v.read("Resources/Other.md") == "[[Projects/Alpha/Two]] ```[[Projects/Alpha/Two]]```")   // nothing changed
+        #expect(try FolderMover.move("Projects", into: "", root: v.root, index: index).moves.isEmpty)       // already there: nothing to do
+    }
+
+    @Test func stateFollowsAMovedFolder() {
+        var s = VaultState()
+        s.pins = ["Projects/Alpha/One.md", "Archive/Old.md"]
+        s.sortByFolder = ["Projects/Alpha": .title, "Projects/Alpha/Deep": .title, "": .modified]
+        s.folderOrder = ["": ["Projects", "Areas"], "Projects": ["Alpha", "Beta"], "Projects/Alpha": ["Deep"]]
+        s.dailyNote = DailyNoteSettings(folder: "Projects/Alpha/{yyyy}", template: "Projects/Alpha/T.md")
+        s.movedFolder(from: "Projects/Alpha", to: "Areas/Alpha")
+        #expect(s.pins == ["Areas/Alpha/One.md", "Archive/Old.md"])
+        #expect(Set(s.sortByFolder.keys) == ["Areas/Alpha", "Areas/Alpha/Deep", ""])
+        #expect(s.folderOrder["Projects"] == ["Beta"] && s.folderOrder["Areas/Alpha"] == ["Deep"] && s.folderOrder[""] == ["Projects", "Areas"])
+        #expect(s.dailyNote.folder == "Areas/Alpha/{yyyy}" && s.dailyNote.template == "Areas/Alpha/T.md")
+        s.placeFolder("Alpha", in: "Areas", among: ["Zed", "Alpha"], at: 0)
+        #expect(s.folderOrder["Areas"] == ["Alpha", "Zed"])
+    }
+}

@@ -68,6 +68,32 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         folderOrder[parent] = rest
     }
 
+    /// A folder moved from `old` to `new` (its path, with everything below it): pins, per-folder sort and order, and the
+    /// daily note's folder and template follow it. In its old parent's saved order it is gone.
+    mutating func movedFolder(from old: String, to new: String) {
+        func follow(_ path: String) -> String { Self.path(path, afterMoving: old, to: new) }
+        pins = pins.map(follow)
+        sortByFolder = Dictionary(sortByFolder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        folderOrder = Dictionary(folderOrder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        let oldParent = (old as NSString).deletingLastPathComponent
+        folderOrder[oldParent]?.removeAll { $0 == (old as NSString).lastPathComponent }
+        dailyNote.folder = follow(dailyNote.folder)
+        dailyNote.template = dailyNote.template.map(follow)
+    }
+
+    /// `path` after the folder `old` was moved to `new`: itself, or something inside it, moves with it.
+    static func path(_ path: String, afterMoving old: String, to new: String) -> String {
+        path == old ? new : path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path
+    }
+
+    /// `name` takes position `index` among `names` (the folders at one level as shown, without it), and that level's
+    /// order is saved in full.
+    mutating func placeFolder(_ name: String, in parent: String, among names: [String], at index: Int) {
+        var order = names.filter { $0 != name }
+        order.insert(name, at: min(max(index, 0), order.count))
+        folderOrder[parent] = order
+    }
+
     mutating func togglePin(_ id: String) {
         if let i = pins.firstIndex(of: id) { pins.remove(at: i) } else { pins.append(id) }
     }
