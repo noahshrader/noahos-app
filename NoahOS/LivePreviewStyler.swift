@@ -31,6 +31,8 @@ import AppKit
 
     /// The cell of a table that is being edited (the offset of the table's first character and the cell): it is drawn tinted.
     private(set) var activeCell: (table: Int, cell: TableLook.Cell)?
+    /// The property whose value is being edited: its value is not drawn, the text view over it shows it.
+    private(set) var activeProperty: Int?
 
     init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body) }
 
@@ -70,6 +72,8 @@ import AppKit
             guard let o = (i < head ? i : (i >= model.lines.count - tail ? i - delta : nil)) else { continue }
             if oldLooks[o] != newLooks[i] { dirty.insert(i) }
         }
+        // the properties are drawn from the first line, which is not edited when a property is added or taken out below it
+        if old.properties != model.properties, let block = model.properties { dirty.insert(block.lines.lowerBound) }
         dirty.formUnion(lines(touching: edited))
         dirty.formUnion(lines(touching: new))
         // where the caret was, as lines of the new text: lines before the change are unmoved, lines after it have shifted
@@ -138,11 +142,14 @@ import AppKit
         return model.restingCaret(model.lines[fold.section.upperBound].range.location, from: caret)
     }
 
-    /// The embedded pictures and cards are made again: the text's width changed, or the files in the vault did.
+    /// The embedded pictures and cards, the tables and the properties are made again: the text's width changed, or the files in the
+    /// vault did.
     func restyleEmbeds(in storage: NSTextStorage) {
-        let before = model.objectLines
+        var dirty = model.objectLines
         model.objectLines = objectLines(of: model)
-        apply(to: before.union(model.objectLines), in: storage)
+        dirty.formUnion(model.objectLines)
+        if let block = model.properties { dirty.formUnion(block.lines) }
+        apply(to: dirty, in: storage)
     }
 
     /// A cell is being edited, or no longer is: its table is drawn again.
@@ -151,6 +158,13 @@ import AppKit
         activeCell = new
         let starts = Set([old?.table, new?.table].compactMap { $0 })
         apply(to: Set(model.tables.filter { starts.contains($0.range.location) }.map(\.lines.lowerBound)), in: storage)
+    }
+
+    /// A property is being edited, or no longer is: the properties are drawn again.
+    func setActiveProperty(_ new: Int?, in storage: NSTextStorage) {
+        guard new != activeProperty else { return }
+        activeProperty = new
+        if let block = model.properties { apply(to: Set(block.lines), in: storage) }
     }
 
     private func parsed(_ text: String) -> LivePreviewModel {
@@ -233,6 +247,11 @@ import AppKit
         if hiddenLines.contains(index) { collapse(whole, toHeight: 0.01, in: storage); return }   // folded away: no height, nothing drawn
         if model.isHiddenFence(index) {   // a code fence: not its text but the padding of the box, which it is the top or the bottom of
             collapse(whole, toHeight: typography.codeBlockPadding + typography.codeBlockMargin, decoration: PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography), in: storage)
+            return
+        }
+
+        if let block = model.properties, block.lines.contains(index), columnWidth > 0 {   // as written until the text's width is known
+            styleProperties(block, line: index, whole: whole, in: storage)
             return
         }
 
@@ -393,6 +412,14 @@ import AppKit
         let editing = activeCell.flatMap { $0.table == table.range.location ? $0.cell : nil }
         let look = TableLook(table.table, width: columnWidth, typography: typography, activeCell: editing)
         collapse(whole, toHeight: look.size.height + typography.tableGap, decoration: PreviewDecoration(.table(look, isSelected: selected && editing == nil), typography: typography), in: storage)
+    }
+
+    /// The properties are drawn from the first line of the frontmatter, which is as tall as the box; the lines under it have no height
+    /// and show nothing.
+    private func styleProperties(_ block: PropertiesBlock, line index: Int, whole: NSRange, in storage: NSTextStorage) {
+        guard index == block.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
+        let look = PropertiesLook(block.properties, width: columnWidth, typography: typography, editing: activeProperty)
+        collapse(whole, toHeight: look.size.height + typography.tableGap, decoration: PreviewDecoration(.properties(look), typography: typography), in: storage)
     }
 
     // MARK: Helpers

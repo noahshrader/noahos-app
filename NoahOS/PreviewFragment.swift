@@ -19,6 +19,9 @@ final class PreviewDecoration: NSObject {
         case embed(EmbedLook, isSelected: Bool)
         /// The first line of a Markdown table: the table is drawn in the room the line leaves, and the lines under it are hidden.
         case table(TableLook, isSelected: Bool)
+        /// The first line of the note's frontmatter, when it is shown as properties: they are drawn in the room the line leaves, and the
+        /// lines under it are hidden.
+        case properties(PropertiesLook)
     }
 
     static let key = NSAttributedString.Key("noahos.previewDecoration")
@@ -101,8 +104,19 @@ final class PreviewFragment: NSTextLayoutFragment {
         tableLook.map { CGRect(origin: objectOrigin, size: $0.size) }
     }
 
-    /// What this fragment shows in the room above its text: a picture, a card or a table.
-    var objectRect: CGRect? { embedRect ?? tableRect }
+    /// The properties this fragment draws, if it is the first line of them.
+    var propertiesLook: PropertiesLook? {
+        guard let d = decoration, case .properties(let look) = d.kind else { return nil }
+        return look
+    }
+
+    /// The properties box, relative to the fragment: reaching a little past the text on each side, as a code block's box does.
+    var propertiesRect: CGRect? {
+        propertiesLook.map { CGRect(origin: CGPoint(x: objectOrigin.x - PropertiesLook.overhang, y: objectOrigin.y), size: $0.size) }
+    }
+
+    /// What this fragment shows in the room above its text: a picture, a card, a table or the properties.
+    var objectRect: CGRect? { embedRect ?? tableRect ?? propertiesRect }
 
     /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
     var chevronRect: CGRect? {
@@ -154,6 +168,8 @@ final class PreviewFragment: NSTextLayoutFragment {
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .table(let look, let isSelected):
             if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
+        case .properties(let look):
+            if let rect = propertiesRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY)) }
         case .quote(let depth):
             NSColor.controlAccentColor.setFill()
             for level in 0..<depth {

@@ -147,8 +147,8 @@ final class TableLook {
     }
 }
 
-/// A cell's text laid out by TextKit 2 in a column `width` wide, and drawn.
-private final class CellText {
+/// Text laid out by TextKit 2 in a column `width` wide, and drawn: a table's cell, a property's name or value.
+final class CellText {
     private let content = NSTextContentStorage()
     private let layout = NSTextLayoutManager()
 
