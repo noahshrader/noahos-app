@@ -50,12 +50,15 @@ final class PreviewFragment: NSTextLayoutFragment {
 
     /// Where the middle of a bullet or checkbox goes, relative to the fragment: level with the middle of the text's lower-case
     /// letters. The line is taller than its text (see `Typography.lineHeight`) and the text sits at its bottom, so the middle of the
-    /// line is too high.
-    private var markerMidY: CGFloat {
+    /// line is too high. The baseline is worked out from the role's font and not read from the line's glyphs: a list item with
+    /// nothing after its marker has only hidden characters on it, and TextKit puts their baseline at the line's very bottom, which
+    /// would put the marker lower until the first letter is typed. Not private: `-devMarkers` reads it.
+    var markerMidY: CGFloat {
         guard let line = textLineFragments.first, let d = decoration else { return firstLine.midY }
         var role = Typography.Role.body
         if case .heading(let level, _, _) = d.kind { role = .heading(level) }
-        return line.typographicBounds.minY + line.glyphOrigin.y - d.typography.size(role) * 0.35
+        let baseline = (line.typographicBounds.maxY + d.typography.nsFont(role).descender).rounded()
+        return baseline - d.typography.size(role) * 0.35
     }
 
     /// TextKit 2 trims a fragment's frame to its text, so the frame does not start at the container's left edge. This is
