@@ -36,6 +36,7 @@ struct SidebarView: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)         // the window's own surface shows through
+            .background(SidebarDropGuard())
         }
     }
 }

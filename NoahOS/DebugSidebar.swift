@@ -68,6 +68,23 @@ extension VaultStore {
             let taken = moveFolder("Projects", into: "Projects/Beta")
             try? await Task.sleep(for: .milliseconds(500))
             check("a folder is never moved into itself: it is refused and nothing moves", !taken && pendingFolderMove == nil && exists("Projects/Beta/b.md") && !exists("Projects/Beta/Projects"))
+
+            // dropped just under a folder that shows nothing below it, which AppKit offers as its first child (see `SidebarDropGuard`)
+            @MainActor func row(_ path: String) async -> Int { await rows().first { $0.item == path }?.row ?? -1 }
+            let resources = await row("Resources"), alpha = await row("Alpha")
+            let beside = await outline.simulateDrop(row: resources, onto: alpha, childIndex: 0)
+            _ = await s.wait(3) { folderTree.map(\.name) == ["Alpha", "Resources", "Areas", "Projects"] }
+            check("a drop just under a folder with none inside puts it below that folder", beside && folderTree.map(\.name) == ["Alpha", "Resources", "Areas", "Projects"])
+            try? await Task.sleep(for: .milliseconds(500))   // the rows settle into the new order
+            outline.collapseItem(outline.item(atRow: await row("Areas")))
+            try? await Task.sleep(for: .milliseconds(500))
+            let from = await row("Alpha"), under = await row("Areas")
+            let below = await outline.simulateDrop(row: from, onto: under, childIndex: 0)
+            _ = await s.wait(3) { folderTree.map(\.name) == ["Resources", "Areas", "Alpha", "Projects"] }
+            check("and so does one just under a closed folder", below && folderTree.map(\.name) == ["Resources", "Areas", "Alpha", "Projects"])
+            try? await Task.sleep(for: .milliseconds(500))
+            let moved = await outline.simulateDrop(row: await row("Alpha"), onto: await row("Resources"), childIndex: NSOutlineViewDropOnItemIndex)
+            check("a drop on a folder still moves it inside", await s.wait(10) { exists("Resources/Alpha/a.md") } && moved)
             s.finish()
         }
     }
