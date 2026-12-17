@@ -45,6 +45,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devMarkers") { runMarkerScenario(); return }
         if CommandLine.arguments.contains("-devEmbeds") { runEmbedScenario(); return }
         if CommandLine.arguments.contains("-devClicks") { runClickScenario(); return }
+        if CommandLine.arguments.contains("-devTags") { runTagScenario(); return }
         if CommandLine.arguments.contains("-devBottom") { runBottomScenario(); return }
         if CommandLine.arguments.contains("-devTables") { runTablesScenario(); return }
         if CommandLine.arguments.contains("-devHitTest") { runHitTestScenario(); return }

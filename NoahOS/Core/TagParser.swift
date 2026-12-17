@@ -1,7 +1,8 @@
 import Foundation
 
 nonisolated enum TagParser {
-    private static let inline = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}_#/&\\])#([\p{L}\p{N}_\-/]*\p{L}[\p{L}\p{N}_\-/]*)"#)
+    /// An inline `#tag`, its name in group 1. The live preview finds tags with this too, so what is drawn as a tag is what the sidebar lists.
+    static let inline = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}_#/&\\])#([\p{L}\p{N}_\-/]*\p{L}[\p{L}\p{N}_\-/]*)"#)
     /// `[[Note#Heading]]` and `[text](#anchor)`: a `#` inside a link target is not a tag
     private static let linkTarget = try! NSRegularExpression(pattern: #"\[\[[^\]\n]*\]\]|\]\([^)\n]*\)"#)
 

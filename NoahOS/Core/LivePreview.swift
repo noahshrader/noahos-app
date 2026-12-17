@@ -12,6 +12,8 @@ nonisolated struct PreviewInline: Equatable, Sendable {
         /// `![[file]]` or `![alt](file)`. `width` is the width it asks for (`![[a.png|300]]`, `![alt|300](a.png)`), in points.
         /// A line of nothing else is shown as the file itself (`PreviewLine.soleEmbed`), anything else as written.
         case embed(EmbedRef, width: Int?)
+        /// `#tag`: the whole of it, `#` included, is what shows.
+        case tag
     }
 
     /// How an element's markers show. Formatting never shows its Markdown; a link's address is the one exception,
@@ -19,7 +21,7 @@ nonisolated struct PreviewInline: Equatable, Sendable {
     enum MarkerDisplay: Sendable {
         case hidden                      // emphasis, strike, highlight, code
         case revealedByCaret             // links: shown while the caret is in or against the link
-        case shown                       // embeds
+        case shown                       // embeds and tags
     }
 
     let kind: Kind
@@ -30,7 +32,7 @@ nonisolated struct PreviewInline: Equatable, Sendable {
         switch kind {
         case .bold, .italic, .boldItalic, .strike, .highlight, .code: .hidden
         case .wikiLink, .link: .revealedByCaret
-        case .embed: .shown
+        case .embed, .tag: .shown
         }
     }
 
@@ -524,6 +526,13 @@ nonisolated struct LivePreviewModel: Sendable {
         emphasis(italic, .italic, marker: 1)
         emphasis(strike, .strike, marker: 2)
         emphasis(highlight, .highlight, marker: 2)
+        // A tag is where nothing else already is: not in code, and not in the address or the name of a link (`[[#Heading]]`, `](#anchor)`).
+        let linkLike = byLine.values.joined().filter { inline in
+            switch inline.kind { case .code, .wikiLink, .link, .embed: true; case .bold, .italic, .boldItalic, .strike, .highlight, .tag: false }
+        }
+        for m in TagParser.inline.matches(in: text, range: full) where !linkLike.contains(where: { NSIntersectionRange($0.range, m.range).length > 0 }) {
+            offer(PreviewInline(kind: .tag, range: m.range, content: m.range))
+        }
 
         for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
         return LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables)

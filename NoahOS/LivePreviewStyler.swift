@@ -355,6 +355,10 @@ import AppKit
             if let url = WikiLinkURL.make(target: target, heading: heading) { storage.addAttribute(.link, value: url, range: inline.content) }
         case .link(let href):
             if let url = Self.url(forHref: href) { storage.addAttribute(.link, value: url, range: inline.content) }
+        case .tag:
+            // Typing a tag only makes it one when it is ended: with a space, or by moving on. Until then it is plain text.
+            let isBeingTyped = selection.length == 0 && selection.location == NSMaxRange(inline.range) && NSMaxRange(inline.range) == NSMaxRange(line.range)
+            if !isBeingTyped { storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: inline.range) }
         case .embed:
             storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)   // as written: not the sole thing on its line, or not a file
         }

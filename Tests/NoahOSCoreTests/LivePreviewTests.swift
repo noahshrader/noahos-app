@@ -526,3 +526,30 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(try VaultOperations.importAttachment(from: outside.root.appendingPathComponent("a [b] | c#d^e.png"), root: v.root) == "_attachments/a -b- - c-d-e.png")
     }
 }
+
+@Suite struct PreviewTagTests {
+    private func tags(_ text: String) -> [String] {
+        LivePreviewModel.parse(text).lines.flatMap(\.inlines).filter { $0.kind == .tag }.map { slice(text, $0.range) }
+    }
+
+    @Test func aTagIsTheHashAndItsName() {
+        #expect(tags("plan #ideas/2026 and #to-do, then #café.") == ["#ideas/2026", "#to-do", "#café"])
+        #expect(tags("#start of a line") == ["#start"])
+        #expect(tags("- a list item #tagged\n> a quote #quoted\n## Heading #inheading") == ["#tagged", "#quoted", "#inheading"])
+        #expect(tags("**bold #inside**") == ["#inside"])
+    }
+
+    @Test func thingsThatAreNotTags() {
+        #expect(tags("# Heading\n#123 and # alone and C# and a#b and ##double and 100%#1").isEmpty)
+        #expect(tags("`#in code`\n```\n#in fence\n```").isEmpty)
+        #expect(tags("see [[Note#Heading]] and [[#Heading]] and [text](#anchor) and ![[pic#1.png]]").isEmpty)
+        #expect(tags("---\ntags: [a]\n---\n#after").count == 1)
+        #expect(tags("---\n# not #a tag here\n---\n").isEmpty)
+    }
+
+    @Test func theEditorSeesTheTagsTheSidebarListsAndNoOthers() {
+        let text = "---\ntags: [front]\n---\n#one text #Two `#code` [[#Link]] [x](#anchor)\n- #three\n```\n#four\n```\n"
+        let drawn = Set(tags(text).map { String($0.dropFirst()).lowercased() })
+        #expect(drawn == Set(TagParser.tags(in: text)).subtracting(["front"]))
+    }
+}
