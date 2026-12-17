@@ -21,6 +21,42 @@ nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
     var count: Int                // notes in this folder and below
 }
 
+nonisolated extension FolderNode {
+    /// This folder and everything below it, at `path`.
+    func relocated(to path: String) -> FolderNode {
+        FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: path + "/" + $0.name) }, count: count)
+    }
+}
+
+nonisolated extension Array where Element == FolderNode {
+    /// The tree as it will be once `folder` has moved into `parent` (`""` is the top level): used to show a move at once,
+    /// before the disk and the index have caught up. Note counts follow, and the folder keeps the identity it will have.
+    func moving(_ folder: String, into parent: String) -> [FolderNode] {
+        func find(_ nodes: [FolderNode]) -> FolderNode? {
+            for node in nodes { if node.id == folder { return node }; if let found = node.children.flatMap(find) { return found } }
+            return nil
+        }
+        guard let node = find(self) else { return self }
+        let newPath = parent.isEmpty ? node.name : parent + "/" + node.name
+        guard newPath != folder, parent != folder, !parent.hasPrefix(folder + "/") else { return self }   // not a move, or into itself
+        let moved = node.relocated(to: newPath)
+        func rebuild(_ nodes: [FolderNode], level: String) -> [FolderNode] {
+            var result: [FolderNode] = nodes.compactMap { original in
+                guard original.id != folder else { return nil }
+                var n = original
+                if folder.hasPrefix(n.id + "/") { n.count -= moved.count }
+                if parent.hasPrefix(n.id + "/") || parent == n.id { n.count += moved.count }
+                let kids = rebuild(n.children ?? [], level: n.id)
+                n.children = kids.isEmpty ? nil : kids
+                return n.count > 0 ? n : nil
+            }
+            if level == parent { result.append(moved) }
+            return result
+        }
+        return rebuild(self, level: "")
+    }
+}
+
 nonisolated struct TagCount: Identifiable, Hashable, Sendable {
     var id: String { name }
     let name: String

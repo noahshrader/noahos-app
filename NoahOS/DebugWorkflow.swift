@@ -34,11 +34,13 @@ extension VaultStore {
             sidebarSelection = .folder("Meetings")
             togglePin(pinned)
             check("a pin is listed first", await wait(5) { noteGroups.first?.title == "Pinned" && noteGroups.first?.notes.map(\.id) == [pinned] })
+            flushState()
             check("the pin is saved in the vault", file(".noahos/state.json")?.contains(pinned) == true)
             sort = .title
             sidebarSelection = .folder("Projects")
             check("another folder keeps its own sort", sort == .modified)
             sidebarSelection = .folder("Meetings")
+            flushState()
             check("a folder remembers its sort", sort == .title && (try? VaultStateFile.load(from: root))?.state.sort(forFolder: "Meetings") == .title)
             togglePin(pinned)
             check("unpinning removes the section", await wait(5) { noteGroups.first?.title != "Pinned" })

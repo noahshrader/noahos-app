@@ -161,9 +161,10 @@ extension VaultStore {
     /// A folder dragged into another folder (`parent`, `""` for the top level), with everything in it. `placement` is where
     /// it was dropped among that folder's subfolders (`names` as shown, `index` the slot), when it was dropped between them.
     func moveFolder(_ folder: String, into parent: String, placement: (names: [String], index: Int)? = nil) {
-        guard (folder as NSString).deletingLastPathComponent != parent else { return }       // same level: that is a reorder
+        guard (folder as NSString).deletingLastPathComponent != parent, pendingFolderMove == nil else { return }   // same level: that is a reorder
         let name = (folder as NSString).lastPathComponent
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
+        pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
         Task {
             await editor?.save()             // the open note, which may move or have its links rewritten
             await refreshIndex()
@@ -188,7 +189,7 @@ extension VaultStore {
                 if let note = selectedNote, self.noteSelection == nil || self.noteSelection == note {
                     self.open(noteID: VaultState.path(note, afterMoving: folder, to: newPath))
                 }
-            }
+            } finally: { self.pendingFolderMove = nil }
         }
     }
 
@@ -212,9 +213,11 @@ extension VaultStore {
 
     /// Runs file work off the main actor, waits for the index to see it, then continues with the result. A failure is
     /// shown to the person, with the reason.
-    private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome, then next: @escaping (String) -> Void) {
-        guard let root = vaultURL else { return }
+    private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome, then next: @escaping (String) -> Void,
+                         finally done: @escaping () -> Void = {}) {
+        guard let root = vaultURL else { done(); return }
         Task {
+            defer { done() }
             do {
                 let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
                 await refreshIndex()
@@ -225,4 +228,14 @@ extension VaultStore {
             }
         }
     }
+}
+
+/// A folder move that has been asked for and is being carried out.
+struct PendingFolderMove: Equatable {
+    struct Placement: Equatable { let names: [String]; let index: Int }
+    let folder: String
+    let parent: String
+    let placement: Placement?
+    var name: String { (folder as NSString).lastPathComponent }
+    var newPath: String { parent.isEmpty ? name : parent + "/" + name }
 }

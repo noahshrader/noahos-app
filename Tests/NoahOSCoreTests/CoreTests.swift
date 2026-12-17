@@ -271,6 +271,21 @@ import CryptoKit
         #expect(run(Formatting.toggle(.heading(2), in: "## title", selection: c), on: "## title") == "title")
     }
 
+    @Test func theTreeShowsAMoveBeforeTheDiskHasIt() {
+        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
+        let inB = tree.moving("A/x", into: "B")
+        #expect(inB.map(\.id) == ["A", "B", "C"])
+        #expect(inB[0].count == 1 && inB[0].children?.map(\.id) == ["A/y"])                       // A lost the two notes of x
+        #expect(inB[1].count == 3 && inB[1].children?.map(\.id) == ["B/x"] && inB[1].children?[0].children?.map(\.id) == ["B/x/deep"])
+        let top = tree.moving("A/y", into: "")
+        #expect(top.map(\.id) == ["A", "B", "C", "y"] && top[0].count == 2)
+        let emptied = tree.moving("A/x", into: "C").moving("A/y", into: "C")
+        #expect(emptied.map(\.id) == ["B", "C"])                                                      // a folder left with no notes is gone, as in the index
+        #expect(tree.moving("A", into: "A/x") == tree)                                              // into itself: no change
+        #expect(tree.moving("nope", into: "B") == tree && tree.moving("B", into: "") == tree)
+        #expect(tree.moving("C", into: "B")[1].children?.map(\.id) == ["B/C"] && tree.moving("C", into: "B").count == 2)
+    }
+
     @Test func folderOrderFollowsTheDragAndUnlistedFoldersComeLast() {
         let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1])
         var state = VaultState()

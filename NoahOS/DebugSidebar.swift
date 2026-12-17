@@ -48,6 +48,7 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(500))
             let reordered = await rows().map(\.item)
             check("a saved order changes the order shown", reordered == ["All Notes", "Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
+            flushState()
             check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
                   && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
 
@@ -70,6 +71,33 @@ extension VaultStore {
             s.finish()
         }
     }
+
+    /// `-devMoveTiming <folder> <into>` (with `-devVault` on a disposable copy of a real vault): how long a move takes from the
+    /// drop to the end, and the longest the main thread was unresponsive meanwhile.
+    func runMoveTimingScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            let args = CommandLine.arguments
+            guard let at = args.firstIndex(of: "-devMoveTiming"), at + 2 < args.count else { s.finish() }
+            let folder = args[at + 1], parent = args[at + 2] == "-" ? "" : args[at + 2]
+            _ = await s.wait(60) { !index.folders.isEmpty && !isIndexing }
+            var worstGap = 0.0, running = true
+            let watchdog = Task { @MainActor in
+                var last = Date()
+                while running { try? await Task.sleep(for: .milliseconds(5)); worstGap = max(worstGap, Date().timeIntervalSince(last) - 0.005); last = Date() }
+            }
+            let start = Date()
+            moveFolder(folder, into: parent)
+            let shownAt = Date().timeIntervalSince(start)
+            _ = await s.wait(120) { pendingFolderMove == nil }
+            let total = Date().timeIntervalSince(start)
+            running = false; watchdog.cancel()
+            check(s, "moved \(folder) into \(parent.isEmpty ? "top" : parent) with \(index.notes.count) notes: tree updated in \(Int(shownAt * 1000)) ms, done in \(Int(total * 1000)) ms, longest main-thread stall \(Int(worstGap * 1000)) ms", true)
+            s.finish()
+        }
+    }
+
+    private func check(_ s: Scenario, _ name: String, _ ok: Bool) { s.check(name, ok) }
 
     private static func outlineViews(in view: NSView) -> [NSOutlineView] {
         (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlineViews(in:))

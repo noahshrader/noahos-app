@@ -15,7 +15,7 @@ struct SidebarView: View {
             Section {
                 FolderRows(folders: store.folderTree, parent: "")
             } header: {
-                Text("Folders").dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: "") }   // out to the top level
+                FoldersHeader()
             }
 
             if !store.index.tags.isEmpty {
@@ -70,24 +70,12 @@ private struct FolderRows: View {
     var body: some View {
         ForEach(folders) { folder in
             if let children = folder.children {
-                DisclosureGroup { FolderRows(folders: children, parent: folder.id) } label: { row(folder) }
+                DisclosureGroup { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder) }
             } else {
-                row(folder)
+                FolderRow(folder: folder)
             }
         }
         .dropDestination(for: FolderDrag.self) { drags, offset in place(drags, at: offset) }
-    }
-
-    private func row(_ folder: FolderNode) -> some View {
-        Label(folder.name, systemImage: "folder")
-            .badge(folder.count)
-            .tag(SidebarItem.folder(folder.id))
-            .draggable(FolderDrag(path: folder.id))
-            .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) }
-            .contextMenu {
-                Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
-                Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
-            }
     }
 
     /// Dropped between this level's folders, at slot `offset`: reordered if it came from this level, else moved here.
@@ -99,5 +87,53 @@ private struct FolderRows: View {
         } else {
             store.moveFolder(path, into: parent, placement: (names: names, index: offset))
         }
+    }
+}
+
+/// What a folder being dragged over shows: the drop target is outlined and tinted, so it is plain the folder will go
+/// inside it.
+private struct DropTarget: ViewModifier {
+    let isTargeted: Bool
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, 2).padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(isTargeted ? 0.25 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(isTargeted ? 0.9 : 0), lineWidth: 1.5))
+            .padding(.vertical, -2).padding(.horizontal, -4)
+            .animation(.easeOut(duration: 0.12), value: isTargeted)
+    }
+}
+
+private struct FolderRow: View {
+    @Environment(VaultStore.self) private var store
+    let folder: FolderNode
+    @State private var isTargeted = false
+
+    var body: some View {
+        let isMoving = store.pendingFolderMove?.newPath == folder.id
+        Label(folder.name, systemImage: "folder")
+            .badge(folder.count)
+            .opacity(isMoving ? 0.5 : 1)
+            .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
+            .modifier(DropTarget(isTargeted: isTargeted))
+            .tag(SidebarItem.folder(folder.id))
+            .draggable(FolderDrag(path: folder.id))
+            .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
+            .contextMenu {
+                Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
+                Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
+            }
+    }
+}
+
+/// The "Folders" heading: a folder dropped on it goes to the top level.
+private struct FoldersHeader: View {
+    @Environment(VaultStore.self) private var store
+    @State private var isTargeted = false
+
+    var body: some View {
+        Text("Folders")
+            .modifier(DropTarget(isTargeted: isTargeted))
+            .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: "") } isTargeted: { isTargeted = $0 }
     }
 }

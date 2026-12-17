@@ -24,6 +24,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         if CommandLine.arguments.contains("-devPreview") { runPreviewScenario(); return }
         if CommandLine.arguments.contains("-devSidebar") { runSidebarScenario(); return }
+        if CommandLine.arguments.contains("-devMoveTiming") { runMoveTimingScenario(); return }
         guard CommandLine.arguments.contains("-devScenario") else { return }
         Task { @MainActor in
             let scenario = Scenario()

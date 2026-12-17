@@ -140,6 +140,25 @@ nonisolated enum VaultStateFile {
     }
 }
 
+/// Writes the state file off the main thread, in order, and only the newest state when several changes come at once.
+/// File coordination can wait on other processes (iCloud, Finder), which must never stall the interface. `flush` waits
+/// for what is queued, for when the app quits.
+nonisolated final class VaultStateWriter: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "VaultStateWriter", qos: .utility)
+    private let lock = NSLock()
+    private var pending: (state: VaultState, root: URL)?
+
+    func save(_ state: VaultState, to root: URL, onFailure: @escaping @Sendable (Error) -> Void) {
+        lock.withLock { pending = (state, root) }
+        queue.async { [self] in
+            guard let job = lock.withLock({ defer { pending = nil }; return pending }) else { return }   // a newer save already took it
+            do { try VaultStateFile.save(job.state, to: job.root) } catch { onFailure(error) }
+        }
+    }
+
+    func flush() { queue.sync {} }
+}
+
 nonisolated enum DailyNote {
     /// `2026-12-16`
     static func name(for date: Date, calendar: Calendar = .current) -> String {

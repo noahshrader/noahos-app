@@ -299,3 +299,31 @@ import Foundation
         #expect(s.folderOrder["Areas"] == ["Alpha", "Zed"])
     }
 }
+
+@Suite struct StateWriterTests {
+    @Test func savesOffTheCallerAndTheNewestStateWins() throws {
+        let v = ScratchVault()
+        let writer = VaultStateWriter()
+        for i in 0..<50 {
+            var s = VaultState(); s.pins = ["note \(i).md"]
+            writer.save(s, to: v.root) { _ in Issue.record("the save failed") }
+        }
+        writer.flush()                                                                      // everything queued is in the file now
+        #expect(try VaultStateFile.load(from: v.root).state.pins == ["note 49.md"])
+    }
+
+    @Test func aFailedSaveIsReported() throws {
+        let writer = VaultStateWriter()
+        let missing = URL(fileURLWithPath: "/dev/null/not-a-folder")
+        let failed = LockedFlag()
+        writer.save(VaultState(), to: missing) { _ in failed.set() }
+        writer.flush()
+        #expect(failed.value)
+    }
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock(); private var flag = false
+    func set() { lock.withLock { flag = true } }
+    var value: Bool { lock.withLock { flag } }
+}

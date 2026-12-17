@@ -39,6 +39,7 @@ enum SidebarItem: Hashable {
     @ObservationIgnored private var searchHits: [SearchHit] = []
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
+    @ObservationIgnored private let stateWriter = VaultStateWriter()
     /// Set just before selecting a note: what its editor should do once the text is shown.
     @ObservationIgnored var pendingHeading: String?
     @ObservationIgnored var focusNextEditor = false
@@ -50,7 +51,7 @@ enum SidebarItem: Hashable {
     init() {
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.editor?.flush() }
+            MainActor.assumeIsolated { self?.editor?.flush(); self?.flushState() }
         }
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let editor = self?.editor { Task { await editor.save() } } }   // leaving for another app: persist now
@@ -194,6 +195,9 @@ enum SidebarItem: Hashable {
     // MARK: Sorting, pins and search
 
     /// Folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
+    /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
+    var pendingFolderMove: PendingFolderMove?
+
     private var sortKey: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
 
     var sort: NoteSort {
@@ -235,7 +239,11 @@ enum SidebarItem: Hashable {
 
     // MARK: App-owned state
 
+    /// Waits until every settings change made so far is in the file (quitting, and a scenario that reads the file back).
+    func flushState() { stateWriter.flush() }
+
     private func loadState(from root: URL) {
+        flushState()                      // a change still on its way to the file would otherwise be read back as old
         stateCanSave = false
         do {
             let (loaded, recovered) = try VaultStateFile.load(from: root)
@@ -250,15 +258,23 @@ enum SidebarItem: Hashable {
 
     private func saveState() {
         guard stateCanSave, let root = vaultURL else { return }
-        do { try VaultStateFile.save(state, to: root) }
-        catch { errorMessage = "The app’s settings for this vault could not be saved: \(error.localizedDescription)" }
+        stateWriter.save(state, to: root) { [weak self] error in
+            Task { @MainActor in self?.errorMessage = "The app’s settings for this vault could not be saved: \(error.localizedDescription)" }
+        }
     }
 
     /// Changes the settings and saves them.
     func updateState(_ change: (inout VaultState) -> Void) { var s = state; change(&s); state = s }
 
-    /// The sidebar's folder tree, in the order the person dragged it into.
-    var folderTree: [FolderNode] { state.ordered(index.folders) }
+    /// The sidebar's folder tree, in the order the person dragged it into, and with a move that is still being made already
+    /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up).
+    var folderTree: [FolderNode] {
+        guard let move = pendingFolderMove else { return state.ordered(index.folders) }
+        var shown = state
+        shown.movedFolder(from: move.folder, to: move.newPath)
+        if let place = move.placement { shown.placeFolder(move.name, in: move.parent, among: place.names, at: place.index) }
+        return shown.ordered(index.folders.moving(move.folder, into: move.parent))
+    }
 
     func moveFolders(in parent: String, names: [String], from source: IndexSet, to destination: Int) {
         updateState { $0.moveFolders(in: parent, names: names, from: source, to: destination) }
