@@ -237,7 +237,7 @@ nonisolated struct LivePreviewModel: Sendable {
     private func deletion(of index: Int, line: PreviewLine, caret: Int, in text: String) -> TextEdit? {
         var victim = index, redirected = false
         for inline in line.hiddenMarkerInlines {
-            if inline.leadingMarker.length > 0, NSLocationInRange(victim, inline.leadingMarker) { victim = inline.content.location; redirected = true }
+            if NSLocationInRange(victim, inline.leadingMarker) { victim = inline.content.location; redirected = true }
             else if NSLocationInRange(victim, inline.trailingMarker) { victim = NSMaxRange(inline.content) - 1; redirected = true }
         }
         let character = (text as NSString).rangeOfComposedCharacterSequence(at: victim)
