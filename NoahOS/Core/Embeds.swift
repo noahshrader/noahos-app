@@ -19,7 +19,18 @@ nonisolated struct ResolvedEmbed: Identifiable, Hashable, Sendable {
 }
 
 nonisolated enum EmbedFinder {
-    private static let markdown = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\(([^)\n]+)\)"#)
+    /// `![alt](target)`: group 1 is the alt text, group 2 the target.
+    static let markdown = try! NSRegularExpression(pattern: #"!\[([^\]\n]*)\]\(([^)\n]+)\)"#)
+
+    /// The path a markdown image's target names: without `<…>`, a title or percent-encoding. `nil` for a web image, which is
+    /// never fetched.
+    static func markdownTarget(_ written: String) -> String? {
+        var t = written.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("<"), let end = t.firstIndex(of: ">") { t = String(t[t.index(after: t.startIndex)..<end]) }
+        else if let q = t.range(of: " \"") { t = String(t[..<q.lowerBound]) }
+        if t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://") || t.hasPrefix("data:") { return nil }
+        return t.removingPercentEncoding ?? t
+    }
 
     /// Extensions treated as attachments even when the vault has none of that kind yet (so a missing image is reported, not dropped).
     static let commonMediaExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "pdf", "mp4", "mov", "mp3", "m4a", "wav"]
@@ -49,12 +60,7 @@ nonisolated enum EmbedFinder {
             hits.append((link.range.location, EmbedRef(raw: link.target, kind: .wiki)))
         }
         for m in markdown.matches(in: text, range: full) {
-            var t = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix("<"), let end = t.firstIndex(of: ">") { t = String(t[t.index(after: t.startIndex)..<end]) }
-            else if let q = t.range(of: " \"") { t = String(t[..<q.lowerBound]) }
-            if t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://") || t.hasPrefix("data:") { continue }
-            t = t.removingPercentEncoding ?? t
-            guard isAttachment(t, vaultExtensions: vaultExtensions) else { continue }
+            guard let t = markdownTarget(ns.substring(with: m.range(at: 2))), isAttachment(t, vaultExtensions: vaultExtensions) else { continue }
             hits.append((m.range.location, EmbedRef(raw: t, kind: .markdown)))
         }
         var seen = Set<EmbedRef>()

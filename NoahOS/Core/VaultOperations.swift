@@ -54,6 +54,44 @@ nonisolated enum VaultOperations {
         throw OperationError.alreadyExists(name)
     }
 
+    /// Where a vault keeps the files its notes embed.
+    static let attachmentFolder = "_attachments"
+
+    /// Copies a file into the vault's attachments folder (made if need be) and returns its path there. Nothing is overwritten:
+    /// a name that is taken becomes “name 2.ext”, “name 3.ext”… unless the file there is this very file, which is used as it
+    /// is, so the same picture dropped twice is kept once. The name is made fit to write in a `[[link]]`. The copy is
+    /// coordinated, so a file that is still in iCloud is downloaded first.
+    static func importAttachment(from source: URL, root: URL) throws -> String {
+        let folder = root.appendingPathComponent(attachmentFolder)
+        let ext = source.pathExtension
+        let stem = linkSafe(source.deletingPathExtension().lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for n in 1...200 {
+                let name = (n == 1 ? stem : "\(stem) \(n)") + (ext.isEmpty ? "" : "." + ext)
+                let target = folder.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: target.path) {
+                    if FileManager.default.contentsEqual(atPath: source.path, andPath: target.path) { return attachmentFolder + "/" + name }
+                    continue
+                }
+                var failure: Error?
+                var coordination: NSError?
+                NSFileCoordinator().coordinate(readingItemAt: source, options: [], writingItemAt: target, options: .forReplacing, error: &coordination) { read, write in
+                    do { try FileManager.default.copyItem(at: read, to: write) } catch { failure = error }
+                }
+                if let error = failure ?? coordination { throw error }
+                return attachmentFolder + "/" + name
+            }
+        } catch { throw OperationError.failed("“\(source.lastPathComponent)” could not be added: \(error.localizedDescription)") }
+        throw OperationError.alreadyExists(source.lastPathComponent)
+    }
+
+    /// A file name without what would break a `[[link]]` to it (`[ ] | # ^`) or a path (`/ \ :`).
+    private static func linkSafe(_ name: String) -> String {
+        let cleaned = String(name.map { "[]|#^/\\:".contains($0) ? "-" : $0 }).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty || cleaned.hasPrefix(".") ? "Attachment" + cleaned : cleaned
+    }
+
     /// A new folder. An empty folder does not show in the index (folders appear once they hold a note), so the
     /// caller opens a first note in it.
     static func createFolder(named raw: String, inFolder parent: String, root: URL) throws -> String {

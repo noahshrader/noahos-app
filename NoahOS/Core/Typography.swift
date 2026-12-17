@@ -75,6 +75,10 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The Tasks view: the room above and below a reminder's line, and between one day and the next.
     var taskRowPadding: CGFloat { (base * 0.17 * 2).rounded() / 2 }
     var taskSectionSpacing: CGFloat { (base * 0.9).rounded() }
+    /// A file embedded in a note: the tallest a picture is shown, the height of a file's card, and the room under either.
+    var embedMaxHeight: CGFloat { (base * 30).rounded() }
+    var embedCardHeight: CGFloat { (base * 3).rounded() }
+    var embedGap: CGFloat { (base * 0.5).rounded() }
 
     // MARK: The scale
 

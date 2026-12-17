@@ -116,7 +116,28 @@ nonisolated enum Formatting {
 
     // MARK: Code block, link, list indentation
 
+    // MARK: Embedded files
+
+    /// Embeds of files (as paths in the vault), each on a line of its own, at `index`: a line break first unless it is at the start
+    /// of a line, and one after unless it is at the end of one. The caret ends at the end of the last embed.
+    static func insertingEmbeds(of paths: [String], in text: String, at index: Int) -> TextEdit {
+        let ns = text as NSString
+        let at = min(max(index, 0), ns.length)
+        let before = at > 0 && ns.character(at: at - 1) != 0x0A ? "\n" : ""
+        let after = at < ns.length && ns.character(at: at) != 0x0A ? "\n" : ""
+        let embeds = paths.map { "![[\($0)]]" }.joined(separator: "\n")
+        return TextEdit(range: NSRange(location: at, length: 0), replacement: before + embeds + after, selection: NSRange(location: at + (before + embeds).utf16.count, length: 0))
+    }
+
     // MARK: Title, code block, return key
+
+    /// A blank line at the end of the note, to write on: what a click below the last line makes. Nil if the last line is empty
+    /// already (which a note with no text, or one that ends with a line break, has).
+    static func trailingBlankLine(in text: String) -> TextEdit? {
+        let ns = text as NSString
+        guard ns.length > 0, ns.character(at: ns.length - 1) != 0x0A else { return nil }
+        return TextEdit(range: NSRange(location: ns.length, length: 0), replacement: "\n", selection: NSRange(location: ns.length + 1, length: 0))
+    }
 
     /// Return at the end of the note's title: a new empty line at the top of the note, below its properties if it has any,
     /// with the caret on it. Nil for a note with no text, which already has an empty line to type on.

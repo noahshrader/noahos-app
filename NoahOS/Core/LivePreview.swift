@@ -9,7 +9,9 @@ nonisolated struct PreviewInline: Equatable, Sendable {
         case bold, italic, boldItalic, strike, highlight, code
         case wikiLink(target: String, heading: String?)
         case link(href: String)
-        case embed                       // `![[file]]`: shown as written
+        /// `![[file]]` or `![alt](file)`. `width` is the width it asks for (`![[a.png|300]]`, `![alt|300](a.png)`), in points.
+        /// A line of nothing else is shown as the file itself (`PreviewLine.soleEmbed`), anything else as written.
+        case embed(EmbedRef, width: Int?)
     }
 
     /// How an element's markers show. Formatting never shows its Markdown; a link's address is the one exception,
@@ -65,6 +67,13 @@ nonisolated struct PreviewLine: Equatable, Sendable {
     let markerStart: Int                 // where the marker begins (after the indentation)
     let textStart: Int                   // where the line's own text begins (after the marker and its space)
     var inlines: [PreviewInline] = []
+
+    /// The embed this line is made of and nothing else: shown as the file itself (its Markdown is never shown).
+    var soleEmbed: (ref: EmbedRef, width: Int?, inline: PreviewInline)? {
+        guard kind == .paragraph, inlines.count == 1, case .embed(let ref, let width) = inlines[0].kind,
+              inlines[0].range.location == textStart, NSMaxRange(inlines[0].range) == NSMaxRange(range) else { return nil }
+        return (ref, width, inlines[0])
+    }
 
     var isProse: Bool {
         switch kind {
@@ -137,6 +146,9 @@ nonisolated struct LivePreviewModel: Sendable {
     let lines: [PreviewLine]
     let headings: [FoldableHeading]
     let codeBlocks: [CodeBlock]
+    /// The lines shown as a file (a `soleEmbed` of a picture or another file, which the editor knows from the vault, not the
+    /// text): they are selected and deleted whole, and no text is typed into them. Set by the editor after parsing.
+    var objectLines: Set<Int> = []
 
     init(lines: [PreviewLine], headings: [FoldableHeading]) {
         self.lines = lines; self.headings = headings
@@ -182,13 +194,16 @@ nonisolated struct LivePreviewModel: Sendable {
         let shortest = min(lines.count, new.lines.count)
         var head = 0
         while head < shortest, lines[head].matches(new.lines[head], shiftedBy: 0) { head += 1 }
-        let delta = (new.lines.last.map { NSMaxRange($0.range) } ?? 0) - (lines.last.map { NSMaxRange($0.range) } ?? 0)
+        let delta = new.endOffset - endOffset
         var tail = 0
         while tail < shortest - head, lines[lines.count - 1 - tail].matches(new.lines[new.lines.count - 1 - tail], shiftedBy: delta) { tail += 1 }
         return (head, tail)
     }
 
     /// Index of the line the offset belongs to (an offset at a line's end, before its break, belongs to that line).
+    /// Where the text ends.
+    private var endOffset: Int { lines.last.map { NSMaxRange($0.range) } ?? 0 }
+
     func lineIndex(at offset: Int) -> Int { Self.lineIndex(at: offset, in: lines) }
 
     private static func lineIndex(at offset: Int, in lines: [PreviewLine]) -> Int {
@@ -239,10 +254,15 @@ nonisolated struct LivePreviewModel: Sendable {
     /// - hidden emphasis or code markers: the two spots either side of a marker look the same, so the caret rests
     ///   outside the element, and a step across a marker goes on to the next visible character.
     func restingCaret(_ new: Int, from old: Int) -> Int {
-        guard new >= 0, new <= (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return new }
+        guard new >= 0, new <= endOffset else { return new }
         let index = lineIndex(at: new)
         if isHiddenFence(index) { return caretBeside(hiddenFence: index, forward: new >= old) }
         let line = lines[index]
+        if objectLines.contains(index) {
+            // an object is one place for the caret, at the end of its line, where it is selected; a step left from there leaves it
+            if new == old - 1, old == NSMaxRange(line.range), line.range.location > 0 { return line.range.location - 1 }
+            return NSMaxRange(line.range)
+        }
         if let hidden = line.hiddenPrefix, hidden.length > 0, NSLocationInRange(new, hidden) {
             if old == NSMaxRange(hidden) && new == NSMaxRange(hidden) - 1 && line.range.location > 0 { return line.range.location - 1 }
             return NSMaxRange(hidden)
@@ -314,6 +334,9 @@ nonisolated struct LivePreviewModel: Sendable {
     func backspace(at caret: Int, in text: String) -> TextEdit? {
         let index = lineIndex(at: caret)
         let line = lines[index]
+        if objectLines.contains(index) { return removal(ofObject: index) }
+        // under an object, a line with text is not joined to it (that would show the object's Markdown); the object is selected
+        if caret == line.range.location, index > 0, objectLines.contains(index - 1), line.range.length > 0 { return selection(ofObject: index - 1) }
         if caret == line.range.location {
             // at the start of a code block's first line there is nothing before it to delete: the block turns back into text
             if let block = codeBlock(containing: index), block.hidesFences, index == block.opener + 1 {
@@ -331,10 +354,45 @@ nonisolated struct LivePreviewModel: Sendable {
         return deletion(of: caret - 1, line: lines[lineIndex(at: caret - 1)], caret: caret, in: text)
     }
 
+    /// Deleting an object takes its whole line and one line break, so no empty line is left where it was.
+    func removal(ofObject index: Int) -> TextEdit {
+        let line = lines[index]
+        if index + 1 < lines.count {
+            return TextEdit(range: NSRange(location: line.range.location, length: line.range.length + 1), replacement: "", selection: NSRange(location: line.range.location, length: 0))
+        }
+        let start = max(line.range.location - 1, 0)   // the last line: the break before it goes
+        return TextEdit(range: NSRange(location: start, length: NSMaxRange(line.range) - start), replacement: "", selection: NSRange(location: start, length: 0))
+    }
+
+    private func selection(ofObject index: Int) -> TextEdit {
+        let end = NSMaxRange(lines[index].range)
+        return TextEdit(range: NSRange(location: end, length: 0), replacement: "", selection: NSRange(location: end, length: 0))
+    }
+
+    /// Whether an edit must not be made: text typed or pasted with the caret in an object, which has none to edit. (A line break
+    /// can be, to go on below it; a selection that is replaced is replaced.)
+    func blocksEdit(in range: NSRange, replacement: String) -> Bool {
+        guard range.length == 0, !objectLines.isEmpty, range.location <= endOffset else { return false }
+        let index = lineIndex(at: range.location)
+        guard objectLines.contains(index) else { return false }
+        return !(range.location == NSMaxRange(lines[index].range) && replacement.hasPrefix("\n"))   // a line break at its end goes on below it
+    }
+
+    /// Where something that is put at `offset` goes: after the object, if `offset` is in one.
+    func placeOutsideObject(_ offset: Int) -> Int {
+        guard !lines.isEmpty, offset <= endOffset else { return offset }
+        let index = lineIndex(at: offset)
+        return objectLines.contains(index) ? NSMaxRange(lines[index].range) : offset
+    }
+
     /// Forward delete, the same way: before a styled span it deletes the span's first character.
     func deleteForward(at caret: Int, in text: String) -> TextEdit? {
-        guard caret < (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return nil }
+        guard !lines.isEmpty else { return nil }
         let index = lineIndex(at: caret)
+        if objectLines.contains(index) { return removal(ofObject: index) }
+        // above an object, a line with text is not joined to it; the object is selected
+        if caret == NSMaxRange(lines[index].range), index + 1 < lines.count, objectLines.contains(index + 1), lines[index].range.length > 0 { return selection(ofObject: index + 1) }
+        guard caret < endOffset else { return nil }
         // the line break before a hidden fence is not there to delete: it would join the fence to this line and break the block
         if caret == NSMaxRange(lines[index].range), index + 1 < lines.count, isHiddenFence(index + 1) {
             return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: NSRange(location: caret, length: 0))
@@ -369,6 +427,12 @@ nonisolated struct LivePreviewModel: Sendable {
     private static let italic = try! NSRegularExpression(pattern: #"(?<![\\*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?!\*)|(?<![\\\p{L}\p{N}_])_(?=[^\s_])([^_\n]+?)(?<=[^\s_])_(?![\p{L}\p{N}_])"#)
     private static let strike = try! NSRegularExpression(pattern: #"(?<![\\~])~~(?=[^\s~])(.+?)(?<=[^\s~])~~(?!~)"#)
     private static let highlight = try! NSRegularExpression(pattern: #"(?<![\\=])==(?=[^\s=])(.+?)(?<=[^\s=])==(?!=)"#)
+    /// The width a `|300` after an embed's name or alt text asks for.
+    static func embedWidth(_ alias: String) -> Int? {
+        let width = alias.trimmingCharacters(in: .whitespaces).split(separator: "x").first.flatMap { Int($0) }   // `300x200` asks for 300
+        return width.flatMap { $0 > 0 ? $0 : nil }
+    }
+
     private static let markdownLink = try! NSRegularExpression(pattern: #"(?<![!\\])\[([^\]\n]+)\]\(([^)\n]*)\)"#)
 
     static func parse(_ text: String) -> LivePreviewModel {
@@ -396,7 +460,10 @@ nonisolated struct LivePreviewModel: Sendable {
         let full = NSRange(location: 0, length: ns.length)
         for span in blocks.codeSpans { offer(PreviewInline(kind: .code, range: span, content: NSRange(location: span.location + 1, length: span.length - 2))) }
         for link in WikiLinkFinder.find(in: text, blocks: blocks) {
-            if link.isEmbed { offer(PreviewInline(kind: .embed, range: link.range, content: link.range)); continue }
+            if link.isEmbed {
+                offer(PreviewInline(kind: .embed(EmbedRef(raw: link.target, kind: .wiki), width: link.alias.flatMap(Self.embedWidth)), range: link.range, content: link.range))
+                continue
+            }
             // the visible part is the alias if there is one, else the whole text between the brackets
             let inner = NSRange(location: link.range.location + 2, length: link.range.length - 4)
             var content = inner
@@ -405,6 +472,12 @@ nonisolated struct LivePreviewModel: Sendable {
                 content = NSRange(location: NSMaxRange(inner) - aliasLength, length: aliasLength)
             }
             offer(PreviewInline(kind: .wikiLink(target: link.target, heading: link.heading), range: link.range, content: content), allowInFrontmatter: true)
+        }
+        for m in EmbedFinder.markdown.matches(in: text, range: full) {
+            guard let target = EmbedFinder.markdownTarget(ns.substring(with: m.range(at: 2))) else { continue }   // a web image is never fetched
+            let alt = ns.substring(with: m.range(at: 1))
+            let width = alt.lastIndex(of: "|").flatMap { embedWidth(String(alt[alt.index(after: $0)...])) }   // `![alt|300](a.png)`
+            offer(PreviewInline(kind: .embed(EmbedRef(raw: target, kind: .markdown), width: width), range: m.range, content: m.range))
         }
         for m in markdownLink.matches(in: text, range: full) {
             offer(PreviewInline(kind: .link(href: ns.substring(with: m.range(at: 2))), range: m.range, content: m.range(at: 1)))

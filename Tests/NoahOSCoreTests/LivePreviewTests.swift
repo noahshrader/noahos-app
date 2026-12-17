@@ -112,13 +112,43 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(got.map(\.1) == ["Note", "shown", "![[img.png]]"])
         #expect(got[0].0 == .wikiLink(target: "Note", heading: nil))
         #expect(got[1].0 == .wikiLink(target: "Folder/Note", heading: "Head"))
-        #expect(got[2].0 == .embed)
+        #expect(got[2].0 == .embed(EmbedRef(raw: "img.png", kind: .wiki), width: nil))
     }
 
-    @Test func markdownLinksButNotImages() {
+    @Test func imagesAreEmbedsAndWebImagesAreNot() {
+        let got = inlines("![alt|300](my%20pic.png) ![](https://a.b/c.png) ![[a.png|120x80]] ![[b.png|big]]")
+        #expect(got.map(\.0) == [.embed(EmbedRef(raw: "my pic.png", kind: .markdown), width: 300),
+                                 .embed(EmbedRef(raw: "a.png", kind: .wiki), width: 120),
+                                 .embed(EmbedRef(raw: "b.png", kind: .wiki), width: nil)])
+    }
+
+    @Test func onlyAfterABarIsAltTextAWidth() {
+        func width(_ text: String) -> Int? {
+            guard case .embed(_, let width) = LivePreviewModel.parse(text).lines[0].inlines[0].kind else { return nil }
+            return width
+        }
+        #expect(width("![300](a.png)") == nil)         // the alt text is the number 300, not a request for it
+        #expect(width("![a|300](a.png)") == 300)
+        #expect(width("![|300](a.png)") == 300)
+        #expect(width("![a|b|120x80](a.png)") == 120)
+        #expect(width("![a|big](a.png)") == nil)
+    }
+
+    @Test func aLineOfNothingButAnEmbedIsASoleEmbed() {
+        func sole(_ text: String) -> String? { LivePreviewModel.parse(text).lines.first?.soleEmbed?.ref.raw }
+        #expect(sole("![[a.png]]") == "a.png")
+        #expect(sole("![](a.png)") == "a.png")
+        #expect(sole("![[a.png]] and words") == nil)
+        #expect(sole("words ![[a.png]]") == nil)
+        #expect(sole("- ![[a.png]]") == nil)
+        #expect(sole("![[a.png]] ![[b.png]]") == nil)
+    }
+
+    @Test func markdownLinksAreLinksAndImagesAreEmbeds() {
         let got = inlines("[text](https://a.b/c_d_e) ![alt](pic.png)")
-        #expect(got.map(\.1) == ["text"])
+        #expect(got.map(\.1) == ["text", "![alt](pic.png)"])
         #expect(got[0].0 == .link(href: "https://a.b/c_d_e"))
+        #expect(got[1].0 == .embed(EmbedRef(raw: "pic.png", kind: .markdown), width: nil))
     }
 
     @Test func underscoresInsideAUrlAreNotItalic() {
@@ -374,5 +404,125 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
     @Test func linesBeforeAnEditAreNeverMistakenForTheTailOfAShorterText() {
         let r = compare("x\nx\nx", "x\nx")
         #expect(r.head + r.tail <= 2)
+    }
+}
+
+/// An embedded file is an object: selected and deleted whole, with no text typed into it.
+@Suite struct EmbedObjectTests {
+    // lines: 0 "Intro", 1 "![[a.png]]", 2 "", 3 "Below", 4 "![[b.png]]"
+    let text = "Intro\n![[a.png]]\n\nBelow\n![[b.png]]"
+    var model: LivePreviewModel { var m = LivePreviewModel.parse(text); m.objectLines = [1, 4]; return m }
+    var picture: NSRange { model.lines[1].range }
+    var last: NSRange { model.lines[4].range }
+
+    @Test func theCaretRestsAtTheEndOfAnObject() {
+        let end = NSMaxRange(picture)
+        #expect(model.restingCaret(picture.location, from: 0) == end)           // arriving at its start
+        #expect(model.restingCaret(picture.location + 4, from: 0) == end)       // a click in the middle
+        #expect(model.restingCaret(picture.location + 4, from: end) == end)     // a click on it while it is selected
+        #expect(model.restingCaret(end, from: 0) == end)
+        #expect(model.restingCaret(end - 1, from: end) == picture.location - 1) // a step left leaves it, to the line above
+        #expect(model.restingCaret(NSMaxRange(picture) + 1, from: end) == NSMaxRange(picture) + 1)   // a step right leaves it too
+    }
+
+    @Test func aLineThatIsNotAnObjectKeepsItsCaret() {
+        var m = LivePreviewModel.parse(text); m.objectLines = []
+        #expect(m.restingCaret(picture.location + 4, from: 0) == picture.location + 4)
+    }
+
+    @Test func deletingAnObjectTakesItsLineAndOneBreak() {
+        let edit = model.backspace(at: NSMaxRange(picture), in: text)!
+        #expect(edit.applied(to: text) == "Intro\n\nBelow\n![[b.png]]")
+        #expect(edit.selection == NSRange(location: picture.location, length: 0))
+        #expect(model.deleteForward(at: NSMaxRange(picture), in: text) == edit)
+    }
+
+    @Test func deletingTheLastLineTakesTheBreakBeforeIt() {
+        let edit = model.backspace(at: NSMaxRange(last), in: text)!
+        #expect(edit.applied(to: text) == "Intro\n![[a.png]]\n\nBelow")
+        #expect(edit.selection == NSRange(location: last.location - 1, length: 0))
+    }
+
+    @Test func aLineOfTextIsNotJoinedToAnObjectButSelectsIt() {
+        let pre = "Intro\n![[a.png]]\nText"
+        var m = LivePreviewModel.parse(pre); m.objectLines = [1]
+        let select = m.backspace(at: m.lines[2].range.location, in: pre)!
+        #expect(select.range.length == 0 && select.selection == NSRange(location: NSMaxRange(m.lines[1].range), length: 0))
+        let above = "Text\n![[a.png]]"
+        var n = LivePreviewModel.parse(above); n.objectLines = [1]
+        let forward = n.deleteForward(at: NSMaxRange(n.lines[0].range), in: above)!
+        #expect(forward.range.length == 0 && forward.selection == NSRange(location: NSMaxRange(n.lines[1].range), length: 0))
+    }
+
+    @Test func nothingIsTypedIntoAnObjectButALineBreak() {
+        let inside = NSRange(location: NSMaxRange(picture), length: 0)
+        #expect(model.blocksEdit(in: inside, replacement: "x"))
+        #expect(model.blocksEdit(in: inside, replacement: "pasted\ntext"))
+        #expect(!model.blocksEdit(in: inside, replacement: "\n"))
+        #expect(!model.blocksEdit(in: inside, replacement: "\n![[c.png]]"))                                // a line break first goes on below
+        #expect(model.blocksEdit(in: NSRange(location: picture.location + 2, length: 0), replacement: "\n"))   // not in the middle of it
+        #expect(!model.blocksEdit(in: NSRange(location: 2, length: 0), replacement: "x"))                  // elsewhere
+        #expect(!model.blocksEdit(in: picture, replacement: "x"))                                         // a selected object is replaced
+    }
+}
+
+@Suite struct TrailingLineTests {
+    @Test func aNoteThatDoesNotEndWithABlankLineGetsOne() {
+        let edit = Formatting.trailingBlankLine(in: "Text\n![[a.png]]")!
+        #expect(edit.applied(to: "Text\n![[a.png]]") == "Text\n![[a.png]]\n" && edit.selection == NSRange(location: 16, length: 0))
+        #expect(Formatting.trailingBlankLine(in: "Text") != nil)
+    }
+
+    @Test func aBlankLastLineIsThereAlready() {
+        for text in ["", "Text\n", "Text\n\n", "\n"] { #expect(Formatting.trailingBlankLine(in: text) == nil) }
+    }
+}
+
+@Suite struct EmbedInsertionTests {
+    @Test func embedsGoOnLinesOfTheirOwn() {
+        func put(_ paths: [String], _ text: String, _ at: Int) -> (String, Int) {
+            let edit = Formatting.insertingEmbeds(of: paths, in: text, at: at)
+            return (edit.applied(to: text), edit.selection.location)
+        }
+        #expect(put(["a.png"], "", 0) == ("![[a.png]]", 10))
+        #expect(put(["a.png"], "Hello", 5) == ("Hello\n![[a.png]]", 16))                     // at the end of a line
+        #expect(put(["a.png"], "Hello\nWorld", 6) == ("Hello\n![[a.png]]\nWorld", 16))        // at the start of one
+        #expect(put(["a.png"], "Hello", 2) == ("He\n![[a.png]]\nllo", 13))                    // in the middle of one
+        #expect(put(["a.png", "b.pdf"], "x\n\ny", 2) == ("x\n![[a.png]]\n![[b.pdf]]\ny", 2 + 10 + 1 + 10))   // on an empty line: that line is the first embed
+        #expect(put(["a.png"], "Hi", 99) == ("Hi\n![[a.png]]", 13))                           // past the end
+    }
+
+    @Test func aDropInAnObjectGoesAfterIt() {
+        var model = LivePreviewModel.parse("A\n![[a.png]]\nB")
+        model.objectLines = [1]
+        #expect(model.placeOutsideObject(5) == 12)      // in the object
+        #expect(model.placeOutsideObject(2) == 12)      // at its start
+        #expect(model.placeOutsideObject(1) == 1)       // elsewhere
+    }
+}
+
+@Suite struct ImportAttachmentTests {
+    @Test func aFileIsCopiedIntoTheAttachmentsFolder() throws {
+        let v = ScratchVault(), outside = ScratchVault()
+        outside.write("photo.jpg", "pixels")
+        let path = try VaultOperations.importAttachment(from: outside.root.appendingPathComponent("photo.jpg"), root: v.root)
+        #expect(path == "_attachments/photo.jpg" && v.read(path) == "pixels")
+        #expect(outside.exists("photo.jpg"))   // copied, not moved
+    }
+
+    @Test func theSameFileTwiceIsKeptOnceAndAnotherWithTheNameIsNumbered() throws {
+        let v = ScratchVault(), outside = ScratchVault()
+        outside.write("a/photo.jpg", "one"); outside.write("b/photo.jpg", "two")
+        let one = outside.root.appendingPathComponent("a/photo.jpg"), two = outside.root.appendingPathComponent("b/photo.jpg")
+        #expect(try VaultOperations.importAttachment(from: one, root: v.root) == "_attachments/photo.jpg")
+        #expect(try VaultOperations.importAttachment(from: one, root: v.root) == "_attachments/photo.jpg")
+        #expect(try VaultOperations.importAttachment(from: two, root: v.root) == "_attachments/photo 2.jpg")
+        #expect(v.read("_attachments/photo.jpg") == "one" && v.read("_attachments/photo 2.jpg") == "two")
+    }
+
+    @Test func aNameIsMadeFitForALink() throws {
+        let v = ScratchVault(), outside = ScratchVault()
+        outside.write("a [b] | c#d^e.png", "x")
+        #expect(try VaultOperations.importAttachment(from: outside.root.appendingPathComponent("a [b] | c#d^e.png"), root: v.root) == "_attachments/a -b- - c-d-e.png")
     }
 }
