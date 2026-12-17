@@ -106,8 +106,53 @@ nonisolated struct CaretFormat: Equatable, Sendable {
     var isBody: Bool { heading == nil && !bullet && !ordered && !task && !quote && !codeBlock }
 }
 
+/// A heading with the lines under it, which can be folded away. Obsidian and Apple Notes fold the same way: a heading's
+/// section runs to the next heading of the same level or a higher one, so a folded section takes its sub-headings with it.
+nonisolated struct FoldableHeading: Equatable, Sendable {
+    let line: Int
+    let level: Int
+    /// What names this heading in the note's saved folds, in any session and on any device: its level and text, and how many
+    /// headings before it have the same (a second "## Notes" is `2|Notes|1`). Renaming a heading gives it a new key, so a fold
+    /// belongs to the heading's name.
+    let key: String
+    /// The lines under it: from the one after the heading to the one before the next heading that ends the section.
+    let section: Range<Int>
+    /// Whether there is anything under it to fold: a section of blank lines is not folded.
+    let hasContent: Bool
+}
+
 nonisolated struct LivePreviewModel: Sendable {
     let lines: [PreviewLine]
+    let headings: [FoldableHeading]
+
+    init(lines: [PreviewLine], headings: [FoldableHeading]) { self.lines = lines; self.headings = headings }
+
+    /// The foldable heading on line `index` (`headings` are in line order).
+    func heading(atLine index: Int) -> FoldableHeading? {
+        var lo = 0, hi = headings.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if headings[mid].line < index { lo = mid + 1 } else { hi = mid }
+        }
+        return lo < headings.count && headings[lo].line == index ? headings[lo] : nil
+    }
+
+    /// The lines that are out of sight when the headings named in `folded` are folded (a folded heading's own line is not one).
+    func hiddenLines(folded: Set<String>) -> Set<Int> {
+        var hidden = Set<Int>()
+        for heading in headings where heading.hasContent && folded.contains(heading.key) { hidden.formUnion(heading.section) }
+        return hidden
+    }
+
+    /// The fold that hides line `index`: the outermost folded heading whose section holds it.
+    func fold(hiding index: Int, folded: Set<String>) -> FoldableHeading? {
+        headings.first { $0.hasContent && folded.contains($0.key) && $0.section.contains(index) }
+    }
+
+    /// The keys of `folded` that name a heading in this note that can be folded.
+    func foldKeys(in folded: Set<String>) -> Set<String> {
+        Set(headings.filter(\.hasContent).map(\.key)).intersection(folded)
+    }
 
     /// After an edit: how many lines at the start and at the end of `self` are unchanged in `new`. Whatever lies between
     /// has to be styled again. Lines after the edit have moved by the change in length.
@@ -311,7 +356,38 @@ nonisolated struct LivePreviewModel: Sendable {
         emphasis(highlight, .highlight, marker: 2)
 
         for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
-        return LivePreviewModel(lines: lines)
+        return LivePreviewModel(lines: lines, headings: foldableHeadings(in: lines, of: ns))
+    }
+
+    private static func foldableHeadings(in lines: [PreviewLine], of text: NSString) -> [FoldableHeading] {
+        // lines with something on them, counted up to each line, to tell in one step whether a section has any
+        var content = [0]
+        for line in lines {
+            let blank = (0..<line.range.length).allSatisfy { i in
+                let c = text.character(at: line.range.location + i)
+                return c == 0x20 || c == 0x09 || c == 0x0D
+            }
+            content.append(content.last! + (blank ? 0 : 1))
+        }
+        var seen: [String: Int] = [:]
+        var headings: [FoldableHeading] = []
+        var open: [Int] = []   // indexes into `headings` of the sections still running, outermost first
+        func close(_ index: Int, at end: Int) {
+            let h = headings[index]
+            headings[index] = FoldableHeading(line: h.line, level: h.level, key: h.key, section: (h.line + 1)..<end, hasContent: content[end] - content[h.line + 1] > 0)
+        }
+        for (index, line) in lines.enumerated() {
+            guard case .heading(let level) = line.kind else { continue }
+            while let last = open.last, headings[last].level >= level { close(last, at: index); open.removeLast() }   // a heading ends the sections at its level or deeper
+            let title = text.substring(with: NSRange(location: line.textStart, length: NSMaxRange(line.range) - line.textStart)).trimmingCharacters(in: .whitespaces)
+            let base = "\(level)|\(title)"
+            let occurrence = seen[base, default: 0]
+            seen[base] = occurrence + 1
+            open.append(headings.count)
+            headings.append(FoldableHeading(line: index, level: level, key: "\(base)|\(occurrence)", section: 0..<0, hasContent: false))
+        }
+        for index in open { close(index, at: lines.count) }
+        return headings
     }
 
     private static func classifyLines(_ chars: [UInt16], blocks: MarkdownBlocks) -> [PreviewLine] {

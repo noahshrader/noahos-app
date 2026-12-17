@@ -1,10 +1,18 @@
 import SwiftUI
 import AppKit
 
-/// The text view. Its additions: a click on a task's checkbox toggles the task instead of moving the caret, and a header (the
+/// The text view. Its additions: a click on a task's checkbox toggles the task, and one on a heading's chevron folds the
+/// heading, instead of moving the caret; and a header (the
 /// note's title) that is part of the document, so that it scrolls away with the text.
 final class EditorNSTextView: NSTextView {
     var onToggleTask: ((_ lineStart: Int) -> Void)?
+    var onToggleFold: ((_ key: String) -> Void)?
+    /// The heading the pointer is over; its fragment draws its chevron while it is.
+    let foldHover = FoldHover()
+    /// The pointer left one heading and/or reached another (their keys), so they are to be drawn again.
+    var onHoverChange: ((_ keys: [String]) -> Void)?
+    /// The room left of the text, in which a heading's chevron sits (the text container's inset, not counting its line padding).
+    static let textInset: CGFloat = 20
 
     private let headerHost = NSHostingController(rootView: AnyView(EmptyView()))
     /// The room between the header and the first line of text.
@@ -34,7 +42,48 @@ final class EditorNSTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
+        if let key = chevronKey(at: event) { onToggleFold?(key); return }
         super.mouseDown(with: event)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        setHover(foldableFragment(at: event))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        setHover(nil)
+    }
+
+    private func setHover(_ fragment: PreviewFragment?) {
+        guard foldHover.key != fragment?.foldKey else { return }
+        let before = foldHover.key
+        foldHover.key = fragment?.foldKey
+        onHoverChange?([before, foldHover.key].compactMap { $0 })
+    }
+
+    private func point(for event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
+    }
+
+    /// The foldable heading's fragment the pointer is on, anywhere along the heading's lines and in the margin beside them.
+    private func foldableFragment(at event: NSEvent) -> PreviewFragment? {
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: point(for: event)) as? PreviewFragment, fragment.foldKey != nil else { return nil }
+        return fragment
+    }
+
+    private func chevronKey(at event: NSEvent) -> String? {
+        guard let fragment = foldableFragment(at: event), let box = fragment.chevronRect else { return nil }
+        let frame = fragment.layoutFragmentFrame, p = point(for: event)
+        return box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -3, dy: -3).contains(p) ? fragment.foldKey : nil
     }
 
     private func taskLineStart(at event: NSEvent) -> Int? {
@@ -68,12 +117,15 @@ struct EditorTextView: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.textLayoutManager?.delegate = context.coordinator
         tv.onToggleTask = { [weak coordinator = context.coordinator] lineStart in coordinator?.toggleTask(atLineStart: lineStart) }
+        tv.onToggleFold = { [weak coordinator = context.coordinator, weak tv] key in if let tv { coordinator?.toggleFold(key, in: tv) } }
+        context.coordinator.foldHover = tv.foldHover
+        tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }
         context.coordinator.observeEdits(of: tv)
         tv.isRichText = false              // plain text in, plain text out
         tv.allowsUndo = true
         tv.drawsBackground = false
         tv.usesFindBar = true
-        tv.textContainerInset = NSSize(width: 20, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
+        tv.textContainerInset = NSSize(width: EditorNSTextView.textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
         // Every automatic substitution rewrites what the user typed. Markdown source must stay exactly as typed.
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
@@ -140,7 +192,12 @@ struct EditorTextView: NSViewRepresentable {
         private var modelIsStale: Bool { pending != .none }   // the styler's model does not describe the text yet
         private var changeVersion = 0, handledVersion = 0
         private var editObserver: NSObjectProtocol?
-        init(_ editor: NoteEditor) { self.editor = editor }
+        var foldHover: FoldHover?
+        init(_ editor: NoteEditor) {
+            self.editor = editor
+            super.init()
+            styler.foldsDidChange = { [weak self] folds in self?.editor.setFolds(folds) }
+        }
         deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
 
         /// AppKit sends no "text changed" notification when the undo manager undoes or redoes an edit, so the text view's
@@ -160,7 +217,9 @@ struct EditorTextView: NSViewRepresentable {
         }
 
         func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
-            PreviewFragment(textElement: textElement, range: textElement.elementRange)
+            let fragment = PreviewFragment(textElement: textElement, range: textElement.elementRange)
+            fragment.hover = foldHover
+            return fragment
         }
 
         /// Restyles the note in a new type scale (the reading size was changed).
@@ -180,7 +239,7 @@ struct EditorTextView: NSViewRepresentable {
             tv.string = text
             let caret = keepingPosition ? NSRange(location: min(selected.location, (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
             tv.setSelectedRange(caret)
-            if let storage = tv.textStorage { styler.restyleAll(storage, selection: tv.selectedRange()) }
+            if let storage = tv.textStorage { styler.restyleAll(storage, selection: tv.selectedRange(), folded: editor.folds) }
             pending = .none; handledVersion = changeVersion
             refreshTypingAttributes(of: tv)
             tv.undoManager?.removeAllActions()
@@ -229,7 +288,9 @@ struct EditorTextView: NSViewRepresentable {
         func textView(_ tv: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue], toCharacterRanges new: [NSValue]) -> [NSValue] {
             guard !isLoading, !modelIsStale, new.count == 1, let target = new.first?.rangeValue, target.length == 0 else { return new }
             let from = old.first?.rangeValue.location ?? 0
-            return [NSValue(range: NSRange(location: styler.model.restingCaret(target.location, from: from), length: 0))]
+            var caret = styler.model.restingCaret(target.location, from: from)
+            if NSApp.currentEvent?.type == .keyDown { caret = styler.caretOutOfFold(caret, from: from) }   // arrow keys skip what is folded away
+            return [NSValue(range: NSRange(location: caret, length: 0))]
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -241,6 +302,8 @@ struct EditorTextView: NSViewRepresentable {
         private func selectionDidChange(_ tv: NSTextView) {
             let selection = tv.selectedRange()
             guard !modelIsStale, let storage = tv.textStorage else { return }
+            // a caret that ends up in what is folded away (typing after a folded heading, a search hit, a jump to a heading) opens it
+            if let fold = styler.fold(hidingOffset: selection.location) { setFolds(styler.folded.subtracting([fold.key]), in: tv) }
             if !tv.hasMarkedText() {
                 styler.selectionChanged(storage, to: selection)
                 refreshTypingAttributes(of: tv)
@@ -249,6 +312,32 @@ struct EditorTextView: NSViewRepresentable {
         }
 
         func toggleTask(atLineStart lineStart: Int) { editor.toggleChecked(atLineStart: lineStart) }
+
+        /// Fragments are drawn once and kept until their text's attributes change, so a chevron that appears or goes with the
+        /// pointer is drawn by styling its heading again.
+        func redrawHeadings(_ keys: [String], in tv: NSTextView) {
+            guard !modelIsStale, !tv.hasMarkedText(), let storage = tv.textStorage else { return }
+            styler.restyleHeadings(keys, in: storage)
+        }
+
+        /// The chevron beside a heading was clicked.
+        func toggleFold(_ key: String, in tv: NSTextView) {
+            guard !modelIsStale else { return }
+            var next = styler.folded
+            if next.remove(key) == nil { next.insert(key) }
+            setFolds(next, in: tv)
+            // a caret left inside what is now folded away goes to the end of its heading
+            let caret = tv.selectedRange().location
+            if let fold = styler.fold(hidingOffset: caret) { tv.setSelectedRange(NSRange(location: NSMaxRange(styler.model.lines[fold.line].range), length: 0)) }
+        }
+
+        /// Folds exactly these headings, and saves them with the note. Keys of headings that are gone are dropped.
+        private func setFolds(_ folds: Set<String>, in tv: NSTextView) {
+            guard let storage = tv.textStorage else { return }
+            let kept = styler.model.foldKeys(in: folds)
+            styler.setFolded(kept, in: storage)
+            editor.setFolds(kept)
+        }
 
         /// Files are LF-only (CR files open read-only), so pasted CR/CRLF is converted rather than letting it mix line endings in.
         func textView(_ tv: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {

@@ -4,7 +4,11 @@ import AppKit
 /// marker, a quote's bar, a rule, a code block's background. Carried as an attribute on the line's text and drawn by
 /// `PreviewFragment`.
 final class PreviewDecoration: NSObject {
-    enum Kind { case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock }
+    enum Kind {
+        case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock
+        /// A heading with something under it, which a chevron in the margin folds away. `key` is `FoldableHeading.key`.
+        case heading(level: Int, key: String, isFolded: Bool)
+    }
 
     static let key = NSAttributedString.Key("noahos.previewDecoration")
 
@@ -14,8 +18,15 @@ final class PreviewDecoration: NSObject {
     init(_ kind: Kind, indent: CGFloat = 0, typography: Typography) { self.kind = kind; self.indent = indent; self.typography = typography }
 }
 
+/// Which foldable heading the pointer is over (its `FoldableHeading.key`): its chevron shows while it is.
+final class FoldHover {
+    var key: String?
+}
+
 /// A paragraph's layout fragment, drawing its `PreviewDecoration` around the text TextKit lays out.
 final class PreviewFragment: NSTextLayoutFragment {
+    var hover: FoldHover?
+
     var decoration: PreviewDecoration? {
         (textElement as? NSTextParagraph).flatMap { paragraph in
             paragraph.attributedString.length > 0 ? paragraph.attributedString.attribute(PreviewDecoration.key, at: 0, effectiveRange: nil) as? PreviewDecoration : nil
@@ -35,7 +46,9 @@ final class PreviewFragment: NSTextLayoutFragment {
     /// line is too high.
     private var markerMidY: CGFloat {
         guard let line = textLineFragments.first, let d = decoration else { return firstLine.midY }
-        return line.typographicBounds.minY + line.glyphOrigin.y - d.typography.size(.body) * 0.35
+        var role = Typography.Role.body
+        if case .heading(let level, _, _) = d.kind { role = .heading(level) }
+        return line.typographicBounds.minY + line.glyphOrigin.y - d.typography.size(role) * 0.35
     }
 
     /// TextKit 2 trims a fragment's frame to its text, so the frame does not start at the container's left edge. This is
@@ -49,8 +62,23 @@ final class PreviewFragment: NSTextLayoutFragment {
         return CGRect(x: leftEdge + container.padding + d.indent, y: markerMidY - side / 2, width: side, height: side)
     }
 
+    /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
+    var chevronRect: CGRect? {
+        guard let d = decoration, case .heading = d.kind else { return nil }
+        // centred in the gutter: the room between the text view's edge and the text
+        let side = d.typography.chevronSide, gutter = EditorNSTextView.textInset + container.padding
+        return CGRect(x: leftEdge + container.padding - gutter / 2 - side / 2, y: markerMidY - side / 2, width: side, height: side)
+    }
+
+    /// The key of the heading this fragment shows, if it can be folded.
+    var foldKey: String? {
+        guard let d = decoration, case .heading(_, let key, _) = d.kind else { return nil }
+        return key
+    }
+
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: leftEdge, y: 0, width: container.width, height: layoutFragmentFrame.height))
+        let margin = EditorNSTextView.textInset   // the gutter, where the chevron is
+        return super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -92,6 +120,17 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .rule:
             NSColor.separatorColor.setFill()
             CGRect(x: left + padding, y: point.y + line.midY - 0.5, width: width - 2 * padding, height: 1).fill()
+        case .heading(_, let key, let isFolded):
+            // folded: always shown, pointing right; open: only while the pointer is over the heading
+            guard isFolded || hover?.key == key, let rect = chevronRect else { break }
+            let config = NSImage.SymbolConfiguration(pointSize: decoration.typography.chevronSymbol, weight: .semibold)
+                .applying(.init(paletteColors: [.secondaryLabelColor]))
+            if let image = NSImage(systemSymbolName: isFolded ? "chevron.right" : "chevron.down", accessibilityDescription: isFolded ? "Folded" : "Open")?
+                .withSymbolConfiguration(config) {
+                let size = image.size   // the symbol's own proportions, centred in the hit area
+                image.draw(in: CGRect(x: rect.midX - size.width / 2 + point.x, y: rect.midY - size.height / 2 + point.y, width: size.width, height: size.height),
+                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
         case .codeBlock:
             break
         }

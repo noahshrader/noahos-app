@@ -30,6 +30,9 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// The order folders were dragged into in the sidebar: for each parent folder path (the empty path is the top level),
     /// its subfolders' names in order. A folder that is not listed follows the listed ones, in natural order.
     var folderOrder: [String: [String]] = [:]
+    /// The headings folded in each note, by note path, as `FoldableHeading.key`s: what was folded stays folded the next time
+    /// the note is opened, here or on another device the vault syncs to.
+    var folds: [String: [String]] = [:]
     var dailyNote = DailyNoteSettings()
 
     init() {}
@@ -43,6 +46,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         let sorts = try c.decodeIfPresent([String: String].self, forKey: .sortByFolder) ?? [:]
         sortByFolder = sorts.compactMapValues(NoteSort.init(rawValue:))
         folderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .folderOrder) ?? folderOrder
+        folds = try c.decodeIfPresent([String: [String]].self, forKey: .folds) ?? folds
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
     }
 
@@ -75,6 +79,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         pins = pins.map(follow)
         sortByFolder = Dictionary(sortByFolder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         folderOrder = Dictionary(folderOrder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        folds = Dictionary(folds.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         folderOrder[FolderPath.parent(of: old)]?.removeAll { $0 == FolderPath.name(of: old) }
         dailyNote.folder = follow(dailyNote.folder)
         dailyNote.template = dailyNote.template.map(follow)
@@ -92,9 +97,21 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         if let i = pins.firstIndex(of: id) { pins.remove(at: i) } else { pins.append(id) }
     }
 
-    /// A pin follows its note when the note is renamed, and goes when the note is deleted.
-    mutating func renamed(_ old: String, to new: String) { pins = pins.map { $0 == old ? new : $0 } }
-    mutating func removed(_ id: String) { pins.removeAll { $0 == id } }
+    func foldedHeadings(in id: String) -> Set<String> { Set(folds[id] ?? []) }
+
+    /// What is folded in the note. A note with nothing folded has no entry.
+    mutating func setFoldedHeadings(_ keys: Set<String>, in id: String) { folds[id] = keys.isEmpty ? nil : keys.sorted() }
+
+    /// A pin and a note's folds follow it when the note is renamed, and go when the note is deleted.
+    mutating func renamed(_ old: String, to new: String) {
+        pins = pins.map { $0 == old ? new : $0 }
+        folds[new] = folds.removeValue(forKey: old)
+    }
+
+    mutating func removed(_ id: String) {
+        pins.removeAll { $0 == id }
+        folds[id] = nil
+    }
 }
 
 nonisolated enum VaultStateFile {

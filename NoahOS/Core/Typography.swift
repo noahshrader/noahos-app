@@ -58,6 +58,9 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The side of a checkbox, and the size of the symbol in it.
     var checkboxSide: CGFloat { (base * 1.07).rounded() }
     var checkboxSymbol: CGFloat { (base * 0.93).rounded() }
+    /// The chevron that folds a heading: its hit area and its symbol.
+    var chevronSide: CGFloat { (base * 0.93).rounded() }
+    var chevronSymbol: CGFloat { (base * 0.8).rounded() }
     var bulletDiameter: CGFloat { (base / 3).rounded() }
 
     // MARK: The scale

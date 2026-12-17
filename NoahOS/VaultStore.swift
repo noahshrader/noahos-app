@@ -211,6 +211,8 @@ enum SidebarItem: Hashable {
         let folder = (id as NSString).deletingLastPathComponent
         let editor = NoteEditor(
             noteID: id, url: root.appendingPathComponent(id), heading: pendingHeading, focus: focusNextEditor,
+            folds: state.foldedHeadings(in: id),
+            foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
             notify: { [weak self] message in self?.addNotice(message) },
             followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
         pendingHeading = nil; focusNextEditor = false

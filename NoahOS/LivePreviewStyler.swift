@@ -9,6 +9,13 @@ import AppKit
 @MainActor final class LivePreviewStyler {
     private(set) var model = LivePreviewModel.parse("")
 
+    /// The headings folded away (`FoldableHeading.key`): their sections are laid out at no height.
+    private(set) var folded: Set<String> = []
+    /// Lines of `model` that are folded away.
+    private var hiddenLines: Set<Int> = []
+    /// Called when editing a folded heading's text changed its key, with the folds as they are now.
+    var foldsDidChange: ((Set<String>) -> Void)?
+
     /// The type scale the note is styled in. Setting a new one changes the fonts, but not the text: style the note again after.
     var typography: Typography { didSet { if typography != oldValue { body = typography.nsFont(.body) } } }
     private var body: NSFont
@@ -22,9 +29,11 @@ import AppKit
     private var selection = NSRange(location: 0, length: 0)
 
     /// Parses and styles all of `storage`: a note was loaded.
-    func restyleAll(_ storage: NSTextStorage, selection: NSRange) {
+    func restyleAll(_ storage: NSTextStorage, selection: NSRange, folded: Set<String>? = nil) {
         self.selection = selection
+        if let folded { self.folded = folded }
         model = LivePreviewModel.parse(storage.string)
+        hiddenLines = model.hiddenLines(folded: self.folded)
         apply(to: Set(model.lines.indices), in: storage)
     }
 
@@ -33,12 +42,23 @@ import AppKit
     /// typed next to a hidden marker would otherwise keep its zero-size font), and the ones whose markers show or hide
     /// because the caret is, or was, in a link on them.
     func textChanged(_ storage: NSTextStorage, selection new: NSRange, edited: NSRange?) {
-        let old = model, oldSelection = selection
+        let old = model, oldSelection = selection, oldHidden = hiddenLines, oldFolded = folded
         model = LivePreviewModel.parse(storage.string)
         selection = new
-        guard let edited else { apply(to: Set(model.lines.indices), in: storage); return }
         let (head, tail) = old.unchangedLines(comparedWith: model)
+        // a line of the old text, as a line of the new text (nil: it was edited, or the edit changed the number of lines around it)
+        let delta = model.lines.count - old.lines.count
+        func newIndex(_ i: Int) -> Int? { i < head ? i : (i >= old.lines.count - tail ? i + delta : (delta == 0 ? i : nil)) }
+        followRenamedFolds(from: old, newIndex: newIndex)
+        hiddenLines = model.hiddenLines(folded: folded)
+        guard let edited else { apply(to: Set(model.lines.indices), in: storage); return }
         var dirty = Set(head..<(model.lines.count - tail))
+        // lines that were folded away or brought back, and headings that gained or lost their chevron
+        let oldLooks = foldLooks(of: old, hidden: oldHidden, folded: oldFolded), newLooks = foldLooks(of: model, hidden: hiddenLines, folded: folded)
+        for i in model.lines.indices {
+            guard let o = (i < head ? i : (i >= model.lines.count - tail ? i - delta : nil)) else { continue }
+            if oldLooks[o] != newLooks[i] { dirty.insert(i) }
+        }
         dirty.formUnion(lines(touching: edited))
         dirty.formUnion(lines(touching: new))
         // where the caret was, as lines of the new text: lines before the change are unmoved, lines after it have shifted
@@ -46,6 +66,61 @@ import AppKit
             if i < head { dirty.insert(i) } else if i >= old.lines.count - tail { dirty.insert(i + model.lines.count - old.lines.count) }
         }
         apply(to: dirty, in: storage)
+    }
+
+    /// What a line shows of the folds. Lines with equal looks need no styling again.
+    private enum FoldLook: Equatable {
+        case folded                                                     // folded away
+        case heading(key: String, canFold: Bool, isFolded: Bool)        // its chevron
+    }
+
+    private func foldLooks(of model: LivePreviewModel, hidden: Set<Int>, folded: Set<String>) -> [Int: FoldLook] {
+        var looks = Dictionary(uniqueKeysWithValues: hidden.map { ($0, FoldLook.folded) })
+        for h in model.headings { looks[h.line] = .heading(key: h.key, canFold: h.hasContent, isFolded: folded.contains(h.key)) }
+        return looks
+    }
+
+    /// A folded heading whose text was edited has a new key: the fold goes with it, so what is under it stays folded.
+    private func followRenamedFolds(from old: LivePreviewModel, newIndex: (Int) -> Int?) {
+        guard !folded.isEmpty else { return }
+        let keys = Set(model.headings.map(\.key))
+        var next = folded
+        for h in old.headings where folded.contains(h.key) && !keys.contains(h.key) {
+            guard let i = newIndex(h.line), let now = model.heading(atLine: i), now.level == h.level, !next.contains(now.key) else { continue }
+            next.remove(h.key); next.insert(now.key)
+        }
+        if next != folded { folded = next; foldsDidChange?(next) }
+    }
+
+    /// The folds changed (the person folded or unfolded a heading, or the note's saved folds arrived): styles what that changes.
+    func setFolded(_ new: Set<String>, in storage: NSTextStorage) {
+        let oldHidden = hiddenLines, old = folded
+        folded = new
+        hiddenLines = model.hiddenLines(folded: new)
+        var dirty = oldHidden.symmetricDifference(hiddenLines)
+        for h in model.headings where old.contains(h.key) != new.contains(h.key) { dirty.insert(h.line) }
+        apply(to: dirty, in: storage)
+    }
+
+    /// Styles the headings named by `keys` again, to draw them anew.
+    func restyleHeadings(_ keys: [String], in storage: NSTextStorage) {
+        apply(to: Set(model.headings.filter { keys.contains($0.key) }.map(\.line)), in: storage)
+    }
+
+    /// The fold that has line `offset` out of sight, if any.
+    func fold(hidingOffset offset: Int) -> FoldableHeading? {
+        guard !hiddenLines.isEmpty else { return nil }
+        let line = model.lineIndex(at: offset)
+        return hiddenLines.contains(line) ? model.fold(hiding: line, folded: folded) : nil
+    }
+
+    /// Where an arrow key that would put the caret on a line that is folded away puts it instead: on the next line in sight
+    /// when going on, and at the end of the folded heading when going back.
+    func caretOutOfFold(_ caret: Int, from old: Int) -> Int {
+        guard let fold = fold(hidingOffset: caret) else { return caret }
+        let heading = model.lines[fold.line]
+        guard caret > old, fold.section.upperBound < model.lines.count else { return NSMaxRange(heading.range) }
+        return model.restingCaret(model.lines[fold.section.upperBound].range.location, from: caret)
     }
 
     /// The caret moved: a link it left hides its address and a link it reached shows it.
@@ -91,6 +166,13 @@ import AppKit
         let whole = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
         guard whole.length > 0 else { return }
 
+        if hiddenLines.contains(index) {   // folded away: no text, no height, nothing drawn
+            let collapsed = NSMutableParagraphStyle()
+            collapsed.minimumLineHeight = 0.01; collapsed.maximumLineHeight = 0.01
+            storage.setAttributes([.font: hiddenFont, .foregroundColor: NSColor.clear, .paragraphStyle: collapsed], range: whole)
+            return
+        }
+
         storage.setAttributes([.font: body, .foregroundColor: NSColor.labelColor], range: whole)
         let paragraph = NSMutableParagraphStyle()
         var decoration: PreviewDecoration?
@@ -106,6 +188,9 @@ import AppKit
             storage.addAttribute(.font, value: lineFont, range: whole)
             paragraph.paragraphSpacingBefore = typography.spaceBefore(heading: level)
             hide(line.hiddenPrefix, in: storage)
+            if let h = model.heading(atLine: index), h.hasContent {
+                decoration = PreviewDecoration(.heading(level: level, key: h.key, isFolded: folded.contains(h.key)), typography: typography)
+            }
         case .quote(let depth):
             let indent = CGFloat(depth) * typography.quoteStep
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent

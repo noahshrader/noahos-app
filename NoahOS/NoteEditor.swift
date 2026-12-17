@@ -27,6 +27,9 @@ import AppKit
     @ObservationIgnored private var isSaving = false
     @ObservationIgnored private let notify: @MainActor (String) -> Void
     @ObservationIgnored private let followLink: @MainActor (_ target: String, _ heading: String?) -> Void
+    @ObservationIgnored private let foldsChanged: @MainActor (Set<String>) -> Void
+    /// The headings folded in this note (`FoldableHeading.key`), as they were saved and as the person has changed them since.
+    @ObservationIgnored private(set) var folds: Set<String>
     @ObservationIgnored private var pendingHeading: String?
     @ObservationIgnored private var focusOnLoad: Bool
 
@@ -35,11 +38,21 @@ import AppKit
     /// - Parameters:
     ///   - heading: scroll here once the note is shown (`[[Note#Heading]]`)
     ///   - focus: put the caret in the note once it is shown (a note just created)
+    ///   - folds: the headings that are folded when the note is shown; `foldsChanged` hears of every change
     init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false,
+         folds: Set<String> = [], foldsChanged: @escaping @MainActor (Set<String>) -> Void = { _ in },
          notify: @escaping @MainActor (String) -> Void,
          followLink: @escaping @MainActor (_ target: String, _ heading: String?) -> Void) {
         self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus
         self.notify = notify; self.followLink = followLink
+        self.folds = folds; self.foldsChanged = foldsChanged
+    }
+
+    /// The person folded or unfolded headings: remembered with the vault's settings, so it holds the next time the note is opened.
+    func setFolds(_ new: Set<String>) {
+        guard new != folds else { return }
+        folds = new
+        foldsChanged(new)
     }
 
     // MARK: Loading
