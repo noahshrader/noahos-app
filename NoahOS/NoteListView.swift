@@ -34,21 +34,8 @@ struct NoteListView: View {
 
     private func rows(_ notes: [NoteRecord]) -> some View {
         ForEach(notes) { note in
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
-                        .labelStyle(.titleAndIcon)
-                        .font(typography.font(.listTitle))
-                    HStack(spacing: 6) {
-                        Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
-                        if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
-                    }
-                    .font(typography.font(.listDetail))
-                    .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let picture = store.index.thumbnailAttachment(for: note.id) { NoteThumbnail(attachment: picture) }
-            }
+            NoteRow(note: note)
+            .listRowInsets(NoteRow.insets)
             .tag(note.id)
             .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
             .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between notes stay
@@ -59,6 +46,40 @@ struct NoteListView: View {
                 Button("Move to Trash", systemImage: "trash", role: .destructive) { store.trash(note.id) }
             }
         }
+    }
+}
+
+/// One note in the list: its title and, under it, its date (and folder), and its first picture if it has one. Every row is
+/// as tall as the picture is, with or without one. The picture is held in from the selection's top, bottom and trailing
+/// edges by `inset`, and the text from its leading edge by `textInset`: the room the text has above and below it.
+private struct NoteRow: View {
+    /// The selection is drawn this far inside the row's own edges at the sides, so the insets are measured from it.
+    private static let selectionMargin: CGFloat = 6.5
+    private static let inset: CGFloat = 4
+    private static let textInset: CGFloat = 11.5
+    static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
+
+    @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
+    let note: NoteRecord
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
+                    .labelStyle(.titleAndIcon)
+                    .font(typography.font(.listTitle))
+                HStack(spacing: 6) {
+                    Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
+                    if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
+                }
+                .font(typography.font(.listDetail))
+                .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let picture = store.index.thumbnailAttachment(for: note.id) { NoteThumbnail(attachment: picture) }
+        }
+        .frame(height: NoteThumbnail.side)
     }
 }
 
@@ -93,7 +114,7 @@ struct ListHeader: View {
                     Text(store.sidebarTitle).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(WindowLayout.headerTitleFont)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(isHovered ? 0.08 : 0)))
             }
@@ -146,7 +167,7 @@ private struct PinnedTitleChrome: NSViewRepresentable {
         deinit { observer.map(NotificationCenter.default.removeObserver) }
 
         private func attach() {
-            guard window != nil, scrollView == nil, let found = Self.list(around: self) else { return }
+            guard window != nil, scrollView == nil, let found = coveredList else { return }
             scrollView = found
             found.contentView.postsBoundsChangedNotifications = true
             // titles are pinned as the list scrolls, so what draws behind them is made then
@@ -162,23 +183,6 @@ private struct PinnedTitleChrome: NSViewRepresentable {
             if scrollView == nil { attach() }
             guard let scrollView else { return }
             Self.hideChrome(in: scrollView)
-        }
-
-        /// The list this is the background of: the scroll view that covers the same area of the window.
-        private static func list(around anchor: NSView) -> NSScrollView? {
-            guard let root = anchor.window?.contentView else { return nil }
-            let area = anchor.convert(anchor.bounds, to: nil)
-            var best: (view: NSScrollView, overlap: CGFloat)?
-            func visit(_ view: NSView) {
-                if let scroll = view as? NSScrollView {
-                    let overlap = scroll.convert(scroll.bounds, to: nil).intersection(area)
-                    let size = overlap.isNull ? 0 : overlap.width * overlap.height
-                    if size > (best?.overlap ?? 0) { best = (scroll, size) }
-                }
-                view.subviews.forEach(visit)
-            }
-            visit(root)
-            return best?.view
         }
 
         private static func hideChrome(in view: NSView) {

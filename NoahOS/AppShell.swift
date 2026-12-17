@@ -46,6 +46,8 @@ enum WindowLayout {
 
     /// The height of the window's top strip, where the traffic lights are and the headers sit. The window has no toolbar, so this is ours.
     static let topStripHeight: CGFloat = 52
+    /// The name in a header of the top strip: the open folder's, "Tasks".
+    static let headerTitleFont = Font.system(size: 14, weight: .semibold)
 
     /// How the window's layout changes when a sidebar is shown or hidden: quick, and without overshoot. Views animate their own
     /// layout with it, by the sidebar's flag, because a flag kept in `@AppStorage` reaches them after the transaction that

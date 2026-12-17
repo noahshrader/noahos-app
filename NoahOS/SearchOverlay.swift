@@ -17,7 +17,8 @@ struct SearchOverlay: View {
     var body: some View {
         @Bindable var store = store
         ZStack(alignment: .top) {
-            Color.black.opacity(0.35)
+            Color.black.opacity(0.12)   // a hint that the window is behind the panel, not a curtain
+                .ignoresSafeArea()      // over the top strip too, which the window lays out itself
                 .contentShape(Rectangle())
                 .onTapGesture { store.dismissSearch() }
             VStack(spacing: 0) {
@@ -30,7 +31,7 @@ struct SearchOverlay: View {
                     .onKeyPress(.upArrow) { move(by: -1); return .handled }
                     .onKeyPress(.downArrow) { move(by: 1); return .handled }
                     .onKeyPress(.escape) { store.dismissSearch(); return .handled }
-                Divider()
+                Color.primary.opacity(0.1).frame(height: 1)   // `Divider` is nearly white on this material
                 content
             }
             .frame(width: Self.width)
