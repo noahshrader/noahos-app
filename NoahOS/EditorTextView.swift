@@ -172,6 +172,18 @@ final class EditorNSTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         setHover(foldableFragment(at: event))
+        showsArrowOverControl(at: event)
+    }
+
+    /// The text view sets the I-beam whenever the pointer enters or moves in its text, so a click target that is not text says so afterwards.
+    override func cursorUpdate(with event: NSEvent) {
+        super.cursorUpdate(with: event)
+        showsArrowOverControl(at: event)
+    }
+
+    /// A checkbox or a heading's chevron is a button: the arrow, not the text cursor.
+    private func showsArrowOverControl(at event: NSEvent) {
+        if taskLineStart(at: event) != nil || chevronKey(at: event) != nil { NSCursor.arrow.set() }
     }
 
     override func mouseExited(with event: NSEvent) {
