@@ -87,10 +87,11 @@ private struct FolderRows: View {
 private struct FolderItem: View {
     let folder: FolderNode
     @State private var isTargeted = false
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
         if let children = folder.children {
-            DisclosureGroup { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, isTargeted: $isTargeted) }
+            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, isTargeted: $isTargeted) }
                 .dropHighlight(isTargeted)
         } else {
             FolderRow(folder: folder, isTargeted: $isTargeted)

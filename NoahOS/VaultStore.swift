@@ -304,6 +304,19 @@ enum SidebarItem: Hashable {
         return shown.ordered(index.folders.moving(move.folder, into: move.parent))
     }
 
+    /// Whether a folder is open in the sidebar. A folder being moved keeps its openness at its new path at once, as the tree does.
+    func isFolderExpanded(_ path: String) -> Bool {
+        guard let move = pendingFolderMove else { return state.isExpanded(path) }
+        var shown = state
+        shown.movedFolder(from: move.folder, to: move.newPath)
+        return shown.isExpanded(path)
+    }
+
+    func setFolderExpanded(_ path: String, _ expanded: Bool) {
+        guard isFolderExpanded(path) != expanded else { return }
+        updateState { $0.setExpanded(path, expanded) }
+    }
+
     func moveFolders(in parent: String, names: [String], from source: IndexSet, to destination: Int) {
         updateState { $0.moveFolders(in: parent, names: names, from: source, to: destination) }
     }

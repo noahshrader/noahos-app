@@ -102,3 +102,24 @@ import Foundation
         #expect(m.heading(atLine: 4)?.key == "3|C|0" && m.heading(atLine: 1) == nil)
     }
 }
+
+@Suite struct ExpandedFolderTests {
+    @Test func openFoldersAreRememberedAndTravelWithTheVault() throws {
+        var s = VaultState()
+        s.setExpanded("Projects", true); s.setExpanded("Areas/Career", true); s.setExpanded("Projects", true)
+        #expect(s.expandedFolders == ["Areas/Career", "Projects"] && s.isExpanded("Projects"))
+        s.setExpanded("Projects", false)
+        #expect(!s.isExpanded("Projects") && s.isExpanded("Areas/Career"))
+        let back = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(s))
+        #expect(back == s)
+        // an older file without the key still loads, with nothing open
+        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"version":1,"pins":["a.md"]}"#.utf8)).expandedFolders.isEmpty)
+    }
+
+    @Test func openFoldersFollowAMovedFolder() {
+        var s = VaultState()
+        s.setExpanded("Projects", true); s.setExpanded("Projects/Alpha", true); s.setExpanded("Areas", true)
+        s.movedFolder(from: "Projects", to: "Areas/Projects")
+        #expect(s.expandedFolders == ["Areas", "Areas/Projects", "Areas/Projects/Alpha"])
+    }
+}

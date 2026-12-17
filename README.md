@@ -112,4 +112,6 @@ Folders drag in the sidebar: between folders to reorder them (saved per parent i
 
 The drag itself is SwiftUI's, with one correction (`SidebarDropGuard`). Just under a row, AppKit can offer a drop as that row's first child; for a folder with no subfolders, or a closed one, SwiftUI's list accepts that and then crashes ("index -1 out of bounds"). The guard wraps the list's two drop methods and turns that offer into the place right below the folder, at its own level. `-devSidebar` makes such drops through the list's data source (`simulateDrop`).
 
+Which folders are open in the sidebar is remembered too (`VaultState.expandedFolders` in `.noahos/state.json`, by path), so it comes back as it was and syncs with the vault to other devices; an opened folder follows the folder when it moves.
+
 While a move is made the sidebar already shows the folder in its new place, dimmed with a progress mark (`pendingFolderMove`, `[FolderNode].moving`), and a folder under the pointer is outlined and tinted as the drop target. Settings are saved by `VaultStateWriter`, on a background queue, newest state only, flushed on quit: file coordination can wait on iCloud or Finder, which must not block the main thread. `-devMoveTiming <folder> <into>` (with `-devVault` on a disposable vault) reports how long a move takes and the longest main-thread stall.

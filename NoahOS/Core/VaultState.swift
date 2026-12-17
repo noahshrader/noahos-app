@@ -33,6 +33,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// The headings folded in each note, by note path, as `FoldableHeading.key`s: what was folded stays folded the next time
     /// the note is opened, here or on another device the vault syncs to.
     var folds: [String: [String]] = [:]
+    /// The folders opened in the sidebar, by path: they stay open the next time, here or on another device the vault syncs to.
+    var expandedFolders: [String] = []
     var dailyNote = DailyNoteSettings()
 
     init() {}
@@ -47,7 +49,17 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         sortByFolder = sorts.compactMapValues(NoteSort.init(rawValue:))
         folderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .folderOrder) ?? folderOrder
         folds = try c.decodeIfPresent([String: [String]].self, forKey: .folds) ?? folds
+        expandedFolders = try c.decodeIfPresent([String].self, forKey: .expandedFolders) ?? expandedFolders
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
+    }
+
+    func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
+
+    /// Opens or closes a folder in the sidebar. Kept sorted, so the file only changes when the set does.
+    mutating func setExpanded(_ folder: String, _ expanded: Bool) {
+        var set = Set(expandedFolders)
+        if expanded { set.insert(folder) } else { set.remove(folder) }
+        expandedFolders = set.sorted()
     }
 
     func sort(forFolder path: String) -> NoteSort { sortByFolder[path] ?? sortByFolder[""] ?? .modified }
@@ -80,6 +92,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         sortByFolder = Dictionary(sortByFolder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         folderOrder = Dictionary(folderOrder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         folds = Dictionary(folds.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        expandedFolders = expandedFolders.map(follow)
         folderOrder[FolderPath.parent(of: old)]?.removeAll { $0 == FolderPath.name(of: old) }
         dailyNote.folder = follow(dailyNote.folder)
         dailyNote.template = dailyNote.template.map(follow)
