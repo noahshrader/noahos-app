@@ -28,11 +28,11 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            Text("noahos")
+            Text("NoahOS")
                 .font(.title2.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
-                .padding(.top, 2).padding(.bottom, 8)
+                .padding(.top, 10).padding(.bottom, 8)
         }
         .toolbar {
             ToolbarItem {
