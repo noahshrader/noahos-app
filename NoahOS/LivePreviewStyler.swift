@@ -275,7 +275,9 @@ import AppKit
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent
             hide(line.hiddenPrefix, in: storage)
             if case .task(let checked) = line.kind {
-                if checked { storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: textRange(of: line, whole)) }
+                if checked {   // done: grey and struck through
+                    storage.addAttributes([.foregroundColor: NSColor.secondaryLabelColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: textRange(of: line, whole))
+                }
                 decoration = PreviewDecoration(.task(checked: checked), indent: CGFloat(line.indent) * typography.indentStep, typography: typography)
             } else {
                 decoration = PreviewDecoration(.bullet, indent: CGFloat(line.indent) * typography.indentStep, typography: typography)
