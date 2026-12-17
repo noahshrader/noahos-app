@@ -70,6 +70,14 @@ struct NotePanel: View {
                 .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
         }
         .overlay(alignment: .topTrailing) {
+            // The right sidebar's own header, over the blur like the list's.
+            if rightSidebarVisible {
+                RightSidebarHeader()
+                    .frame(width: rightColumnWidth)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
             // Always in the window's top right corner: over the right sidebar's own header when it is shown.
             HeaderIconButton(title: "Right Sidebar", systemImage: "sidebar.right", help: "Show or hide the right sidebar") { rightSidebarVisible.toggle() }
                 .padding(.trailing, DetailToolbar.trailingInset)

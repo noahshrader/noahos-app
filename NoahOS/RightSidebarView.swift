@@ -1,11 +1,151 @@
 import SwiftUI
 
-/// The column at the right of the note panel, opened from the header's right sidebar button. Its content is still to come.
+/// The column at the right of the note panel, opened from the header's right sidebar button: the Tasks view, the person's
+/// Apple Reminders laid out by day.
 struct RightSidebarView: View {
+    /// From the column's edge to the text of its headings and rows.
+    static let contentInset: CGFloat = 20
+
+    @Environment(TasksModel.self) private var tasks
+
     var body: some View {
-        Text("Right Sidebar")
-            .foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.top, WindowLayout.topStripHeight)   // below the header, which the panel lays over the top strip
+        ZStack(alignment: .top) {
+            switch tasks.access {
+            case .granted: TaskList()
+            case .notDetermined: TasksAccessNotice(denied: false)
+            case .denied: TasksAccessNotice(denied: true)
+            }
+        }
+        .task { await tasks.start() }
+    }
+}
+
+/// The column's header, in the window's top strip: its name, and to the left of the button that closes the column, one that
+/// brings the reminders up to date (they also update by themselves). Laid over the panel by `NotePanel`, above the blur that
+/// the strip puts over what scrolls under it.
+struct RightSidebarHeader: View {
+    @Environment(TasksModel.self) private var tasks
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("Tasks")
+                .font(WindowLayout.headerTitleFont)
+                .padding(.horizontal, 12)
+            Spacer(minLength: 0)
+            if tasks.access == .granted {
+                Button { Task { await tasks.refresh() } } label: {
+                    if tasks.isSyncing { ProgressView().controlSize(.small).frame(width: HeaderIcon.boxSide, height: HeaderIcon.boxSide) }
+                    else { HeaderIcon(systemImage: "arrow.clockwise") }
+                }
+                .buttonStyle(HeaderIconButtonStyle())
+                .help("Sync with Reminders")
+                .accessibilityLabel("Sync Reminders")
+                .padding(.trailing, HeaderIcon.boxSide + 4)   // the button that closes the column is over this corner
+            }
+        }
+        .padding(.leading, RightSidebarView.contentInset - 12)
+        .padding(.trailing, DetailToolbar.trailingInset)
+        .frame(height: WindowLayout.topStripHeight)
+    }
+}
+
+/// The days, one under another, each with its reminders; the first day's heading starts below the top strip and what scrolls
+/// up passes under it.
+private struct TaskList: View {
+    @Environment(TasksModel.self) private var tasks
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
+                ForEach(tasks.sections) { TaskSectionView(section: $0) }
+            }
+            .padding(.horizontal, RightSidebarView.contentInset)
+            .padding(.bottom, 24)
+        }
+        .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)
+    }
+}
+
+/// A day's (or month's) heading, its reminders and, under them, the room that adds one: a click there starts a new reminder.
+private struct TaskSectionView: View {
+    let section: ReminderSection
+
+    @Environment(TasksModel.self) private var tasks
+    @Environment(\.typography) private var typography
+
+    private var isPastDue: Bool { section.kind == .pastDue }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text("\(Text(section.title).font(typography.font(.heading(5))).foregroundStyle(isPastDue ? Color.red : Color.primary))\(Text(section.dateLabel.map { "  \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
+                    .lineLimit(1).fixedSize().layoutPriority(1)   // the rule takes what is left, not the date's room
+                Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
+            }
+            .padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
+
+            let draft = tasks.draft?.sectionID == section.id ? tasks.draft : nil
+            ForEach(section.reminders) { reminder in
+                TaskRow(reminder: reminder, section: section)
+                if let draft, draft.afterID == reminder.id { DraftRow(draft: draft) }
+            }
+            if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft) }
+
+            Color.clear
+                .frame(height: typography.taskSectionSpacing)
+                .contentShape(Rectangle())
+                .onTapGesture { tasks.beginDraft(in: section) }
+                .accessibilityHidden(true)
+        }
+        .dropDestination(for: String.self) { ids, _ in   // the heading, or the room under the last reminder: the end of the section
+            guard let id = ids.first else { return false }
+            tasks.drop(id, in: section.id)
+            return true
+        }
+    }
+}
+
+private struct TasksMessage: View {
+    let text: String
+    let dismiss: () -> Void
+    @Environment(\.typography) private var typography
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(text).font(typography.font(.taskDetail)).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Dismiss")
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+        .padding(.bottom, 12)
+    }
+}
+
+/// What stands in for the days until the person has let the app into their reminders.
+private struct TasksAccessNotice: View {
+    let denied: Bool
+    @Environment(TasksModel.self) private var tasks
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checklist").font(.system(size: 28)).foregroundStyle(.tertiary)
+            Text(denied ? "Reminders Is Turned Off for NoahOS" : "Show Your Reminders Here").font(.headline)
+            Text(denied ? "Allow access in System Settings > Privacy & Security > Reminders." : "NoahOS reads and changes your reminders in the Reminders app. Nothing leaves your Mac except through iCloud.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if denied {
+                Button("Open Privacy Settings") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") { NSWorkspace.shared.open(url) }
+                }
+            } else {
+                Button("Allow Access") { Task { await tasks.requestAccess() } }.buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.horizontal, RightSidebarView.contentInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

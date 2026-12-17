@@ -2,6 +2,7 @@ import SwiftUI
 
 @main struct NoahOSApp: App {
     @State private var store = VaultStore()
+    @State private var tasks = TasksModel.makeDefault()
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
 
@@ -11,6 +12,7 @@ import SwiftUI
         WindowGroup {
             ContentView()
                 .environment(store)
+                .environment(tasks)
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)

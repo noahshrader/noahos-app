@@ -23,6 +23,9 @@ nonisolated struct Typography: Equatable, Sendable {
         case listTitle              // a note's name in the note list
         case listDetail             // the date and folder under it
         case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
+        case taskTitle              // a reminder's title in the Tasks view
+        case taskDetail             // the time and the repeat mark beside it, and a task's notes
+        case taskDate               // the date beside a day's heading in the Tasks view
     }
 
     let base: CGFloat
@@ -44,7 +47,7 @@ nonisolated struct Typography: Equatable, Sendable {
         switch role {
         case .heading, .noteTitle: .bold
         case .listTitle: .semibold
-        case .body, .code, .frontmatter, .listDetail: .regular
+        case .body, .code, .frontmatter, .listDetail, .taskTitle, .taskDetail, .taskDate: .regular
         }
     }
 
@@ -67,6 +70,9 @@ nonisolated struct Typography: Equatable, Sendable {
     var chevronSide: CGFloat { (base * 0.93).rounded() }
     var chevronSymbol: CGFloat { (base * 0.8).rounded() }
     var bulletDiameter: CGFloat { (base / 3).rounded() }
+    /// The Tasks view: the room above and below a reminder's line, and between one day and the next.
+    var taskRowPadding: CGFloat { (base * 0.17 * 2).rounded() / 2 }
+    var taskSectionSpacing: CGFloat { (base * 0.9).rounded() }
 
     // MARK: The scale
 
@@ -80,6 +86,9 @@ nonisolated struct Typography: Equatable, Sendable {
         case .listTitle: 0.87
         case .listDetail: 0.8
         case .noteTitle: ratio(.heading(1))
+        case .taskTitle: 0.93
+        case .taskDetail: 0.8
+        case .taskDate: 0.87
         }
     }
 
@@ -89,6 +98,7 @@ nonisolated struct Typography: Equatable, Sendable {
         case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
         case .listTitle, .listDetail: 1.25
         case .noteTitle: leading(.heading(1))
+        case .taskTitle, .taskDetail, .taskDate: 1.3
         }
     }
 

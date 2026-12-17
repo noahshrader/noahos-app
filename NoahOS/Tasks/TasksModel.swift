@@ -1,0 +1,282 @@
+import AppKit
+import Observation
+
+/// The Tasks view's state: the person's reminders, grouped by day (`ReminderSchedule`), kept in step with Apple Reminders.
+///
+/// Late reminders that do not repeat move to today by themselves, on every sync, so each day starts with what is still open.
+/// There are no settings: completed reminders are shown (from today on) and new ones go to the system's default list.
+///
+/// A change shows at once and is then made in the store; if the store refuses it the reminder goes back as it was and `message`
+/// says so. The view is brought up to date whenever the store changes (this app, Reminders, another device), when the app
+/// comes forward, and when the day or the time zone changes.
+@MainActor @Observable final class TasksModel {
+    /// A new reminder being typed, in the place its section gives it.
+    struct Draft: Identifiable, Equatable {
+        let id = UUID()
+        var sectionID: String
+        /// The reminder it goes under; `nil` puts it at the end of the section.
+        var afterID: String?
+        var day: CalendarDay
+    }
+
+    private let backend: ReminderBackend
+    private(set) var access: ReminderAccess
+    private(set) var sections: [ReminderSection] = []
+    private(set) var lists: [ReminderList] = []
+    private(set) var defaultList: ReminderList?
+    private(set) var isSyncing = false
+    private(set) var today = CalendarDay(Date())
+    /// The reminders being saved, which the view leaves alone until the store has answered.
+    private(set) var savingIDs = Set<String>()
+    var draft: Draft?
+    /// What went wrong with the last change or sync, until the next one succeeds or the person dismisses it.
+    var message: String?
+
+    private var reminders: [Reminder] = []
+    /// The order the person has dragged a section's reminders into, by section id. Kept for the session, as in the Obsidian
+    /// plugin: Reminders has no order of its own to keep it in.
+    private var manualOrder: [String: [String]] = [:]
+    private var started = false
+    private var needsRefresh = false
+    private var refreshTask: Task<Void, Never>?
+    private var temporaryCount = 0
+
+    init(backend: ReminderBackend) {
+        self.backend = backend
+        access = backend.access
+    }
+
+    // MARK: Syncing
+
+    /// Starts keeping up with Reminders (asking for access the first time) and brings the view up to date.
+    func start() async {
+        if !started {
+            started = true
+            backend.onChange = { [weak self] in self?.scheduleRefresh() }
+            watchSystem()
+        }
+        if access == .notDetermined { access = await backend.requestAccess() }
+        await refresh()
+    }
+
+    func requestAccess() async {
+        access = await backend.requestAccess()
+        await refresh()
+    }
+
+    func refresh() async {
+        access = backend.access
+        guard access == .granted else { reminders = []; rebuild(); return }
+        guard !isSyncing, savingIDs.isEmpty else { needsRefresh = true; return }   // whoever is busy asks again when done
+        isSyncing = true
+        defer { isSyncing = false }
+        repeat {
+            needsRefresh = false
+            updateToday()
+            do {
+                lists = backend.lists()
+                defaultList = backend.defaultList()
+                let fetched = try await backend.fetch()
+                guard savingIDs.isEmpty else { needsRefresh = true; continue }   // a change started meanwhile: what was fetched is already stale
+                reminders = fetched
+                rebuild()
+                message = nil
+                await movePastDueToToday()
+            } catch {
+                message = "Couldn’t read your reminders: \(error.localizedDescription)"
+            }
+        } while needsRefresh && access == .granted
+    }
+
+    private func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task {
+            try? await Task.sleep(for: .milliseconds(250))   // a change often arrives as several notifications
+            guard !Task.isCancelled else { return }
+            await refresh()
+        }
+    }
+
+    /// The day moving on, the app coming forward and the clock or zone changing all bring the view up to date.
+    private func watchSystem() {
+        let center = NotificationCenter.default
+        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange, NSApplication.didBecomeActiveNotification] {
+            Task { [weak self] in
+                for await _ in center.notifications(named: name) { self?.scheduleRefresh() }
+            }
+        }
+    }
+
+    private func updateToday() {
+        let now = CalendarDay(Date())
+        if now != today { today = now; rebuild() }
+    }
+
+    private func rebuild() {
+        let laidOut = ReminderSchedule.displayed(ReminderSchedule.sections(for: ReminderSchedule.visible(reminders, today: today), today: today))
+        manualOrder = manualOrder.filter { key, _ in laidOut.contains { $0.id == key } }   // a past day's order goes with the day
+        sections = laidOut.map { section in
+            var section = section
+            section.reminders = ReminderSchedule.ordered(section.reminders, by: manualOrder[section.id])
+            return section
+        }
+    }
+
+    private func movePastDueToToday() async {
+        for move in ReminderSchedule.pastDueMoves(reminders, today: today) {
+            guard begin(move.reminder.id) else { continue }
+            defer { end(move.reminder.id) }
+            do { replace(try await backend.update(id: move.reminder.id, ReminderEdit(due: move.due))) }
+            catch { message = "Couldn’t move “\(move.reminder.title)” to today: \(error.localizedDescription)" }
+        }
+    }
+
+    // MARK: Changing
+
+    func reminder(_ id: String) -> Reminder? { reminders.first { $0.id == id } }
+
+    func toggle(_ id: String) {
+        guard let before = reminder(id), begin(id) else { return }
+        replace(modified(before) { $0.isCompleted.toggle() })
+        Task {
+            defer { end(id) }
+            do { replace(try await backend.setCompleted(id: id, !before.isCompleted)) }
+            catch { replace(before); message = "Couldn’t update “\(before.title)”: \(error.localizedDescription)" }
+        }
+    }
+
+    /// Changes a reminder; `true` if the store took it.
+    @discardableResult func edit(_ id: String, _ change: ReminderEdit) async -> Bool {
+        guard let before = reminder(id), !change.isEmpty else { return true }
+        guard begin(id) else { return false }
+        defer { end(id) }
+        replace(applying(change, to: before))
+        do {
+            replace(try await backend.update(id: id, change))
+            return true
+        } catch {
+            replace(before)
+            message = "Couldn’t save “\(before.title)”: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func rename(_ id: String, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title != reminder(id)?.title else { return }
+        Task { await edit(id, ReminderEdit(title: title)) }
+    }
+
+    /// Moves a reminder to a day, keeping its time.
+    func move(_ id: String, to day: CalendarDay) {
+        guard let r = reminder(id), r.day != day else { return }
+        Task { await edit(id, ReminderEdit(due: ReminderDue(day: day, time: r.due.time))) }
+    }
+
+    /// Drops a reminder in a section, before another of its reminders (`before`), or at the end. From another day it also moves
+    /// to that day.
+    func drop(_ id: String, in sectionID: String, before targetID: String? = nil) {
+        guard id != targetID, let moving = reminder(id), let section = sections.first(where: { $0.id == sectionID }) else { return }
+        let isIn = section.reminders.contains { $0.id == id }
+        guard isIn || section.acceptsDrops else { return }
+        var ids = section.reminders.map(\.id).filter { $0 != id }
+        ids.insert(id, at: targetID.flatMap(ids.firstIndex(of:)) ?? ids.endIndex)
+        manualOrder[sectionID] = ids
+        if !isIn, let day = section.defaultDay, moving.day != day { move(id, to: day) } else { rebuild() }
+    }
+
+    func delete(_ id: String) {
+        guard let before = reminder(id), begin(id) else { return }
+        remove(id)
+        Task {
+            defer { end(id) }
+            do { try await backend.delete(id: id) }
+            catch { replace(before); message = "Couldn’t delete “\(before.title)”: \(error.localizedDescription)" }
+        }
+    }
+
+    // MARK: New reminders
+
+    /// Opens a place to type a new reminder: at the end of a section, or under one of its reminders.
+    func beginDraft(in section: ReminderSection, after id: String? = nil) {
+        let day = id.flatMap(reminder)?.day ?? section.defaultDay ?? today
+        draft = Draft(sectionID: section.id, afterID: id, day: max(day, today))
+    }
+
+    func cancelDraft() { draft = nil }
+
+    /// Creates the reminder being typed; nothing if it has no title.
+    func commitDraft(title: String) {
+        guard let current = draft else { return }
+        draft = nil
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        create(NewReminder(title: title, due: ReminderDue(day: current.day, time: nil)))
+    }
+
+    /// Shows a new reminder at once, under a temporary id, and swaps in the stored one when the store has made it.
+    func create(_ new: NewReminder) {
+        temporaryCount += 1
+        let temporary = "new-\(temporaryCount)"
+        let list = new.listID.flatMap { id in lists.first { $0.id == id } } ?? defaultList
+        _ = begin(temporary)
+        replace(Reminder(id: temporary, title: new.title, notes: new.notes, list: list, due: new.due, isCompleted: false, priority: 0, repeatRule: new.repeatRule))
+        Task {
+            defer { end(temporary) }
+            do {
+                let created = try await backend.create(new)
+                remove(temporary)
+                replace(created)
+            } catch {
+                remove(temporary)
+                message = "Couldn’t add “\(new.title)”: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    // MARK: Local copy
+
+    private func begin(_ id: String) -> Bool { savingIDs.insert(id).inserted }
+
+    private func end(_ id: String) {
+        savingIDs.remove(id)
+        if savingIDs.isEmpty && needsRefresh { scheduleRefresh() }
+    }
+
+    private func replace(_ r: Reminder) {
+        if let index = reminders.firstIndex(where: { $0.id == r.id }) { reminders[index] = r } else { reminders.append(r) }
+        rebuild()
+    }
+
+    private func remove(_ id: String) {
+        reminders.removeAll { $0.id == id }
+        rebuild()
+    }
+
+    private func modified(_ r: Reminder, _ change: (inout Reminder) -> Void) -> Reminder {
+        var copy = r
+        change(&copy)
+        return copy
+    }
+
+    private func applying(_ change: ReminderEdit, to r: Reminder) -> Reminder {
+        modified(r) {
+            if let title = change.title { $0.title = title }
+            if let notes = change.notes { $0.notes = notes }
+            if let due = change.due { $0.due = due }
+            if let id = change.listID { $0.list = lists.first { $0.id == id } ?? $0.list }
+            if change.changesRepeat { $0.repeatRule = change.repeatRule }
+        }
+    }
+}
+
+extension TasksModel {
+    /// The model the app runs on: Apple Reminders (a debug build started with `-devReminders` uses in-memory ones instead).
+    static func makeDefault() -> TasksModel {
+        #if DEBUG
+        if CommandLine.arguments.contains("-devReminders") { return TasksModel(backend: FakeReminders()) }
+        if CommandLine.arguments.contains("-devTasks") { return makeScenarioModel() }
+        #endif
+        return TasksModel(backend: EventKitReminders())
+    }
+}
