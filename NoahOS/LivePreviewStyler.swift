@@ -159,7 +159,7 @@ import AppKit
             return (a[.font] as? NSFont).map { $0.pointSize > 1 } == true ? a : nil
         }
         var a = attrs(at: caret) ?? attrs(at: caret - 1) ?? [.font: body, .foregroundColor: NSColor.labelColor]
-        a[.link] = nil; a[.backgroundColor] = nil; a[PreviewDecoration.key] = nil
+        a[.link] = nil; a[.backgroundColor] = nil; a[.kern] = nil; a[PreviewDecoration.key] = nil
         return a
     }
 
@@ -213,10 +213,15 @@ import AppKit
         case .ordered:
             let indent = CGFloat(line.indent) * typography.indentStep
             let number = NSRange(location: line.markerStart, length: line.textStart - line.markerStart)
-            let width = (storage.attributedSubstring(from: number).string as NSString).size(withAttributes: [.font: body]).width
+            let gap = typography.numberGap
+            let width = (storage.attributedSubstring(from: number).string as NSString).size(withAttributes: [.font: body]).width + gap
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent + width
             hide(line.hiddenPrefix, in: storage)
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: number)
+            // the gap after the number, on the space that ends it (which is not always there: `1.` with nothing after it)
+            if number.length > 1, (storage.string as NSString).substring(with: NSRange(location: NSMaxRange(number) - 1, length: 1)) == " " {
+                storage.addAttribute(.kern, value: gap, range: NSRange(location: NSMaxRange(number) - 1, length: 1))
+            }
         case .fence, .code:
             role = .code
             lineFont = typography.nsFont(role)

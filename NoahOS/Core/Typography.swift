@@ -55,8 +55,10 @@ nonisolated struct Typography: Equatable, Sendable {
 
     /// One column of a list's indentation.
     var indentStep: CGFloat { (base * 0.47).rounded() }
-    /// The room a bullet or checkbox takes before the text.
-    var listColumn: CGFloat { (base * 1.2).rounded() }
+    /// The room a bullet or checkbox takes before the text: the checkbox's own width and the gap after it.
+    var listColumn: CGFloat { (base * 1.5).rounded() }
+    /// The room added after an ordered item's number, to the space that is typed there, to match the gap after a bullet.
+    var numberGap: CGFloat { (base * 0.27).rounded() }
     var quoteStep: CGFloat { (base * 0.93).rounded() }
     /// The side of a checkbox, and the size of the symbol in it.
     var checkboxSide: CGFloat { (base * 1.07).rounded() }
