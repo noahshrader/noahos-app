@@ -1,0 +1,235 @@
+import Foundation
+
+/// One targeted change to a note's text. The editor applies it as a single undoable replacement, so a formatting action
+/// changes only the characters it has to. Ranges are UTF-16 (NSRange), `selection` is in the text *after* the edit.
+nonisolated struct TextEdit: Equatable, Sendable {
+    let range: NSRange
+    let replacement: String
+    let selection: NSRange
+
+    func applied(to text: String) -> String { (text as NSString).replacingCharacters(in: range, with: replacement) }
+}
+
+nonisolated enum Formatting {
+    enum Inline: String, Sendable { case bold = "**", italic = "*", code = "`", strike = "~~" }
+
+    // MARK: Inline markers
+
+    /// Wraps the selection in the marker, or unwraps it if it is already wrapped (markers inside or just outside the selection).
+    /// With no selection it inserts an empty pair with the caret between (or removes an empty pair the caret sits in).
+    static func toggle(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit {
+        let ns = text as NSString
+        let marker = inline.rawValue, m = (marker as NSString).length
+        func slice(_ loc: Int, _ len: Int) -> String? { loc >= 0 && loc + len <= ns.length ? ns.substring(with: NSRange(location: loc, length: len)) : nil }
+        // a single `*` must not match half of a `**` pair
+        func lone(_ loc: Int) -> Bool { m > 1 || slice(loc, 1) != marker }
+        let outside = slice(sel.location - m, m) == marker && slice(NSMaxRange(sel), m) == marker
+            && lone(sel.location - m - 1) && lone(NSMaxRange(sel) + m)
+
+        if sel.length == 0 {
+            if outside { return TextEdit(range: NSRange(location: sel.location - m, length: 2 * m), replacement: "", selection: NSRange(location: sel.location - m, length: 0)) }
+            return TextEdit(range: sel, replacement: marker + marker, selection: NSRange(location: sel.location + m, length: 0))
+        }
+        let selected = ns.substring(with: sel)
+        let inner = String(selected.dropFirst(marker.count).dropLast(marker.count))
+        // `**a** and **b**` starts and ends with the marker but is two spans: only a single span unwraps
+        let inside = selected.utf16.count >= 2 * m && selected.hasPrefix(marker) && selected.hasSuffix(marker)
+            && !inner.contains(marker) && (m > 1 || (selected.utf16.count >= 3 && !selected.hasPrefix(marker + marker)))
+        if inside {
+            return TextEdit(range: sel, replacement: inner, selection: NSRange(location: sel.location, length: (inner as NSString).length))
+        }
+        if outside {
+            return TextEdit(range: NSRange(location: sel.location - m, length: sel.length + 2 * m), replacement: selected,
+                            selection: NSRange(location: sel.location - m, length: sel.length))
+        }
+        return TextEdit(range: sel, replacement: marker + selected + marker, selection: NSRange(location: sel.location + m, length: sel.length))
+    }
+
+    // MARK: Line prefixes (lists, checkboxes, headings)
+
+    enum Prefix: Equatable, Sendable { case bullet, numbered, task, heading(Int) }
+
+    /// Applies a list/checkbox/heading prefix to every non-blank line the selection touches, or removes it when they all
+    /// already have it. Returns nil when there is nothing to change.
+    static func toggle(_ prefix: Prefix, in text: String, selection sel: NSRange) -> TextEdit? {
+        let block = LineBlock(text, sel)
+        let live = block.lines.indices.filter { !block.lines[$0].isBlank }
+        guard !live.isEmpty else { return nil }
+        let allSet = live.allSatisfy { block.lines[$0].has(prefix) }
+        var newLines = block.lines.map(\.raw)
+        var number = 1
+        for i in live {
+            let line = block.lines[i]
+            newLines[i] = allSet ? line.withoutMarker : line.setting(prefix, number: number)
+            number += 1
+        }
+        return block.edit(replacingWith: newLines, caretLine: block.caretLineIndex)
+    }
+
+    /// Flips `[ ]` and `[x]` on the task lines in the selection. Nil if none of them is a task.
+    static func toggleChecked(in text: String, selection sel: NSRange) -> TextEdit? {
+        let block = LineBlock(text, sel)
+        var changed = false
+        let newLines = block.lines.map { line -> String in
+            guard case .task(let checked) = line.kind else { return line.raw }
+            changed = true
+            return line.indent + line.bullet + " [" + (checked ? " " : "x") + "] " + line.content
+        }
+        return changed ? block.edit(replacingWith: newLines, caretLine: block.caretLineIndex) : nil
+    }
+
+    /// The lines a selection touches, without the final line break. Markdown lines end at "\n" only: U+2028, U+0085 and the
+    /// like are ordinary characters here, whereas `NSString.lineRange` would split on them and corrupt the edit.
+    static func lineBounds(of sel: NSRange, in ns: NSString) -> NSRange {
+        var start = min(sel.location, ns.length)
+        while start > 0, ns.character(at: start - 1) != 0x0A { start -= 1 }
+        var end = min(NSMaxRange(sel), ns.length)
+        if sel.length > 0, end > start, ns.character(at: end - 1) == 0x0A { end -= 1 }   // a selection ending after a newline excludes the next line
+        while end < ns.length, ns.character(at: end) != 0x0A { end += 1 }
+        return NSRange(location: start, length: end - start)
+    }
+
+    // MARK: Return key
+
+    /// What Return should do on a list line: continue the list (same bullet, `[ ]` for tasks, next number) or, on an empty
+    /// item, end the list. Nil means "not a list line / caret inside the marker": let the editor insert a plain newline.
+    static func returnKey(in text: String, caret: Int) -> TextEdit? {
+        let ns = text as NSString
+        guard caret >= 0, caret <= ns.length else { return nil }
+        let lineRange = Formatting.lineBounds(of: NSRange(location: caret, length: 0), in: ns)
+        let line = Line(ns.substring(with: lineRange))
+        let markerEnd = lineRange.location + (line.indent + line.markerText).utf16.count
+        guard !line.nextMarker.isEmpty, caret >= markerEnd else { return nil }   // plain and heading lines: default newline
+        if line.content.trimmingCharacters(in: .whitespaces).isEmpty && caret == lineRange.location + line.raw.utf16.count {
+            return TextEdit(range: NSRange(location: lineRange.location, length: line.raw.utf16.count), replacement: "",
+                            selection: NSRange(location: lineRange.location, length: 0))
+        }
+        let insert = "\n" + line.indent + line.nextMarker
+        return TextEdit(range: NSRange(location: caret, length: 0), replacement: insert,
+                        selection: NSRange(location: caret + insert.utf16.count, length: 0))
+    }
+}
+
+// MARK: - Line model
+
+nonisolated private struct Line {
+    enum Kind: Equatable { case plain, bullet, task(checked: Bool), numbered(Int, String), heading(Int) }
+    let raw: String
+    let indent: String
+    let kind: Kind
+    let content: String          // text after the marker
+    let bullet: String           // `-`, `*` or `+` as the user wrote it (`-` for lines that are not lists)
+
+    private static let pattern = try! NSRegularExpression(
+        pattern: #"^([ \t]*)(?:([-*+]) \[([ xX])\] |([-*+]) |(\d{1,9})([.)]) |(#{1,6}) )?(.*)$"#,
+        options: .dotMatchesLineSeparators)
+
+    init(_ raw: String) {
+        self.raw = raw
+        let ns = raw as NSString
+        guard let m = Self.pattern.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) else {
+            indent = ""; kind = .plain; content = raw; bullet = "-"; return
+        }
+        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
+        indent = group(1) ?? ""
+        content = group(8) ?? ""
+        bullet = group(2) ?? group(4) ?? "-"
+        if let box = group(3) { kind = .task(checked: box != " ") }
+        else if group(4) != nil { kind = .bullet }
+        else if let n = group(5), let d = group(6) { kind = .numbered(Int(n) ?? 1, d) }
+        else if let h = group(7) { kind = .heading(h.count) }
+        else { kind = .plain }
+    }
+
+    var isBlank: Bool { raw.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The marker as written, including its trailing space (the checkbox's state is normalized to what it means).
+    var markerText: String {
+        switch kind {
+        case .plain: ""
+        case .bullet: bullet + " "
+        case .task(let checked): bullet + " [" + (checked ? "x" : " ") + "] "
+        case .numbered(let n, let d): "\(n)\(d) "
+        case .heading(let l): String(repeating: "#", count: l) + " "
+        }
+    }
+
+    var nextMarker: String {
+        switch kind {
+        case .plain, .heading: ""
+        case .bullet: bullet + " "
+        case .task: bullet + " [ ] "
+        case .numbered(let n, let d): "\(n + 1)\(d) "
+        }
+    }
+
+    func has(_ p: Formatting.Prefix) -> Bool {
+        switch (p, kind) {
+        case (.bullet, .bullet), (.task, .task), (.numbered, .numbered): true
+        case (.heading(let a), .heading(let b)): a == b
+        default: false
+        }
+    }
+
+    var withoutMarker: String { indent + content }
+
+    func setting(_ p: Formatting.Prefix, number: Int) -> String {
+        switch p {
+        case .bullet:
+            if case .bullet = kind { return raw }            // already a bullet: keep the user's marker character
+            if case .task = kind { return indent + bullet + " " + content }
+            return indent + "- " + content
+        case .numbered: return indent + "\(number). " + content
+        case .task:
+            if case .task = kind { return raw }   // keep the box state of lines that are already tasks
+            return indent + (kind == .bullet ? bullet : "-") + " [ ] " + content
+        case .heading(let level): return String(repeating: "#", count: level) + " " + content
+        }
+    }
+}
+
+/// The whole lines a selection touches, and how to turn a rewrite of them into the smallest possible edit.
+nonisolated private struct LineBlock {
+    let range: NSRange           // covers the lines, without the final line break
+    let lines: [Line]
+    let selection: NSRange
+    let caretLineIndex: Int?     // set only when the selection is a bare caret
+
+    init(_ text: String, _ sel: NSRange) {
+        let ns = text as NSString
+        let r = Formatting.lineBounds(of: sel, in: ns)
+        range = r
+        selection = sel
+        lines = ns.substring(with: r).split(separator: "\n", omittingEmptySubsequences: false).map { Line(String($0)) }
+        if sel.length == 0 {
+            var offset = r.location, idx = 0
+            for (i, l) in lines.enumerated() { if sel.location <= offset + l.raw.utf16.count { idx = i; break }; offset += l.raw.utf16.count + 1; idx = i }
+            caretLineIndex = idx
+        } else { caretLineIndex = nil }
+    }
+
+    func edit(replacingWith newLines: [String], caretLine: Int?) -> TextEdit? {
+        let old = lines.map(\.raw).joined(separator: "\n"), new = newLines.joined(separator: "\n")
+        guard old != new else { return nil }
+        let a = Array(old.utf16), b = Array(new.utf16)
+        var p = 0; while p < min(a.count, b.count), a[p] == b[p] { p += 1 }
+        var s = 0; while s < min(a.count, b.count) - p, a[a.count - 1 - s] == b[b.count - 1 - s] { s += 1 }
+        // never cut a surrogate pair in half
+        if p > 0, UTF16.isLeadSurrogate(a[p - 1]) { p -= 1 }
+        if s > 0, UTF16.isTrailSurrogate(a[a.count - s]) { s -= 1 }
+        let editRange = NSRange(location: range.location + p, length: a.count - p - s)
+        let replacement = String(decoding: b[p..<(b.count - s)], as: UTF16.self)
+
+        let after: NSRange
+        if let i = caretLine {
+            // keep the caret on its line, moved by however much the line's marker grew or shrank
+            let delta = newLines[i].utf16.count - lines[i].raw.utf16.count
+            let lineStart = range.location + lines[..<i].reduce(0) { $0 + $1.raw.utf16.count + 1 }
+            let lineEnd = lineStart + newLines[i].utf16.count
+            after = NSRange(location: min(max(selection.location + delta, lineStart), lineEnd), length: 0)
+        } else {
+            after = NSRange(location: range.location, length: (new as NSString).length)
+        }
+        return TextEdit(range: editRange, replacement: replacement, selection: after)
+    }
+}

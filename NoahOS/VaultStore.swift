@@ -24,7 +24,11 @@ enum NoteSort: String, CaseIterable, Identifiable {
     var errorMessage: String?
     var isPickingFolder = false
     var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList() } }
-    var noteSelection: String?
+    var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() } } }
+    /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
+    private(set) var editor: NoteEditor?
+    /// A message the user must see (for example, edits that were rescued into a copy).
+    var notice: String?
     var sort: NoteSort = .modified { didSet { refreshList() } }
     /// The note list for the current sidebar selection and sort, computed once per change rather than on every redraw.
     private(set) var noteGroups: [NoteGroup] = []
@@ -32,16 +36,29 @@ enum NoteSort: String, CaseIterable, Identifiable {
     @ObservationIgnored private var scopedURL: URL?
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var reindexTask: Task<Void, Never>?
-    private let bookmarkKey = "vaultBookmark"
+    /// A bookmark keeps the access it was created with. Folders chosen while the app was read-only (key "vaultBookmark")
+    /// stay read-only and would refuse every save, so they are not reused: the person chooses the folder once more.
+    private let bookmarkKey = "vaultBookmark.readWrite"
+    private let readOnlyBookmarkKey = "vaultBookmark"
 
     init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.editor?.flush() }
+        }
+        center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let editor = self?.editor { Task { await editor.save() } } }   // leaving for another app: persist now
+        }
+        center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let editor = self?.editor { Task { await editor.diskMayHaveChanged() } } }
+        }
         #if DEBUG
-        if openDebugLaunchVault() { return }
+        if openDebugLaunchVault() { runDebugScenarioIfRequested(); return }
         #endif
         restore()
     }
 
-    // MARK: Opening a vault (read access only)
+    // MARK: Opening a vault
 
     func choose(_ url: URL) {
         guard url.startAccessingSecurityScopedResource() else { errorMessage = "macOS did not grant access to that folder."; return }
@@ -56,6 +73,13 @@ enum NoteSort: String, CaseIterable, Identifiable {
     }
 
     private func restore() {
+        if UserDefaults.standard.data(forKey: readOnlyBookmarkKey) != nil {
+            UserDefaults.standard.removeObject(forKey: readOnlyBookmarkKey)
+            if UserDefaults.standard.data(forKey: bookmarkKey) == nil {      // not yet re-chosen
+                errorMessage = "NoahOS can now edit notes. Choose your vault folder once more to give it permission to save."
+                return
+            }
+        }
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else {
@@ -71,6 +95,7 @@ enum NoteSort: String, CaseIterable, Identifiable {
 
     func open(_ url: URL) {
         watcher?.stop(); watcher = nil
+        editor?.flush()                                  // while the old vault is still accessible
         if let old = scopedURL, old != url { old.stopAccessingSecurityScopedResource() }
         scopedURL = url
         vaultURL = url
@@ -99,7 +124,8 @@ enum NoteSort: String, CaseIterable, Identifiable {
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
             index = result
             isIndexing = false
-            if let sel = noteSelection, result.notesByID[sel] == nil { noteSelection = nil }
+            // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
+            if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
             switch sidebarSelection {
             case .folder(let path)? where !Self.containsFolder(result.folders, path): sidebarSelection = .allNotes
             case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): sidebarSelection = .allNotes
@@ -126,6 +152,17 @@ enum NoteSort: String, CaseIterable, Identifiable {
 
     /// True when the list already shows a single folder, so rows needn't repeat the folder name.
     var isFolderView: Bool { if case .folder = sidebarSelection { true } else { false } }
+
+    private func openEditor() {
+        editor?.close()                                  // switching notes saves; it never discards
+        guard let id = noteSelection, let root = vaultURL else { editor = nil; return }
+        let editor = NoteEditor(
+            noteID: id, url: root.appendingPathComponent(id),
+            environment: { [weak self] in (self?.index ?? .empty, (id as NSString).deletingLastPathComponent) },
+            notify: { [weak self] message in self?.notice = [self?.notice, message].compactMap { $0 }.joined(separator: "\n\n") })
+        self.editor = editor
+        editor.load()
+    }
 
     private func refreshList() {
         let base: [NoteRecord]

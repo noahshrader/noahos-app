@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devVault <path>` opens a folder without the picker (for UI checks and screenshots);
@@ -14,6 +14,106 @@ extension VaultStore {
         open(URL(fileURLWithPath: path))
         noteSelection = value("-devNote")
         return true
+    }
+
+    /// Debug builds only. `-devScenario` drives the real editor (and its real NSTextView) through edit, format, save, autosave,
+    /// undo, conflict, external-change and deletion cases inside the sandbox, prints PASS/FAIL lines to stderr, and exits.
+    /// Run it with `-devVault` and `-devNote` pointing at a disposable copy: it overwrites that note.
+    func runDebugScenarioIfRequested() {
+        guard CommandLine.arguments.contains("-devScenario") else { return }
+        Task { @MainActor in
+            var failed = 0
+            func check(_ name: String, _ ok: Bool) { if !ok { failed += 1 }; FileHandle.standardError.write(Data("SCENARIO \(ok ? "PASS" : "FAIL") \(name)\n".utf8)) }
+            func wait(_ seconds: Double, _ done: () -> Bool) async -> Bool {
+                let end = Date().addingTimeInterval(seconds)
+                while Date() < end { if done() { return true }; try? await Task.sleep(for: .milliseconds(50)) }
+                return done()
+            }
+            guard await wait(15, { editor?.status == .ready && editor?.textView?.string.isEmpty == false && editor?.textView?.string == editor?.text }), let editor, let tv = editor.textView else {
+                check("editor became ready", false); exit(1)
+            }
+            let url = editor.url, fm = FileManager.default
+            func disk() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "<unreadable>" }
+            @MainActor func insert(_ s: String, at loc: Int) { tv.undoManager?.beginUndoGrouping(); defer { tv.undoManager?.endUndoGrouping() }; editor.apply(TextEdit(range: NSRange(location: loc, length: 0), replacement: s, selection: NSRange(location: loc + s.utf16.count, length: 0))) }
+
+            tv.undoManager?.groupsByEvent = false     // groups are closed explicitly: this scenario has no real key events
+            let original = tv.string, ns = original as NSString
+            check("opened text equals the file", original == disk())
+            let mid = ns.range(of: "\n", range: NSRange(location: ns.length / 2, length: ns.length - ns.length / 2)).location
+
+            // edit and save
+            insert("EDIT", at: mid)
+            check("edit marks the note dirty", editor.isDirty)
+            await editor.save()
+            check("save clears dirty", !editor.isDirty)
+            check("disk equals the original with only the edit spliced in", disk() == ns.replacingCharacters(in: NSRange(location: mid, length: 0), with: "EDIT"))
+            check("no temp files left in the folder", ((try? fm.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)) ?? []).allSatisfy { !$0.contains("Being Saved") })
+
+            // format through the real text view
+            let before = disk()
+            tv.setSelectedRange(NSRange(location: 0, length: min(4, (before as NSString).length)))
+            tv.undoManager?.beginUndoGrouping(); editor.toggle(.bold); tv.undoManager?.endUndoGrouping()
+            await editor.save()
+            check("bold adds exactly four bytes", disk().utf8.count == before.utf8.count + 4)
+
+            // saving an unchanged buffer must not touch the file
+            insert("ZZ", at: 0)      // each edit is its own undo group, as separate keystrokes would be
+            tv.undoManager?.undo()
+            check("undo restores the exact text", tv.string == disk())
+            let m1 = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? nil
+            await editor.save()
+            let m2 = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? nil
+            check("saving an unchanged buffer writes nothing", m1 == m2 && !editor.isDirty)
+
+            // autosave
+            insert("AUTO", at: 0)
+            check("autosave writes without a manual save", await wait(5) { !editor.isDirty } && disk().hasPrefix("AUTO"))
+
+            // another writer changes the file while we have unsaved edits
+            try? Data("external\n".utf8).write(to: url)
+            insert("X", at: 0)
+            await editor.save()
+            check("conflict is detected, not overwritten", editor.conflict == .changedOnDisk(Data("external\n".utf8)) && disk() == "external\n")
+            await editor.keepMine(overwriting: Data("external\n".utf8))
+            check("keep mine replaces it after the user chooses", editor.conflict == nil && disk() == tv.string && !editor.isDirty)
+
+            // external change while the buffer is clean: pick it up
+            let loads = editor.loadCount
+            try? Data("changed elsewhere\n".utf8).write(to: url)
+            await editor.diskMayHaveChanged()
+            check("clean buffer reloads external change", editor.loadCount == loads + 1 && editor.text == "changed elsewhere\n")
+            try? await Task.sleep(for: .milliseconds(300))
+            check("text view shows the reloaded text", tv.string == "changed elsewhere\n")
+
+            // external change while dirty: keep the user's text, flag it
+            insert("mine ", at: 0)
+            try? Data("changed again\n".utf8).write(to: url)
+            await editor.diskMayHaveChanged()
+            check("dirty buffer is kept and flagged", editor.changedOnDisk && tv.string.hasPrefix("mine "))
+            await editor.useDiskVersion()
+            check("use disk version discards edits", tv.string == "changed again\n" || editor.text == "changed again\n")
+
+            // the note is deleted while edited: edits become a copy, nothing is recreated in place
+            try? await Task.sleep(for: .milliseconds(300))
+            insert("rescued ", at: 0)
+            try? fm.removeItem(at: url)
+            await editor.save()
+            check("deleted note reports a conflict", editor.conflict == .deletedOnDisk && !fm.fileExists(atPath: url.path))
+            await editor.saveMineAsCopy()
+            let copy = url.deletingPathExtension().appendingPathExtension("md").deletingLastPathComponent()
+                .appendingPathComponent(url.deletingPathExtension().lastPathComponent + " (my edits).md")
+            check("edits were saved as a new copy", (try? String(contentsOf: copy, encoding: .utf8))?.hasPrefix("rescued ") == true)
+
+            // restyling the whole note on every keystroke must stay cheap for a very large note
+            let big = NSTextStorage(string: String(repeating: original, count: max(1, 300_000 / max(original.utf8.count, 1))))
+            let t0 = Date()
+            SourceStyle.apply(to: big)
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            check("styling \(big.length / 1000) K characters takes under a second (\(ms) ms, unoptimised build)", ms < 1000)
+
+            FileHandle.standardError.write(Data("SCENARIO DONE failed=\(failed)\n".utf8))
+            exit(failed == 0 ? 0 : 1)
+        }
     }
 }
 #endif

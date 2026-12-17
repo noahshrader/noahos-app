@@ -75,7 +75,7 @@ import CryptoKit
         let idx = VaultIndexer.build(root: Self.vault)
         var read = 0
         for n in idx.notes {
-            let data = NoteReader.read(Self.vault.appendingPathComponent(n.id))
+            let data = NoteWriter.read(Self.vault.appendingPathComponent(n.id))?.data
             #expect(data != nil, "unreadable: \(n.id)")
             if let data { read += 1; _ = EmbedFinder.find(in: String(decoding: data, as: UTF8.self)) }
         }
@@ -94,7 +94,7 @@ import CryptoKit
         var total = 0, found = 0, ambiguous = 0, missing = 0
         var missingSamples: [String] = []
         for n in idx.notes {
-            guard let data = NoteReader.read(Self.vault.appendingPathComponent(n.id)) else { continue }
+            guard let data = NoteWriter.read(Self.vault.appendingPathComponent(n.id))?.data else { continue }
             for ref in EmbedFinder.find(in: String(decoding: data, as: UTF8.self)) {
                 total += 1
                 switch EmbedResolver.resolve(ref, noteFolder: n.folder, index: idx) {
@@ -211,5 +211,222 @@ import CryptoKit
         let idx = VaultIndexer.build(root: link)
         #expect(idx.notes.map(\.id) == ["Folder/n.md"])
         #expect(idx.folders.map(\.name) == ["Folder"])
+    }
+}
+
+@Suite struct FormattingTests {
+    func run(_ edit: TextEdit?, on text: String) -> String? { edit?.applied(to: text) }
+    func sel(_ s: String, _ r: String) -> NSRange { (s as NSString).range(of: r) }
+
+    @Test func inlineWrapUnwrapAndCaret() {
+        let t = "make this bold now"
+        let r = sel(t, "this")
+        let wrapped = Formatting.toggle(.bold, in: t, selection: r)
+        #expect(wrapped.applied(to: t) == "make **this** bold now")
+        #expect((wrapped.applied(to: t) as NSString).substring(with: wrapped.selection) == "this")
+        // unwrap: markers outside the selection, then markers inside it
+        let w = wrapped.applied(to: t)
+        #expect(Formatting.toggle(.bold, in: w, selection: wrapped.selection).applied(to: w) == t)
+        #expect(Formatting.toggle(.bold, in: w, selection: sel(w, "**this**")).applied(to: w) == t)
+        // empty selection: empty pair, caret between; again removes it
+        let pair = Formatting.toggle(.code, in: "a b", selection: NSRange(location: 1, length: 0))
+        #expect(pair.applied(to: "a b") == "a`` b" && pair.selection == NSRange(location: 2, length: 0))
+        #expect(Formatting.toggle(.code, in: "a`` b", selection: NSRange(location: 2, length: 0)).applied(to: "a`` b") == "a b")
+    }
+
+    @Test func italicIsNotConfusedWithBold() {
+        let bold = "x **word** y"
+        let edit = Formatting.toggle(.italic, in: bold, selection: sel(bold, "word"))
+        #expect(edit.applied(to: bold) == "x ***word*** y")   // adds italic on top of bold, does not strip half the bold
+    }
+
+    @Test func emojiAndUnicodeSelections() {
+        let t = "a 🎉 b é"
+        let edit = Formatting.toggle(.italic, in: t, selection: sel(t, "🎉"))
+        #expect(edit.applied(to: t) == "a *🎉* b é")
+    }
+
+    @Test func bulletsToggleAndKeepIndentAndBlankLines() {
+        let t = "one\n  two\n\nthree"
+        let all = NSRange(location: 0, length: (t as NSString).length)
+        let on = run(Formatting.toggle(.bullet, in: t, selection: all), on: t)
+        #expect(on == "- one\n  - two\n\n- three")
+        #expect(run(Formatting.toggle(.bullet, in: on!, selection: NSRange(location: 0, length: (on! as NSString).length)), on: on!) == t)
+    }
+
+    @Test func numberedAndTasks() {
+        let t = "a\nb"
+        let all = NSRange(location: 0, length: 3)
+        #expect(run(Formatting.toggle(.numbered, in: t, selection: all), on: t) == "1. a\n2. b")
+        let tasks = run(Formatting.toggle(.task, in: "- a\n- b", selection: NSRange(location: 0, length: 7)), on: "- a\n- b")
+        #expect(tasks == "- [ ] a\n- [ ] b")
+        #expect(run(Formatting.toggleChecked(in: "- [ ] a\n- [x] b", selection: NSRange(location: 0, length: 15)), on: "- [ ] a\n- [x] b") == "- [x] a\n- [ ] b")
+        #expect(Formatting.toggleChecked(in: "plain", selection: NSRange(location: 0, length: 0)) == nil)
+    }
+
+    @Test func headingsReplaceOrRemove() {
+        let c = NSRange(location: 2, length: 0)
+        #expect(run(Formatting.toggle(.heading(2), in: "title", selection: c), on: "title") == "## title")
+        #expect(run(Formatting.toggle(.heading(1), in: "## title", selection: c), on: "## title") == "# title")
+        #expect(run(Formatting.toggle(.heading(2), in: "## title", selection: c), on: "## title") == "title")
+        #expect(Formatting.toggle(.heading(1), in: "", selection: NSRange(location: 0, length: 0)) == nil)
+    }
+
+    @Test func editsAreMinimalAndCaretFollows() {
+        let t = "keep this line\nchange me\nkeep that line\n"
+        let edit = Formatting.toggle(.bullet, in: t, selection: NSRange(location: sel(t, "change").location + 2, length: 0))!
+        #expect(edit.range == NSRange(location: sel(t, "change me").location, length: 0) && edit.replacement == "- ")
+        #expect(edit.applied(to: t) == "keep this line\n- change me\nkeep that line\n")
+        #expect(edit.selection.location == sel(t, "change").location + 2 + 2)
+    }
+
+    @Test func returnKeyContinuesAndEndsLists() {
+        func after(_ t: String, caret: Int) -> String? { Formatting.returnKey(in: t, caret: caret)?.applied(to: t) }
+        #expect(after("- item", caret: 6) == "- item\n- ")
+        #expect(after("  - item", caret: 8) == "  - item\n  - ")
+        #expect(after("- [x] done", caret: 10) == "- [x] done\n- [ ] ")
+        #expect(after("3. third", caret: 8) == "3. third\n4. ")
+        #expect(after("- split here", caret: 7) == "- split\n-  here")     // mid-line split keeps the rest on the new item
+        #expect(after("- ", caret: 2) == "")                              // empty item ends the list
+        #expect(after("plain text", caret: 10) == nil)
+        #expect(after("# heading", caret: 9) == nil)
+        #expect(after("- item", caret: 1) == nil)                        // caret inside the marker
+    }
+}
+
+@Suite struct ContentAndWriterTests {
+    func tmp() throws -> URL {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("noahos-w-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    func hash(_ s: String) -> String { DiskState.hash(Data(s.utf8)) }
+
+    @Test func contentDecode() {
+        #expect(NoteContent.decode(Data("héllo\n".utf8)) == .editable("héllo\n"))
+        #expect(NoteContent.decode(Data()) == .editable(""))
+        #expect(NoteContent.decode(Data([0xEF, 0xBB, 0xBF, 0x61])) == .editable("\u{FEFF}a"))     // BOM kept
+        if case .readOnly(_, .invalidUTF8) = NoteContent.decode(Data([0xFF, 0xFE, 0x00])) {} else { Issue.record("expected invalid UTF-8") }
+        if case .readOnly(_, .carriageReturns) = NoteContent.decode(Data("a\r\nb".utf8)) {} else { Issue.record("expected CR") }
+        if case .readOnly(_, .nulBytes) = NoteContent.decode(Data("a\0b".utf8)) {} else { Issue.record("expected NUL") }
+    }
+
+    @Test func savesWhenDiskMatchesAndRefusesOtherwise() throws {
+        let dir = try tmp(); defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("n.md")
+        try Data("one\n".utf8).write(to: url)
+        let base = hash("one\n")
+        // identical bytes: nothing written (mtime untouched)
+        let before = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if case .unchanged = try NoteWriter.save(Data("one\n".utf8), to: url, expecting: base) {} else { Issue.record("expected unchanged") }
+        #expect(try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == before)
+        // normal save
+        if case .saved(let s) = try NoteWriter.save(Data("two\n".utf8), to: url, expecting: base) { #expect(s.sha256 == hash("two\n")) } else { Issue.record("expected saved") }
+        #expect(try String(contentsOf: url, encoding: .utf8) == "two\n")
+        // external edit after load: refused, external content kept, no temp litter
+        try Data("theirs\n".utf8).write(to: url)
+        #expect(throws: SaveError.conflict(onDisk: Data("theirs\n".utf8))) { try NoteWriter.save(Data("mine\n".utf8), to: url, expecting: hash("two\n")) }
+        #expect(try String(contentsOf: url, encoding: .utf8) == "theirs\n")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["n.md"])
+        // a deleted note is never silently recreated
+        try FileManager.default.removeItem(at: url)
+        #expect(throws: SaveError.missing) { try NoteWriter.save(Data("x".utf8), to: url, expecting: hash("theirs\n")) }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func saveKeepsPermissionsAndExtendedAttributes() throws {
+        let dir = try tmp(); defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("n.md")
+        try Data("a".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: url.path)
+        setxattr(url.path, "com.example.keep", "v", 1, 0, 0)
+        _ = try NoteWriter.save(Data("b".utf8), to: url, expecting: hash("a"))
+        #expect((try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue == 0o640)
+        #expect(getxattr(url.path, "com.example.keep", nil, 0, 0, 0) > 0)
+    }
+
+    @Test func copyNeverOverwrites() throws {
+        let dir = try tmp(); defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Note.md")
+        try Data("orig".utf8).write(to: url)
+        let c1 = try NoteWriter.saveCopy(Data("1".utf8), besideNoteAt: url)
+        let c2 = try NoteWriter.saveCopy(Data("2".utf8), besideNoteAt: url)
+        #expect(c1.lastPathComponent == "Note (my edits).md" && c2.lastPathComponent == "Note (my edits 2).md")
+        #expect(try String(contentsOf: url, encoding: .utf8) == "orig")
+    }
+}
+
+@Suite struct EditingIntegration {
+    @Test(.enabled(if: VaultIntegration.present)) func everyNoteIsEditableAndEditsChangeOnlyWhatTheyShould() throws {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("noahos-edit-\(UUID().uuidString)")
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: work) }
+
+        let idx = VaultIndexer.build(root: VaultIntegration.vault)
+        var readOnly: [String] = [], checked = 0, unchangedOK = 0, spliceOK = 0, bad: [String] = []
+        for (i, note) in idx.notes.enumerated() {
+            let source = VaultIntegration.vault.appendingPathComponent(note.id)
+            guard let original = NoteWriter.read(source) else { bad.append("unreadable \(note.id)"); continue }
+            guard case .editable(let text) = NoteContent.decode(original.data) else { readOnly.append(note.id); continue }
+            guard i % 4 == 0 else { continue }          // edit a quarter of the vault: ~530 real notes
+            checked += 1
+            let copy = work.appendingPathComponent("\(i).md")
+            try original.data.write(to: copy)
+
+            // 1. saving the untouched buffer must write nothing
+            if case .unchanged = try NoteWriter.save(Data(text.utf8), to: copy, expecting: original.state.sha256) { unchangedOK += 1 } else { bad.append("rewrote \(note.id)") }
+
+            // 2. a formatting edit in the middle of the note must change only that span
+            let ns = text as NSString
+            let caret = NSRange(location: ns.length / 2, length: 0)
+            guard let edit = Formatting.toggle(.bullet, in: text, selection: caret) ?? Formatting.toggle(.heading(2), in: text, selection: caret) else { continue }
+            let edited = Data(edit.applied(to: text).utf8)
+            _ = try NoteWriter.save(edited, to: copy, expecting: original.state.sha256)
+            let saved = try Data(contentsOf: copy)
+            let a = [UInt8](original.data), b = [UInt8](saved)
+            var p = 0; while p < min(a.count, b.count), a[p] == b[p] { p += 1 }
+            var s = 0; while s < min(a.count, b.count) - p, a[a.count - 1 - s] == b[b.count - 1 - s] { s += 1 }
+            let touchedBytes = max(a.count - p - s, b.count - p - s)
+            if saved == edited && touchedBytes <= 12 { spliceOK += 1 } else { bad.append("splice \(note.id) touched \(touchedBytes)") }
+        }
+        print("EDITING notes=\(idx.notes.count) readOnly=\(readOnly.count) \(readOnly.prefix(3)) checked=\(checked) unchangedSaves=\(unchangedOK) smallSplices=\(spliceOK)")
+        #expect(bad.isEmpty, "\(bad.prefix(5))")
+        #expect(readOnly.isEmpty, "notes that the editor would refuse: \(readOnly.prefix(5))")
+    }
+}
+
+@Suite struct UnicodeLineTests {
+    @Test func unicodeLineSeparatorsAreOrdinaryCharacters() {
+        let t = "first\nCode skills\u{2028}\nlast"          // line ends with U+2028 before the newline
+        let caret = NSRange(location: (t as NSString).range(of: "skills").location, length: 0)
+        let edit = Formatting.toggle(.bullet, in: t, selection: caret)!
+        #expect(edit.applied(to: t) == "first\n- Code skills\u{2028}\nlast")            // nothing lost
+        let mid = "a\u{2028}b\u{85}c"
+        #expect(Formatting.toggle(.bullet, in: mid, selection: NSRange(location: 2, length: 0))!.applied(to: mid) == "- a\u{2028}b\u{85}c")  // one Markdown line
+        #expect(Formatting.returnKey(in: "- x\u{2028}y", caret: 5)?.applied(to: "- x\u{2028}y") == "- x\u{2028}y\n- ")
+    }
+}
+
+@Suite struct EditsKeepWhatTheUserWroteTests {
+    private func apply(_ e: TextEdit?, to t: String) -> String? { e?.applied(to: t) }
+
+    @Test func otherBulletCharactersSurvive() {
+        let star = "* [ ] a"
+        #expect(apply(Formatting.toggleChecked(in: star, selection: NSRange(location: 0, length: 0)), to: star) == "* [x] a")
+        #expect(apply(Formatting.returnKey(in: "* item", caret: 6), to: "* item") == "* item\n* ")
+        #expect(apply(Formatting.returnKey(in: "+ [ ] t", caret: 7), to: "+ [ ] t") == "+ [ ] t\n+ [ ] ")
+        // bullets that are already bullets are left alone when the rest of the selection is converted
+        let mixed = "* a\nb"
+        #expect(apply(Formatting.toggle(.bullet, in: mixed, selection: NSRange(location: 0, length: 5)), to: mixed) == "* a\n- b")
+    }
+
+    @Test func twoAdjacentSpansDoNotUnwrapAsOne() {
+        let t = "**a** and **b**"
+        let ns = t as NSString
+        let edit = Formatting.toggle(.bold, in: t, selection: NSRange(location: 0, length: ns.length))
+        #expect(edit.applied(to: t) == "****a** and **b****")           // wraps; never produces `a** and **b`
+        let single = "**a**"
+        #expect(Formatting.toggle(.bold, in: single, selection: NSRange(location: 0, length: 5)).applied(to: single) == "a")
     }
 }

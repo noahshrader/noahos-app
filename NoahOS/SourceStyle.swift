@@ -1,39 +1,4 @@
-import SwiftUI
 import AppKit
-
-/// Read-only display of a note's Markdown *source*. The text is shown exactly as stored; styling is attributes only.
-/// Fonts and colors are system text styles and semantic colors. TextKit 2 (never touch `.layoutManager`: it downgrades to TextKit 1).
-struct SourceTextView: NSViewRepresentable {
-    let text: String
-    let identity: String   // note id; scroll position resets when it changes
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        let tv = scroll.documentView as! NSTextView
-        tv.isEditable = false
-        tv.isSelectable = true
-        tv.isRichText = false
-        tv.drawsBackground = false
-        tv.textContainerInset = NSSize(width: 20, height: 16)
-        tv.isAutomaticLinkDetectionEnabled = false
-        tv.setAccessibilityLabel("Note text")
-        scroll.drawsBackground = false
-        return scroll
-    }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard context.coordinator.lastText != text || context.coordinator.lastIdentity != identity else { return }
-        let tv = scroll.documentView as! NSTextView
-        tv.string = text
-        if let storage = tv.textStorage { SourceStyle.apply(to: storage) }
-        if context.coordinator.lastIdentity != identity { tv.scrollToBeginningOfDocument(nil) }
-        context.coordinator.lastText = text
-        context.coordinator.lastIdentity = identity
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    final class Coordinator { var lastText = ""; var lastIdentity = "" }
-}
 
 enum SourceStyle {
     private static let wikilink = try! NSRegularExpression(pattern: #"!?\[\[[^\]\n]+\]\]"#)

@@ -2,77 +2,97 @@ import SwiftUI
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
-struct LoadedNote {
-    let text: String
-    let embeds: [ResolvedEmbed]
-}
-
 struct NoteDetailView: View {
     @Environment(VaultStore.self) private var store
-    @State private var loaded: LoadedNote?
-    @State private var loadedID: String?
-    @State private var failed = false
+
+    var body: some View {
+        if let editor = store.editor {
+            EditorScreen(editor: editor)
+        } else {
+            ContentUnavailableView("No Note Selected", systemImage: "note.text")
+        }
+    }
+}
+
+private struct EditorScreen: View {
+    @Environment(VaultStore.self) private var store
+    @Bindable var editor: NoteEditor
     @AppStorage("showAttachments") private var showAttachments = false
 
     var body: some View {
-        Group {
-            if let note = store.selectedNote {
-                ZStack {
-                    if let loaded {
-                        VStack(alignment: .leading, spacing: 0) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(note.title).font(.title2.bold()).lineLimit(2)
-                                if !note.folder.isEmpty { Text(note.folder).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.top, 8)
-                            .textSelection(.enabled)
-                            SourceTextView(text: loaded.text, identity: note.id)
-                        }
-                    } else if failed {
-                        ContentUnavailableView("Can't Read This Note", systemImage: "exclamationmark.triangle",
-                                               description: Text(note.contentSkipped ? "The file is stored in iCloud and has not been downloaded." : "The file could not be read."))
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .task(id: LoadKey(id: note.id, modified: note.modified)) { await load(note) }
-                .inspector(isPresented: $showAttachments) {
-                    AttachmentsInspector(embeds: loaded?.embeds ?? [])
-                        .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
-                }
-                .toolbar {
-                    ToolbarItem {
-                        Button { showAttachments.toggle() } label: { Label("Attachments", systemImage: "paperclip") }
-                            .help("Show attachments embedded in this note")
-                            .disabled((loaded?.embeds.isEmpty ?? true))
-                    }
-                }
-            } else {
-                ContentUnavailableView("No Note Selected", systemImage: "note.text")
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            EditorTextView(editor: editor)      // the same text view for every note
+        }
+        .overlay {
+            switch editor.status {
+            case .loading:
+                ProgressView()
+            case .failed:
+                ContentUnavailableView("Can't Read This Note", systemImage: "exclamationmark.triangle",
+                                       description: Text("The file could not be read. If it is stored in iCloud it may not have downloaded yet."))
+                    .background(.background)
+            case .ready, .readOnly:
+                EmptyView()
             }
         }
-    }
-
-    private struct LoadKey: Hashable { let id: String; let modified: Date }
-
-    private func load(_ note: NoteRecord) async {
-        guard let root = store.vaultURL else { return }
-        let index = store.index
-        if loadedID != note.id { loaded = nil }   // same note re-read after an on-disk change: keep what is shown (and the scroll position)
-        failed = false
-        let result: LoadedNote? = await Task.detached(priority: .userInitiated) {
-            guard let data = NoteReader.read(root.appendingPathComponent(note.id)) else { return nil }
-            // Display only: invalid UTF-8 would show replacement characters here. The file itself is never rewritten.
-            let text = String(decoding: data, as: UTF8.self)
-            let embeds = EmbedFinder.find(in: text, vaultExtensions: index.attachmentExtensions).map {
-                ResolvedEmbed(ref: $0, resolution: EmbedResolver.resolve($0, noteFolder: note.folder, index: index))
+        .inspector(isPresented: $showAttachments) {
+            AttachmentsInspector(embeds: editor.embeds)
+                .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
+        }
+        .toolbar {
+            ToolbarItem {
+                Button { showAttachments.toggle() } label: { Label("Attachments", systemImage: "paperclip") }
+                    .help("Show attachments embedded in this note")
+                    .disabled(editor.embeds.isEmpty)
             }
-            return LoadedNote(text: text, embeds: embeds)
-        }.value
-        guard !Task.isCancelled else { return }
-        if let result { loaded = result; loadedID = note.id } else { failed = true }
+        }
+        .task(id: store.selectedNote) { await editor.diskMayHaveChanged() }   // the index saw the file change
+        .alert(conflictTitle, isPresented: Binding(get: { editor.conflict != nil }, set: { if !$0 { editor.conflict = nil } }), presenting: editor.conflict) { conflict in
+            switch conflict {
+            case .changedOnDisk(let onDisk):
+                Button("Keep My Version") { Task { await editor.keepMine(overwriting: onDisk) } }
+                Button("Save Mine as a Copy") { Task { await editor.saveMineAsCopy() } }
+                Button("Use Version on Disk", role: .destructive) { Task { await editor.useDiskVersion() } }
+                Button("Cancel", role: .cancel) {}
+            case .deletedOnDisk:
+                Button("Save Mine as a Copy") { Task { await editor.saveMineAsCopy() } }
+                Button("Cancel", role: .cancel) {}
+            }
+        } message: { conflict in
+            switch conflict {
+            case .changedOnDisk: Text("Something else changed this note after you opened it. Nothing has been overwritten. Choose which version to keep.")
+            case .deletedOnDisk: Text("This note was deleted or moved after you opened it. Your edits are still here; you can save them as a new note.")
+            }
+        }
+        .alert("Couldn't Save", isPresented: Binding(get: { editor.errorMessage != nil }, set: { if !$0 { editor.errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(editor.errorMessage ?? "") }
     }
+
+    private var conflictTitle: String {
+        if case .deletedOnDisk? = editor.conflict { return "This Note Is Gone" }
+        return "This Note Changed on Disk"
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.title2.bold()).lineLimit(2)
+            if !folder.isEmpty { Text(folder).font(.caption).foregroundStyle(.secondary) }
+            if case .readOnly(let why) = editor.status {
+                Label(why, systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+            } else if editor.changedOnDisk {
+                Label("This note changed on disk. Saving will ask which version to keep.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .textSelection(.enabled)
+    }
+
+    private var title: String { editor.url.deletingPathExtension().lastPathComponent }
+    private var folder: String { (editor.noteID as NSString).deletingLastPathComponent }
 }
 
 // MARK: Attachments (standard inspector, system thumbnails)

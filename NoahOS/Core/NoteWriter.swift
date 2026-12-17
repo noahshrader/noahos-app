@@ -1,0 +1,80 @@
+import Foundation
+import CryptoKit
+
+/// Identity of a file's contents: what the editor believes is on disk. Compared by hash, never by date.
+nonisolated struct DiskState: Equatable, Sendable {
+    let sha256: String
+
+    static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    init(data: Data) { sha256 = Self.hash(data) }
+}
+
+nonisolated enum SaveOutcome: Equatable, Sendable {
+    case saved(DiskState)       // bytes were replaced
+    case unchanged(DiskState)   // disk already held exactly these bytes: nothing was written
+}
+
+nonisolated enum SaveError: Error, Equatable, Sendable {
+    case conflict(onDisk: Data)   // the file changed since it was loaded: nothing was written
+    case missing                  // the file is gone: nothing was written
+    case verifyFailed             // the staged copy did not read back identically: the note was not touched
+}
+
+/// All note writes in the app go through here. A save never overwrites bytes the editor has not seen:
+/// it is refused unless the file on disk still matches what was loaded (by hash, not date).
+nonisolated enum NoteWriter {
+    /// Coordinated read. Also makes iCloud download an evicted file.
+    static func read(_ url: URL) -> (data: Data, state: DiskState)? {
+        var coordError: NSError?
+        var result: (Data, DiskState)?
+        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordError) { u in
+            if let data = try? Data(contentsOf: u) { result = (data, DiskState(data: data)) }
+        }
+        return coordError == nil ? result : nil
+    }
+
+    /// Replaces the note with `new` if (and only if) the file still hashes to `expecting`.
+    /// Order matters: stage and verify the new bytes in a temporary file first, re-check the original, then swap atomically,
+    /// so a failure at any step leaves the note exactly as it was. The swap keeps permissions and extended attributes.
+    /// A writer that does not use file coordination can still slip in between the final check and the swap; that window is
+    /// as small as it can be made, and the next save will report that edit as a conflict.
+    static func save(_ new: Data, to url: URL, expecting expected: String) throws -> SaveOutcome {
+        var coordError: NSError?
+        var result: Result<SaveOutcome, Error>!
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { u in
+            result = Result {
+                let fm = FileManager.default
+                guard fm.fileExists(atPath: u.path) else { throw SaveError.missing }
+                let onDisk = try Data(contentsOf: u)
+                if onDisk == new { return .unchanged(DiskState(data: onDisk)) }
+                if DiskState.hash(onDisk) != expected { throw SaveError.conflict(onDisk: onDisk) }
+
+                let staging = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: u, create: true)
+                defer { try? fm.removeItem(at: staging) }
+                let staged = staging.appendingPathComponent("note")
+                try new.write(to: staged)
+                guard try Data(contentsOf: staged) == new else { throw SaveError.verifyFailed }
+
+                let again = try Data(contentsOf: u)                     // last look before the swap
+                if DiskState.hash(again) != expected { throw SaveError.conflict(onDisk: again) }
+                _ = try fm.replaceItemAt(u, withItemAt: staged, backupItemName: nil, options: [])
+                return .saved(DiskState(data: new))
+            }
+        }
+        if let coordError { throw coordError }
+        return try result.get()
+    }
+
+    /// Writes `data` as a new note next to `url` ("Name (my edits).md", then "(my edits 2)", ...). Never overwrites anything.
+    static func saveCopy(_ data: Data, besideNoteAt url: URL) throws -> URL {
+        let dir = url.deletingLastPathComponent()
+        let stem = url.deletingPathExtension().lastPathComponent
+        for n in 1...50 {
+            let name = n == 1 ? "\(stem) (my edits).md" : "\(stem) (my edits \(n)).md"
+            let candidate = dir.appendingPathComponent(name)
+            do { try data.write(to: candidate, options: .withoutOverwriting); return candidate }
+            catch let e as CocoaError where e.code == .fileWriteFileExists { continue }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+}

@@ -26,6 +26,11 @@ struct ContentView: View {
                 }
             }
         }
+        .alert("About Your Edits", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(store.notice ?? "")
+        }
         .alert("Vault Folder", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
