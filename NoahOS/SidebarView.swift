@@ -1,0 +1,37 @@
+import SwiftUI
+
+struct SidebarView: View {
+    @Environment(VaultStore.self) private var store
+    @State private var tagsExpanded = false
+
+    var body: some View {
+        @Bindable var store = store
+        List(selection: $store.sidebarSelection) {
+            Label("All Notes", systemImage: "note.text")
+                .badge(store.index.notes.count)
+                .tag(SidebarItem.allNotes)
+
+            Section("Folders") {
+                OutlineGroup(store.index.folders, children: \.children) { folder in
+                    Label(folder.name, systemImage: "folder")
+                        .badge(folder.count)
+                        .tag(SidebarItem.folder(folder.id))
+                }
+            }
+
+            if !store.index.tags.isEmpty {
+                Section {
+                    DisclosureGroup("Tags", isExpanded: $tagsExpanded) {
+                        ForEach(store.index.tags) { tag in
+                            Label(tag.name, systemImage: "number")
+                                .badge(tag.count)
+                                .tag(SidebarItem.tag(tag.name))
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
+    }
+}
