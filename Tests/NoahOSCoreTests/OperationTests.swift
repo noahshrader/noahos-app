@@ -327,3 +327,22 @@ private final class LockedFlag: @unchecked Sendable {
     func set() { lock.withLock { flag = true } }
     var value: Bool { lock.withLock { flag } }
 }
+
+@Suite struct ThumbnailChoiceTests {
+    @Test func theFirstPictureTheVaultHasIsChosen() {
+        let v = ScratchVault()
+        v.write("_attachments/first.png", "x"); v.write("_attachments/second.jpg", "x"); v.write("Sub/local.heic", "x"); v.write("doc.pdf", "x")
+        v.write("A.md", "intro ![[gone.png]] then ![[second.jpg]] then ![[first.png]]")                          // a missing one is skipped
+        v.write("B.md", "![web](https://example.com/a.png) ![[doc.pdf]] ![[Other Note]] ![pic](_attachments/first.png)")  // web, pdf and notes are not pictures
+        v.write("Sub/C.md", "![mine](local.heic)")                                                               // relative to the note
+        v.write("D.md", "no pictures, only [[A]] and `![[first.png]]`")
+        let index = VaultIndexer.build(root: v.root)
+        #expect(index.thumbnailAttachment(for: "A.md") == "_attachments/second.jpg")
+        #expect(index.thumbnailAttachment(for: "B.md") == "_attachments/first.png")
+        #expect(index.thumbnailAttachment(for: "Sub/C.md") == "Sub/local.heic")
+        #expect(index.thumbnailAttachment(for: "D.md") == nil)
+        #expect(EmbedFinder.images(in: "![[a.png]] ![[b.png]] ![[c.png]] ![[d.png]]").map(\.raw) == ["a.png", "b.png", "c.png"])
+        // unchanged notes keep their pictures across a re-scan
+        #expect(VaultIndexer.build(root: v.root, previous: index).thumbnailAttachment(for: "A.md") == "_attachments/second.jpg")
+    }
+}

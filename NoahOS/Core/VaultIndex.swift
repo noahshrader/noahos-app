@@ -76,6 +76,8 @@ nonisolated struct VaultIndex: Sendable {
     var attachmentExtensions: Set<String> = []
     /// note id -> targets of the wiki links in it, as written (notes and attachments alike; resolution tells them apart)
     var links: [String: [String]] = [:]
+    /// note id -> its first few picture embeds, as written (`thumbnailAttachment(for:)` picks the one that exists)
+    var imageRefs: [String: [EmbedRef]] = [:]
     /// note id -> the note's source text (for snippets) and the same text folded for matching (see `NoteSearch.fold`).
     /// Notes that are iCloud placeholders have neither.
     var texts: [String: String] = [:]
@@ -138,12 +140,15 @@ nonisolated enum VaultIndexer {
                    previous?.texts[rel] != nil {          // a note whose first read failed is read again
                     tags = old.tags
                     index.links[rel] = previous?.links[rel]
+                    index.imageRefs[rel] = previous?.imageRefs[rel]
                     index.texts[rel] = previous?.texts[rel]
                     index.foldedTexts[rel] = previous?.foldedTexts[rel]
                 } else if !skipped, let data = try? Data(contentsOf: url) {
                     let text = String(decoding: data, as: UTF8.self)
                     tags = TagParser.tags(in: text)
-                    index.links[rel] = WikiLinkFinder.find(in: text).map(\.target)
+                    let wikiLinks = WikiLinkFinder.find(in: text)
+                    index.links[rel] = wikiLinks.map(\.target)
+                    index.imageRefs[rel] = EmbedFinder.images(in: text, wikiLinks: wikiLinks)
                     index.texts[rel] = text
                     index.foldedTexts[rel] = Array(NoteSearch.fold(text).utf8)
                 }

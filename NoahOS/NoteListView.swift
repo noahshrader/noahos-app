@@ -46,18 +46,22 @@ struct NoteListView: View {
 
     private func rows(_ notes: [NoteRecord]) -> some View {
         ForEach(notes) { note in
-            VStack(alignment: .leading, spacing: 2) {
-                Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
-                    .labelStyle(.titleAndIcon)
-                if let snippet = store.snippets[note.id] {
-                    Text(snippet).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
+                        .labelStyle(.titleAndIcon)
+                    if let snippet = store.snippets[note.id] {
+                        Text(snippet).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 6) {
+                        Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
+                        if (!store.isFolderView || store.isSearching) && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
-                HStack(spacing: 6) {
-                    Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
-                    if (!store.isFolderView || store.isSearching) && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let picture = store.index.thumbnailAttachment(for: note.id) { NoteThumbnail(attachment: picture) }
             }
             .tag(note.id)
             .contextMenu {

@@ -30,11 +30,22 @@ nonisolated enum EmbedFinder {
         commonMediaExtensions.union(vaultExtensions).contains((target as NSString).pathExtension.lowercased())
     }
 
-    static func find(in text: String, vaultExtensions: Set<String> = []) -> [EmbedRef] {
+    /// Pictures a thumbnail can be made of (ImageIO reads these; not SVG or PDF).
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp"]
+
+    static func isImage(_ target: String) -> Bool { imageExtensions.contains((target as NSString).pathExtension.lowercased()) }
+
+    /// The first few picture embeds of a note, in document order: what its thumbnail is chosen from (the first that names
+    /// a file the vault has). `wikiLinks` are the note's links when the caller has found them already.
+    static func images(in text: String, wikiLinks: [WikiLink]? = nil, limit: Int = 3) -> [EmbedRef] {
+        Array(find(in: text, wikiLinks: wikiLinks).filter { isImage($0.raw) }.prefix(limit))
+    }
+
+    static func find(in text: String, wikiLinks: [WikiLink]? = nil, vaultExtensions: Set<String> = []) -> [EmbedRef] {
         let ns = text as NSString
         let full = NSRange(location: 0, length: ns.length)
         var hits: [(Int, EmbedRef)] = []
-        for link in WikiLinkFinder.find(in: text) where link.isEmbed && isAttachment(link.target, vaultExtensions: vaultExtensions) {
+        for link in wikiLinks ?? WikiLinkFinder.find(in: text) where link.isEmbed && isAttachment(link.target, vaultExtensions: vaultExtensions) {
             hits.append((link.range.location, EmbedRef(raw: link.target, kind: .wiki)))
         }
         for m in markdown.matches(in: text, range: full) {
@@ -76,5 +87,16 @@ nonisolated enum EmbedResolver {
             out.append(part)
         }
         return out.joined(separator: "/")
+    }
+}
+
+nonisolated extension VaultIndex {
+    /// The picture a note's thumbnail shows: the first picture it embeds that is a file in the vault (relative path), or nil.
+    func thumbnailAttachment(for id: String) -> String? {
+        let folder = notesByID[id]?.folder ?? ""
+        for ref in imageRefs[id] ?? [] {
+            if case .found(let path) = EmbedResolver.resolve(ref, noteFolder: folder, index: self) { return path }
+        }
+        return nil
     }
 }
