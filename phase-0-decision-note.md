@@ -164,3 +164,7 @@ Not done, and not yet hand-tested:
 - Inline images, a Properties block for frontmatter, tables and callouts rendered; they stay as source or dimmed source.
 - VoiceOver reads the hidden marker characters. IME composition near hidden markers, mouse selection across hidden text, a plain click on a link, and dragging need a hand test.
 - Formatting's line parser (`TextEdits`) and the preview's line parser (`LivePreview`) both recognise list, heading and quote lines. They agree on everything tested; merging them is a worthwhile cleanup.
+
+## Change after Phase 3.5: markers never show (2026-12-16)
+
+Decision from hands-on use: the editor does not reveal Markdown under the caret, unlike Obsidian. Headings, quotes, lists, rules and emphasis show only styled; formatting is created by typing the trigger (`## `, `- [ ] `, `**x**`) or from the Format menu, and removed with Backspace at the start of a line or the Format menu. Cost: the caret has to be kept out of hidden markers (arrow keys step over them; Backspace/Delete next to a span edit what is visible). A link's address is the one thing still revealed while the caret is in the link, since it can only be edited as text.
