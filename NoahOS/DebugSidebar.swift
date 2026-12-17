@@ -2,8 +2,8 @@
 import AppKit
 
 extension VaultStore {
-    /// Debug builds only. `-devSidebar` (with `-devVault` on a disposable vault that has `Projects/Alpha`, `Projects/Beta`,
-    /// `Areas` and `Archive`) checks the sidebar's folder tree in the real outline view: that rows select, that the list
+    /// Debug builds only. `-devSidebar` (with `-devVault` on a fresh disposable vault holding `Projects/Alpha/a.md`,
+    /// `Projects/Beta/b.md`, `Areas/c.md`, `Archive/d.md` and `Resources/e.md`) checks the sidebar's folder tree in the real outline view: that rows select, that the list
     /// takes drags, and that a saved order changes what is shown.
     func runSidebarScenario() {
         Task { @MainActor in
@@ -65,9 +65,9 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(300))
             check("a folder dragged out to the top level lands where it was dropped", exists("Alpha/a.md") && !exists("Projects/Alpha") && state.folderOrder[""] == ["Alpha", "Areas", "Projects", "Resources"])
             check("and the tree shows it first", folderTree.map(\.name).prefix(2) == ["Alpha", "Areas"])
-            moveFolder("Projects", into: "Projects/Beta")
+            let taken = moveFolder("Projects", into: "Projects/Beta")
             try? await Task.sleep(for: .milliseconds(500))
-            check("a folder is never moved into itself: it is refused and nothing moves", exists("Projects/Beta/b.md") && !exists("Projects/Beta/Projects") && errorMessage != nil)
+            check("a folder is never moved into itself: it is refused and nothing moves", !taken && pendingFolderMove == nil && exists("Projects/Beta/b.md") && !exists("Projects/Beta/Projects"))
             s.finish()
         }
     }

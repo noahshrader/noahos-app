@@ -13,8 +13,6 @@ enum SidebarItem: Hashable {
     private(set) var isIndexing = false
     var errorMessage: String?
     var isPickingFolder = false
-    /// Set when a vault is opened, cleared by its first scan, which picks the first folder once there is a tree to pick from.
-    private var selectsFirstFolderOnLoad = false
     var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList() } }
     var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() } } }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
@@ -42,6 +40,10 @@ enum SidebarItem: Hashable {
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
     @ObservationIgnored private let stateWriter = VaultStateWriter()
+    /// Set when a vault is opened, cleared by its first scan, which picks the first folder once there is a tree to pick from.
+    @ObservationIgnored private var selectsFirstFolderOnLoad = false
+    /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
+    var pendingFolderMove: PendingFolderMove?
     /// Set just before selecting a note: what its editor should do once the text is shown.
     @ObservationIgnored var pendingHeading: String?
     @ObservationIgnored var focusNextEditor = false
@@ -150,19 +152,26 @@ enum SidebarItem: Hashable {
             isIndexing = false
             // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
             if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
-            if selectsFirstFolderOnLoad {                // a vault just opened: start in its first folder
-                selectsFirstFolderOnLoad = false
-                if let first = firstFolderItem { sidebarSelection = first; if isSearching { searchChanged() }; return }
-            }
-            switch sidebarSelection {
-            case .folder(let path)? where !Self.containsFolder(result.folders, path): sidebarSelection = firstFolderItem ?? .allNotes
-            case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): sidebarSelection = firstFolderItem ?? .allNotes
-            default: refreshList()
-            }
+            let shown = selectionAfterScan(result)
+            if shown != sidebarSelection { sidebarSelection = shown } else { refreshList() }
             if isSearching { searchChanged() }
         }
         reindexTask = task
         return task
+    }
+
+    /// Where the sidebar should be once `result` is in: the first folder for a vault that was just opened, the first folder
+    /// again when the folder or tag being shown no longer exists, and otherwise where it is.
+    private func selectionAfterScan(_ result: VaultIndex) -> SidebarItem? {
+        if selectsFirstFolderOnLoad {
+            selectsFirstFolderOnLoad = false
+            if let first = firstFolderItem { return first }
+        }
+        switch sidebarSelection {
+        case .folder(let path)? where !Self.containsFolder(result.folders, path): return firstFolderItem ?? .allNotes
+        case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): return firstFolderItem ?? .allNotes
+        default: return sidebarSelection
+        }
     }
 
     private static func containsFolder(_ nodes: [FolderNode], _ path: String) -> Bool {
@@ -202,9 +211,6 @@ enum SidebarItem: Hashable {
     // MARK: Sorting, pins and search
 
     /// Folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
-    /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
-    var pendingFolderMove: PendingFolderMove?
-
     private var sortKey: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
 
     var sort: NoteSort {
@@ -238,7 +244,7 @@ enum SidebarItem: Hashable {
         let base: [NoteRecord]
         switch sidebarSelection {
         case .allNotes, nil: base = index.notes
-        case .folder(let path): base = index.notes.filter { $0.folder == path || $0.folder.hasPrefix(path + "/") }
+        case .folder(let path): base = index.notes.filter { FolderPath.isWithin($0.folder, folder: path) }
         case .tag(let t): base = index.notes.filter { $0.tags.contains(t) }
         }
         noteGroups = NoteListing.groups(base, sort: sort, pinned: state.pins)
@@ -273,12 +279,12 @@ enum SidebarItem: Hashable {
     /// Changes the settings and saves them.
     func updateState(_ change: (inout VaultState) -> Void) { var s = state; change(&s); state = s }
 
-    /// The sidebar's folder tree, in the order the person dragged it into, and with a move that is still being made already
-    /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up).
     /// Where the app starts, and where it falls back to when the place being shown goes away: the first folder as the sidebar
     /// lists it. (The list of every note is still the fallback for a vault with no folders.)
     var firstFolderItem: SidebarItem? { folderTree.first.map { .folder($0.id) } }
 
+    /// The sidebar's folder tree, in the order the person dragged it into, and with a move that is still being made already
+    /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up).
     var folderTree: [FolderNode] {
         guard let move = pendingFolderMove else { return state.ordered(index.folders) }
         var shown = state

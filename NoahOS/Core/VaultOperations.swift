@@ -98,12 +98,21 @@ nonisolated enum VaultOperations {
         let taken = FileManager.default.fileExists(atPath: to.path)
         let sameFile = taken && isSameFile(from, to)
         if taken && !sameFile { throw OperationError.alreadyExists(title) }
+        do { try coordinatedMove(from: from, to: to, viaTemporaryName: sameFile) }
+        catch { throw OperationError.failed("The note could not be renamed: \(error.localizedDescription)") }
+        return newID
+    }
+
+    /// Moves a file or folder the way the file system and iCloud expect: coordinated, and announced to file presenters.
+    /// `viaTemporaryName`: `to` is `from` under another spelling (only the case differs), which a file system that ignores
+    /// case refuses to move directly, so it goes through a hidden name.
+    private static func coordinatedMove(from: URL, to: URL, viaTemporaryName: Bool = false) throws {
         var coordError: NSError?
         var failure: Error?
         let coordinator = NSFileCoordinator(filePresenter: nil)
         coordinator.coordinate(writingItemAt: from, options: .forMoving, writingItemAt: to, options: .forReplacing, error: &coordError) { src, dst in
             do {
-                if sameFile {   // a file system that ignores case refuses a direct move; go through a temporary name
+                if viaTemporaryName {
                     let temp = src.deletingLastPathComponent().appendingPathComponent(".rename-\(UUID().uuidString)")
                     try FileManager.default.moveItem(at: src, to: temp)
                     do { try FileManager.default.moveItem(at: temp, to: dst) }
@@ -115,35 +124,25 @@ nonisolated enum VaultOperations {
                 coordinator.item(at: src, didMoveTo: dst)
             } catch { failure = error }
         }
-        if let error = coordError ?? failure { throw OperationError.failed("The note could not be renamed: \(error.localizedDescription)") }
-        return newID
+        if let error = coordError ?? failure { throw error }
     }
 
     /// Moves a folder, with everything in it, into `parent` (`""` is the top of the vault) and returns its new path. Refuses
     /// to move a folder into itself or its own subfolders, and to replace a folder or note of the same name.
     static func moveFolder(_ folder: String, into parent: String, root: URL) throws -> String {
-        let name = (folder as NSString).lastPathComponent
-        let newPath = parent.isEmpty ? name : parent + "/" + name
+        let name = FolderPath.name(of: folder)
+        let newPath = FolderPath.join(parent, name)
         if newPath == folder { return folder }
-        if parent == folder || parent.hasPrefix(folder + "/") { throw OperationError.invalidName("A folder can’t be moved into itself.") }
+        if FolderPath.isWithin(parent, folder: folder) { throw OperationError.invalidName("A folder can’t be moved into itself.") }
         let from = root.appendingPathComponent(folder), to = root.appendingPathComponent(newPath)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: from.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw OperationError.notFound(name) }
         var parentIsDirectory: ObjCBool = true
         guard parent.isEmpty || (FileManager.default.fileExists(atPath: root.appendingPathComponent(parent).path, isDirectory: &parentIsDirectory) && parentIsDirectory.boolValue)
-        else { throw OperationError.notFound((parent as NSString).lastPathComponent) }
+        else { throw OperationError.notFound(FolderPath.name(of: parent)) }
         if FileManager.default.fileExists(atPath: to.path) { throw OperationError.alreadyExists(name) }
-        var coordError: NSError?
-        var failure: Error?
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        coordinator.coordinate(writingItemAt: from, options: .forMoving, writingItemAt: to, options: .forReplacing, error: &coordError) { src, dst in
-            do {
-                try FileManager.default.moveItem(at: src, to: dst)
-                coordinator.item(at: src, willMoveTo: dst)
-                coordinator.item(at: src, didMoveTo: dst)
-            } catch { failure = error }
-        }
-        if let error = coordError ?? failure { throw OperationError.failed("The folder could not be moved: \(error.localizedDescription)") }
+        do { try coordinatedMove(from: from, to: to) }
+        catch { throw OperationError.failed("The folder could not be moved: \(error.localizedDescription)") }
         return newPath
     }
 }

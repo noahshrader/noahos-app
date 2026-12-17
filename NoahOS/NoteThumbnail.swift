@@ -38,23 +38,27 @@ struct NoteThumbnail: View {
     private enum LoadState { case loading, loaded(CGImage), failed }
 
     var body: some View {
+        picture
+            .task(id: attachment) { await load() }     // outside the states, so a picture that failed is tried again when the note's picture changes
+    }
+
+    @ViewBuilder private var picture: some View {
         switch state {
         case .failed:
-            EmptyView()                 // nothing to show: the row's text takes the room
-        case .loading, .loaded:
-            Group {
-                if case .loaded(let image) = state {
-                    Image(decorative: image, scale: 2).resizable().scaledToFill()
-                } else {
-                    Color.secondary.opacity(0.12)
-                }
-            }
+            Color.clear.frame(width: 0, height: 0)      // nothing to show: the row's text takes the room
+        case .loading:
+            frame(Color.secondary.opacity(0.12))
+        case .loaded(let image):
+            frame(Image(decorative: image, scale: 2).resizable().scaledToFill())
+        }
+    }
+
+    private func frame(_ content: some View) -> some View {
+        content
             .frame(width: Self.side, height: Self.side)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 0.5))
             .accessibilityHidden(true)
-            .task(id: attachment) { await load() }
-        }
     }
 
     private func load() async {

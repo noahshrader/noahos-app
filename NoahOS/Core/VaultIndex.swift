@@ -24,7 +24,7 @@ nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
 nonisolated extension FolderNode {
     /// This folder and everything below it, at `path`.
     func relocated(to path: String) -> FolderNode {
-        FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: path + "/" + $0.name) }, count: count)
+        FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: FolderPath.join(path, $0.name)) }, count: count)
     }
 }
 
@@ -37,15 +37,15 @@ nonisolated extension Array where Element == FolderNode {
             return nil
         }
         guard let node = find(self) else { return self }
-        let newPath = parent.isEmpty ? node.name : parent + "/" + node.name
-        guard newPath != folder, parent != folder, !parent.hasPrefix(folder + "/") else { return self }   // not a move, or into itself
+        guard FolderPath.canMove(folder, into: parent) else { return self }   // not a move, or into itself
+        let newPath = FolderPath.join(parent, node.name)
         let moved = node.relocated(to: newPath)
         func rebuild(_ nodes: [FolderNode], level: String) -> [FolderNode] {
             var result: [FolderNode] = nodes.compactMap { original in
                 guard original.id != folder else { return nil }
                 var n = original
-                if folder.hasPrefix(n.id + "/") { n.count -= moved.count }
-                if parent.hasPrefix(n.id + "/") || parent == n.id { n.count += moved.count }
+                if FolderPath.isWithin(folder, folder: n.id) { n.count -= moved.count }   // an ancestor loses the notes (`folder` itself was dropped above)
+                if FolderPath.isWithin(parent, folder: n.id) { n.count += moved.count }                  // the new parent and its ancestors gain them
                 let kids = rebuild(n.children ?? [], level: n.id)
                 n.children = kids.isEmpty ? nil : kids
                 return n.count > 0 ? n : nil

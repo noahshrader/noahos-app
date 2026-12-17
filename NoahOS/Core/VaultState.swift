@@ -71,19 +71,13 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// A folder moved from `old` to `new` (its path, with everything below it): pins, per-folder sort and order, and the
     /// daily note's folder and template follow it. In its old parent's saved order it is gone.
     mutating func movedFolder(from old: String, to new: String) {
-        func follow(_ path: String) -> String { Self.path(path, afterMoving: old, to: new) }
+        func follow(_ path: String) -> String { FolderPath.afterMoving(path, from: old, to: new) }
         pins = pins.map(follow)
         sortByFolder = Dictionary(sortByFolder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         folderOrder = Dictionary(folderOrder.map { (follow($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-        let oldParent = (old as NSString).deletingLastPathComponent
-        folderOrder[oldParent]?.removeAll { $0 == (old as NSString).lastPathComponent }
+        folderOrder[FolderPath.parent(of: old)]?.removeAll { $0 == FolderPath.name(of: old) }
         dailyNote.folder = follow(dailyNote.folder)
         dailyNote.template = dailyNote.template.map(follow)
-    }
-
-    /// `path` after the folder `old` was moved to `new`: itself, or something inside it, moves with it.
-    static func path(_ path: String, afterMoving old: String, to new: String) -> String {
-        path == old ? new : path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path
     }
 
     /// `name` takes position `index` among `names` (the folders at one level as shown, without it), and that level's

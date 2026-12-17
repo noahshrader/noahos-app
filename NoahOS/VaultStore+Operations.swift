@@ -160,9 +160,12 @@ extension VaultStore {
 
     /// A folder dragged into another folder (`parent`, `""` for the top level), with everything in it. `placement` is where
     /// it was dropped among that folder's subfolders (`names` as shown, `index` the slot), when it was dropped between them.
-    func moveFolder(_ folder: String, into parent: String, placement: (names: [String], index: Int)? = nil) {
-        guard (folder as NSString).deletingLastPathComponent != parent, pendingFolderMove == nil else { return }   // same level: that is a reorder
-        let name = (folder as NSString).lastPathComponent
+    /// Returns whether it was taken up: not when the folder is already there (dropping on its own level is a reorder), would
+    /// go inside itself, or another move is still being made.
+    @discardableResult
+    func moveFolder(_ folder: String, into parent: String, placement: (names: [String], index: Int)? = nil) -> Bool {
+        guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil else { return false }
+        let name = FolderPath.name(of: folder)
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
         pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
         Task {
@@ -185,12 +188,13 @@ extension VaultStore {
                     $0.movedFolder(from: folder, to: newPath)
                     if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
                 }
-                if case .folder(let path)? = selectedFolder { self.sidebarSelection = .folder(VaultState.path(path, afterMoving: folder, to: newPath)) }
+                if case .folder(let path)? = selectedFolder { self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
                 if let note = selectedNote, self.noteSelection == nil || self.noteSelection == note {
-                    self.open(noteID: VaultState.path(note, afterMoving: folder, to: newPath))
+                    self.open(noteID: FolderPath.afterMoving(note, from: folder, to: newPath))
                 }
             } finally: { self.pendingFolderMove = nil }
         }
+        return true
     }
 
     // MARK: Prompts
@@ -236,6 +240,6 @@ struct PendingFolderMove: Equatable {
     let folder: String
     let parent: String
     let placement: Placement?
-    var name: String { (folder as NSString).lastPathComponent }
-    var newPath: String { parent.isEmpty ? name : parent + "/" + name }
+    var name: String { FolderPath.name(of: folder) }
+    var newPath: String { FolderPath.join(parent, name) }
 }

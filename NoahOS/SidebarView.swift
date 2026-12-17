@@ -56,9 +56,7 @@ private extension VaultStore {
     /// Dropped on a folder (or on the "Folders" heading, for the top level): moved into it.
     func drop(_ drags: [FolderDrag], into parent: String) -> Bool {
         guard let drag = drags.first else { return false }
-        guard parent != drag.path, !parent.hasPrefix(drag.path + "/") else { return false }       // not into itself
-        moveFolder(drag.path, into: parent)
-        return true
+        return moveFolder(drag.path, into: parent)
     }
 }
 
@@ -77,9 +75,9 @@ private struct FolderRows: View {
 
     /// Dropped between this level's folders, at slot `offset`: reordered if it came from this level, else moved here.
     private func place(_ drags: [FolderDrag], at offset: Int) {
-        guard let path = drags.first?.path, parent != path, !parent.hasPrefix(path + "/") else { return }
+        guard let path = drags.first?.path else { return }
         let names = folders.map(\.name)
-        if (path as NSString).deletingLastPathComponent == parent, let from = names.firstIndex(of: (path as NSString).lastPathComponent) {
+        if FolderPath.parent(of: path) == parent, let from = names.firstIndex(of: FolderPath.name(of: path)) {
             store.moveFolders(in: parent, names: names, from: IndexSet(integer: from), to: offset)
         } else {
             store.moveFolder(path, into: parent, placement: (names: names, index: offset))
@@ -96,12 +94,17 @@ private struct FolderItem: View {
     var body: some View {
         if let children = folder.children {
             DisclosureGroup { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, isTargeted: $isTargeted) }
-                .listRowBackground(isTargeted ? DropHighlight() : nil)
+                .dropHighlight(isTargeted)
         } else {
             FolderRow(folder: folder, isTargeted: $isTargeted)
-                .listRowBackground(isTargeted ? DropHighlight() : nil)
+                .dropHighlight(isTargeted)
         }
     }
+}
+
+private extension View {
+    /// A folder row under a dragged folder: its own background, drawn by the list, in place of none.
+    func dropHighlight(_ isTargeted: Bool) -> some View { listRowBackground(isTargeted ? DropHighlight() : nil) }
 }
 
 private struct DropHighlight: View {

@@ -489,3 +489,30 @@ import CryptoKit
         #expect(Formatting.toggle(.bold, in: single, selection: NSRange(location: 0, length: 5)).applied(to: single) == "a")
     }
 }
+
+@Suite struct FolderPathTests {
+    @Test func joinsAndSplits() {
+        #expect(FolderPath.join("", "A") == "A" && FolderPath.join("A/B", "C") == "A/B/C")
+        #expect(FolderPath.parent(of: "A/B/C") == "A/B" && FolderPath.parent(of: "A") == "")
+        #expect(FolderPath.name(of: "A/B/C") == "C")
+    }
+
+    @Test func insideMeansItselfOrBelowAndNotAFolderWithTheSamePrefix() {
+        #expect(FolderPath.isWithin("A", folder: "A") && FolderPath.isWithin("A/B/n.md", folder: "A"))
+        #expect(!FolderPath.isWithin("AB", folder: "A") && !FolderPath.isWithin("", folder: "A"))
+    }
+
+    @Test func followsAMove() {
+        #expect(FolderPath.afterMoving("A", from: "A", to: "X/A") == "X/A")
+        #expect(FolderPath.afterMoving("A/B/n.md", from: "A", to: "X/A") == "X/A/B/n.md")
+        #expect(FolderPath.afterMoving("AB/n.md", from: "A", to: "X/A") == "AB/n.md")
+    }
+
+    @Test func aFolderCanMoveElsewhereButNotWhereItIsOrIntoItself() {
+        #expect(FolderPath.canMove("A", into: "B") && FolderPath.canMove("A/B", into: ""))
+        #expect(!FolderPath.canMove("A/B", into: "A"))        // already there
+        #expect(!FolderPath.canMove("A", into: ""))
+        #expect(!FolderPath.canMove("A", into: "A") && !FolderPath.canMove("A", into: "A/B"))
+        #expect(FolderPath.canMove("A", into: "AB"))           // only a name that starts the same
+    }
+}

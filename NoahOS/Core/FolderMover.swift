@@ -15,7 +15,7 @@ nonisolated enum FolderMover {
         let newPath = try VaultOperations.moveFolder(folder, into: parent, root: root)
         guard newPath != folder else { return FolderMoveResult(newPath: folder, moves: [:], rewritten: [], skipped: []) }
         var moves: [String: String] = [:]
-        for note in index.notes where note.id.hasPrefix(folder + "/") { moves[note.id] = newPath + note.id.dropFirst(folder.count) }
+        for note in index.notes where FolderPath.isWithin(note.id, folder: folder) { moves[note.id] = FolderPath.afterMoving(note.id, from: folder, to: newPath) }
         let (rewritten, skipped) = NoteRenamer.rewriteLinks(afterMoving: moves, root: root, index: index)
         return FolderMoveResult(newPath: newPath, moves: moves, rewritten: rewritten, skipped: skipped)
     }
