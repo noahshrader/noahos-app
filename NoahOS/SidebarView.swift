@@ -68,13 +68,7 @@ private struct FolderRows: View {
     let parent: String
 
     var body: some View {
-        ForEach(folders) { folder in
-            if let children = folder.children {
-                DisclosureGroup { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder) }
-            } else {
-                FolderRow(folder: folder)
-            }
-        }
+        ForEach(folders) { folder in FolderItem(folder: folder) }
         .dropDestination(for: FolderDrag.self) { drags, offset in place(drags, at: offset) }
     }
 
@@ -90,24 +84,36 @@ private struct FolderRows: View {
     }
 }
 
-/// What a folder being dragged over shows: the drop target is outlined and tinted, so it is plain the folder will go
-/// inside it.
-private struct DropTarget: ViewModifier {
-    let isTargeted: Bool
-    func body(content: Content) -> some View {
-        content
-            .padding(.vertical, 2).padding(.horizontal, 4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(isTargeted ? 0.25 : 0)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(isTargeted ? 0.9 : 0), lineWidth: 1.5))
-            .padding(.vertical, -2).padding(.horizontal, -4)
-            .animation(.easeOut(duration: 0.12), value: isTargeted)
+/// A folder row, and its subfolders when it has any. A folder being dragged over it gets the row's own background, drawn
+/// by the list at exactly the size of the selection highlight, tinted and outlined so it is plain the folder will go inside.
+private struct FolderItem: View {
+    let folder: FolderNode
+    @State private var isTargeted = false
+
+    var body: some View {
+        if let children = folder.children {
+            DisclosureGroup { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, isTargeted: $isTargeted) }
+                .listRowBackground(isTargeted ? DropHighlight() : nil)
+        } else {
+            FolderRow(folder: folder, isTargeted: $isTargeted)
+                .listRowBackground(isTargeted ? DropHighlight() : nil)
+        }
+    }
+}
+
+private struct DropHighlight: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(Color.accentColor.opacity(0.25))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5))
+            .padding(.horizontal, 10)         // the sidebar's selection highlight is inset this far from the edges
     }
 }
 
 private struct FolderRow: View {
     @Environment(VaultStore.self) private var store
     let folder: FolderNode
-    @State private var isTargeted = false
+    @Binding var isTargeted: Bool
 
     var body: some View {
         let isMoving = store.pendingFolderMove?.newPath == folder.id
@@ -115,7 +121,6 @@ private struct FolderRow: View {
             .badge(folder.count)
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
-            .modifier(DropTarget(isTargeted: isTargeted))
             .tag(SidebarItem.folder(folder.id))
             .draggable(FolderDrag(path: folder.id))
             .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
@@ -133,7 +138,10 @@ private struct FoldersHeader: View {
 
     var body: some View {
         Text("Folders")
-            .modifier(DropTarget(isTargeted: isTargeted))
+            .padding(.vertical, 2).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(isTargeted ? 0.25 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(isTargeted ? 0.9 : 0), lineWidth: 1.5))
+            .padding(.vertical, -2).padding(.horizontal, -6)
             .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: "") } isTargeted: { isTargeted = $0 }
     }
 }
