@@ -13,6 +13,8 @@ enum SidebarItem: Hashable {
     private(set) var isIndexing = false
     var errorMessage: String?
     var isPickingFolder = false
+    /// Set when a vault is opened, cleared by its first scan, which picks the first folder once there is a tree to pick from.
+    private var selectsFirstFolderOnLoad = false
     var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList() } }
     var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() } } }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
@@ -110,6 +112,7 @@ enum SidebarItem: Hashable {
         loadState(from: url)
         searchText = ""
         sidebarSelection = .allNotes
+        selectsFirstFolderOnLoad = true
         noteSelection = nil
         errorMessage = nil
         reload()
@@ -147,9 +150,13 @@ enum SidebarItem: Hashable {
             isIndexing = false
             // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
             if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
+            if selectsFirstFolderOnLoad {                // a vault just opened: start in its first folder
+                selectsFirstFolderOnLoad = false
+                if let first = firstFolderItem { sidebarSelection = first; if isSearching { searchChanged() }; return }
+            }
             switch sidebarSelection {
-            case .folder(let path)? where !Self.containsFolder(result.folders, path): sidebarSelection = .allNotes
-            case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): sidebarSelection = .allNotes
+            case .folder(let path)? where !Self.containsFolder(result.folders, path): sidebarSelection = firstFolderItem ?? .allNotes
+            case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): sidebarSelection = firstFolderItem ?? .allNotes
             default: refreshList()
             }
             if isSearching { searchChanged() }
@@ -268,6 +275,10 @@ enum SidebarItem: Hashable {
 
     /// The sidebar's folder tree, in the order the person dragged it into, and with a move that is still being made already
     /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up).
+    /// Where the app starts, and where it falls back to when the place being shown goes away: the first folder as the sidebar
+    /// lists it. (The list of every note is still the fallback for a vault with no folders.)
+    var firstFolderItem: SidebarItem? { folderTree.first.map { .folder($0.id) } }
+
     var folderTree: [FolderNode] {
         guard let move = pendingFolderMove else { return state.ordered(index.folders) }
         var shown = state
