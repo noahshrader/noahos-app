@@ -1,8 +1,8 @@
 import AppKit
 
-/// The text view that shows over a table's cell while the cell is edited. It has an undo history of its own, so that undo in the
-/// cell undoes what was typed in the cell; the note's history gets one step for all of it when the cell is left.
-final class CellTextView: NSTextView {
+/// The text view that shows over a table's cell, or a property's value, while it is edited. It has an undo history of its own, so that
+/// undo there undoes what was typed there; the note's history gets one step for all of it when it is left.
+final class InlineEditTextView: NSTextView {
     var onResign: (() -> Void)?
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
@@ -16,7 +16,7 @@ final class CellTextView: NSTextView {
     func forgetHistory() { history.removeAllActions() }
 }
 
-/// Editing the text of a table's cells in place. A cell is edited in a text view laid over it (`CellTextView`), styled as the cell is
+/// Editing the text of a table's cells in place. A cell is edited in a text view laid over it (`InlineEditTextView`), styled as the cell is
 /// drawn; whatever is typed there is written into the note's text at once, so the table, which is drawn from that text, grows
 /// and wraps as the text does. Tab, Return and the arrow keys go from one cell to the next.
 @MainActor final class TableCellEditing: NSObject, NSTextViewDelegate {
@@ -42,7 +42,7 @@ final class CellTextView: NSTextView {
 
     private(set) var active: ActiveCell?
     /// The text view over the cell being edited (hidden when none is).
-    let view: CellTextView
+    let view: InlineEditTextView
     private let styler = LivePreviewStyler()
     /// The table's text when the cell was entered, to give the note one undo step for what was done in the cell.
     private var original = ""
@@ -52,7 +52,7 @@ final class CellTextView: NSTextView {
     let dropLine = TableDropLine(frame: .zero)
 
     override init() {
-        view = CellTextView(usingTextLayoutManager: true)
+        view = InlineEditTextView(usingTextLayoutManager: true)
         super.init()
         styler.isCell = true
         view.delegate = self

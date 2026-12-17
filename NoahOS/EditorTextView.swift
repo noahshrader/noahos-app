@@ -48,6 +48,8 @@ final class EditorNSTextView: NSTextView {
     private var columnWidth: CGFloat = 0
     /// Editing the text of a table's cells, in place.
     let cells = TableCellEditing()
+    /// Editing a note's properties, in place.
+    let properties = PropertyEditing()
     /// The heading the pointer is over; its fragment draws its chevron while it is.
     let foldHover = FoldHover()
     /// The pointer left one heading and/or reached another (their keys), so they are to be drawn again.
@@ -93,6 +95,7 @@ final class EditorNSTextView: NSTextView {
         headerHost.view.autoresizingMask = [.width]
         addSubview(headerHost.view)
         cells.host = self
+        properties.host = self
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -106,6 +109,7 @@ final class EditorNSTextView: NSTextView {
         if textContainerInset != inset { textContainerInset = inset }
         fillViewport()
         cells.reposition()
+        properties.reposition()
         if let container = textContainer {
             let width = (container.size.width - 2 * container.lineFragmentPadding).rounded(.down)
             if width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
@@ -136,7 +140,55 @@ final class EditorNSTextView: NSTextView {
         return convert(event.locationInWindow, from: nil).y > bottom + textContainerOrigin.y
     }
 
+    /// The text's menu, with what is the properties': on a name, to remove the property; in the box, to add one; and anywhere, to
+    /// enable the note's properties or disable them.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let hit = propertiesHit(at: event)
+        // the text's own menu selects what it was asked for under the pointer, which in the properties is some of their hidden text
+        let selection = selectedRange()
+        guard let menu = super.menu(for: event) else { return nil }
+        if hit != nil, selectedRange() != selection { setSelectedRange(selection) }
+        var items: [NSMenuItem] = []
+        let change = properties.change
+        if let hit, change == .remove {
+            if hit.inNames { items.append(menuItem("Remove Property") { [weak self] in self?.properties.remove(row: hit.row) }) }
+            let available = properties.available
+            if !available.isEmpty {
+                let add = NSMenuItem(title: "Add Property", action: nil, keyEquivalent: "")
+                add.submenu = NSMenu()
+                for definition in available {
+                    add.submenu?.addItem(menuItem(definition.label) { [weak self] in self?.properties.add(definition) })
+                }
+                items.append(add)
+            }
+        }
+        if let change { items.append(menuItem(change.title) { [weak self] in self?.properties.perform(change) }) }
+        guard !items.isEmpty else { return menu }
+        menu.insertItem(.separator(), at: 0)
+        for item in items.reversed() { menu.insertItem(item, at: 0) }
+        return menu
+    }
+
+    private func menuItem(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem {
+        let action = MenuAction(run)
+        let item = NSMenuItem(title: title, action: #selector(MenuAction.run(_:)), keyEquivalent: "")
+        item.target = action
+        item.representedObject = action   // the item holds its target weakly
+        return item
+    }
+
+    /// A right click on the properties shows the menu and selects nothing: they are not text, and the text's own right click would
+    /// select what is under it, which is all of them.
+    override func rightMouseDown(with event: NSEvent) {
+        guard propertiesHit(at: event) != nil, let menu = menu(for: event) else { super.rightMouseDown(with: event); return }
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        if let row = propertiesHit(at: event)?.row {   // the properties are not text: a click is on a value, or on nothing, and never a caret
+            if isEditable { properties.edit(row: row, caret: .point(event.locationInWindow)) }
+            return
+        }
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
         if let key = chevronKey(at: event) { onToggleFold?(key); return }
         if event.clickCount == 2, let url = embeddedFile(at: event) { AttachmentOpener.open(url); return }   // the first click put the caret in its line
@@ -223,6 +275,16 @@ final class EditorNSTextView: NSTextView {
         return rect.offsetBy(dx: frame.minX, dy: frame.minY).contains(p) ? fragment : nil
     }
 
+    /// The property under the pointer: anywhere along its row, and in the room round the rows, for the nearest; and whether the pointer
+    /// is on its name.
+    private func propertiesHit(at event: NSEvent) -> (row: Int, inNames: Bool)? {
+        let p = point(for: event)
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let look = fragment.propertiesLook, let box = fragment.propertiesRect else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let inBox = CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)
+        return look.row(at: inBox).map { ($0, look.isInNames(inBox)) }
+    }
+
     /// The cell of a table under the pointer, and the offset of its table's first character.
     private func tableCell(at event: NSEvent) -> (table: Int, cell: TableLook.Cell)? {
         let p = point(for: event)
@@ -285,6 +347,7 @@ struct EditorTextView: NSViewRepresentable {
         context.coordinator.foldHover = tv.foldHover
         tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }
         context.coordinator.editCells(of: tv)
+        context.coordinator.editProperties(of: tv)
         context.coordinator.observeEdits(of: tv)
         tv.configureForMarkdown()   // every automatic substitution rewrites what the user typed: Markdown source must stay exactly as typed
         tv.drawsBackground = false
@@ -386,6 +449,16 @@ struct EditorTextView: NSViewRepresentable {
         private var embedsVersion = 0
         private var restylesEmbeds = false
 
+        /// What the editor of the properties needs of the note: its properties, a way to change its text, and the value it is editing to be marked.
+        func editProperties(of tv: EditorNSTextView) {
+            tv.properties.block = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.properties } }
+            tv.properties.apply = { [weak self] edit in self?.editor.apply(edit) }
+            tv.properties.activeChanged = { [weak self, weak tv] row in
+                guard let self, let storage = tv?.textStorage else { return }
+                styler.setActiveProperty(row, in: storage)
+            }
+        }
+
         /// What the editor of a table's cells needs of the note: its tables, a way to change its text, and the cell it is editing to be marked.
         func editCells(of tv: EditorNSTextView) {
             tv.cells.tables = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.tables } }
@@ -454,6 +527,7 @@ struct EditorTextView: NSViewRepresentable {
             guard styler.typography != typography else { return }
             styler.typography = typography
             (tv as? EditorNSTextView)?.cells.typography = typography
+            (tv as? EditorNSTextView)?.properties.typography = typography
             guard let storage = tv.textStorage else { return }
             styler.restyleAll(storage, selection: tv.selectedRange())
             refreshTypingAttributes(of: tv)
@@ -464,6 +538,7 @@ struct EditorTextView: NSViewRepresentable {
             let tv = scroll.documentView as! NSTextView
             let origin = scroll.contentView.bounds.origin, selected = tv.selectedRange()
             (tv as? EditorNSTextView)?.cells.close(undoable: false)   // the text is not the one it was in
+            (tv as? EditorNSTextView)?.properties.close(undoable: false)
             isLoading = true
             tv.string = text
             let caret = keepingPosition ? NSRange(location: min(selected.location, (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
@@ -510,6 +585,7 @@ struct EditorTextView: NSViewRepresentable {
             editor.textDidChange()
             selectionDidChange(tv)
             (tv as? EditorNSTextView)?.cells.tablesDidChange()
+            (tv as? EditorNSTextView)?.properties.propertiesDidChange()
         }
 
         // MARK: Caret
@@ -551,8 +627,13 @@ struct EditorTextView: NSViewRepresentable {
                 styler.selectionChanged(storage, to: selection)
                 refreshTypingAttributes(of: tv)
             }
+            // the caret is never in the properties, whatever put it there (a click, a key, an undo)
+            if selection.length == 0, styler.model.isInProperties(selection.location) {
+                let rested = styler.model.restingCaret(selection.location, from: selection.location)
+                if rested != selection.location { tv.setSelectedRange(NSRange(location: rested, length: 0)); return }
+            }
             editor.setFormat(styler.model.format(at: selection))
-            (tv as? EditorNSTextView)?.hidesCaret = selection.length == 0 && styler.model.objectLines.contains(styler.model.lineIndex(at: selection.location))
+            (tv as? EditorNSTextView)?.hidesCaret = selection.length == 0 && styler.model.isObject(at: selection.location)
         }
 
         func toggleTask(atLineStart lineStart: Int) { editor.toggleChecked(atLineStart: lineStart) }
@@ -585,7 +666,10 @@ struct EditorTextView: NSViewRepresentable {
 
         /// Files are LF-only (CR files open read-only), so pasted CR/CRLF is converted rather than letting it mix line endings in.
         func textView(_ tv: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            if !modelIsStale, !isLoading, styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }   // an embedded file has no text to type in
+            // an embedded file has no text to type in, and the properties are only changed by their own editor (and by undo, which goes back to what they were)
+            let isUndoing = tv.undoManager.map { $0.isUndoing || $0.isRedoing } == true
+            if !modelIsStale, !isLoading, !isUndoing, (tv as? EditorNSTextView)?.properties.isWriting != true,
+               styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }
             guard let s = replacementString, s.contains("\r") else { return true }
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             tv.insertText(normalized, replacementRange: range)
@@ -608,10 +692,11 @@ struct EditorTextView: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)):
                 edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location) : nil
             case #selector(NSResponder.deleteBackward(_:)):
-                if sel == NSRange(location: 0, length: 0), !tv.hasMarkedText() { editor.backspaceIntoTitle(); return true }   // the first line is the title's
+                if sel.length == 0, !modelIsStale, !tv.hasMarkedText(), sel.location == styler.model.textStart { editor.backspaceIntoTitle(textStart: sel.location); return true }   // the first line is the title's
                 edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil
             case #selector(NSResponder.moveUp(_:)):
-                if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == 0, tv.visualLine(of: sel.location).isFirst { editor.focusTitle(); return true }
+                if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == styler.model.lineIndex(at: styler.model.textStart),
+                   tv.visualLine(of: sel.location).isFirst { editor.focusTitle(); return true }
                 edit = nil
             case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveBackward(_:)):
                 if sel.length == 0, !modelIsStale, sel.location == styler.model.restingCaret(0, from: 1) { editor.focusTitle(); return true }

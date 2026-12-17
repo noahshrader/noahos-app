@@ -15,6 +15,9 @@ import AppKit
     private(set) var embedsVersion = 0
 
     private(set) var status: Status = .loading
+    /// What the menus can do with the note's properties as it is now (`NoteProperties.change(for:)`), kept as it is edited so that a
+    /// menu, which is built from it, never offers what was just done.
+    private(set) var propertiesChange: PropertiesChange?
     private(set) var text = ""                    // the text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
     private(set) var loadCount = 0
     private(set) var keepsPositionOnLoad = false
@@ -36,6 +39,7 @@ import AppKit
     @ObservationIgnored private(set) var folds: Set<String>
     @ObservationIgnored private var pendingHeading: String?
     @ObservationIgnored private var focusOnLoad: Bool
+    @ObservationIgnored private var pendingProperties: PropertiesChange?
 
     private static let autosaveDelay: Duration = .seconds(1.5)
 
@@ -43,11 +47,11 @@ import AppKit
     ///   - heading: scroll here once the note is shown (`[[Note#Heading]]`)
     ///   - focus: put the caret in the note once it is shown (a note just created)
     ///   - folds: the headings that are folded when the note is shown; `foldsChanged` hears of every change
-    init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false,
+    init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false, properties: PropertiesChange? = nil,
          folds: Set<String> = [], foldsChanged: @escaping @MainActor (Set<String>) -> Void = { _ in }, embeds: EmbedSource? = nil,
          notify: @escaping @MainActor (String) -> Void,
          followLink: @escaping @MainActor (_ target: String, _ heading: String?) -> Void) {
-        self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus
+        self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus; self.pendingProperties = properties
         self.notify = notify; self.followLink = followLink
         self.folds = folds; self.foldsChanged = foldsChanged; self.embeds = embeds
     }
@@ -102,8 +106,8 @@ import AppKit
         }
         if !force && isDirty { changedOnDisk = true; return }
         switch NoteContent.decode(data) {
-        case .editable(let t): text = t; status = .ready
-        case .readOnly(let t, let reason): text = t; status = .readOnly(reason.message)
+        case .editable(let t): text = t; status = .ready; propertiesChange = NoteProperties.change(for: t)
+        case .readOnly(let t, let reason): text = t; status = .readOnly(reason.message); propertiesChange = nil
         }
         base = state
         isDirty = false; changedOnDisk = false; conflict = nil
@@ -118,6 +122,13 @@ import AppKit
         guard loadCount > 0 else { return }
         if let heading = pendingHeading { pendingHeading = nil; jump(toHeading: heading) }
         if focusOnLoad, let tv = textView { focusOnLoad = false; tv.window?.makeFirstResponder(tv) }
+        if let change = pendingProperties { pendingProperties = nil; self.change(properties: change) }
+    }
+
+    /// Gives the note properties or takes them out, as the Enable and Disable Properties items of its menu do.
+    func change(properties change: PropertiesChange) {
+        guard status == .ready else { return }
+        (textView as? EditorNSTextView)?.properties.perform(change)
     }
 
     func jump(toHeading heading: String) {
@@ -144,6 +155,7 @@ import AppKit
     func textDidChange() {
         guard status == .ready else { return }
         isDirty = true
+        if let live = textView?.string { propertiesChange = NoteProperties.change(for: live) }
         scheduleAutosave()
     }
 
@@ -190,9 +202,12 @@ import AppKit
         field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
     }
 
-    /// Backspace at the very start of the text: an empty first line is removed, then the caret is in the title.
-    func backspaceIntoTitle() {
-        if let tv = textView, tv.string.hasPrefix("\n") { apply(TextEdit(range: NSRange(location: 0, length: 1), replacement: "", selection: NSRange(location: 0, length: 0))) }
+    /// Backspace at the very start of the text (`textStart`: under the properties, if the note has them): an empty first line is
+    /// removed, then the caret is in the title.
+    func backspaceIntoTitle(textStart: Int) {
+        if let text = textView?.string as NSString?, text.length > textStart, text.character(at: textStart) == 0x0A {
+            apply(TextEdit(range: NSRange(location: textStart, length: 1), replacement: "", selection: NSRange(location: textStart, length: 0)))
+        }
         focusTitle()
     }
 

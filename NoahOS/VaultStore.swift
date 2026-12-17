@@ -50,6 +50,7 @@ enum SidebarItem: Hashable {
     /// Set just before selecting a note: what its editor should do once the text is shown.
     @ObservationIgnored var pendingHeading: String?
     @ObservationIgnored var focusNextEditor = false
+    @ObservationIgnored var pendingProperties: PropertiesChange?
     /// A bookmark keeps the access it was created with. Folders chosen while the app was read-only (key "vaultBookmark")
     /// stay read-only and would refuse every save, so they are not reused: the person chooses the folder once more.
     private let bookmarkKey = "vaultBookmark.readWrite"
@@ -213,16 +214,16 @@ enum SidebarItem: Hashable {
     private func openEditor() {
         editor?.close()                                  // switching notes saves; it never discards
         guard let id = noteSelection else { editor = nil; return }
-        editor = makeEditor(for: id, heading: pendingHeading, focus: focusNextEditor)
-        pendingHeading = nil; focusNextEditor = false
+        editor = makeEditor(for: id, heading: pendingHeading, focus: focusNextEditor, properties: pendingProperties)
+        pendingHeading = nil; focusNextEditor = false; pendingProperties = nil
     }
 
     /// A loading editor for the note `id`, wired to this vault: its links, folds, embedded files and notices.
-    func makeEditor(for id: String, heading: String? = nil, focus: Bool = false) -> NoteEditor? {
+    func makeEditor(for id: String, heading: String? = nil, focus: Bool = false, properties: PropertiesChange? = nil) -> NoteEditor? {
         guard let root = vaultURL else { return nil }
         let folder = (id as NSString).deletingLastPathComponent
         let editor = NoteEditor(
-            noteID: id, url: root.appendingPathComponent(id), heading: heading, focus: focus,
+            noteID: id, url: root.appendingPathComponent(id), heading: heading, focus: focus, properties: properties,
             folds: state.foldedHeadings(in: id),
             foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
             embeds: EmbedSource(root: root, locate: { [weak self] ref in

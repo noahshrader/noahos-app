@@ -38,6 +38,23 @@ extension VaultStore {
         }
     }
 
+    /// Enables the note's properties or disables them (`propertiesChange`), from the list's menu: the note is opened, and it is its
+    /// editor that makes the change, so that it is one undo step there like the same item of the editor's menu.
+    func changeProperties(of id: String) {
+        guard let change = propertiesChange(for: id) else { return }
+        if noteSelection == id { editor?.change(properties: change); return }
+        pendingProperties = change
+        open(noteID: id)
+        if noteSelection != id { pendingProperties = nil }   // not a note that can be opened
+    }
+
+    /// What the list's menu can do with the properties of the note, as the note is now: its editor's, if it has one (the main window's or a
+    /// note window's), which is current as it is typed in; else the index's, which is as it was last saved.
+    func propertiesChange(for id: String) -> PropertiesChange? {
+        if let open = openEditors.first(where: { $0.noteID == id }) { return open.propertiesChange }
+        return index.texts[id].flatMap { NoteProperties.change(for: $0) }
+    }
+
     /// A `[[link]]` was followed from the note in `fromFolder`.
     func follow(target: String, heading: String?, fromFolder folder: String, noteID source: String) {
         if target.isEmpty {                                           // [[#Heading]]: this note

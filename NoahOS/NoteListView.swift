@@ -49,6 +49,11 @@ struct NoteListView: View {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
+                if let change = store.propertiesChange(for: note.id) {
+                    Button(change.title, systemImage: change == .add ? "list.bullet.rectangle" : "rectangle.badge.minus") {
+                        store.changeProperties(of: note.id)
+                    }
+                }
                 Divider()
                 Button("Move to Trash", systemImage: "trash", role: .destructive) { store.trash(note.id) }
             }
