@@ -110,3 +110,22 @@ Phase 1 (read-only macOS shell) is built in the separate `NoahOS` repo (`~/Docum
 - Compare-then-replace is best-effort against writers that do not use file coordination: a write that lands between the hash check and the rename is overwritten without a conflict. Keep the window small, and re-check the hash immediately before the replace.
 - Do not hide evicted-file placeholders: the Phase 0 iOS prototype skipped `.name.icloud` entries. Revisit with Phase 5 (modern macOS iCloud Drive uses ordinary names for evicted files).
 - The Phase 0 styler ignored frontmatter and code fences. The app's `SourceStyle` and `TagParser` now share one scanner (`MarkdownBlocks`) that handles both.
+
+## Status after Phase 2 (2026-12-16)
+
+Phase 2 (safe editing) is built in the `NoahOS` repo, branch `phase-2-editing`. The text buffer is the source of truth and styling is attributes only, so nothing the person did not type is rewritten.
+
+- Saving: a note is replaced only if its SHA-256 still matches what was read (not its date). The new bytes are staged and read back first, then swapped in with `replaceItemAt`, so a failure leaves the note untouched. The carry-overs above are done, including the re-check immediately before the swap.
+- Conflicts: if something else changed or deleted the note, nothing is overwritten. The person chooses to keep their version, use the disk version, or save theirs as a copy. On quit or note switch, edits that cannot be saved go to "Name (my edits).md" and the person is told.
+- Read-only notes: files that are not clean UTF-8, or contain CR or NUL bytes, open read-only rather than being normalised.
+- Editing: autosave after 1.5 s, on switching notes, on leaving the app and on quit; formatting (bold, italic, code, strikethrough, headings, lists, checklists) as minimal splices with undo; Return continues lists.
+- Bug found and fixed by testing: `NSString.lineRange` splits lines on U+2028 and U+0085, which silently deleted those characters in edits. Lines now end only at "\n".
+- Verified: 35 unit tests, including all 2,125 notes opening editable and about 530 sampled notes round-tripping with no write on an unchanged save; a sandboxed scenario in the real app (edit, bold, undo, autosave, conflict, keep mine, external change, deletion) passes 18 checks; styling a 300 K-character note takes about 16 ms. A Release build compiles.
+- Folder access: Phase 1 bookmarks are read-only and refuse saves, so the app asks once for the folder again.
+
+Known issues and not yet hand-tested:
+
+- A scripted test that switched notes in code and then typed crashed inside SwiftUI hit-testing (a freed view). Typing after switching notes by hand does not crash, and the cause was not found. Zombie and Address Sanitizer runs showed nothing. Revisit if it ever appears in normal use.
+- Still to hand-test: IME composition, VoiceOver, paste, and typing feel.
+- Not done: concealing Markdown markers (optional spike), pinned notes, custom folder order, search, wikilink following (Phase 3).
+- Editing the live Obsidian vault is out of scope. Use a scratch copy such as `~/Documents/NoahOS-TestVault`.
