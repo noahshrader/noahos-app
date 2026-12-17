@@ -6,7 +6,7 @@ struct NoteListView: View {
     var body: some View {
         @Bindable var store = store
         let groups = store.noteGroups
-        let noteCount = groups.reduce(0) { $0 + $1.notes.count }
+        let noteCount = store.noteCount
         List(selection: $store.noteSelection) {
             ForEach(groups) { group in
                 if group.title.isEmpty {
@@ -26,11 +26,9 @@ struct NoteListView: View {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
         }
-        .navigationTitle(store.sidebarTitle)
-        .navigationSubtitle("\(noteCount) notes")
-        .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
+        .navigationTitle("")   // `WindowHeader` draws the title; with none here the toolbar packs its buttons to the left
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Picker("Sort By", selection: $store.sort) {
                     ForEach(NoteSort.allCases) { Text($0.label).tag($0) }
                 }

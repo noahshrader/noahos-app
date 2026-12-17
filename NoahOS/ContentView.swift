@@ -18,13 +18,7 @@ struct ContentView: View {
                         .buttonStyle(.borderedProminent)
                 }
             } else {
-                NavigationSplitView {
-                    SidebarView()
-                } content: {
-                    NoteListView()
-                } detail: {
-                    NoteDetailView()
-                }
+                AppShell()
                 .searchable(text: $store.searchText, prompt: "Search")
                 .searchFocused($searchFocused)
                 .onChange(of: store.searchFocusRequests) { searchFocused = true }

@@ -17,7 +17,7 @@ struct NoteDetailView: View {
 private struct EditorScreen: View {
     @Environment(VaultStore.self) private var store
     @Bindable var editor: NoteEditor
-    @AppStorage("showInspector") private var showInspector = false
+    @AppStorage(WindowLayout.showInspector) private var showInspector = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -36,17 +36,13 @@ private struct EditorScreen: View {
                 EmptyView()
             }
         }
-        .inspector(isPresented: $showInspector) {
-            NoteInspector(noteID: editor.noteID, embeds: editor.embeds)
-                .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
-        }
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Menu { FormatMenu(editor: editor) } label: { Label("Format", systemImage: "textformat") }
                     .help("Format text")
                     .disabled(editor.status != .ready)
             }
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "info.circle") }
                     .help("Show backlinks and attachments")
             }

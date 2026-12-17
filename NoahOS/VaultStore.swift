@@ -182,6 +182,8 @@ enum SidebarItem: Hashable {
 
     var selectedNote: NoteRecord? { noteSelection.flatMap { index.notesByID[$0] } }
 
+    var noteCount: Int { noteGroups.reduce(0) { $0 + $1.notes.count } }
+
     var sidebarTitle: String {
         if isSearching { return "Search" }
         return switch sidebarSelection {
