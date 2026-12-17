@@ -122,7 +122,7 @@ private struct FolderRow: View {
     var body: some View {
         let isMoving = store.pendingFolderMove?.newPath == folder.id
         Label(folder.name, systemImage: "folder")
-            .badge(folder.count)
+            .badge(folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
             .tag(SidebarItem.folder(folder.id))

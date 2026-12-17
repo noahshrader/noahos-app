@@ -52,6 +52,21 @@ import CryptoKit
         #expect(t.map(\.name) == ["A", "Z"])
         #expect(t[0].count == 3 && t[0].children?.first?.name == "B" && t[1].children == nil)
     }
+
+    @Test func aFolderKnowsItsOwnNotesApartFromItsSubfolders() {
+        let t = VaultIndexer.folderTree(counts: ["A": 3, "A/B": 2], ownCounts: ["A": 1, "A/B": 2])
+        #expect(t[0].count == 3 && t[0].ownCount == 1 && t[0].children?.first?.ownCount == 2)
+    }
+
+    @Test func theIndexCountsEachFolderOwnNotes() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("noahos-own-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir.appendingPathComponent("A/B"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        for path in ["A/one.md", "A/two.md", "A/B/three.md"] { try Data("x".utf8).write(to: dir.appendingPathComponent(path)) }
+        let a = VaultIndexer.build(root: dir).folders[0]
+        #expect(a.count == 3 && a.ownCount == 2 && a.children?[0].ownCount == 1)
+    }
 }
 
 /// Runs against the duplicate vault. Skipped when it is not present.

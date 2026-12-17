@@ -19,12 +19,13 @@ nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
     let name: String
     var children: [FolderNode]?   // nil for a leaf, which is what OutlineGroup wants
     var count: Int                // notes in this folder and below
+    var ownCount = 0              // notes in this folder itself: what its list shows
 }
 
 nonisolated extension FolderNode {
     /// This folder and everything below it, at `path`.
     func relocated(to path: String) -> FolderNode {
-        FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: FolderPath.join(path, $0.name)) }, count: count)
+        FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: FolderPath.join(path, $0.name)) }, count: count, ownCount: ownCount)
     }
 }
 
@@ -118,7 +119,7 @@ nonisolated enum VaultIndexer {
         let start = Date()
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
         var index = VaultIndex()
-        var folderCounts: [String: Int] = [:]
+        var folderCounts: [String: Int] = [:], ownCounts: [String: Int] = [:]
         var tagCounts: [String: Int] = [:]
 
         // `enumerator(atPath:)` yields paths relative to the root exactly as stored on disk, so no prefix arithmetic on URLs
@@ -165,6 +166,7 @@ nonisolated enum VaultIndexer {
                 index.noteIDsByName[PathKey.normalize(record.title), default: []].append(rel)
                 var path = ""
                 for dir in parts.dropLast() { path = path.isEmpty ? dir : path + "/" + dir; folderCounts[path, default: 0] += 1 }
+                if !record.folder.isEmpty { ownCounts[record.folder, default: 0] += 1 }
                 for t in tags { tagCounts[t, default: 0] += 1 }
             } else {
                 index.attachmentPaths[PathKey.normalize(rel)] = rel
@@ -173,7 +175,7 @@ nonisolated enum VaultIndexer {
             }
         }
         index.backlinks = backlinks(in: index)
-        index.folders = folderTree(counts: folderCounts)
+        index.folders = folderTree(counts: folderCounts, ownCounts: ownCounts)
         index.tags = tagCounts.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
         index.indexSeconds = Date().timeIntervalSince(start)
         return index
@@ -191,8 +193,9 @@ nonisolated enum VaultIndexer {
         return result.mapValues { $0.sorted { naturalOrder($0, $1) } }
     }
 
-    /// Folder tree from per-folder recursive note counts. Folders with no notes below them do not appear.
-    static func folderTree(counts: [String: Int]) -> [FolderNode] {
+    /// Folder tree from per-folder recursive note counts (`ownCounts` are the notes in the folder itself). Folders with no notes
+    /// below them do not appear.
+    static func folderTree(counts: [String: Int], ownCounts: [String: Int] = [:]) -> [FolderNode] {
         var childrenOf: [String: [String]] = [:]
         for path in counts.keys {
             let parent = path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : ""
@@ -201,7 +204,7 @@ nonisolated enum VaultIndexer {
         func node(_ path: String) -> FolderNode {
             let kids = (childrenOf[path] ?? []).map(node).sorted { naturalOrder($0.name, $1.name) }
             return FolderNode(id: path, name: path.split(separator: "/").last.map(String.init) ?? path,
-                              children: kids.isEmpty ? nil : kids, count: counts[path] ?? 0)
+                              children: kids.isEmpty ? nil : kids, count: counts[path] ?? 0, ownCount: ownCounts[path] ?? 0)
         }
         return (childrenOf[""] ?? []).map(node).sorted { naturalOrder($0.name, $1.name) }
     }

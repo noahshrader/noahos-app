@@ -261,7 +261,7 @@ enum SidebarItem: Hashable {
         let base: [NoteRecord]
         switch sidebarSelection {
         case .allNotes, nil: base = index.notes
-        case .folder(let path): base = index.notes.filter { FolderPath.isWithin($0.folder, folder: path) }
+        case .folder(let path): base = index.notes.filter { $0.folder == path }   // the folder's own notes, not its subfolders'
         case .tag(let t): base = index.notes.filter { $0.tags.contains(t) }
         }
         noteGroups = NoteListing.groups(base, sort: sort, pinned: state.pins)
