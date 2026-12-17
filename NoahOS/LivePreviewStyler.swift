@@ -1,7 +1,8 @@
 import AppKit
 
 /// Turns `LivePreviewModel` into what the text view shows. Everything is attributes on the unchanged source text:
-/// markers that are not being edited get a zero-size font and a clear color, and block structure (indents, bullets,
+/// Markdown markers get a zero-size font and a clear color (the one exception is a link's address, which shows while the
+/// caret is in the link, since it can only be edited as text), and block structure (indents, bullets,
 /// checkboxes, quote bars, code backgrounds) comes from paragraph styles plus `PreviewDecoration`, which
 /// `PreviewFragment` draws. The characters themselves are never touched, so copy, find, undo and saving all see the
 /// exact Markdown.
@@ -21,7 +22,7 @@ import AppKit
 
     // MARK: Entry points
 
-    /// What the caret was last styled for: lines the selection touches show their markers.
+    /// What the caret was last styled for: links the selection touches show their markers.
     private var selection = NSRange(location: 0, length: 0)
 
     /// Parses and styles all of `storage`: a note was loaded.
@@ -34,7 +35,7 @@ import AppKit
     /// The text was edited, in `edited` (its range in the new text; nil if that is not known, which styles everything).
     /// Parses again and styles only the lines that are not the same as before, the ones that were typed in (characters
     /// typed next to a hidden marker would otherwise keep its zero-size font), and the ones whose markers show or hide
-    /// because the caret is, or was, on them.
+    /// because the caret is, or was, in a link on them.
     func textChanged(_ storage: NSTextStorage, selection new: NSRange, edited: NSRange?) {
         let old = model, oldSelection = selection
         model = LivePreviewModel.parse(storage.string)
@@ -51,7 +52,7 @@ import AppKit
         apply(to: dirty, in: storage)
     }
 
-    /// The caret moved: the lines it left and the lines it reached change which markers show.
+    /// The caret moved: a link it left hides its address and a link it reached shows it.
     func selectionChanged(_ storage: NSTextStorage, to new: NSRange) {
         let old = selection
         selection = new
@@ -93,7 +94,6 @@ import AppKit
         let line = model.lines[index]
         let whole = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
         guard whole.length > 0 else { return }
-        let revealed = line.isRevealed(by: selection)
 
         storage.setAttributes([.font: body, .foregroundColor: NSColor.labelColor], range: whole)
         let paragraph = NSMutableParagraphStyle()
@@ -107,12 +107,12 @@ import AppKit
             lineFont = headingFont(level)
             storage.addAttribute(.font, value: lineFont, range: whole)
             paragraph.paragraphSpacingBefore = level <= 2 ? 10 : 6
-            marker(line.marker, revealed: revealed, in: storage)
+            hide(line.hiddenPrefix, in: storage)
         case .quote(let depth):
             let indent = CGFloat(depth) * Self.quoteStep
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: whole)
-            marker(line.marker, revealed: revealed, in: storage)
+            hide(line.hiddenPrefix, in: storage)
             decoration = PreviewDecoration(.quote(depth: depth))
         case .bullet, .task:
             let indent = CGFloat(line.indent) * Self.columnWidth + Self.listColumn
@@ -137,8 +137,8 @@ import AppKit
             paragraph.firstLineHeadIndent = 4; paragraph.headIndent = 4
             decoration = PreviewDecoration(.codeBlock)
         case .rule:
-            if revealed { storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: whole) }
-            else { hide(line.range, in: storage); decoration = PreviewDecoration(.rule) }
+            hide(line.hiddenPrefix, in: storage)
+            decoration = PreviewDecoration(.rule)
             paragraph.minimumLineHeight = body.pointSize * 1.6
         case .frontmatter:
             lineFont = small
@@ -159,8 +159,6 @@ import AppKit
     }
 
     private func style(_ inline: PreviewInline, of line: PreviewLine, in storage: NSTextStorage) {
-        let hides = line.kind != .frontmatter && inline.kind != .embed
-        let revealed = inline.isRevealed(by: selection)
         func traits(_ mask: NSFontTraitMask) {
             var runs: [(NSRange, NSFont)] = []
             storage.enumerateAttribute(.font, in: inline.content) { value, run, _ in runs.append((run, (value as? NSFont) ?? body)) }
@@ -180,16 +178,19 @@ import AppKit
         case .embed:
             storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)   // shown in the inspector
         }
-        guard hides else { return }
-        for part in [inline.leadingMarker, inline.trailingMarker] where part.length > 0 { marker(part, revealed: revealed, in: storage) }
+        guard line.kind != .frontmatter else { return }   // shown as written
+        let parts = [inline.leadingMarker, inline.trailingMarker].filter { $0.length > 0 }
+        switch inline.markers {
+        case .hidden: parts.forEach { hide($0, in: storage) }
+        case .revealedByCaret:
+            // a link's address can only be edited as text, so it shows while the caret is in the link
+            if inline.isTouched(by: selection) { parts.forEach { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: $0) } }
+            else { parts.forEach { hide($0, in: storage) } }
+        case .shown: break
+        }
     }
 
     // MARK: Helpers
-
-    /// Shows a marker as dimmed source while its element is being edited, and hides it otherwise.
-    private func marker(_ range: NSRange, revealed: Bool, in storage: NSTextStorage) {
-        if revealed { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range) } else { hide(range, in: storage) }
-    }
 
     private func hide(_ range: NSRange?, in storage: NSTextStorage) {
         guard let range, range.length > 0 else { return }

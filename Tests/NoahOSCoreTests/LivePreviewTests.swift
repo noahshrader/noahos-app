@@ -133,15 +133,16 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
 }
 
 @Suite struct PreviewCaretTests {
-    @Test func markersRevealWhenTheCaretTouches() {
-        let text = "a **bold** b"
-        let model = LivePreviewModel.parse(text)
-        let inline = model.lines[0].inlines[0]
-        #expect(!inline.isRevealed(by: NSRange(location: 0, length: 0)))
-        #expect(inline.isRevealed(by: NSRange(location: 2, length: 0)))       // against the opening marker
-        #expect(inline.isRevealed(by: NSRange(location: 6, length: 0)))
-        #expect(inline.isRevealed(by: NSRange(location: 10, length: 0)))      // against the closing marker
-        #expect(!inline.isRevealed(by: NSRange(location: 11, length: 0)))
+    @Test func onlyLinksShowTheirMarkers() {
+        let text = "a **bold** [l](u) ![[img.png]]"
+        let inlines = LivePreviewModel.parse(text).lines[0].inlines
+        #expect(inlines.map(\.markers) == [.hidden, .revealedByCaret, .shown])
+        let link = inlines[1]
+        #expect(!link.isTouched(by: NSRange(location: 0, length: 0)))
+        #expect(link.isTouched(by: NSRange(location: link.range.location, length: 0)))        // against the opening marker
+        #expect(link.isTouched(by: NSRange(location: link.content.location, length: 0)))
+        #expect(link.isTouched(by: NSRange(location: NSMaxRange(link.range), length: 0)))     // against the closing marker
+        #expect(!link.isTouched(by: NSRange(location: NSMaxRange(link.range) + 1, length: 0)))
     }
 
     @Test func lineIndexAtLineEndsAndStarts() {
@@ -173,6 +174,35 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(model.restingCaret(ordered.markerStart, from: 0) == ordered.markerStart)
         #expect(model.restingCaret(bullet.textStart, from: 0) == bullet.textStart)
         #expect(model.restingCaret(2, from: 0) == 2)
+    }
+
+    @Test func headingsQuotesAndRulesHideTheirMarkersToo() {
+        let text = "## Title\n> quote\n---\nend"
+        let model = LivePreviewModel.parse(text)
+        #expect(model.lines.map { $0.hiddenPrefix.map { slice(text, $0) } } == ["## ", "> ", "---", nil])
+        #expect(model.restingCaret(1, from: 8) == 3)          // into the "## " from elsewhere: to the start of the title
+        #expect(model.restingCaret(2, from: 3) == 3)          // on the first line there is nowhere before it to step to
+        #expect(model.restingCaret(10, from: 11) == 8)        // the quote's "> ": left from its text goes to the end of the title
+        #expect(model.restingCaret(19, from: 20) == 16)       // inside a rule: left goes to the line before
+        #expect(model.restingCaret(20, from: 18) == 20)       // the end of a rule is a place to be
+    }
+
+    @Test func theCaretRestsOutsideHiddenEmphasisMarkers() {
+        // **bold**: markers at 0..<2 and 6..<8
+        let model = LivePreviewModel.parse("**bold**")
+        #expect(model.restingCaret(1, from: 7) == 0 && model.restingCaret(2, from: 5) == 0)   // a click or jump: outside, before
+        #expect(model.restingCaret(6, from: 3) == 8 && model.restingCaret(7, from: 0) == 8)   // outside, after
+        // arrow keys never stop where nothing changes on screen
+        #expect(model.restingCaret(1, from: 0) == 3)          // right across the opening marker: after "b"
+        #expect(model.restingCaret(2, from: 3) == 0)          // left back across it: before "b"
+        #expect(model.restingCaret(6, from: 5) == 8)          // right across the closing marker
+        #expect(model.restingCaret(7, from: 8) == 5)          // left across it: before "d"
+        #expect(model.restingCaret(4, from: 3) == 4)          // inside the word nothing changes
+        // a one-character span, one-character markers
+        let single = LivePreviewModel.parse("*b*")
+        #expect(single.restingCaret(1, from: 0) == 3 && single.restingCaret(2, from: 3) == 0)
+        // links keep their markers (and the caret) because they show when the caret is there
+        #expect(LivePreviewModel.parse("[a](u)").restingCaret(1, from: 0) == 1)
     }
 }
 
@@ -243,10 +273,36 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         let text = "a\n\t- item"
         let model = LivePreviewModel.parse(text)
         let start = model.lines[1].textStart
-        let edit = model.backspace(at: start)
+        let edit = model.backspace(at: start, in: text)
         #expect(edit?.applied(to: text) == "a\nitem" && edit?.selection == sel(2))
-        #expect(model.backspace(at: start + 1) == nil)                       // ordinary backspace elsewhere
-        #expect(LivePreviewModel.parse("1. x").backspace(at: 3) == nil)      // a visible number is deleted like any text
+        #expect(model.backspace(at: start + 1, in: text) == nil)                       // ordinary backspace elsewhere
+        let ordered = LivePreviewModel.parse("1. x")
+        #expect(ordered.backspace(at: 3, in: "1. x") == nil)      // a visible number is deleted like any text
+    }
+
+    @Test func backspaceAtTheStartOfAHeadingQuoteOrRuleTakesTheStyleOff() {
+        func back(_ text: String, _ caret: Int) -> String? { LivePreviewModel.parse(text).backspace(at: caret, in: text)?.applied(to: text) }
+        #expect(back("## Title", 3) == "Title")
+        #expect(back("a\n> quoted", 4) == "a\nquoted")
+        #expect(back("---", 3) == "")
+        #expect(back("## ", 3) == "")                    // a heading with nothing typed yet
+        #expect(back("## Title", 5) == nil)              // inside the title: ordinary
+    }
+
+    @Test func deletingNextToAStyledSpanNeverBreaksItsMarkers() {
+        func back(_ text: String, _ caret: Int) -> TextEdit? { LivePreviewModel.parse(text).backspace(at: caret, in: text) }
+        func fwd(_ text: String, _ caret: Int) -> TextEdit? { LivePreviewModel.parse(text).deleteForward(at: caret, in: text) }
+        // after the span, Backspace deletes its last character, and the caret stays after the span
+        #expect(back("a **bold** b", 10)?.applied(to: "a **bold** b") == "a **bol** b" && back("a **bold** b", 10)?.selection == sel(9))
+        // before the span, Delete deletes its first character
+        #expect(fwd("a **bold** b", 2)?.applied(to: "a **bold** b") == "a **old** b" && fwd("a **bold** b", 2)?.selection == sel(2))
+        // the last character takes the whole element with it, not leaving `****`
+        #expect(back("a **b** c", 7)?.applied(to: "a **b** c") == "a  c")
+        #expect(fwd("a **b** c", 2)?.applied(to: "a **b** c") == "a  c")
+        #expect(back("**🎉**", 6)?.applied(to: "**🎉**") == "")
+        // everywhere else the keys keep their ordinary meaning
+        #expect(back("a **bold** b", 5) == nil && fwd("a **bold** b", 5) == nil && back("a **bold** b", 12) == nil && fwd("a **bold** b", 12) == nil)
+        #expect(back("a **bold** b", 0) == nil && fwd("", 0) == nil)
     }
 
     @Test func markdownLinkTargets() {

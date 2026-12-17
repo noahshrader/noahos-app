@@ -271,6 +271,19 @@ import CryptoKit
         #expect(run(Formatting.toggle(.heading(2), in: "## title", selection: c), on: "## title") == "title")
     }
 
+    @Test func inlineStylesComeOffSpansWhoseMarkersAreHidden() {
+        func toggled(_ i: Formatting.Inline, _ text: String, _ at: NSRange) -> String { Formatting.toggle(i, in: text, selection: at).applied(to: text) }
+        let t = "a **bold** b"
+        #expect(toggled(.bold, t, NSRange(location: 6, length: 0)) == "a bold b")                 // caret in the word
+        #expect(toggled(.bold, t, NSRange(location: 5, length: 2)) == "a bold b")                 // a selection in it
+        #expect(Formatting.toggle(.bold, in: t, selection: NSRange(location: 6, length: 0)).selection == NSRange(location: 4, length: 0))
+        #expect(toggled(.italic, "x ***both*** y", NSRange(location: 7, length: 0)) == "x **both** y")      // keeps the other style
+        #expect(toggled(.bold, "x ***both*** y", NSRange(location: 7, length: 0)) == "x *both* y")
+        #expect(toggled(.code, "a `code` b", NSRange(location: 4, length: 0)) == "a code b")
+        #expect(toggled(.strike, "a ~~gone~~ b", NSRange(location: 5, length: 2)) == "a gone b")
+        #expect(toggled(.bold, t, NSRange(location: 0, length: 0)) == "****a **bold** b")          // outside any span: starts one
+    }
+
     @Test func prefixesStartOnAnEmptyLineAndComeOff() {
         let caret = NSRange(location: 0, length: 0)
         let box = Formatting.toggle(.task, in: "", selection: caret)

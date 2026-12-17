@@ -18,6 +18,7 @@ nonisolated enum Formatting {
     /// Wraps the selection in the marker, or unwraps it if it is already wrapped (markers inside or just outside the selection).
     /// With no selection it inserts an empty pair with the caret between (or removes an empty pair the caret sits in).
     static func toggle(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit {
+        if let edit = unwrap(inline, in: text, selection: sel) { return edit }
         let ns = text as NSString
         let marker = inline.rawValue, m = (marker as NSString).length
         func slice(_ loc: Int, _ len: Int) -> String? { loc >= 0 && loc + len <= ns.length ? ns.substring(with: NSRange(location: loc, length: len)) : nil }
@@ -43,6 +44,29 @@ nonisolated enum Formatting {
                             selection: NSRange(location: sel.location - m, length: sel.length))
         }
         return TextEdit(range: sel, replacement: marker + selected + marker, selection: NSRange(location: sel.location + m, length: sel.length))
+    }
+
+    /// The caret or selection is inside a span that already has this style: take the style off the whole span. Its markers
+    /// are hidden, so this is how bold, italic, strike and code come off text that is not next to a marker.
+    private static func unwrap(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit? {
+        let model = LivePreviewModel.parse(text)
+        let line = model.lines[model.lineIndex(at: sel.location)]
+        let kinds: [PreviewInline.Kind]
+        switch inline {
+        case .bold: kinds = [.bold, .boldItalic]
+        case .italic: kinds = [.italic, .boldItalic]
+        case .strike: kinds = [.strike]
+        case .code: kinds = [.code]
+        }
+        guard let span = line.hiddenMarkerInlines.first(where: {
+            kinds.contains($0.kind) && sel.location >= $0.content.location && NSMaxRange(sel) <= NSMaxRange($0.content)
+        }) else { return nil }
+        // `***x***` loses one of the two styles and keeps the other
+        let keep = span.kind == .boldItalic ? (inline == .bold ? "*" : "**") : ""
+        let body = (text as NSString).substring(with: span.content)
+        let shift = span.leadingMarker.length - keep.utf16.count
+        return TextEdit(range: span.range, replacement: keep + body + keep,
+                        selection: NSRange(location: sel.location - shift, length: sel.length))
     }
 
     // MARK: Line prefixes (lists, checkboxes, headings)

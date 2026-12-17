@@ -36,7 +36,7 @@ extension VaultStore {
 
             check("the buffer is the file, byte for byte", original == editor.text && !editor.isDirty)
 
-            // headings and emphasis: markers hide until the caret is in the element
+            // headings and emphasis: markers never show, wherever the caret is
             let bold = at("**bold**"), h1 = at("# Heading one"), h2 = at("## Heading two")
             caret(0)
             check("a closed bold marker is hidden", size(bold.location) < 1 && color(bold.location) == .clear)
@@ -45,14 +45,16 @@ extension VaultStore {
             check("bold text is bold", (storage.attribute(.font, at: bold.location + 3, effectiveRange: nil) as? NSFont)?.fontDescriptor.symbolicTraits.contains(.bold) == true)
             check("a heading marker is hidden", size(h1.location) < 1 && size(h1.location + 3) > bodySize)
             caret(bold.location + 4)
-            check("the caret inside bold shows its markers", size(bold.location) >= bodySize - 0.5 && color(bold.location) != .clear)
+            check("the caret inside bold does not show its markers", size(bold.location) < 1 && size(NSMaxRange(bold) - 1) < 1)
             check("the toolbar learns the caret is in bold", editor.format.bold && !editor.format.italic)
-            caret(NSMaxRange(bold))
-            check("the caret against the end marker shows it too", size(NSMaxRange(bold) - 1) >= bodySize - 0.5)
-            caret(0)
-            check("moving away hides them again", size(bold.location) < 1)
+            tv.setSelectedRange(NSRange(location: bold.location + 1, length: 0))
+            check("the caret cannot rest inside a hidden bold marker", tv.selectedRange().location == bold.location)
+            tv.setSelectedRange(NSRange(location: NSMaxRange(bold) - 1, length: 0))
+            check("nor inside its closing marker", tv.selectedRange().location == NSMaxRange(bold))
             caret(h2.location + 5)
-            check("the caret on a heading shows its # marker", size(h2.location) > 1 && editor.format.heading == 2)
+            check("the caret on a heading does not show its # marker", size(h2.location) < 1 && editor.format.heading == 2)
+            tv.setSelectedRange(NSRange(location: h2.location + 1, length: 0))
+            check("the caret cannot rest inside a hidden heading marker", tv.selectedRange().location == h2.location + 3)
             caret(0)
 
             // links and code
@@ -60,6 +62,10 @@ extension VaultStore {
             check("a wiki link shows only its alias", size(wiki.location) < 1 && width(NSRange(location: wiki.location + 15, length: 9)) > 10 && storage.attribute(.link, at: wiki.location + 16, effectiveRange: nil) != nil)
             let md = at("[a web link](https://example.com)")
             check("a markdown link hides its address", width(NSRange(location: md.location + 12, length: 21)) < 1 && (storage.attribute(.link, at: md.location + 2, effectiveRange: nil) as? URL)?.host == "example.com")
+            caret(md.location + 4)
+            check("the caret in a link shows its address, the one thing that can only be edited as text", width(NSRange(location: md.location + 12, length: 21)) > 10)
+            caret(0)
+            check("and it hides again when the caret leaves", width(NSRange(location: md.location + 12, length: 21)) < 1)
 
             // lists, tasks, quotes
             let first = line(startingWith: "- First bullet"), nested = line(startingWith: "\t- Nested")
@@ -88,7 +94,13 @@ extension VaultStore {
             let typed = (tv.string as NSString).range(of: "Typed heading")
             check("typing ## makes a heading", size(typed.location) > bodySize + 2 && editor.isDirty)
             caret((tv.string as NSString).range(of: "## Typed").location - 1)
-            check("its marker hides when the caret leaves", size(typed.location - 3) < 1)
+            check("its marker is already hidden, the caret still at the end", size(typed.location - 3) < 1)
+            caret(typed.location)
+            check("Backspace at the start of the heading takes the style off", { () -> Bool in
+                undoable { _ = tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))) }
+                return tv.string.hasSuffix("\nTyped heading") && size((tv.string as NSString).range(of: "Typed heading").location) <= bodySize + 0.5
+            }())
+            await undo()
             await undo()
             check("undo takes the typing back", tv.string == original)
             check("and styles what is left", await wait(2) { !editor.format.codeBlock } && size(h2.location) < 1)

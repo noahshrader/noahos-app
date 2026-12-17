@@ -12,9 +12,25 @@ nonisolated struct PreviewInline: Equatable, Sendable {
         case embed                       // `![[file]]`: shown as written
     }
 
+    /// How an element's markers show. Formatting never shows its Markdown; a link's address is the one exception,
+    /// because it can only be edited as text.
+    enum MarkerDisplay: Sendable {
+        case hidden                      // emphasis, strike, highlight, code
+        case revealedByCaret             // links: shown while the caret is in or against the link
+        case shown                       // embeds
+    }
+
     let kind: Kind
     let range: NSRange                   // the whole element, markers included
     let content: NSRange                 // the part that stays visible when the markers are hidden
+
+    var markers: MarkerDisplay {
+        switch kind {
+        case .bold, .italic, .boldItalic, .strike, .highlight, .code: .hidden
+        case .wikiLink, .link: .revealedByCaret
+        case .embed: .shown
+        }
+    }
 
     /// The same element, `delta` characters further on in the text.
     func matches(_ later: PreviewInline, shiftedBy delta: Int) -> Bool {
@@ -25,13 +41,8 @@ nonisolated struct PreviewInline: Equatable, Sendable {
     var leadingMarker: NSRange { NSRange(location: range.location, length: content.location - range.location) }
     var trailingMarker: NSRange { NSRange(location: NSMaxRange(content), length: NSMaxRange(range) - NSMaxRange(content)) }
 
-    /// The caret or selection is in or against the element, so its markers are shown for editing.
-    func isRevealed(by selection: NSRange) -> Bool { range.isTouched(by: selection) }
-}
-
-private extension NSRange {
-    /// The selection overlaps this range or sits right against either end of it.
-    func isTouched(by selection: NSRange) -> Bool { selection.location <= NSMaxRange(self) && NSMaxRange(selection) >= location }
+    /// The caret or selection is in or against the element.
+    func isTouched(by selection: NSRange) -> Bool { selection.location <= NSMaxRange(range) && NSMaxRange(selection) >= range.location }
 }
 
 nonisolated struct PreviewLine: Equatable, Sendable {
@@ -62,25 +73,20 @@ nonisolated struct PreviewLine: Equatable, Sendable {
         }
     }
 
-    /// Part of the line that never shows: a bullet's or checkbox's marker (the editor draws it instead) and the
-    /// indentation of any list item (the editor indents the paragraph instead). The caret never rests inside it.
+    /// Part of the line that never shows: a heading's `## `, a quote's `> `, a rule's dashes, a bullet's or checkbox's
+    /// marker (the editor draws the bullet or box instead) and the indentation of any list item (the editor indents the
+    /// paragraph instead). The caret never rests inside it, and Backspace at its end removes it.
     var hiddenPrefix: NSRange? {
         switch kind {
-        case .bullet, .task: NSRange(location: range.location, length: textStart - range.location)
+        case .heading, .quote, .bullet, .task: NSRange(location: range.location, length: textStart - range.location)
+        case .rule: range
         case .ordered: indent > 0 ? NSRange(location: range.location, length: markerStart - range.location) : nil
         default: nil
         }
     }
 
-    /// Markers that show only while the caret is on the line (`## `, `> `, a rule's dashes).
-    var hasRevealableMarker: Bool {
-        switch kind {
-        case .heading, .quote, .rule: true
-        default: false
-        }
-    }
-
-    var marker: NSRange { NSRange(location: range.location, length: textStart - range.location) }
+    /// The inline elements whose markers never show (frontmatter is shown as written).
+    var hiddenMarkerInlines: [PreviewInline] { kind == .frontmatter ? [] : inlines.filter { $0.markers == .hidden } }
 
     /// `later` is this same line, `delta` characters further on in the text: same kind, same markers, same elements.
     func matches(_ later: PreviewLine, shiftedBy delta: Int) -> Bool {
@@ -88,8 +94,6 @@ nonisolated struct PreviewLine: Equatable, Sendable {
             && range.location + delta == later.range.location && markerStart + delta == later.markerStart && textStart + delta == later.textStart
             && inlines.count == later.inlines.count && zip(inlines, later.inlines).allSatisfy { $0.matches($1, shiftedBy: delta) }
     }
-
-    func isRevealed(by selection: NSRange) -> Bool { range.isTouched(by: selection) }
 }
 
 /// What the formatting controls should show for the caret.
@@ -159,15 +163,38 @@ nonisolated struct LivePreviewModel: Sendable {
         return f
     }
 
-    /// Where a caret that was moved from `old` to `new` should rest. Characters that never show (a bullet's marker and
-    /// indentation) are skipped over: arriving inside them lands at the start of the item's text, and stepping left from
-    /// there goes to the end of the previous line instead of through invisible positions.
+    /// Where a caret that was moved from `old` to `new` should rest. Markers that never show take no room, so a caret
+    /// must not rest inside them (a typed character there would break the marker) and an arrow key must not spend a
+    /// press moving across nothing:
+    /// - a hidden line prefix (`## `, `> `, a bullet's marker, a rule): arriving inside it lands at the start of the
+    ///   line's text, and stepping left from there goes to the end of the previous line;
+    /// - hidden emphasis or code markers: the two spots either side of a marker look the same, so the caret rests
+    ///   outside the element, and a step across a marker goes on to the next visible character.
     func restingCaret(_ new: Int, from old: Int) -> Int {
         guard new >= 0, new <= (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return new }
         let line = lines[lineIndex(at: new)]
-        guard let hidden = line.hiddenPrefix, hidden.length > 0, NSLocationInRange(new, hidden) else { return new }
-        if old == NSMaxRange(hidden) && new == NSMaxRange(hidden) - 1 { return max(line.range.location - 1, 0) }
-        return NSMaxRange(hidden)
+        if let hidden = line.hiddenPrefix, hidden.length > 0, NSLocationInRange(new, hidden) {
+            if old == NSMaxRange(hidden) && new == NSMaxRange(hidden) - 1 && line.range.location > 0 { return line.range.location - 1 }
+            return NSMaxRange(hidden)
+        }
+        let step = abs(new - old) == 1, right = new > old
+        var caret = new
+        for _ in 0..<4 {   // nested elements can put one marker right against another
+            var settled = true
+            for inline in line.hiddenMarkerInlines {
+                let leading = inline.leadingMarker, trailing = inline.trailingMarker
+                if caret > leading.location && caret <= NSMaxRange(leading) {
+                    caret = step && right ? NSMaxRange(leading) + 1 : leading.location
+                    settled = false; break
+                }
+                if caret >= trailing.location && caret < NSMaxRange(trailing) {
+                    caret = step && !right ? trailing.location - 1 : NSMaxRange(trailing)
+                    settled = false; break
+                }
+            }
+            if settled { break }
+        }
+        return caret
     }
 
     /// The fenced block a line belongs to: the opening fence's line and the closing fence's (nil if it never closes).
@@ -185,11 +212,41 @@ nonisolated struct LivePreviewModel: Sendable {
         return nil
     }
 
-    /// Backspace with the caret at the start of a list item's text removes the item's hidden marker (and indentation),
-    /// turning it into a plain line, instead of deleting a character nobody can see.
-    func backspace(at caret: Int) -> TextEdit? {
-        guard let hidden = lines[lineIndex(at: caret)].hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) else { return nil }
-        return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))
+    /// Backspace. Where it would delete something that is not there to see, it deletes what is shown instead: at the
+    /// start of a heading, quote, list item or rule it removes the hidden marker (turning the line into plain text), and
+    /// just after a styled span it deletes the span's last character, not half of its closing marker. Nil: an ordinary
+    /// backspace.
+    func backspace(at caret: Int, in text: String) -> TextEdit? {
+        let line = lines[lineIndex(at: caret)]
+        if let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) {
+            return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))
+        }
+        guard caret > 0 else { return nil }
+        return deletion(of: caret - 1, line: lines[lineIndex(at: caret - 1)], caret: caret, in: text)
+    }
+
+    /// Forward delete, the same way: before a styled span it deletes the span's first character.
+    func deleteForward(at caret: Int, in text: String) -> TextEdit? {
+        guard caret < (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return nil }
+        return deletion(of: caret, line: lines[lineIndex(at: caret)], caret: caret, in: text)
+    }
+
+    /// Deleting the character at `index` (a character is a whole emoji or accented letter, not a code unit) when that
+    /// would reach into a hidden marker, or would leave an empty `****` behind: the character the user sees goes, and the
+    /// whole element when it was its only character.
+    private func deletion(of index: Int, line: PreviewLine, caret: Int, in text: String) -> TextEdit? {
+        var victim = index, redirected = false
+        for inline in line.hiddenMarkerInlines {
+            if inline.leadingMarker.length > 0, NSLocationInRange(victim, inline.leadingMarker) { victim = inline.content.location; redirected = true }
+            else if NSLocationInRange(victim, inline.trailingMarker) { victim = NSMaxRange(inline.content) - 1; redirected = true }
+        }
+        let character = (text as NSString).rangeOfComposedCharacterSequence(at: victim)
+        if let only = line.hiddenMarkerInlines.first(where: { $0.content == character }) {
+            return TextEdit(range: only.range, replacement: "", selection: NSRange(location: only.range.location, length: 0))
+        }
+        guard redirected else { return nil }
+        let after = character.location < caret ? caret - character.length : caret
+        return TextEdit(range: character, replacement: "", selection: NSRange(location: after, length: 0))
     }
 
     // MARK: Parsing

@@ -191,7 +191,7 @@ struct EditorTextView: NSViewRepresentable {
             selectionDidChange(tv)
         }
 
-        /// Shows the markers of what the caret is in, and tells the formatting controls where it is.
+        /// Shows the address of a link the caret is in, and tells the formatting controls where the caret is.
         private func selectionDidChange(_ tv: NSTextView) {
             let selection = tv.selectedRange()
             guard !modelIsStale, let storage = tv.textStorage else { return }
@@ -217,7 +217,8 @@ struct EditorTextView: NSViewRepresentable {
             return editor.follow(url)
         }
 
-        /// Return continues lists, Backspace removes a list item's hidden marker, Tab and Shift-Tab indent list items.
+        /// Return continues lists, Backspace and Delete remove what the user sees (a line's hidden marker, a styled span's
+        /// character) and never half a marker, Tab and Shift-Tab indent list items.
         func textView(_ tv: NSTextView, doCommandBy selector: Selector) -> Bool {
             let sel = tv.selectedRange()
             let edit: TextEdit?
@@ -225,7 +226,9 @@ struct EditorTextView: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)):
                 edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location) : nil
             case #selector(NSResponder.deleteBackward(_:)):
-                edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location) : nil
+                edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil
+            case #selector(NSResponder.deleteForward(_:)):
+                edit = sel.length == 0 && !modelIsStale ? styler.model.deleteForward(at: sel.location, in: tv.string) : nil
             case #selector(NSResponder.insertTab(_:)):
                 edit = Formatting.indent(.deeper, in: tv.string, selection: sel)
             case #selector(NSResponder.insertBacktab(_:)):
