@@ -7,40 +7,37 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        List(selection: $store.sidebarSelection) {
-            Section {
-                FolderRows(folders: store.folderTree, parent: "")
-            } header: {
-                FoldersHeader()
+        VStack(spacing: 0) {
+            // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
+            HStack {
+                Text("NoahOS").font(.title2.weight(.semibold))
+                Spacer()
+                Button { store.beginNewFolder(in: store.currentFolder) } label: { Label("New Folder", systemImage: "folder.badge.plus").labelStyle(.iconOnly) }
+                    .buttonStyle(.borderless)
+                    .help("New folder")
             }
-
-            if !store.index.tags.isEmpty {
+            .padding(.leading, 14).padding(.trailing, 12)
+            .padding(.top, 10).padding(.bottom, 4)
+            List(selection: $store.sidebarSelection) {
                 Section {
-                    DisclosureGroup("Tags", isExpanded: $tagsExpanded) {
-                        ForEach(store.index.tags) { tag in
-                            Label(tag.name, systemImage: "number")
-                                .badge(tag.count)
-                                .tag(SidebarItem.tag(tag.name))
+                    FolderRows(folders: store.folderTree, parent: "")
+                }
+
+                if !store.index.tags.isEmpty {
+                    Section {
+                        DisclosureGroup("Tags", isExpanded: $tagsExpanded) {
+                            ForEach(store.index.tags) { tag in
+                                Label(tag.name, systemImage: "number")
+                                    .badge(tag.count)
+                                    .tag(SidebarItem.tag(tag.name))
+                            }
                         }
                     }
                 }
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)         // the window's own surface shows through
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            Text("NoahOS")
-                .font(.title2.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.top, 10).padding(.bottom, 8)
-        }
-        .toolbar {
-            ToolbarItem {
-                Button { store.beginNewFolder(in: store.currentFolder) } label: { Label("New Folder", systemImage: "folder.badge.plus") }
-                    .help("New folder")
-            }
-        }
-        .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
     }
 }
 
@@ -53,7 +50,7 @@ private struct FolderDrag: Codable, Transferable {
 }
 
 private extension VaultStore {
-    /// Dropped on a folder (or on the "Folders" heading, for the top level): moved into it.
+    /// Dropped on a folder: moved into it.
     func drop(_ drags: [FolderDrag], into parent: String) -> Bool {
         guard let drag = drags.first else { return false }
         return moveFolder(drag.path, into: parent)
@@ -61,7 +58,7 @@ private extension VaultStore {
 }
 
 /// One level of the folder tree. Folders can be dragged into a different order within their level, into another folder
-/// (drop on it), or out to another level (drop between its folders, or on the heading for the top level). The order is
+/// (drop on it), or out to another level (drop between its folders). The order is
 /// saved with the vault; moving into another folder moves it on disk, with links updated.
 private struct FolderRows: View {
     @Environment(VaultStore.self) private var store
@@ -134,20 +131,5 @@ private struct FolderRow: View {
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
                 Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
             }
-    }
-}
-
-/// The "Folders" heading: a folder dropped on it goes to the top level.
-private struct FoldersHeader: View {
-    @Environment(VaultStore.self) private var store
-    @State private var isTargeted = false
-
-    var body: some View {
-        Text("Folders")
-            .padding(.vertical, 2).padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(isTargeted ? 0.25 : 0)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(isTargeted ? 0.9 : 0), lineWidth: 1.5))
-            .padding(.vertical, -2).padding(.horizontal, -6)
-            .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: "") } isTargeted: { isTargeted = $0 }
     }
 }
