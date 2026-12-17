@@ -149,8 +149,10 @@ enum SidebarItem: Hashable {
             }
             let result = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
+            let filesChanged = result.attachmentPaths != index.attachmentPaths
             index = result
             isIndexing = false
+            if filesChanged { editor?.embedsChanged() }
             // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
             if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
             let shown = selectionAfterScan(result)
@@ -213,6 +215,10 @@ enum SidebarItem: Hashable {
             noteID: id, url: root.appendingPathComponent(id), heading: pendingHeading, focus: focusNextEditor,
             folds: state.foldedHeadings(in: id),
             foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
+            embeds: EmbedSource(root: root, locate: { [weak self] ref in
+                guard let index = self?.index, EmbedFinder.isAttachment(ref.raw, vaultExtensions: index.attachmentExtensions) else { return nil }
+                return EmbedResolver.resolve(ref, noteFolder: folder, index: index)
+            }, filesAdded: { [weak self] in self?.reload() }),
             notify: { [weak self] message in self?.addNotice(message) },
             followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
         pendingHeading = nil; focusNextEditor = false

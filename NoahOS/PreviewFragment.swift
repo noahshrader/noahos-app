@@ -15,6 +15,8 @@ final class PreviewDecoration: NSObject {
         case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock(CodeBlockShape)
         /// A heading with something under it, which a chevron in the margin folds away. `key` is `FoldableHeading.key`.
         case heading(level: Int, key: String, isFolded: Bool)
+        /// A line that is only an embedded file: the file is drawn in the room the line leaves above its text.
+        case embed(EmbedLook, isSelected: Bool)
     }
 
     static let key = NSAttributedString.Key("noahos.previewDecoration")
@@ -72,6 +74,17 @@ final class PreviewFragment: NSTextLayoutFragment {
         return CGRect(x: leftEdge + container.padding + d.indent, y: markerMidY - side / 2, width: side, height: side)
     }
 
+    /// The embedded file this fragment shows, if it is one.
+    var embedLook: EmbedLook? {
+        guard let d = decoration, case .embed(let look, _) = d.kind else { return nil }
+        return look
+    }
+
+    /// The embedded picture or card, relative to the fragment: at the top of it, above the line's text.
+    var embedRect: CGRect? {
+        embedLook.map { CGRect(origin: CGPoint(x: leftEdge + container.padding, y: 0), size: $0.size) }
+    }
+
     /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
     var chevronRect: CGRect? {
         guard let d = decoration, case .heading = d.kind else { return nil }
@@ -88,7 +101,8 @@ final class PreviewFragment: NSTextLayoutFragment {
 
     override var renderingSurfaceBounds: CGRect {
         let margin = EditorNSTextView.textInset   // the gutter, where the chevron is
-        return super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
+        let bounds = super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
+        return embedRect.map(bounds.union) ?? bounds
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -118,6 +132,8 @@ final class PreviewFragment: NSTextLayoutFragment {
                     .withSymbolConfiguration(config)?
                     .draw(in: rect.offsetBy(dx: point.x, dy: point.y), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
+        case .embed(let look, let isSelected):
+            if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .quote(let depth):
             NSColor.tertiaryLabelColor.setFill()
             for level in 0..<depth {

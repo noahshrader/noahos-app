@@ -21,6 +21,12 @@ import AppKit
     private var body: NSFont
     private let hiddenFont = NSFont.systemFont(ofSize: 0.01)
 
+    /// Where the note's embedded files are, and the width of the text they are shown in (0 until it is laid out). Without both,
+    /// an embed is shown as written. `redraw` is called when a picture has been decoded.
+    var embeds: EmbedSource?
+    var columnWidth: CGFloat = 0
+    var redraw: (() -> Void)?
+
     init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body) }
 
     // MARK: Entry points
@@ -32,7 +38,7 @@ import AppKit
     func restyleAll(_ storage: NSTextStorage, selection: NSRange, folded: Set<String>? = nil) {
         self.selection = selection
         if let folded { self.folded = folded }
-        model = LivePreviewModel.parse(storage.string)
+        model = parsed(storage.string)
         hiddenLines = model.hiddenLines(folded: self.folded)
         apply(to: Set(model.lines.indices), in: storage)
     }
@@ -43,7 +49,7 @@ import AppKit
     /// because the caret is, or was, in a link on them.
     func textChanged(_ storage: NSTextStorage, selection new: NSRange, edited: NSRange?) {
         let old = model, oldSelection = selection, oldHidden = hiddenLines, oldFolded = folded
-        model = LivePreviewModel.parse(storage.string)
+        model = parsed(storage.string)
         selection = new
         let (head, tail) = old.unchangedLines(comparedWith: model)
         // a line of the old text, as a line of the new text (nil: it was edited, or the edit changed the number of lines around it)
@@ -127,6 +133,25 @@ import AppKit
         return model.restingCaret(model.lines[fold.section.upperBound].range.location, from: caret)
     }
 
+    /// The embedded pictures and cards are made again: the text's width changed, or the files in the vault did.
+    func restyleEmbeds(in storage: NSTextStorage) {
+        let before = model.objectLines
+        model.objectLines = objectLines(of: model)
+        apply(to: before.union(model.objectLines), in: storage)
+    }
+
+    private func parsed(_ text: String) -> LivePreviewModel {
+        var model = LivePreviewModel.parse(text)
+        model.objectLines = objectLines(of: model)
+        return model
+    }
+
+    /// The lines that are shown as a file: only an embed, of a file the vault has or should have (not a note).
+    private func objectLines(of model: LivePreviewModel) -> Set<Int> {
+        guard let embeds, columnWidth > 0 else { return [] }
+        return Set(model.lines.indices.filter { i in model.lines[i].soleEmbed.map { embeds.locate($0.ref) != nil } ?? false })
+    }
+
     /// The caret moved: a link it left hides its address and a link it reached shows it.
     func selectionChanged(_ storage: NSTextStorage, to new: NSRange) {
         let old = selection
@@ -151,14 +176,31 @@ import AppKit
         storage.endEditing()
     }
 
+    /// The last paragraph of the text as TextKit should lay it out, if that is not how it is stored (else nil). A note that ends
+    /// with a line break has an empty last line, which has no text of its own: TextKit lays it out from the last character, the line
+    /// break, which belongs to the line above and so carries its paragraph (a picture's height, a list's indent), except when the
+    /// caret is on it, when it is laid out from what is typed there. Left so, the line looks different, and moves, according to where the
+    /// caret is. So the line break is given a plain paragraph in the copy TextKit lays out, which is the empty line's; the stored text
+    /// cannot have it (a paragraph's style is made the same throughout), and the line above is laid out from its first character.
+    func paragraphForLayout(_ range: NSRange, of text: NSTextStorage) -> NSAttributedString? {
+        guard range.length > 1, NSMaxRange(range) == text.length, (text.string as NSString).character(at: text.length - 1) == 0x0A else { return nil }
+        let paragraph = NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
+        paragraph.addAttribute(.paragraphStyle, value: plainParagraph, range: NSRange(location: paragraph.length - 1, length: 1))
+        return paragraph
+    }
+
     /// What typing at `caret` should look like: the surrounding text's own style, never the zero-size one of a hidden marker.
+    /// On the empty line that ends the note there is no text to take it from, and the line break before it belongs to the line
+    /// above (a heading's size), so it is a plain body line.
     func typingAttributes(in storage: NSTextStorage, caret: Int) -> [NSAttributedString.Key: Any] {
+        let plain: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: NSColor.labelColor, .paragraphStyle: plainParagraph]
+        if caret == storage.length, caret > 0, (storage.string as NSString).character(at: caret - 1) == 0x0A { return plain }
         func attrs(at i: Int) -> [NSAttributedString.Key: Any]? {
             guard i >= 0, i < storage.length else { return nil }
             let a = storage.attributes(at: i, effectiveRange: nil)
             return (a[.font] as? NSFont).map { $0.pointSize > 1 } == true ? a : nil
         }
-        var a = attrs(at: caret) ?? attrs(at: caret - 1) ?? [.font: body, .foregroundColor: NSColor.labelColor]
+        var a = attrs(at: caret) ?? attrs(at: caret - 1) ?? plain
         a[.link] = nil; a[.backgroundColor] = nil; a[.kern] = nil; a[PreviewDecoration.key] = nil
         return a
     }
@@ -173,6 +215,11 @@ import AppKit
         if hiddenLines.contains(index) { collapse(whole, toHeight: 0.01, in: storage); return }   // folded away: no height, nothing drawn
         if model.isHiddenFence(index) {   // a code fence: not its text but the padding of the box, which it is the top or the bottom of
             collapse(whole, toHeight: typography.codeBlockPadding + typography.codeBlockMargin, decoration: PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography), in: storage)
+            return
+        }
+
+        if model.objectLines.contains(index), let sole = line.soleEmbed {
+            styleEmbed(sole, whole: whole, selected: sole.inline.isTouched(by: selection), in: storage)
             return
         }
 
@@ -239,9 +286,7 @@ import AppKit
         // Every line is the height its role gives it, whatever is in it (code or a hidden marker in a line of text would otherwise
         // change it), and never less than its own font: a line whose characters are all hidden (`- [ ] ` with nothing after it)
         // would otherwise collapse to nothing.
-        let fontHeight = (lineFont.ascender - lineFont.descender + lineFont.leading).rounded(.up)
-        paragraph.minimumLineHeight = max(typography.lineHeight(role), fontHeight)
-        paragraph.maximumLineHeight = paragraph.minimumLineHeight
+        fixLineHeight(of: paragraph, role: role, font: lineFont)
         // a hidden tab still advances to the next tab stop, whatever its font size: where indentation is made of tabs,
         // tabs stop advancing (the paragraph is indented by its head indent instead)
         if let hidden = line.hiddenPrefix, hidden.length > 0, (storage.string as NSString).substring(with: hidden).contains("\t") {
@@ -252,6 +297,20 @@ import AppKit
         if let decoration { storage.addAttribute(PreviewDecoration.key, value: decoration, range: whole) }
 
         for inline in line.inlines { style(inline, of: line, in: storage) }
+    }
+
+    /// Makes a paragraph's lines as tall as its role gives them (see where a line is styled).
+    private func fixLineHeight(of paragraph: NSMutableParagraphStyle, role: Typography.Role, font: NSFont) {
+        let fontHeight = (font.ascender - font.descender + font.leading).rounded(.up)
+        paragraph.minimumLineHeight = max(typography.lineHeight(role), fontHeight)
+        paragraph.maximumLineHeight = paragraph.minimumLineHeight
+    }
+
+    /// A plain line of text: the paragraph style of a line with nothing special about it.
+    private var plainParagraph: NSParagraphStyle {
+        let paragraph = NSMutableParagraphStyle()
+        fixLineHeight(of: paragraph, role: .body, font: body)
+        return paragraph
     }
 
     private func style(_ inline: PreviewInline, of line: PreviewLine, in storage: NSTextStorage) {
@@ -272,7 +331,7 @@ import AppKit
         case .link(let href):
             if let url = Self.url(forHref: href) { storage.addAttribute(.link, value: url, range: inline.content) }
         case .embed:
-            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)
+            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)   // as written: not the sole thing on its line, or not a file
         }
         guard line.kind != .frontmatter else { return }   // shown as written
         let parts = [inline.leadingMarker, inline.trailingMarker].filter { $0.length > 0 }
@@ -284,6 +343,18 @@ import AppKit
             else { parts.forEach { hide($0, in: storage) } }
         case .shown: break
         }
+    }
+
+    // MARK: Embedded files
+
+    /// A line that is only an embedded file is the file, as an object: the line is as tall as the file's picture, which is drawn
+    /// at its top (a paragraph's space before would do as well, but TextKit leaves it out of a note's first line), and its
+    /// Markdown never shows. The file is selected, with a ring round it, while the caret or a selection is in the line.
+    private func styleEmbed(_ sole: (ref: EmbedRef, width: Int?, inline: PreviewInline), whole: NSRange, selected: Bool, in storage: NSTextStorage) {
+        guard let embeds, let resolution = embeds.locate(sole.ref) else { return }
+        let look = EmbedLook.make(resolution, name: sole.ref.raw, root: embeds.root, askedWidth: sole.width, columnWidth: columnWidth,
+                                  typography: typography) { [weak self] in self?.redraw?() }
+        collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.embed(look, isSelected: selected), typography: typography), in: storage)
     }
 
     // MARK: Helpers

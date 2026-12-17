@@ -15,15 +15,20 @@ actor ThumbnailLoader {
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
         let key = "\(url.path)|\(modified)|\(pixels)" as NSString
         if let hit = cache.object(forKey: key) { return hit.image }
+        guard let image = Self.decode(url, pixels: pixels) else { return nil }
+        cache.setObject(Box(image), forKey: key)
+        return image
+    }
+
+    /// The picture at `url`, no more than `pixels` along its longer side.
+    nonisolated static func decode(_ url: URL, pixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,       // not the (often tiny or missing) embedded preview
             kCGImageSourceCreateThumbnailWithTransform: true,         // honour the camera's rotation
             kCGImageSourceThumbnailMaxPixelSize: pixels,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        cache.setObject(Box(image), forKey: key)
-        return image
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 

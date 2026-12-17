@@ -7,12 +7,46 @@ import AppKit
 final class EditorNSTextView: NSTextView {
     var onToggleTask: ((_ lineStart: Int) -> Void)?
     var onToggleFold: ((_ key: String) -> Void)?
+    /// Files were dropped on the note or pasted into it (`IncomingFiles`), to be brought in and embedded at a place in the text,
+    /// not written in it as text; `scratch` is where those made for this are, to be removed when they are in.
+    var onAttach: ((_ files: [URL], _ index: Int, _ scratch: URL) -> Void)?
+    /// A click in the empty space below the last line, which wants a blank line to write on.
+    var onClickBelowText: (() -> Void)?
+    /// A click on a picture or card, once the click has selected it.
+    var onClickEmbed: (() -> Void)?
+    /// The width the text has, told whenever it changes: the room a picture embedded in the note has.
+    var onColumnWidthChange: ((_ width: CGFloat) -> Void)?
+    private var columnWidth: CGFloat = 0
     /// The heading the pointer is over; its fragment draws its chevron while it is.
     let foldHover = FoldHover()
     /// The pointer left one heading and/or reached another (their keys), so they are to be drawn again.
     var onHoverChange: ((_ keys: [String]) -> Void)?
     /// The room left of the text, in which a heading's chevron sits (the text container's inset, not counting its line padding).
     static let textInset: CGFloat = 20
+
+    /// Whether the caret is not drawn: it is in an embedded file, which is what is selected there, not text. TextKit 2 draws the
+    /// caret as an `NSTextInsertionIndicator` (a public view, somewhere below this one) and, in places, with `drawInsertionPoint`:
+    /// both are covered.
+    var hidesCaret = false {
+        didSet { if hidesCaret != oldValue { applyCaretVisibility() } }
+    }
+
+    private func applyCaretVisibility() {
+        func indicator(in view: NSView) -> NSTextInsertionIndicator? {
+            if let found = view as? NSTextInsertionIndicator { return found }
+            return view.subviews.lazy.compactMap(indicator(in:)).first
+        }
+        indicator(in: self)?.displayMode = hidesCaret ? .hidden : .automatic
+    }
+
+    override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
+        super.updateInsertionPointStateAndRestartTimer(restartFlag)
+        if hidesCaret { applyCaretVisibility() }
+    }
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        if !hidesCaret { super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
+    }
 
     private let headerHost = NSHostingController(rootView: AnyView(EmptyView()))
     /// The room between the header and the first line of text.
@@ -38,12 +72,61 @@ final class EditorNSTextView: NSTextView {
         headerHost.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
         let inset = NSSize(width: textContainerInset.width, height: height + headerGap)
         if textContainerInset != inset { textContainerInset = inset }
+        fillViewport()
+        if let container = textContainer {
+            let width = (container.size.width - 2 * container.lineFragmentPadding).rounded(.down)
+            if width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
+        }
+    }
+
+    /// The text view is never shorter than the room it is shown in, so that a click in the empty space below a short note is a
+    /// click in the note.
+    private func fillViewport() {
+        guard let scroll = enclosingScrollView else { return }
+        let height = (scroll.contentView.frame.height - scroll.contentInsets.top - scroll.contentInsets.bottom).rounded(.down)
+        guard minSize.height != height else { return }
+        minSize.height = height
+        if frame.height < height { setFrameSize(NSSize(width: frame.width, height: height)) }
+    }
+
+    /// Whether a click is below the last line, in the space the text view has under its text. For a note that ends with a
+    /// picture or card, that is below the picture itself, not below the little gap its line has under it.
+    private func isBelowText(_ event: NSEvent) -> Bool {
+        guard let layout = textLayoutManager else { return false }
+        var bottom = layout.usageBoundsForTextContainer.maxY
+        if !string.hasSuffix("\n") {
+            layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { fragment in
+                if let rect = (fragment as? PreviewFragment)?.embedRect { bottom = fragment.layoutFragmentFrame.minY + rect.maxY }
+                return false
+            }
+        }
+        return convert(event.locationInWindow, from: nil).y > bottom + textContainerOrigin.y
     }
 
     override func mouseDown(with event: NSEvent) {
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
         if let key = chevronKey(at: event) { onToggleFold?(key); return }
+        if event.clickCount == 2, let url = embeddedFile(at: event) { AttachmentOpener.open(url); return }   // the first click put the caret in its line
+        if isEditable, isBelowText(event) { window?.makeFirstResponder(self); onClickBelowText?(); return }
+        let onEmbed = event.clickCount == 1 && embedFragment(at: event) != nil
         super.mouseDown(with: event)
+        if onEmbed { onClickEmbed?() }
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard isEditable, let incoming = IncomingFiles(sender.draggingPasteboard) else { return super.performDragOperation(sender) }
+        take(incoming, at: characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil)))
+        return true
+    }
+
+    override func paste(_ sender: Any?) {
+        guard let incoming = IncomingFiles(.general) else { return super.paste(sender) }
+        take(incoming, at: selectedRange().location)
+    }
+
+    private func take(_ incoming: IncomingFiles, at index: Int) {
+        let scratch = IncomingFiles.scratchFolder()
+        incoming.receive(into: scratch) { [weak self] files in self?.onAttach?(files, index, scratch) }
     }
 
     override func updateTrackingAreas() {
@@ -86,6 +169,17 @@ final class EditorNSTextView: NSTextView {
         return box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -3, dy: -3).contains(p) ? fragment.foldKey : nil
     }
 
+    /// The fragment of the picture or card under the pointer.
+    private func embedFragment(at event: NSEvent) -> PreviewFragment? {
+        let p = point(for: event)
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let rect = fragment.embedRect else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        return rect.offsetBy(dx: frame.minX, dy: frame.minY).contains(p) ? fragment : nil
+    }
+
+    /// The file whose picture or card is under the pointer.
+    private func embeddedFile(at event: NSEvent) -> URL? { embedFragment(at: event)?.embedLook?.url }
+
     private func taskLineStart(at event: NSEvent) -> Int? {
         guard let layout = textLayoutManager, let content = textContentStorage else { return nil }
         let p = convert(event.locationInWindow, from: nil)
@@ -116,8 +210,16 @@ struct EditorTextView: NSViewRepresentable {
         scroll.documentView = tv
         tv.delegate = context.coordinator
         tv.textLayoutManager?.delegate = context.coordinator
+        tv.textContentStorage?.delegate = context.coordinator
         tv.onToggleTask = { [weak coordinator = context.coordinator] lineStart in coordinator?.toggleTask(atLineStart: lineStart) }
         tv.onToggleFold = { [weak coordinator = context.coordinator, weak tv] key in if let tv { coordinator?.toggleFold(key, in: tv) } }
+        tv.onAttach = { [weak coordinator = context.coordinator, weak tv] files, index, scratch in
+            guard let tv, let coordinator else { return }
+            coordinator.attach(files, at: index, in: tv, scratch: scratch)
+        }
+        tv.onClickBelowText = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedBelowText(in: tv) } }
+        tv.onClickEmbed = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedEmbed(in: tv) } }
+        tv.onColumnWidthChange = { [weak coordinator = context.coordinator, weak tv] width in if let tv { coordinator?.columnWidthChanged(width, in: tv) } }
         context.coordinator.foldHover = tv.foldHover
         tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }
         context.coordinator.observeEdits(of: tv)
@@ -168,6 +270,7 @@ struct EditorTextView: NSViewRepresentable {
         let tv = scroll.documentView as! NSTextView
         let c = context.coordinator
         if c.editor !== editor { c.editor = editor; c.appliedLoad = -1; editor.textView = tv }
+        c.useEmbeds(of: editor, in: tv)
         c.use(typography, in: tv)
         (tv as? EditorNSTextView)?.header = header
         if c.appliedLoad != editor.loadCount { c.show(editor.text, in: scroll, keepingPosition: editor.keepsPositionOnLoad); c.appliedLoad = editor.loadCount }
@@ -177,7 +280,7 @@ struct EditorTextView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(editor) }
 
-    @MainActor final class Coordinator: NSObject, NSTextViewDelegate, NSTextLayoutManagerDelegate {
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
         var editor: NoteEditor
         var appliedLoad = -1
         private var isLoading = false
@@ -216,10 +319,68 @@ struct EditorTextView: NSViewRepresentable {
             }
         }
 
+        func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+            guard let text = storage.textStorage, let paragraph = styler.paragraphForLayout(range, of: text) else { return nil }
+            return NSTextParagraph(attributedString: paragraph)
+        }
+
         func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
             let fragment = PreviewFragment(textElement: textElement, range: textElement.elementRange)
             fragment.hover = foldHover
             return fragment
+        }
+
+        private var embedsEditor: ObjectIdentifier?
+        private var embedsVersion = 0
+        private var restylesEmbeds = false
+
+        /// Shows the files the note embeds, from where the editor says they are; and again when the vault's files change.
+        /// (A note that is being opened is styled when it is shown.)
+        func useEmbeds(of editor: NoteEditor, in tv: NSTextView) {
+            styler.embeds = editor.embeds
+            styler.redraw = { [weak tv] in tv?.needsDisplay = true }
+            let id = ObjectIdentifier(editor)
+            defer { embedsEditor = id; embedsVersion = editor.embedsVersion }
+            if embedsEditor == id, embedsVersion != editor.embedsVersion { restyleEmbeds(in: tv) }
+        }
+
+        /// A click below the last line: the caret goes to a blank line there, made if the last line has text (or is a picture).
+        func clickedBelowText(in tv: NSTextView) {
+            if let edit = Formatting.trailingBlankLine(in: tv.string) { editor.apply(edit) }
+            else { tv.setSelectedRange(NSRange(location: tv.string.utf16.count, length: 0)) }
+            tv.scrollRangeToVisible(tv.selectedRange())
+        }
+
+        /// A click on a picture or card that has selected it: if it is the last line of the note, a blank line is made under it
+        /// (the picture stays selected, so that it can still be deleted), to write on after it.
+        func clickedEmbed(in tv: NSTextView) {
+            guard !modelIsStale else { return }
+            let model = styler.model, last = model.lines.count - 1
+            guard model.objectLines.contains(last), model.lineIndex(at: tv.selectedRange().location) == last,
+                  let edit = Formatting.trailingBlankLine(in: tv.string) else { return }
+            editor.apply(edit, selection: tv.selectedRange())
+        }
+
+        /// Files dropped or pasted: embedded where they were put, or after the object if that is in one.
+        func attach(_ files: [URL], at index: Int, in tv: NSTextView, scratch: URL) {
+            editor.attach(files, at: modelIsStale ? index : styler.model.placeOutsideObject(index), scratch: scratch)
+        }
+
+        func columnWidthChanged(_ width: CGFloat, in tv: NSTextView) {
+            styler.columnWidth = width
+            restyleEmbeds(in: tv)
+        }
+
+        /// Makes the embedded files again, once the pass that asked for it is over (the text's width changes during a layout).
+        private func restyleEmbeds(in tv: NSTextView) {
+            guard !restylesEmbeds else { return }
+            restylesEmbeds = true
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv else { return }
+                restylesEmbeds = false
+                guard !modelIsStale, !tv.hasMarkedText(), let storage = tv.textStorage else { return }
+                styler.restyleEmbeds(in: storage)
+            }
         }
 
         /// Restyles the note in a new type scale (the reading size was changed).
@@ -322,6 +483,7 @@ struct EditorTextView: NSViewRepresentable {
                 refreshTypingAttributes(of: tv)
             }
             editor.setFormat(styler.model.format(at: selection))
+            (tv as? EditorNSTextView)?.hidesCaret = selection.length == 0 && styler.model.objectLines.contains(styler.model.lineIndex(at: selection.location))
         }
 
         func toggleTask(atLineStart lineStart: Int) { editor.toggleChecked(atLineStart: lineStart) }
@@ -354,6 +516,7 @@ struct EditorTextView: NSViewRepresentable {
 
         /// Files are LF-only (CR files open read-only), so pasted CR/CRLF is converted rather than letting it mix line endings in.
         func textView(_ tv: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            if !modelIsStale, !isLoading, styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }   // an embedded file has no text to type in
             guard let s = replacementString, s.contains("\r") else { return true }
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             tv.insertText(normalized, replacementRange: range)

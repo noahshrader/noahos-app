@@ -9,6 +9,10 @@ import AppKit
 
     let noteID: String
     let url: URL
+    /// Where the files this note embeds are, for showing them in the text.
+    let embeds: EmbedSource?
+    /// Counts the times the vault's files changed, so that what shows of them is made again.
+    private(set) var embedsVersion = 0
 
     private(set) var status: Status = .loading
     private(set) var text = ""                    // the text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
@@ -40,13 +44,42 @@ import AppKit
     ///   - focus: put the caret in the note once it is shown (a note just created)
     ///   - folds: the headings that are folded when the note is shown; `foldsChanged` hears of every change
     init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false,
-         folds: Set<String> = [], foldsChanged: @escaping @MainActor (Set<String>) -> Void = { _ in },
+         folds: Set<String> = [], foldsChanged: @escaping @MainActor (Set<String>) -> Void = { _ in }, embeds: EmbedSource? = nil,
          notify: @escaping @MainActor (String) -> Void,
          followLink: @escaping @MainActor (_ target: String, _ heading: String?) -> Void) {
         self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus
         self.notify = notify; self.followLink = followLink
-        self.folds = folds; self.foldsChanged = foldsChanged
+        self.folds = folds; self.foldsChanged = foldsChanged; self.embeds = embeds
     }
+
+    /// Brings files that were dropped or pasted into the vault and embeds them at `index`, each on a line of its own. The files
+    /// are copied off the main thread (they may be large, or still in iCloud); `scratch` holds those that were made for this, and
+    /// is removed when they are in.
+    func attach(_ urls: [URL], at index: Int, scratch: URL) {
+        guard status == .ready, let embeds else { try? FileManager.default.removeItem(at: scratch); return }
+        let length = textView?.string.utf16.count
+        Task {
+            let results = await Task.detached(priority: .userInitiated) {
+                urls.map { url in Result { try VaultOperations.importAttachment(from: url, root: embeds.root) } }
+            }.value
+            try? FileManager.default.removeItem(at: scratch)
+            var paths: [String] = []
+            for result in results {
+                switch result {
+                case .success(let path): if !paths.contains(path) { paths.append(path) }
+                case .failure(let error): notify(error.localizedDescription)
+                }
+            }
+            guard !paths.isEmpty, let tv = textView, status == .ready else { return }
+            // where it was dropped, unless the text changed while the files were copied: then where the caret is
+            let at = tv.string.utf16.count == length ? index : tv.selectedRange().location
+            apply(Formatting.insertingEmbeds(of: paths, in: tv.string, at: at))
+            embeds.filesAdded()
+        }
+    }
+
+    /// The vault's files changed: an embed that was not found may be there now.
+    func embedsChanged() { embedsVersion += 1 }
 
     /// The person folded or unfolded headings: remembered with the vault's settings, so it holds the next time the note is opened.
     func setFolds(_ new: Set<String>) {
