@@ -5,14 +5,15 @@ struct NoteDetailView: View {
 
     var body: some View {
         if let editor = store.editor {
-            EditorScreen(editor: editor)
+            NoteEditorScreen(editor: editor)
         } else {
             ContentUnavailableView("No Note Selected", systemImage: "note.text")
         }
     }
 }
 
-private struct EditorScreen: View {
+/// A note's text, under its title, with the alerts of its editor: in the main window and in a note's own window.
+struct NoteEditorScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
     @Bindable var editor: NoteEditor
@@ -31,7 +32,7 @@ private struct EditorScreen: View {
                 EmptyView()
             }
         }
-        .task(id: store.selectedNote) { await editor.diskMayHaveChanged() }   // the index saw the file change
+        .task(id: store.index.notesByID[editor.noteID]) { await editor.diskMayHaveChanged() }   // the index saw the file change
         .alert(conflictTitle, isPresented: Binding(get: { editor.conflict != nil }, set: { if !$0 { editor.conflict = nil } }), presenting: editor.conflict) { conflict in
             switch conflict {
             case .changedOnDisk(let onDisk):
@@ -89,11 +90,12 @@ struct DetailToolbar: View {
     /// The room right of the header's last icon, in the note's column and in the window's top right corner alike.
     static let trailingInset: CGFloat = 14
 
-    @Environment(VaultStore.self) private var store
+    /// The note the controls act on, if there is one.
+    let editor: NoteEditor?
 
     var body: some View {
         HStack(spacing: 0) {
-            if let editor = store.editor { FormatBar(editor: editor) }
+            if let editor { FormatBar(editor: editor) }
             Spacer(minLength: 12)
         }
         .padding(.leading, Self.textInset - Self.glyphInset)

@@ -5,6 +5,7 @@ import SwiftUI
 struct NoteListView: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
@@ -32,6 +33,10 @@ struct NoteListView: View {
         .navigationTitle(store.sidebarTitle)        // the window's title (Mission Control, the Window menu); `ListHeader` is what is seen
     }
 
+    private func openInWindow(_ id: String) {
+        if let token = store.windowToken(for: id) { openWindow(id: NoteWindow.id, value: token) }
+    }
+
     private func rows(_ notes: [NoteRecord]) -> some View {
         ForEach(notes) { note in
             NoteRow(note: note)
@@ -39,7 +44,9 @@ struct NoteListView: View {
             .tag(note.id)
             .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
             .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between notes stay
+            .simultaneousGesture(TapGesture(count: 2).onEnded { openInWindow(note.id) })   // the click's own selection still happens
             .contextMenu {
+                Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
                 Divider()

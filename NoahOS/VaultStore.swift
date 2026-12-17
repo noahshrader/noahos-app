@@ -17,6 +17,8 @@ enum SidebarItem: Hashable {
     var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() } } }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
+    /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
+    var windowEditors: [UUID: NoteEditor] = [:]
     /// A message the user must see (for example, edits that were rescued into a copy).
     var notice: String?
     /// The app's own per-vault settings (pins, sort order per folder). Loaded with the vault, saved beside its notes.
@@ -56,13 +58,13 @@ enum SidebarItem: Hashable {
     init() {
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.editor?.flush(); self?.flushState() }
+            MainActor.assumeIsolated { self?.openEditors.forEach { $0.flush() }; self?.flushState() }
         }
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let editor = self?.editor { Task { await editor.save() } } }   // leaving for another app: persist now
+            MainActor.assumeIsolated { if let store = self { Task { await store.saveOpenEditors() } } }   // leaving for another app: persist now
         }
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let editor = self?.editor { Task { await editor.diskMayHaveChanged() } } }
+            MainActor.assumeIsolated { self?.openEditors.forEach { editor in Task { await editor.diskMayHaveChanged() } } }
         }
         #if DEBUG
         if openDebugLaunchVault() { runDebugScenarioIfRequested(); return }
@@ -107,7 +109,8 @@ enum SidebarItem: Hashable {
 
     func open(_ url: URL) {
         watcher?.stop(); watcher = nil
-        editor?.flush()                                  // while the old vault is still accessible
+        openEditors.forEach { $0.flush() }               // while the old vault is still accessible
+        closeAllWindows()
         if let old = scopedURL, old != url { old.stopAccessingSecurityScopedResource() }
         scopedURL = url
         vaultURL = url
@@ -152,7 +155,7 @@ enum SidebarItem: Hashable {
             let filesChanged = result.attachmentPaths != index.attachmentPaths
             index = result
             isIndexing = false
-            if filesChanged { editor?.embedsChanged() }
+            if filesChanged { openEditors.forEach { $0.embedsChanged() } }
             // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
             if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
             let shown = selectionAfterScan(result)
@@ -209,10 +212,17 @@ enum SidebarItem: Hashable {
 
     private func openEditor() {
         editor?.close()                                  // switching notes saves; it never discards
-        guard let id = noteSelection, let root = vaultURL else { editor = nil; return }
+        guard let id = noteSelection else { editor = nil; return }
+        editor = makeEditor(for: id, heading: pendingHeading, focus: focusNextEditor)
+        pendingHeading = nil; focusNextEditor = false
+    }
+
+    /// A loading editor for the note `id`, wired to this vault: its links, folds, embedded files and notices.
+    func makeEditor(for id: String, heading: String? = nil, focus: Bool = false) -> NoteEditor? {
+        guard let root = vaultURL else { return nil }
         let folder = (id as NSString).deletingLastPathComponent
         let editor = NoteEditor(
-            noteID: id, url: root.appendingPathComponent(id), heading: pendingHeading, focus: focusNextEditor,
+            noteID: id, url: root.appendingPathComponent(id), heading: heading, focus: focus,
             folds: state.foldedHeadings(in: id),
             foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
             embeds: EmbedSource(root: root, locate: { [weak self] ref in
@@ -221,9 +231,8 @@ enum SidebarItem: Hashable {
             }, filesAdded: { [weak self] in self?.reload() }),
             notify: { [weak self] message in self?.addNotice(message) },
             followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
-        pendingHeading = nil; focusNextEditor = false
-        self.editor = editor
         editor.load()
+        return editor
     }
 
     // MARK: Sorting, pins and search

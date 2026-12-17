@@ -124,12 +124,13 @@ extension VaultStore {
     func trash(_ id: String) {
         let name = (id as NSString).lastPathComponent
         Task {
-            await editor?.save()             // keeps the edits of the note being trashed, so “Put Back” brings them too
+            await saveOpenEditors()          // keeps the edits of the note being trashed, so “Put Back” brings them too
             perform("“\(name)” could not be moved to the Trash") { root in
                 try VaultOperations.trash(id, root: root)
                 return Outcome(id: id)
             } then: { id in
                 self.updateState { $0.removed(id) }
+                self.moveWindows { $0 == id ? nil : $0 }
                 if self.noteSelection == id { self.noteSelection = nil }
             }
         }
@@ -137,7 +138,7 @@ extension VaultStore {
 
     func rename(_ id: String, to title: String) {
         Task {
-            await editor?.save()             // this note, or one whose links are about to be rewritten
+            await saveOpenEditors()          // this note, or one whose links are about to be rewritten
             await refreshIndex()             // so every note that links here, as of now, is updated
             let before = index
             perform("The note could not be renamed") { root in
@@ -153,6 +154,7 @@ extension VaultStore {
                 return Outcome(id: result.newID, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
             } then: { newID in
                 self.updateState { $0.renamed(id, to: newID) }
+                self.moveWindows { $0 == id ? newID : $0 }
                 if self.noteSelection == id || self.noteSelection == nil { self.open(noteID: newID) }
             }
         }
@@ -169,7 +171,7 @@ extension VaultStore {
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
         pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
         Task {
-            await editor?.save()             // the open note, which may move or have its links rewritten
+            await saveOpenEditors()          // the open notes, which may move or have their links rewritten
             await refreshIndex()
             let before = index
             perform("The folder could not be moved") { root in
@@ -188,6 +190,7 @@ extension VaultStore {
                     $0.movedFolder(from: folder, to: newPath)
                     if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
                 }
+                self.moveWindows { FolderPath.afterMoving($0, from: folder, to: newPath) }
                 if case .folder(let path)? = selectedFolder { self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
                 if let note = selectedNote, self.noteSelection == nil || self.noteSelection == note {
                     self.open(noteID: FolderPath.afterMoving(note, from: folder, to: newPath))

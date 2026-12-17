@@ -11,6 +11,8 @@ struct NotePanel: View {
     /// Whether the window's sidebar is shown, which the list's header makes room for.
     let sidebarVisible: Bool
 
+    @Environment(VaultStore.self) private var store
+
     @AppStorage(WindowLayout.noteListWidth) private var listWidth = 300.0
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
     @AppStorage(WindowLayout.rightSidebarWidth) private var rightSidebarWidth = 300.0
@@ -65,7 +67,7 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            DetailToolbar()
+            DetailToolbar(editor: store.editor)
                 .padding(.leading, listColumnWidth + 1)
                 .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
         }

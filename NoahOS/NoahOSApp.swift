@@ -13,7 +13,9 @@ import SwiftUI
         _granola = State(initialValue: GranolaModel.makeDefault(store: store))
     }
 
-    private var canEdit: Bool { store.editor?.status == .ready }
+    /// The note of the focused window: the main window's open note, or a note window's. The Note and Format menus act on it.
+    @FocusedValue(\.noteEditor) private var focusedEditor
+    private var canEdit: Bool { focusedEditor?.status == .ready }
 
     var body: some Scene {
         WindowGroup {
@@ -26,6 +28,16 @@ import SwiftUI
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
+
+        // A note in a window of its own (double-click it in the list), named by the token `VaultStore.windowToken(for:)` made for it.
+        WindowGroup("Note", id: NoteWindow.id, for: UUID.self) { $token in
+            if let token {
+                NoteWindow(token: token)
+                    .environment(store)
+            }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 760, height: 680)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { store.newNote() }
@@ -53,21 +65,21 @@ import SwiftUI
                     .disabled(store.vaultURL == nil)
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Save") { Task { await store.editor?.save() } }
+                Button("Save") { Task { await focusedEditor?.save() } }
                     .keyboardShortcut("s")
                     .disabled(!canEdit)
             }
             CommandMenu("Note") {
-                Button(store.noteSelection.map(store.isPinned) == true ? "Unpin Note" : "Pin Note") { if let id = store.noteSelection { store.togglePin(id) } }
+                Button(focusedEditor.map { store.isPinned($0.noteID) } == true ? "Unpin Note" : "Pin Note") { if let id = focusedEditor?.noteID { store.togglePin(id) } }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
-                    .disabled(store.noteSelection == nil)
-                Button("Rename…") { if let id = store.noteSelection { store.beginRename(id) } }
+                    .disabled(focusedEditor == nil)
+                Button("Rename…") { if let id = focusedEditor?.noteID { store.beginRename(id) } }
                     .keyboardShortcut("r", modifiers: [.command, .option])
-                    .disabled(store.noteSelection == nil)
-                Button("Move to Trash") { if let id = store.noteSelection { store.trash(id) } }
-                    .disabled(store.noteSelection == nil)
+                    .disabled(focusedEditor == nil)
+                Button("Move to Trash") { if let id = focusedEditor?.noteID { store.trash(id) } }
+                    .disabled(focusedEditor == nil)
                 Divider()
-                Button("Open Link") { store.editor?.followLinkAtCaret() }
+                Button("Open Link") { focusedEditor?.followLinkAtCaret() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canEdit)
                 Button("Search Notes") { store.presentSearch() }
@@ -75,7 +87,7 @@ import SwiftUI
                     .disabled(store.vaultURL == nil)
             }
             CommandMenu("Format") {
-                FormatMenu(editor: store.editor, shortcuts: true)
+                FormatMenu(editor: focusedEditor, shortcuts: true)
                     .disabled(!canEdit)
             }
         }

@@ -8,7 +8,6 @@ struct AppShell: View {
 
     static let sidebarWidths: ClosedRange<Double> = 200...360
 
-    @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.sidebarWidth) private var sidebarWidth = 230.0
 
@@ -32,7 +31,8 @@ struct AppShell: View {
         .background(TrafficLights())
         .overlay(alignment: .topLeading) { SidebarToggle(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
         .overlay { if store.isSearchPresented { SearchOverlay() } }
-        .environment(\.typography, Typography(base: CGFloat(baseSize)))
+        .focusedSceneValue(\.noteEditor, store.editor)
+        .usesTypographySetting()
     }
 }
 
@@ -124,7 +124,7 @@ private struct WindowMaterial: NSViewRepresentable {
 /// Puts the window's traffic lights where the headers are: centred in the top strip, 20 points in from the left, so that the
 /// sidebar's title lines up with them. A window without a toolbar draws them higher, and AppKit puts them back whenever the
 /// window is laid out again, so they are placed again after each of those.
-private struct TrafficLights: NSViewRepresentable {
+struct TrafficLights: NSViewRepresentable {
     static let leftInset: CGFloat = 20
 
     func makeNSView(context: Context) -> NSView { Anchor() }
@@ -179,4 +179,22 @@ private struct TrafficLights: NSViewRepresentable {
             }
         }
     }
+}
+
+/// The note the focused window is editing, for the menus: the main window's open note, or a note window's.
+extension FocusedValues {
+    @Entry var noteEditor: NoteEditor?
+}
+
+/// The type scale the person chose, for a window to lay itself out with.
+private struct TypographySetting: ViewModifier {
+    @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
+
+    func body(content: Content) -> some View {
+        content.environment(\.typography, Typography(base: CGFloat(baseSize)))
+    }
+}
+
+extension View {
+    func usesTypographySetting() -> some View { modifier(TypographySetting()) }
 }
