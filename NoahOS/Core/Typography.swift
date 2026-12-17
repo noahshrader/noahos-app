@@ -19,7 +19,8 @@ nonisolated struct Typography: Equatable, Sendable {
         case body
         case heading(Int)           // 1...6
         case code                   // inline code and code blocks (monospaced)
-        case frontmatter            // the properties block at the top of a note (monospaced)
+        case frontmatter            // frontmatter that cannot be shown as properties, as it is written (monospaced)
+        case property               // a name or a value in the properties block at the top of a note: small, as the note list's details are
         case listTitle              // a note's name in the note list
         case listDetail             // the date and folder under it
         case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
@@ -47,7 +48,7 @@ nonisolated struct Typography: Equatable, Sendable {
         switch role {
         case .heading, .noteTitle: .bold
         case .listTitle: .semibold
-        case .body, .code, .frontmatter, .listDetail, .taskTitle, .taskDetail, .taskDate: .regular
+        case .body, .code, .frontmatter, .property, .listDetail, .taskTitle, .taskDetail, .taskDate: .regular
         }
     }
 
@@ -83,6 +84,11 @@ nonisolated struct Typography: Equatable, Sendable {
     var tableCellPaddingY: CGFloat { (base * 0.4).rounded() }
     var tableMinColumn: CGFloat { (base * 5).rounded() }
     var tableGap: CGFloat { (base * 0.5).rounded() }
+    /// The properties block: the room round its rows (sideways and above and below), between its rows, and between its two columns.
+    var propertiesPaddingX: CGFloat { (base * 0.8).rounded() }
+    var propertiesPaddingY: CGFloat { (base * 0.6).rounded() }
+    var propertiesRowGap: CGFloat { (base * 0.33).rounded() }
+    var propertiesColumnGap: CGFloat { (base * 1.2).rounded() }
 
     // MARK: The scale
 
@@ -92,7 +98,7 @@ nonisolated struct Typography: Equatable, Sendable {
         // The note's title is the biggest; the levels step down evenly from it to the body's size at level 5.
         case .heading(let level): [1.47, 1.33, 1.2, 1.09, 1, 0.93][index(of: level)]
         case .code: 0.93
-        case .frontmatter: 0.87
+        case .frontmatter, .property: 0.87
         case .listTitle: 0.87
         case .listDetail: 0.8
         case .noteTitle: ratio(.heading(1))
@@ -104,7 +110,7 @@ nonisolated struct Typography: Equatable, Sendable {
 
     private static func leading(_ role: Role) -> CGFloat {
         switch role {
-        case .body, .code, .frontmatter: 1.28
+        case .body, .code, .frontmatter, .property: 1.28
         case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
         case .listTitle, .listDetail: 1.25
         case .noteTitle: leading(.heading(1))

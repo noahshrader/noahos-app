@@ -153,18 +153,29 @@ nonisolated struct TableBlock: Equatable, Sendable {
     let table: MarkdownTable
 }
 
+/// A note's frontmatter, when it is shown as properties: a locked block at the top of the note. The caret never rests in it and
+/// nothing in it can be changed; its lines are the fences and what is between them.
+nonisolated struct PropertiesBlock: Equatable, Sendable {
+    let lines: ClosedRange<Int>
+    /// From the start of the opening fence to the end of the closing one, without its line break.
+    let range: NSRange
+    let properties: [NoteProperty]
+}
+
 nonisolated struct LivePreviewModel: Sendable {
     let lines: [PreviewLine]
     let headings: [FoldableHeading]
     let codeBlocks: [CodeBlock]
     let tables: [TableBlock]
+    /// The note's properties, if its frontmatter is made of ones that can be shown (`NoteProperties.parse`).
+    let properties: PropertiesBlock?
     /// The lines shown as an object: a table, or a `soleEmbed` of a picture or another file (which the editor knows from the
     /// vault, not the text). An object is selected and deleted whole, and no text is typed into it. The tables' lines are here
     /// from the start; the editor adds the files after parsing.
     var objectLines: Set<Int>
 
-    init(lines: [PreviewLine], headings: [FoldableHeading], tables: [TableBlock] = []) {
-        self.lines = lines; self.headings = headings; self.tables = tables
+    init(lines: [PreviewLine], headings: [FoldableHeading], tables: [TableBlock] = [], properties: PropertiesBlock? = nil) {
+        self.lines = lines; self.headings = headings; self.tables = tables; self.properties = properties
         objectLines = Set(tables.flatMap { Array($0.lines) })
         var blocks: [CodeBlock] = []
         var open: Int?
@@ -276,6 +287,7 @@ nonisolated struct LivePreviewModel: Sendable {
     func restingCaret(_ new: Int, from old: Int) -> Int {
         guard new >= 0, new <= endOffset else { return new }
         let index = lineIndex(at: new)
+        if let block = properties, block.lines.contains(index) { return afterProperties(of: block) }
         if isHiddenFence(index) { return caretBeside(hiddenFence: index, forward: new >= old) }
         let line = lines[index]
         if objectLines.contains(index) {
@@ -308,6 +320,22 @@ nonisolated struct LivePreviewModel: Sendable {
         }
         return caret
     }
+
+    // MARK: Properties
+
+    /// Where the text under the properties starts, or, when they are the whole note, where they end.
+    private func afterProperties(of block: PropertiesBlock) -> Int {
+        block.lines.upperBound + 1 < lines.count ? lines[block.lines.upperBound + 1].range.location : NSMaxRange(block.range)
+    }
+
+    /// Whether the text at `offset` is the properties' (or the caret there is resting against them, with no text under them).
+    func isInProperties(_ offset: Int) -> Bool { properties.map { $0.lines.contains(lineIndex(at: offset)) } ?? false }
+
+    /// Whether the caret at `offset` is on something that is shown as an object (a table, a picture, the properties) and has no text.
+    func isObject(at offset: Int) -> Bool { objectLines.contains(lineIndex(at: offset)) || isInProperties(offset) }
+
+    /// Where the note's text starts: its beginning, or, with properties, the line under them. Up and Backspace there go on to the title.
+    var textStart: Int { properties.map(afterProperties) ?? 0 }
 
     /// The fenced block a line belongs to.
     func codeBlock(containing index: Int) -> CodeBlock? {
@@ -392,9 +420,14 @@ nonisolated struct LivePreviewModel: Sendable {
         return TextEdit(range: NSRange(location: end, length: 0), replacement: "", selection: NSRange(location: end, length: 0))
     }
 
-    /// Whether an edit must not be made: text typed or pasted with the caret in an object, which has none to edit. (A line break
-    /// can be, to go on below it; a selection that is replaced is replaced.)
+    /// Whether an edit must not be made: anything in or against the properties, and text typed or pasted with the caret in an
+    /// object, which has none to edit. (A line break can be, to go on below an object; a selection that is replaced is replaced.)
     func blocksEdit(in range: NSRange, replacement: String) -> Bool {
+        if let block = properties {   // the properties cannot be changed: only a line break after them, which makes a line to write on
+            let end = NSMaxRange(block.range)
+            let isLineBreakAfter = range.length == 0 && range.location == end && replacement.hasPrefix("\n")
+            if range.location <= end, !isLineBreakAfter { return true }
+        }
         guard range.length == 0, !objectLines.isEmpty, range.location <= endOffset else { return false }
         let index = lineIndex(at: range.location)
         guard objectLines.contains(index) else { return false }
@@ -405,6 +438,7 @@ nonisolated struct LivePreviewModel: Sendable {
     func placeOutsideObject(_ offset: Int) -> Int {
         guard !lines.isEmpty, offset <= endOffset else { return offset }
         let index = lineIndex(at: offset)
+        if let block = properties, block.lines.contains(index) { return afterProperties(of: block) }
         return objectLines.contains(index) ? NSMaxRange(lines[objectBlock(at: index).upperBound].range) : offset
     }
 
@@ -535,7 +569,16 @@ nonisolated struct LivePreviewModel: Sendable {
         }
 
         for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
-        return LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables)
+        return LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables,
+                                properties: inCell ? nil : propertiesBlock(frontmatter: blocks.frontmatter, in: lines, of: ns))
+    }
+
+    /// The frontmatter, when everything in it can be shown as properties (`NoteProperties.layout`): the opening and the closing fence
+    /// and what is between them. Otherwise nil, and it is shown as it is written.
+    private static func propertiesBlock(frontmatter: NSRange?, in lines: [PreviewLine], of text: NSString) -> PropertiesBlock? {
+        guard let front = frontmatter, let layout = NoteProperties.layout(in: text, frontmatter: front),
+              let last = lines.firstIndex(where: { NSMaxRange($0.range) == NSMaxRange(front) }) else { return nil }
+        return PropertiesBlock(lines: 0...last, range: layout.block, properties: layout.properties)
     }
 
     /// The tables in the text, whose lines are made `.table` lines: a line with a pipe, the delimiter row under it with as many
