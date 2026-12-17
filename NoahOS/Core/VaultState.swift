@@ -36,6 +36,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// The folders opened in the sidebar, by path: they stay open the next time, here or on another device the vault syncs to.
     var expandedFolders: [String] = []
     var dailyNote = DailyNoteSettings()
+    var granola = GranolaSettings()
 
     init() {}
 
@@ -51,6 +52,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         folds = try c.decodeIfPresent([String: [String]].self, forKey: .folds) ?? folds
         expandedFolders = try c.decodeIfPresent([String].self, forKey: .expandedFolders) ?? expandedFolders
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
+        granola = (try? c.decodeIfPresent(GranolaSettings.self, forKey: .granola)) ?? granola
     }
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
@@ -96,6 +98,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         folderOrder[FolderPath.parent(of: old)]?.removeAll { $0 == FolderPath.name(of: old) }
         dailyNote.folder = follow(dailyNote.folder)
         dailyNote.template = dailyNote.template.map(follow)
+        granola.meetingsFolder = follow(granola.meetingsFolder)
     }
 
     /// `name` takes position `index` among `names` (the folders at one level as shown, without it), and that level's
