@@ -284,12 +284,25 @@ struct EditorTextView: NSViewRepresentable {
 
         // MARK: Caret
 
+        /// Whether the caret is being moved by an arrow key, which is the one thing that steps over folded lines. It is set when
+        /// the text view asks about the key's command, before it moves the caret, and ends with that run of the event loop.
+        private var movingByArrow = false
+        private static let arrows: Set<Selector> = [#selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)),
+                                                    #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveRight(_:)),
+                                                    #selector(NSResponder.moveBackward(_:)), #selector(NSResponder.moveForward(_:))]
+
+        private func noteArrow(_ selector: Selector) {
+            guard Self.arrows.contains(selector) else { return }
+            movingByArrow = true
+            DispatchQueue.main.async { [weak self] in self?.movingByArrow = false }
+        }
+
         /// A caret never rests inside a marker that is not shown.
         func textView(_ tv: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue], toCharacterRanges new: [NSValue]) -> [NSValue] {
             guard !isLoading, !modelIsStale, new.count == 1, let target = new.first?.rangeValue, target.length == 0 else { return new }
             let from = old.first?.rangeValue.location ?? 0
             var caret = styler.model.restingCaret(target.location, from: from)
-            if NSApp.currentEvent?.type == .keyDown { caret = styler.caretOutOfFold(caret, from: from) }   // arrow keys skip what is folded away
+            if movingByArrow { caret = styler.caretOutOfFold(caret, from: from) }   // arrow keys skip what is folded away; typing does not
             return [NSValue(range: NSRange(location: caret, length: 0))]
         }
 
@@ -352,18 +365,41 @@ struct EditorTextView: NSViewRepresentable {
             return editor.follow(url)
         }
 
+        /// Whether the caret is on the first and on the last of the lines its paragraph is laid out in (a long line wraps onto several).
+        private func visualLine(of offset: Int, in tv: NSTextView) -> (isFirst: Bool, isLast: Bool) {
+            guard let layout = tv.textLayoutManager, let content = layout.textContentManager,
+                  let location = content.location(content.documentRange.location, offsetBy: offset),
+                  let fragment = layout.textLayoutFragment(for: location), let first = fragment.textLineFragments.first,
+                  let last = fragment.textLineFragments.last else { return (true, true) }
+            let inParagraph = offset - content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            return (inParagraph < NSMaxRange(first.characterRange) || first === last, inParagraph >= last.characterRange.location)
+        }
+
         /// Return continues lists, Backspace and Delete remove what the user sees (a line's hidden marker, a styled span's
-        /// character) and never half a marker, Tab and Shift-Tab indent list items.
+        /// character) and never half a marker, Tab and Shift-Tab indent list items, Down and Right leave a code block by making
+        /// a line below it, and Up, Left and Backspace at the very start of the text go on up to the title.
         func textView(_ tv: NSTextView, doCommandBy selector: Selector) -> Bool {
+            noteArrow(selector)
             let sel = tv.selectedRange()
             let edit: TextEdit?
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
                 edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location) : nil
             case #selector(NSResponder.deleteBackward(_:)):
+                if sel == NSRange(location: 0, length: 0), !tv.hasMarkedText() { editor.backspaceIntoTitle(); return true }   // the first line is the title's
                 edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil
+            case #selector(NSResponder.moveUp(_:)):
+                if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == 0, visualLine(of: sel.location, in: tv).isFirst { editor.focusTitle(); return true }
+                edit = nil
+            case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveBackward(_:)):
+                if sel.length == 0, !modelIsStale, sel.location == styler.model.restingCaret(0, from: 1) { editor.focusTitle(); return true }
+                edit = nil
             case #selector(NSResponder.deleteForward(_:)):
                 edit = sel.length == 0 && !modelIsStale ? styler.model.deleteForward(at: sel.location, in: tv.string) : nil
+            case #selector(NSResponder.moveDown(_:)):
+                edit = sel.length == 0 && !modelIsStale ? styler.model.lineBelowCodeBlock(from: sel.location, onLastVisualLine: visualLine(of: sel.location, in: tv).isLast) : nil
+            case #selector(NSResponder.moveRight(_:)):
+                edit = sel.length == 0 && !modelIsStale ? styler.model.lineBelowCodeBlock(from: sel.location, atEndOfLine: true) : nil
             case #selector(NSResponder.insertTab(_:)):
                 edit = Formatting.indent(.deeper, in: tv.string, selection: sel)
             case #selector(NSResponder.insertBacktab(_:)):

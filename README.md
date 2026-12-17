@@ -55,6 +55,24 @@ One editing mode, like Obsidian's Live Preview: there is no source, code or read
 
 Known gaps: embedded images are not drawn inline (`![[…]]` shows as source); there is no backlinks or attachments view (the index still computes backlinks); frontmatter shows as dimmed monospaced text, not a Properties block; tables, callouts, Mermaid and inline HTML show as source; VoiceOver reads the hidden marker characters; a tab inside a list item's text (not its indentation) collapses; `[text](Note.md)` links are followed but not rewritten when a note is renamed; emphasis is recognised within one line.
 
+### Code blocks
+
+A closed fenced block with code in it shows as a rounded box with no backticks: its two fence lines stay in the text but are
+laid out as the box's top and bottom padding (the caret never rests on them, and Backspace and forward Delete never join a
+line to them). A block with no code yet, or one that never closes, shows its fences as written. Typing the opening fence
+and pressing Return closes the block and puts the caret inside. Return is an ordinary newline everywhere else in a block (code
+has blank lines), so the way out is the arrow keys: Down from the last line (or Right at its end) makes a new line
+below the block and goes there, or goes to the empty line that is already there. Backspace at the start of the block's first line turns it back into text.
+
+### Note title
+
+The title is the note's first line, kept apart from the text and behaving as a line of it. Click anywhere along it to rename the
+note (its file); leaving the field renames it (links in other notes follow, as with any rename), and an invalid name is reported
+as any rename's is. Return makes a new line at the top of the text (below its properties, if it has any) and goes onto it; Down,
+and Right at the end, go to the start of the text; Escape puts the old name back. From the text, Up, Left and Backspace at the
+very start go back to the end of the title (Backspace first removes an empty first line). `TitleField` is an AppKit text field
+so that these keys are the field's own commands.
+
 ### Folding headings
 
 A heading with something under it shows a chevron in the left margin (always when folded, on hover otherwise); clicking it

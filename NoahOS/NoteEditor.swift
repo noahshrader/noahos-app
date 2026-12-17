@@ -124,6 +124,42 @@ import AppKit
         tv.setSelectedRange(selection ?? edit.selection)
     }
 
+    // MARK: Between the title and the text
+
+    /// The title field, which is the note's first line: the text hands the caret up to it and it hands the caret down.
+    @ObservationIgnored weak var titleField: NSTextField?
+
+    /// Return in the title: a new line at the top of the text, with the caret on it.
+    func newLineBelowTitle() {
+        if let tv = textView, let edit = Formatting.lineBelowTitle(in: tv.string) { apply(edit) }
+        focusText(scrollingToCaret: true)
+    }
+
+    /// Down from the title: the start of the text.
+    func moveIntoText() {
+        textView?.setSelectedRange(NSRange(location: 0, length: 0))
+        focusText(scrollingToCaret: true)
+    }
+
+    /// The caret goes to the end of the title, as it does to the end of a line above.
+    func focusTitle() {
+        guard let field = titleField, let window = field.window else { return }
+        window.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+    }
+
+    /// Backspace at the very start of the text: an empty first line is removed, then the caret is in the title.
+    func backspaceIntoTitle() {
+        if let tv = textView, tv.string.hasPrefix("\n") { apply(TextEdit(range: NSRange(location: 0, length: 1), replacement: "", selection: NSRange(location: 0, length: 0))) }
+        focusTitle()
+    }
+
+    func focusText(scrollingToCaret: Bool = false) {
+        guard let tv = textView else { return }
+        tv.window?.makeFirstResponder(tv)
+        if scrollingToCaret { tv.scrollRangeToVisible(tv.selectedRange()) }
+    }
+
     func toggle(_ inline: Formatting.Inline) {
         guard let tv = textView else { return }
         apply(Formatting.toggle(inline, in: tv.string, selection: tv.selectedRange()))

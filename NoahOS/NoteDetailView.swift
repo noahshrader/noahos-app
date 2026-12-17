@@ -61,7 +61,8 @@ private struct EditorScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(typography.font(.noteTitle)).lineLimit(2)
+            TitleField(editor: editor, name: title, typography: typography, commit: { store.rename(editor.noteID, to: $0) })
+                .id(editor.noteID)
             if case .readOnly(let why) = editor.status {
                 Label(why, systemImage: "lock").font(typography.font(.listDetail)).foregroundStyle(.secondary)
             } else if editor.changedOnDisk {

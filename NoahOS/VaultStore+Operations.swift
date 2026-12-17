@@ -135,7 +135,7 @@ extension VaultStore {
         }
     }
 
-    private func rename(_ id: String, to title: String) {
+    func rename(_ id: String, to title: String) {
         Task {
             await editor?.save()             // this note, or one whose links are about to be rewritten
             await refreshIndex()             // so every note that links here, as of now, is updated
