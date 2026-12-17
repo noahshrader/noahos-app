@@ -301,6 +301,17 @@ import CryptoKit
         #expect(tree.moving("C", into: "B")[1].children?.map(\.id) == ["B/C"] && tree.moving("C", into: "B").count == 2)
     }
 
+    @Test func foldersAreSortedByNameEitherWayAndCanBeDraggedFromThere() {
+        let tree = VaultIndexer.folderTree(counts: ["A": 4, "A/b": 1, "A/B2": 1, "A/a10": 1, "A/a9": 1])
+        var state = VaultState()
+        state.sortFolders(in: "A", names: ["b", "B2", "a10", "a9"], ascending: true)
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["a9", "a10", "b", "B2"])      // numbers as numbers
+        state.sortFolders(in: "A", names: ["a9", "a10", "b", "B2"], ascending: false)
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["B2", "b", "a10", "a9"])
+        state.moveFolders(in: "A", names: ["B2", "b", "a10", "a9"], from: IndexSet(integer: 3), to: 0)
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["a9", "B2", "b", "a10"])
+    }
+
     @Test func folderOrderFollowsTheDragAndUnlistedFoldersComeLast() {
         let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1])
         var state = VaultState()

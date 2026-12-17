@@ -48,6 +48,12 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(500))
             let reordered = await rows().map(\.item)
             check("a saved order changes the order shown", reordered == ["Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
+            sortFolders(in: "Projects", names: ["Beta", "Alpha"], ascending: true)
+            try? await Task.sleep(for: .milliseconds(500))
+            check("a folder's subfolders are sorted A to Z", await rows().map(\.item) == ["Resources", "Archive", "Areas", "Projects", "Projects/Alpha", "Projects/Beta"])
+            sortFolders(in: "Projects", names: ["Alpha", "Beta"], ascending: false)
+            try? await Task.sleep(for: .milliseconds(500))
+            check("and Z to A", await rows().map(\.item) == reordered)
             flushState()
             check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
                   && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))

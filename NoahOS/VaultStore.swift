@@ -336,4 +336,8 @@ enum SidebarItem: Hashable {
     func moveFolders(in parent: String, names: [String], from source: IndexSet, to destination: Int) {
         updateState { $0.moveFolders(in: parent, names: names, from: source, to: destination) }
     }
+
+    func sortFolders(in parent: String, names: [String], ascending: Bool) {
+        updateState { $0.sortFolders(in: parent, names: names, ascending: ascending) }
+    }
 }

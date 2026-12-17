@@ -131,6 +131,12 @@ private struct FolderRow: View {
             .contextMenu {
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
                 Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
+                if let names = folder.children?.map(\.name) {   // only a folder that has folders in it has an order to change
+                    Menu("Sort Folders", systemImage: "arrow.up.arrow.down") {
+                        Button("Name (A to Z)") { store.sortFolders(in: folder.id, names: names, ascending: true) }
+                        Button("Name (Z to A)") { store.sortFolders(in: folder.id, names: names, ascending: false) }
+                    }
+                }
             }
     }
 }

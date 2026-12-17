@@ -86,6 +86,13 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         folderOrder[parent] = rest
     }
 
+    /// A level's folders put in order by name, A to Z or Z to A (numbers as numbers, as the notes are), and that order saved in full:
+    /// the same as if they had been dragged there, and they can be dragged from it.
+    mutating func sortFolders(in parent: String, names: [String], ascending: Bool) {
+        let sorted = names.sorted(by: naturalOrder)
+        folderOrder[parent] = ascending ? sorted : sorted.reversed()
+    }
+
     /// A folder moved from `old` to `new` (its path, with everything below it): pins, per-folder sort and order, and the
     /// daily note's folder and template follow it. In its old parent's saved order it is gone.
     mutating func movedFolder(from old: String, to new: String) {
