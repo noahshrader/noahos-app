@@ -16,11 +16,7 @@ struct FormatMenu: View {
             Button("Link") { editor?.insertLink() }.shortcut("k", if: shortcuts)
             Divider()
             item("Body", f.isBody, key: "0", [.command, .option]) { $0.toggle(.body) }
-            Menu("Heading") {
-                ForEach(1...6, id: \.self) { level in
-                    item("Heading \(level)", f.heading == level, key: KeyEquivalent(Character("\(level)")), [.command, .option]) { $0.toggle(.heading(level)) }
-                }
-            }
+            Menu("Heading") { HeadingLevelItems(editor: editor, shortcuts: shortcuts) }
             Divider()
             item("Bulleted List", f.bullet, key: "7", [.command, .shift]) { $0.toggle(.bullet) }
             item("Numbered List", f.ordered, key: "9", [.command, .shift]) { $0.toggle(.numbered) }
@@ -36,6 +32,20 @@ struct FormatMenu: View {
                       _ action: @escaping (NoteEditor) -> Void) -> some View {
         Toggle(title, isOn: Binding(get: { isOn }, set: { _ in if let editor { action(editor) } }))
             .shortcut(key, modifiers, if: shortcuts)
+    }
+}
+
+/// The six heading levels as toggles, for the Format menu and the toolbar's heading menu.
+struct HeadingLevelItems: View {
+    let editor: NoteEditor?
+    var shortcuts = false
+
+    var body: some View {
+        let current = editor?.format.heading
+        ForEach(1...6, id: \.self) { level in
+            Toggle("Heading \(level)", isOn: Binding(get: { current == level }, set: { _ in editor?.toggle(.heading(level)) }))
+                .shortcut(KeyEquivalent(Character("\(level)")), [.command, .option], if: shortcuts)
+        }
     }
 }
 

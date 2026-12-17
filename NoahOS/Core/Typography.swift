@@ -1,0 +1,88 @@
+import CoreGraphics
+
+/// The app's type scale: one base size, and every other size, line height and spacing worked out from it. Changing the base
+/// (the reading size setting) rescales the notes, the note list and the markers drawn beside the text together, so the
+/// proportions never change.
+///
+/// The sizes are ratios of the base, after the steps Apple's own text styles take from body (macOS: headline 13, title 3 15,
+/// title 2 17, title 1 22, subheadline 11), widened a little so that six heading levels are all distinct. Line height follows
+/// the size: loose for reading text, tighter the larger the type, as in Apple's styles.
+nonisolated struct Typography: Equatable, Sendable {
+    /// A note's text is 15 points unless the person has chosen another size.
+    static let defaultBase: CGFloat = 15
+    static let baseRange: ClosedRange<CGFloat> = 11...24
+    /// The `UserDefaults` key the chosen base size is kept under.
+    static let storageKey = "baseFontSize"
+
+    /// What a piece of text is.
+    enum Role: Hashable, Sendable {
+        case body
+        case heading(Int)           // 1...6
+        case code                   // inline code and code blocks (monospaced)
+        case frontmatter            // the properties block at the top of a note (monospaced)
+        case listTitle              // a note's name in the note list
+        case listDetail             // the date and folder under it
+        case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
+    }
+
+    let base: CGFloat
+
+    init(base: CGFloat = Typography.defaultBase) { self.base = min(max(base, Self.baseRange.lowerBound), Self.baseRange.upperBound) }
+
+    /// The size, to the nearest half point.
+    func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * 2).rounded() / 2 }
+
+    /// The height of a line of `role`, whole points so lines sit on the pixel grid.
+    func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }
+
+    /// The room above a heading, so that it belongs to what follows it.
+    func spaceBefore(heading level: Int) -> CGFloat { (base * [0.9, 0.75, 0.55, 0.4, 0.4, 0.4][Self.index(of: level)]).rounded() }
+
+    enum Weight: Sendable { case regular, semibold, bold }
+
+    func weight(_ role: Role) -> Weight {
+        switch role {
+        case .heading, .noteTitle: .bold
+        case .listTitle: .semibold
+        case .body, .code, .frontmatter, .listDetail: .regular
+        }
+    }
+
+    // MARK: Block measures, which scale with the type
+
+    /// One column of a list's indentation.
+    var indentStep: CGFloat { (base * 0.47).rounded() }
+    /// The room a bullet or checkbox takes before the text.
+    var listColumn: CGFloat { (base * 1.2).rounded() }
+    var quoteStep: CGFloat { (base * 0.93).rounded() }
+    /// The side of a checkbox, and the size of the symbol in it.
+    var checkboxSide: CGFloat { (base * 1.07).rounded() }
+    var checkboxSymbol: CGFloat { (base * 0.93).rounded() }
+    var bulletDiameter: CGFloat { (base / 3).rounded() }
+
+    // MARK: The scale
+
+    private static func ratio(_ role: Role) -> CGFloat {
+        switch role {
+        case .body: 1
+        // The note's title is the biggest; the levels step down evenly from it to the body's size at level 5.
+        case .heading(let level): [1.47, 1.33, 1.2, 1.09, 1, 0.93][index(of: level)]
+        case .code: 0.93
+        case .frontmatter: 0.87
+        case .listTitle: 0.87
+        case .listDetail: 0.8
+        case .noteTitle: ratio(.heading(1))
+        }
+    }
+
+    private static func leading(_ role: Role) -> CGFloat {
+        switch role {
+        case .body, .code, .frontmatter: 1.28
+        case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
+        case .listTitle, .listDetail: 1.25
+        case .noteTitle: leading(.heading(1))
+        }
+    }
+
+    private static func index(of level: Int) -> Int { min(max(level, 1), 6) - 1 }
+}

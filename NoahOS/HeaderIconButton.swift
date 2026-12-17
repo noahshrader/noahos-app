@@ -2,14 +2,20 @@ import SwiftUI
 
 /// The icon of the window's header controls: one size, one look.
 struct HeaderIcon: View {
+    static let glyphSize: CGFloat = 14
+    static let boxSide: CGFloat = 28
+
     let systemImage: String
+    /// Whether what the icon stands for is on (the caret is in bold text): shown on a light fill.
+    var isOn = false
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: 14))
-            .frame(width: 28, height: 28)
+            .font(.system(size: Self.glyphSize))
+            .frame(width: Self.boxSide, height: Self.boxSide)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(isOn ? 0.1 : 0)))
             .contentShape(Rectangle())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary)   // the same as the folder's name in the list header
     }
 }
 

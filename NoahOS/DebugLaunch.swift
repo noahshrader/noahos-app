@@ -14,7 +14,25 @@ extension VaultStore {
         open(URL(fileURLWithPath: path))
         noteSelection = value("-devNote")
         if let query = value("-devSearch") { searchText = query; presentSearch() }
+        if let points = value("-devScroll").flatMap(Double.init) { scrollDebugScrollViews(by: points) }
         return true
+    }
+
+    /// Debug builds only. `-devScroll <points>` scrolls the open note and the note list down by that much once the window is
+    /// up, since a screenshot cannot scroll them.
+    private func scrollDebugScrollViews(by points: Double) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            func visit(_ view: NSView) {
+                if let scroll = view as? NSScrollView, scroll.documentView != nil, scroll.frame.width > 250 {
+                    let top = -scroll.contentInsets.top
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: top + points))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
+                view.subviews.forEach(visit)
+            }
+            NSApp.windows.compactMap(\.contentView).forEach(visit)
+        }
     }
 
     /// Debug builds only. `-devScenario` drives the real editor (and its real NSTextView) through edit, format, save, autosave,

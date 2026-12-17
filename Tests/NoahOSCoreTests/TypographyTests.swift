@@ -1,0 +1,61 @@
+import Testing
+import CoreGraphics
+@testable import NoahOSCore
+
+@Suite struct TypographyTests {
+    @Test func bodyIsTheBase() {
+        #expect(Typography().size(.body) == 15)
+        #expect(Typography(base: 17).size(.body) == 17)
+    }
+
+    @Test func headingsGetSmallerWithTheirLevelAndStayAboveBody() {
+        let t = Typography()
+        let sizes = (1...6).map { t.size(.heading($0)) }
+        #expect(sizes == sizes.sorted(by: >))
+        #expect(sizes[0] > sizes[1] && sizes[1] > sizes[2] && sizes[2] > sizes[3])
+        #expect(sizes.allSatisfy { $0 >= t.size(.body) * 0.9 })
+    }
+
+    @Test func theNoteTitleIsTheBiggestHeadingAndLevelFiveIsBody() {
+        for base in [11.0, 15, 20] {
+            let t = Typography(base: CGFloat(base))
+            #expect(t.size(.noteTitle) == t.size(.heading(1)) && t.lineHeight(.noteTitle) == t.lineHeight(.heading(1)))
+            #expect(t.size(.heading(5)) == t.size(.body) && t.weight(.heading(5)) == .bold)
+            #expect(t.size(.noteTitle) >= (1...6).map { t.size(.heading($0)) }.max()!)
+        }
+    }
+
+    @Test func largerTypeGetsTighterLeading() {
+        let t = Typography()
+        func ratio(_ role: Typography.Role) -> CGFloat { t.lineHeight(role) / t.size(role) }
+        #expect(ratio(.heading(1)) < ratio(.heading(3)) && ratio(.heading(3)) < ratio(.body))
+    }
+
+    @Test func listTextIsSmallerThanBodyAndTheTitleOutranksItsDetail() {
+        let t = Typography()
+        #expect(t.size(.listTitle) < t.size(.body))
+        #expect(t.size(.listDetail) < t.size(.listTitle))
+        #expect(t.weight(.listTitle) == .semibold && t.weight(.listDetail) == .regular)
+    }
+
+    @Test func everythingScalesWithTheBase() {
+        let small = Typography(base: 12), big = Typography(base: 24)
+        for role in [Typography.Role.body, .heading(1), .heading(4), .code, .listTitle, .listDetail, .noteTitle] {
+            #expect(big.size(role) > small.size(role))
+            #expect(big.lineHeight(role) > small.lineHeight(role))
+        }
+        #expect(big.listColumn > small.listColumn && big.checkboxSide > small.checkboxSide)
+    }
+
+    @Test func theBaseStaysInRange() {
+        #expect(Typography(base: 2).base == Typography.baseRange.lowerBound)
+        #expect(Typography(base: 200).base == Typography.baseRange.upperBound)
+    }
+
+    @Test func linesFitTheirText() {
+        for base in stride(from: 11.0, through: 24.0, by: 1) {
+            let t = Typography(base: CGFloat(base))
+            for role in [Typography.Role.body, .heading(1), .heading(6), .code, .listTitle, .noteTitle] { #expect(t.lineHeight(role) >= t.size(role)) }
+        }
+    }
+}

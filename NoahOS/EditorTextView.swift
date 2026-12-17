@@ -1,9 +1,36 @@
 import SwiftUI
 import AppKit
 
-/// The text view. Its one addition: a click on a task's checkbox toggles the task instead of moving the caret.
+/// The text view. Its additions: a click on a task's checkbox toggles the task instead of moving the caret, and a header (the
+/// note's title) that is part of the document, so that it scrolls away with the text.
 final class EditorNSTextView: NSTextView {
     var onToggleTask: ((_ lineStart: Int) -> Void)?
+
+    private let headerHost = NSHostingController(rootView: AnyView(EmptyView()))
+    /// The room between the header and the first line of text.
+    private let headerGap: CGFloat = 8
+
+    var header: AnyView {
+        get { headerHost.rootView }
+        set { headerHost.rootView = newValue; needsLayout = true }
+    }
+
+    override init(frame: NSRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        headerHost.view.autoresizingMask = [.width]
+        addSubview(headerHost.view)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// The header sits at the top of the document and the text starts below it.
+    override func layout() {
+        super.layout()
+        let height = headerHost.sizeThatFits(in: NSSize(width: bounds.width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+        headerHost.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
+        let inset = NSSize(width: textContainerInset.width, height: height + headerGap)
+        if textContainerInset != inset { textContainerInset = inset }
+    }
 
     override func mouseDown(with event: NSEvent) {
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
@@ -29,6 +56,8 @@ final class EditorNSTextView: NSTextView {
 /// rebuilding the view.
 struct EditorTextView: NSViewRepresentable {
     let editor: NoteEditor
+    let header: AnyView   // above the first line, and scrolls with it
+    @Environment(\.typography) private var typography
 
     func makeNSView(context: Context) -> NSScrollView {
         let tv = Self.makeTextView()
@@ -44,7 +73,7 @@ struct EditorTextView: NSViewRepresentable {
         tv.allowsUndo = true
         tv.drawsBackground = false
         tv.usesFindBar = true
-        tv.textContainerInset = NSSize(width: 20, height: 16)
+        tv.textContainerInset = NSSize(width: 20, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
         // Every automatic substitution rewrites what the user typed. Markdown source must stay exactly as typed.
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
@@ -57,6 +86,11 @@ struct EditorTextView: NSViewRepresentable {
         tv.inlinePredictionType = .no
         tv.setAccessibilityLabel("Note text")
         scroll.drawsBackground = false
+        // the note runs up under the window's top strip (its gradient and blur), and starts below it
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: WindowLayout.topStripHeight, left: 0, bottom: 0, right: 0)
+        scroll.scrollerInsets = NSEdgeInsets(top: WindowLayout.topStripHeight, left: 0, bottom: 0, right: 0)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: -WindowLayout.topStripHeight))
         editor.textView = tv
         return scroll
     }
@@ -82,6 +116,8 @@ struct EditorTextView: NSViewRepresentable {
         let tv = scroll.documentView as! NSTextView
         let c = context.coordinator
         if c.editor !== editor { c.editor = editor; c.appliedLoad = -1; editor.textView = tv }
+        c.use(typography, in: tv)
+        (tv as? EditorNSTextView)?.header = header
         if c.appliedLoad != editor.loadCount { c.show(editor.text, in: scroll, keepingPosition: editor.keepsPositionOnLoad); c.appliedLoad = editor.loadCount }
         tv.isEditable = editor.status == .ready
         scroll.window?.isDocumentEdited = editor.isDirty
@@ -127,6 +163,15 @@ struct EditorTextView: NSViewRepresentable {
             PreviewFragment(textElement: textElement, range: textElement.elementRange)
         }
 
+        /// Restyles the note in a new type scale (the reading size was changed).
+        func use(_ typography: Typography, in tv: NSTextView) {
+            guard styler.typography != typography else { return }
+            styler.typography = typography
+            guard let storage = tv.textStorage else { return }
+            styler.restyleAll(storage, selection: tv.selectedRange())
+            refreshTypingAttributes(of: tv)
+        }
+
         /// Replaces the whole buffer (open, or reload after an external change). Clears undo: it must not undo into another file's text.
         func show(_ text: String, in scroll: NSScrollView, keepingPosition: Bool) {
             let tv = scroll.documentView as! NSTextView
@@ -145,7 +190,8 @@ struct EditorTextView: NSViewRepresentable {
                 scroll.contentView.scroll(to: origin)
                 scroll.reflectScrolledClipView(scroll.contentView)
             } else {
-                tv.scrollToBeginningOfDocument(nil)
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
+                scroll.reflectScrolledClipView(scroll.contentView)
             }
             selectionDidChange(tv)
         }

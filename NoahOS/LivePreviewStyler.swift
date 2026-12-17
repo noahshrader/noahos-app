@@ -9,16 +9,12 @@ import AppKit
 @MainActor final class LivePreviewStyler {
     private(set) var model = LivePreviewModel.parse("")
 
-    private let body = NSFont.preferredFont(forTextStyle: .body)
-    private lazy var mono = NSFont.monospacedSystemFont(ofSize: body.pointSize - 1, weight: .regular)
-    private lazy var small = NSFont.monospacedSystemFont(ofSize: body.pointSize - 2, weight: .regular)
+    /// The type scale the note is styled in. Setting a new one changes the fonts, but not the text: style the note again after.
+    var typography: Typography { didSet { if typography != oldValue { body = typography.nsFont(.body) } } }
+    private var body: NSFont
     private let hiddenFont = NSFont.systemFont(ofSize: 0.01)
-    private let headingStyles: [NSFont.TextStyle] = [.title1, .title2, .title3, .headline, .headline, .headline]
-    private var headingFonts: [Int: NSFont] = [:]
 
-    static let columnWidth: CGFloat = 7           // one column of indentation, in points
-    static let listColumn: CGFloat = 18           // the room a bullet or checkbox takes before the text
-    static let quoteStep: CGFloat = 14
+    init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body) }
 
     // MARK: Entry points
 
@@ -99,53 +95,60 @@ import AppKit
         let paragraph = NSMutableParagraphStyle()
         var decoration: PreviewDecoration?
 
+        var role = Typography.Role.body
         var lineFont = body
         switch line.kind {
         case .paragraph:
             break
         case .heading(let level):
-            lineFont = headingFont(level)
+            role = .heading(level)
+            lineFont = typography.nsFont(role)
             storage.addAttribute(.font, value: lineFont, range: whole)
-            paragraph.paragraphSpacingBefore = level <= 2 ? 10 : 6
+            paragraph.paragraphSpacingBefore = typography.spaceBefore(heading: level)
             hide(line.hiddenPrefix, in: storage)
         case .quote(let depth):
-            let indent = CGFloat(depth) * Self.quoteStep
+            let indent = CGFloat(depth) * typography.quoteStep
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: whole)
             hide(line.hiddenPrefix, in: storage)
-            decoration = PreviewDecoration(.quote(depth: depth))
+            decoration = PreviewDecoration(.quote(depth: depth), typography: typography)
         case .bullet, .task:
-            let indent = CGFloat(line.indent) * Self.columnWidth + Self.listColumn
+            let indent = CGFloat(line.indent) * typography.indentStep + typography.listColumn
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent
             hide(line.hiddenPrefix, in: storage)
             if case .task(let checked) = line.kind {
                 if checked { storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: textRange(of: line, whole)) }
-                decoration = PreviewDecoration(.task(checked: checked), indent: CGFloat(line.indent) * Self.columnWidth)
+                decoration = PreviewDecoration(.task(checked: checked), indent: CGFloat(line.indent) * typography.indentStep, typography: typography)
             } else {
-                decoration = PreviewDecoration(.bullet, indent: CGFloat(line.indent) * Self.columnWidth)
+                decoration = PreviewDecoration(.bullet, indent: CGFloat(line.indent) * typography.indentStep, typography: typography)
             }
         case .ordered:
-            let indent = CGFloat(line.indent) * Self.columnWidth
+            let indent = CGFloat(line.indent) * typography.indentStep
             let number = NSRange(location: line.markerStart, length: line.textStart - line.markerStart)
             let width = (storage.attributedSubstring(from: number).string as NSString).size(withAttributes: [.font: body]).width
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent + width
             hide(line.hiddenPrefix, in: storage)
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: number)
         case .fence, .code:
-            lineFont = mono
-            storage.addAttributes([.font: mono, .foregroundColor: line.kind == .fence ? NSColor.secondaryLabelColor : NSColor.labelColor], range: whole)
+            role = .code
+            lineFont = typography.nsFont(role)
+            storage.addAttributes([.font: lineFont, .foregroundColor: line.kind == .fence ? NSColor.secondaryLabelColor : NSColor.labelColor], range: whole)
             paragraph.firstLineHeadIndent = 4; paragraph.headIndent = 4
-            decoration = PreviewDecoration(.codeBlock)
+            decoration = PreviewDecoration(.codeBlock, typography: typography)
         case .rule:
             hide(line.hiddenPrefix, in: storage)
-            decoration = PreviewDecoration(.rule)
-            paragraph.minimumLineHeight = body.pointSize * 1.6
+            decoration = PreviewDecoration(.rule, typography: typography)
         case .frontmatter:
-            lineFont = small
-            storage.addAttributes([.font: small, .foregroundColor: NSColor.secondaryLabelColor], range: whole)
+            role = .frontmatter
+            lineFont = typography.nsFont(role)
+            storage.addAttributes([.font: lineFont, .foregroundColor: NSColor.secondaryLabelColor], range: whole)
         }
-        // a line whose characters are all hidden (`- [ ] ` with nothing after it) would otherwise collapse to nothing
-        paragraph.minimumLineHeight = max(paragraph.minimumLineHeight, (lineFont.ascender - lineFont.descender + lineFont.leading).rounded(.up))
+        // Every line is the height its role gives it, whatever is in it (code or a hidden marker in a line of text would otherwise
+        // change it), and never less than its own font: a line whose characters are all hidden (`- [ ] ` with nothing after it)
+        // would otherwise collapse to nothing.
+        let fontHeight = (lineFont.ascender - lineFont.descender + lineFont.leading).rounded(.up)
+        paragraph.minimumLineHeight = max(typography.lineHeight(role), fontHeight)
+        paragraph.maximumLineHeight = paragraph.minimumLineHeight
         // a hidden tab still advances to the next tab stop, whatever its font size: where indentation is made of tabs,
         // tabs stop advancing (the paragraph is indented by its head indent instead)
         if let hidden = line.hiddenPrefix, hidden.length > 0, (storage.string as NSString).substring(with: hidden).contains("\t") {
@@ -170,7 +173,7 @@ import AppKit
         case .boldItalic: traits(.boldFontMask); traits(.italicFontMask)
         case .strike: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: inline.content)
         case .highlight: storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: inline.content)
-        case .code: storage.addAttributes([.font: mono, .backgroundColor: NSColor.quaternaryLabelColor], range: inline.content)
+        case .code: storage.addAttributes([.font: typography.nsFont(.code), .backgroundColor: NSColor.quaternaryLabelColor], range: inline.content)
         case .wikiLink(let target, let heading):
             if let url = WikiLinkURL.make(target: target, heading: heading) { storage.addAttribute(.link, value: url, range: inline.content) }
         case .link(let href):
@@ -199,13 +202,6 @@ import AppKit
 
     private func textRange(of line: PreviewLine, _ whole: NSRange) -> NSRange {
         NSRange(location: line.textStart, length: max(NSMaxRange(whole) - line.textStart, 0))
-    }
-
-    private func headingFont(_ level: Int) -> NSFont {
-        if let f = headingFonts[level] { return f }
-        let f = NSFontManager.shared.convert(NSFont.preferredFont(forTextStyle: headingStyles[min(max(level, 1), 6) - 1]), toHaveTrait: .boldFontMask)
-        headingFonts[level] = f
-        return f
     }
 
     /// Web and mail links open as they are. Anything else is a path to a note or file in the vault, followed like a wiki link.

@@ -4,6 +4,7 @@ import SwiftUI
 /// The second column: the notes of the open folder, tag or search. Its header is `ListHeader`, in the window's top strip.
 struct NoteListView: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
 
     var body: some View {
         @Bindable var store = store
@@ -37,11 +38,12 @@ struct NoteListView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
                         .labelStyle(.titleAndIcon)
+                        .font(typography.font(.listTitle))
                     HStack(spacing: 6) {
                         Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
                         if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
                     }
-                    .font(.caption)
+                    .font(typography.font(.listDetail))
                     .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,7 +82,7 @@ struct ListHeader: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: store.sidebarSymbol)
+                    Image(systemName: store.sidebarSymbol).fontWeight(.regular)   // the name is semibold, its icon is not
                     Text(store.sidebarTitle).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                 }

@@ -10,7 +10,8 @@ final class PreviewDecoration: NSObject {
 
     let kind: Kind
     let indent: CGFloat      // for list items: the item's own indentation, before its bullet
-    init(_ kind: Kind, indent: CGFloat = 0) { self.kind = kind; self.indent = indent }
+    let typography: Typography   // the sizes of what is drawn follow the text's
+    init(_ kind: Kind, indent: CGFloat = 0, typography: Typography) { self.kind = kind; self.indent = indent; self.typography = typography }
 }
 
 /// A paragraph's layout fragment, drawing its `PreviewDecoration` around the text TextKit lays out.
@@ -29,6 +30,14 @@ final class PreviewFragment: NSTextLayoutFragment {
     /// First text line, relative to the fragment.
     private var firstLine: CGRect { textLineFragments.first?.typographicBounds ?? CGRect(x: 0, y: 0, width: 0, height: 20) }
 
+    /// Where the middle of a bullet or checkbox goes, relative to the fragment: level with the middle of the text's lower-case
+    /// letters. The line is taller than its text (see `Typography.lineHeight`) and the text sits at its bottom, so the middle of the
+    /// line is too high.
+    private var markerMidY: CGFloat {
+        guard let line = textLineFragments.first, let d = decoration else { return firstLine.midY }
+        return line.typographicBounds.minY + line.glyphOrigin.y - d.typography.size(.body) * 0.35
+    }
+
     /// TextKit 2 trims a fragment's frame to its text, so the frame does not start at the container's left edge. This is
     /// how far that edge is to the left of the fragment's own origin.
     private var leftEdge: CGFloat { -layoutFragmentFrame.minX }
@@ -36,8 +45,8 @@ final class PreviewFragment: NSTextLayoutFragment {
     /// The checkbox's hit area, relative to the fragment.
     var checkboxRect: CGRect? {
         guard let d = decoration, case .task = d.kind else { return nil }
-        let line = firstLine, side: CGFloat = 16
-        return CGRect(x: leftEdge + container.padding + d.indent, y: line.minY + (line.height - side) / 2, width: side, height: side)
+        let side = d.typography.checkboxSide
+        return CGRect(x: leftEdge + container.padding + d.indent, y: markerMidY - side / 2, width: side, height: side)
     }
 
     override var renderingSurfaceBounds: CGRect {
@@ -63,13 +72,13 @@ final class PreviewFragment: NSTextLayoutFragment {
         switch decoration.kind {
         case .bullet:
             NSColor.labelColor.setFill()
-            let d: CGFloat = 5
-            NSBezierPath(ovalIn: CGRect(x: left + padding + decoration.indent + 4, y: point.y + line.midY - d / 2, width: d, height: d)).fill()
+            let d = decoration.typography.bulletDiameter
+            NSBezierPath(ovalIn: CGRect(x: left + padding + decoration.indent + (decoration.typography.listColumn - d) / 2, y: point.y + markerMidY - d / 2, width: d, height: d)).fill()
         case .task(let checked):
             if let rect = checkboxRect {
                 let name = checked ? "checkmark.circle.fill" : "circle"
                 let palette: [NSColor] = checked ? [.white, .controlAccentColor] : [.secondaryLabelColor]
-                let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular).applying(.init(paletteColors: palette))
+                let config = NSImage.SymbolConfiguration(pointSize: decoration.typography.checkboxSymbol, weight: .regular).applying(.init(paletteColors: palette))
                 NSImage(systemSymbolName: name, accessibilityDescription: checked ? "Checked" : "Unchecked")?
                     .withSymbolConfiguration(config)?
                     .draw(in: rect.offsetBy(dx: point.x, dy: point.y), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
@@ -77,7 +86,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .quote(let depth):
             NSColor.tertiaryLabelColor.setFill()
             for level in 0..<depth {
-                NSBezierPath(roundedRect: CGRect(x: left + padding + CGFloat(level) * LivePreviewStyler.quoteStep + 2, y: point.y, width: 3, height: height),
+                NSBezierPath(roundedRect: CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: height),
                              xRadius: 1.5, yRadius: 1.5).fill()
             }
         case .rule:

@@ -8,6 +8,7 @@ struct AppShell: View {
 
     static let sidebarWidths: ClosedRange<Double> = 200...360
 
+    @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.sidebarWidth) private var sidebarWidth = 230.0
 
@@ -30,6 +31,7 @@ struct AppShell: View {
         .background(TrafficLights())
         .overlay(alignment: .topLeading) { SidebarToggle(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
         .overlay { if store.isSearchPresented { SearchOverlay() } }
+        .environment(\.typography, Typography(base: CGFloat(baseSize)))
     }
 }
 

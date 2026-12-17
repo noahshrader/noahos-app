@@ -14,13 +14,11 @@ struct NoteDetailView: View {
 
 private struct EditorScreen: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
     @Bindable var editor: NoteEditor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            EditorTextView(editor: editor)      // the same text view for every note
-        }
+        EditorTextView(editor: editor, header: AnyView(header))      // the same text view for every note
         .overlay {
             switch editor.status {
             case .loading:
@@ -63,37 +61,86 @@ private struct EditorScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.title2.bold()).lineLimit(2)
-            if !folder.isEmpty { Text(folder).font(.caption).foregroundStyle(.secondary) }
+            Text(title).font(typography.font(.noteTitle)).lineLimit(2)
             if case .readOnly(let why) = editor.status {
-                Label(why, systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+                Label(why, systemImage: "lock").font(typography.font(.listDetail)).foregroundStyle(.secondary)
             } else if editor.changedOnDisk {
                 Label("This note changed on disk. Saving will ask which version to keep.", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(typography.font(.listDetail)).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 25)   // in line with the text, which is inset by the text view and its line padding
         .padding(.top, 8)
+        .environment(\.typography, typography)   // the text view hosts this on its own, outside the window's environment
         .textSelection(.enabled)
     }
 
     private var title: String { editor.url.deletingPathExtension().lastPathComponent }
-    private var folder: String { (editor.noteID as NSString).deletingLastPathComponent }
 }
 
-/// The Format menu, at the trailing end of the window's top strip while a note is open.
-struct FormatButton: View {
+/// The right column's header: the formatting controls, in line with the note's text, and at the far right the right sidebar's button.
+struct DetailToolbar: View {
+    /// The icons' own padding, so that their glyphs (not their boxes) start where the text does.
+    private static let glyphInset = (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2
+    /// Where the note's text starts: the text view's inset and its line padding.
+    private static let textInset: CGFloat = 25
+
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let editor = store.editor {
-            Menu { FormatMenu(editor: editor) } label: { HeaderIcon(systemImage: "textformat") }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Format text")
-                .disabled(editor.status != .ready)
+        HStack(spacing: 0) {
+            if let editor = store.editor { FormatBar(editor: editor) }
+            Spacer(minLength: 12)
+            // the right sidebar is not built yet: this is where it will be opened from
+            HeaderIconButton(title: "Right Sidebar", systemImage: "sidebar.right", help: "Show or hide the right sidebar") {}
         }
+        .padding(.leading, Self.textInset - Self.glyphInset)
+        .padding(.trailing, 14)
+        .frame(height: WindowLayout.topStripHeight)
+    }
+}
+
+/// A row of the formatting controls: the same actions as the Format menu, for the text at the caret.
+private struct FormatBar: View {
+    let editor: NoteEditor
+
+    var body: some View {
+        let f = editor.format
+        HStack(spacing: 4) {
+            toggle("Bold", "bold", f.bold) { $0.toggle(.bold) }
+            toggle("Italic", "italic", f.italic) { $0.toggle(.italic) }
+            toggle("Strikethrough", "strikethrough", f.strike) { $0.toggle(.strike) }
+            toggle("Code", "chevron.left.forwardslash.chevron.right", f.code) { $0.toggle(.code) }
+            button("Link", "link") { $0.insertLink() }
+            separator
+            Menu {
+                Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.toggle(.body) }))
+                HeadingLevelItems(editor: editor)
+            } label: { HeaderIcon(systemImage: "textformat.size", isOn: f.heading != nil) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .help("Heading")
+            separator
+            toggle("Bulleted List", "list.bullet", f.bullet) { $0.toggle(.bullet) }
+            toggle("Numbered List", "list.number", f.ordered) { $0.toggle(.numbered) }
+            toggle("Checklist", "checklist", f.task) { $0.toggle(.task) }
+            toggle("Quote", "text.quote", f.quote) { $0.toggle(.quote) }
+            toggle("Code Block", "curlybraces", f.codeBlock) { $0.toggleCodeBlock() }
+        }
+        .disabled(editor.status != .ready)
+    }
+
+    private var separator: some View { Divider().frame(height: 16).padding(.horizontal, 4) }
+
+    private func toggle(_ title: String, _ symbol: String, _ isOn: Bool, _ action: @escaping (NoteEditor) -> Void) -> some View {
+        Button { action(editor) } label: { HeaderIcon(systemImage: symbol, isOn: isOn) }
+            .buttonStyle(.plain)
+            .help(title)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func button(_ title: String, _ symbol: String, _ action: @escaping (NoteEditor) -> Void) -> some View {
+        toggle(title, symbol, false, action)
     }
 }

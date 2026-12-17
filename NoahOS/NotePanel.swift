@@ -7,6 +7,7 @@ struct NotePanel: View {
     static let listWidths: ClosedRange<Double> = 240...420
 
     @AppStorage(WindowLayout.noteListWidth) private var listWidth = 300.0
+    private var listColumnWidth: CGFloat { listWidth.clamped(to: Self.listWidths) }
 
     /// How far the hairline fades out over, at the top and bottom, so that it never meets the window's own edge line.
     private static let edgeFade: CGFloat = 10
@@ -14,17 +15,24 @@ struct NotePanel: View {
     var body: some View {
         HStack(spacing: 0) {
             NoteListView()   // runs up behind the header, and keeps its first note clear of it
-                .frame(width: listWidth.clamped(to: Self.listWidths))
+                .frame(width: listColumnWidth)
             Rectangle().fill(.separator).frame(width: 1)
                 .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
-            NoteDetailView()
-                .padding(.top, WindowLayout.topStripHeight)   // below the headers, which are overlays
+            NoteDetailView()   // runs up behind the header too, and starts below it
                 .frame(maxWidth: .infinity)
         }
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Self.cornerRadius))   // what scrolls past the bottom corner
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: Self.cornerRadius))   // what scrolls past the corners
         .background {
             UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: Self.cornerRadius)
                 .fill(Surface.panel)
+        }
+        .overlay(alignment: .top) {
+            // What scrolls up under the top strip, in both columns, blurs and fades into the panel, the way it does in ChatGPT.
+            TopStripBlur()
+                .overlay { LinearGradient(colors: [Surface.panel, Surface.panel.opacity(0)], startPoint: .top, endPoint: .bottom) }
+                .frame(height: WindowLayout.topStripHeight)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius))   // overlays are not clipped with the panel
+                .allowsHitTesting(false)
         }
         .overlay {
             // The hairline along the panel's leading edge, round both corners and down the side, drawn over the content.
@@ -38,23 +46,16 @@ struct NotePanel: View {
                 }
                 .allowsHitTesting(false)
         }
-        .overlay(alignment: .top) {
-            // What scrolls up under the top strip fades out into the panel, the way a header does in ChatGPT.
-            LinearGradient(colors: [Surface.panel, Surface.panel.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: WindowLayout.topStripHeight)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius))
-                .allowsHitTesting(false)
-        }
-        .overlay(alignment: .topTrailing) {
-            FormatButton()
-                .padding(.trailing, 14)
-                .frame(height: WindowLayout.topStripHeight)
+        .overlay(alignment: .topLeading) {
+            // The right column's header, over the note: from where its column starts (the list and the divider before it).
+            DetailToolbar()
+                .padding(.leading, listColumnWidth + 1)
         }
         .overlay(alignment: .topLeading) {
             // In the window's top strip, over the list. An overlay, because the system draws a band over scroll views that
             // reach up under the toolbar, and it would hide a header laid out as part of the list.
             ListHeader()
-                .frame(width: listWidth.clamped(to: Self.listWidths))
+                .frame(width: listColumnWidth)
         }
     }
 }
