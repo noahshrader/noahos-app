@@ -1,0 +1,129 @@
+import Foundation
+
+// Everything in Core is plain Foundation, never writes to the vault, and is `nonisolated` so it can run
+// off the main actor (the app target defaults to MainActor isolation).
+
+nonisolated struct NoteRecord: Identifiable, Hashable, Sendable {
+    let id: String          // path relative to the vault root, exactly as on disk
+    let title: String       // file name without ".md"
+    let folder: String      // relative directory, "" for the vault root
+    let modified: Date
+    let created: Date
+    let byteCount: Int
+    let tags: [String]
+    let contentSkipped: Bool // iCloud placeholder: not read while indexing so nothing gets downloaded in bulk
+}
+
+nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
+    let id: String          // relative path
+    let name: String
+    var children: [FolderNode]?   // nil for a leaf, which is what OutlineGroup wants
+    var count: Int                // notes in this folder and below
+}
+
+nonisolated struct TagCount: Identifiable, Hashable, Sendable {
+    var id: String { name }
+    let name: String
+    let count: Int
+}
+
+nonisolated struct VaultIndex: Sendable {
+    var notes: [NoteRecord] = []
+    var notesByID: [String: NoteRecord] = [:]
+    var folders: [FolderNode] = []
+    var tags: [TagCount] = []
+    /// normalized relative path -> actual relative path, for every non-Markdown file
+    var attachmentPaths: [String: String] = [:]
+    /// normalized file name -> actual relative paths
+    var attachmentsByName: [String: [String]] = [:]
+    /// lowercased extensions of every non-Markdown file in the vault (used to tell `![[photo.png]]` from `![[Plan v1.2]]`)
+    var attachmentExtensions: Set<String> = []
+    var skippedContentCount = 0
+    var indexSeconds: Double = 0
+
+    static let empty = VaultIndex()
+}
+
+/// The one ordering used for folder names, tags and titles: Finder-style natural order ("Note 2" before "Note 10").
+nonisolated func naturalOrder(_ a: String, _ b: String) -> Bool { a.localizedStandardCompare(b) == .orderedAscending }
+
+nonisolated enum PathKey {
+    /// Case-insensitive, Unicode-normalized key. File names on disk can be decomposed (NFD) while links are typed composed (NFC).
+    static func normalize(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+}
+
+nonisolated enum VaultIndexer {
+    private static let datalessFlag: UInt32 = 0x4000_0000 // SF_DATALESS
+
+    static func isDataless(_ url: URL) -> Bool {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return false }
+        return st.st_flags & datalessFlag != 0
+    }
+
+    /// Read-only scan. Skips dot-directories and dot-files. `previous` lets unchanged notes (same size and modified date)
+    /// reuse their tags instead of being read again. If `isCancelled` turns true the partial result must be discarded.
+    static func build(root: URL, previous: VaultIndex? = nil, isCancelled: () -> Bool = { false }) -> VaultIndex {
+        let start = Date()
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
+        var index = VaultIndex()
+        var folderCounts: [String: Int] = [:]
+        var tagCounts: [String: Int] = [:]
+
+        // `enumerator(atPath:)` yields paths relative to the root exactly as stored on disk, so no prefix arithmetic on URLs
+        // (which breaks when the root is reached through a symlink such as /var -> /private/var).
+        guard let walker = FileManager.default.enumerator(atPath: root.path) else { return index }
+        while let rel = walker.nextObject() as? String {
+            if isCancelled() { return index }
+            let name = (rel as NSString).lastPathComponent
+            if name.hasPrefix(".") { walker.skipDescendants(); continue }   // .obsidian, .git, .trash, .DS_Store
+            let url = root.appendingPathComponent(rel)
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            let parts = rel.split(separator: "/").map(String.init)
+            if url.pathExtension.lowercased() == "md" {
+                let skipped = isDataless(url)
+                let modified = values.contentModificationDate ?? .distantPast
+                let byteCount = values.fileSize ?? 0
+                var tags: [String] = []
+                if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount {
+                    tags = old.tags
+                } else if !skipped, let data = try? Data(contentsOf: url) {
+                    tags = TagParser.tags(in: String(decoding: data, as: UTF8.self))
+                }
+                if skipped { index.skippedContentCount += 1 }
+                let record = NoteRecord(
+                    id: rel, title: String(name.dropLast(3)), folder: parts.dropLast().joined(separator: "/"),
+                    modified: modified, created: values.creationDate ?? modified,
+                    byteCount: byteCount, tags: tags, contentSkipped: skipped)
+                index.notes.append(record)
+                index.notesByID[rel] = record
+                var path = ""
+                for dir in parts.dropLast() { path = path.isEmpty ? dir : path + "/" + dir; folderCounts[path, default: 0] += 1 }
+                for t in tags { tagCounts[t, default: 0] += 1 }
+            } else {
+                index.attachmentPaths[PathKey.normalize(rel)] = rel
+                index.attachmentsByName[PathKey.normalize(name), default: []].append(rel)
+                index.attachmentExtensions.insert(url.pathExtension.lowercased())
+            }
+        }
+        index.folders = folderTree(counts: folderCounts)
+        index.tags = tagCounts.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
+        index.indexSeconds = Date().timeIntervalSince(start)
+        return index
+    }
+
+    /// Folder tree from per-folder recursive note counts. Folders with no notes below them do not appear.
+    static func folderTree(counts: [String: Int]) -> [FolderNode] {
+        var childrenOf: [String: [String]] = [:]
+        for path in counts.keys {
+            let parent = path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : ""
+            childrenOf[parent, default: []].append(path)
+        }
+        func node(_ path: String) -> FolderNode {
+            let kids = (childrenOf[path] ?? []).map(node).sorted { naturalOrder($0.name, $1.name) }
+            return FolderNode(id: path, name: path.split(separator: "/").last.map(String.init) ?? path,
+                              children: kids.isEmpty ? nil : kids, count: counts[path] ?? 0)
+        }
+        return (childrenOf[""] ?? []).map(node).sorted { naturalOrder($0.name, $1.name) }
+    }
+}
