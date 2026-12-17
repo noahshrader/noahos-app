@@ -78,7 +78,7 @@ struct TaskRow: View {
         _title = State(initialValue: reminder.title)
     }
 
-    private static let handleWidth: CGFloat = 16
+    static let handleWidth: CGFloat = 16
 
     private var isSaving: Bool { tasks.savingIDs.contains(reminder.id) }
 
@@ -110,7 +110,7 @@ struct TaskRow: View {
         }
         .onHover { isHovered = $0 }
         .overlay(alignment: .top) {
-            if isDropTarget { Capsule().fill(.tint).frame(height: 2).padding(.leading, Self.handleWidth + typography.checkboxSide) }   // where it will land
+            if isDropTarget { TaskDropLine().padding(.leading, Self.handleWidth) }   // the row is wider than the column by its handle's room
         }
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first else { return false }
@@ -195,5 +195,15 @@ extension TimeOfDay {
     /// "9:30 AM", or as the person's region writes a time.
     var formatted: String {
         (Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()).formatted(date: .omitted, time: .shortened)
+    }
+}
+
+/// The line that shows where a dragged reminder will land: above a row, or under the last one of a section. It starts where the
+/// titles' checkboxes end, measured from the left of the column's text.
+struct TaskDropLine: View {
+    @Environment(\.typography) private var typography
+
+    var body: some View {
+        Capsule().fill(.tint).frame(height: 2).padding(.leading, typography.checkboxSide)
     }
 }

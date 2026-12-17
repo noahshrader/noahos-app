@@ -20,17 +20,31 @@ struct RightSidebarView: View {
     }
 }
 
-/// The column's header, in the window's top strip: its name, and to the left of the button that closes the column, one that
-/// brings the reminders up to date (they also update by themselves). Laid over the panel by `NotePanel`, above the blur that
-/// the strip puts over what scrolls under it.
+/// What the column shows, one at a time, chosen by the icons at the left of its header.
+enum RightSidebarTab: CaseIterable {
+    case tasks
+
+    var title: String { switch self { case .tasks: "Tasks" } }
+    var symbol: String { switch self { case .tasks: "checkmark.circle" } }
+}
+
+/// The column's header, in the window's top strip: a tab for each thing it shows, and to the left of the button that closes the
+/// column, one that brings the reminders up to date (they also update by themselves). Laid over the panel by `NotePanel`, above
+/// the blur that the strip puts over what scrolls under it.
 struct RightSidebarHeader: View {
     @Environment(TasksModel.self) private var tasks
+    /// The only tab so far; a tab becomes a button that chooses it once there are more.
+    private let selected = RightSidebarTab.tasks
 
     var body: some View {
         HStack(spacing: 0) {
-            Text("Tasks")
-                .font(WindowLayout.headerTitleFont)
-                .padding(.horizontal, 12)
+            ForEach(RightSidebarTab.allCases, id: \.self) { tab in
+                let isSelected = tab == selected
+                HeaderIcon(systemImage: tab.symbol, isOn: isSelected)
+                    .help(tab.title)
+                    .accessibilityLabel(tab.title)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
             Spacer(minLength: 0)
             if tasks.access == .granted {
                 Button { Task { await tasks.refresh() } } label: {
@@ -43,7 +57,7 @@ struct RightSidebarHeader: View {
                 .padding(.trailing, HeaderIcon.boxSide + 4)   // the button that closes the column is over this corner
             }
         }
-        .padding(.leading, RightSidebarView.contentInset - 12)
+        .padding(.leading, RightSidebarView.contentInset - (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2)   // the first icon's glyph is where the text starts
         .padding(.trailing, DetailToolbar.trailingInset)
         .frame(height: WindowLayout.topStripHeight)
     }
@@ -73,6 +87,8 @@ private struct TaskSectionView: View {
 
     @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
+    /// The parts of the section that take a drop at its end that the pointer is over.
+    @State private var endTargets: Set<String> = []
 
     private var isPastDue: Bool { section.kind == .pastDue }
 
@@ -85,6 +101,7 @@ private struct TaskSectionView: View {
             }
             .padding(.bottom, 2)
             .accessibilityAddTraits(.isHeader)
+            .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets))
 
             let draft = tasks.draft?.sectionID == section.id ? tasks.draft : nil
             ForEach(section.reminders) { reminder in
@@ -97,12 +114,29 @@ private struct TaskSectionView: View {
                 .frame(height: typography.taskSectionSpacing)
                 .contentShape(Rectangle())
                 .onTapGesture { tasks.beginDraft(in: section) }
+                .overlay(alignment: .top) { if !endTargets.isEmpty { TaskDropLine() } }
                 .accessibilityHidden(true)
+                .modifier(DropsAtEnd(section: section, part: "room", targets: $endTargets))
         }
-        .dropDestination(for: String.self) { ids, _ in   // the heading, or the room under the last reminder: the end of the section
+    }
+}
+
+/// A place that takes a dropped reminder at the end of a section: its heading, and the room under its last reminder, which are
+/// one drop. `targets` tells which of them the pointer is over (the line that shows the drop is under the last reminder, or under
+/// the heading of a section that has none).
+private struct DropsAtEnd: ViewModifier {
+    let section: ReminderSection
+    let part: String
+    @Binding var targets: Set<String>
+    @Environment(TasksModel.self) private var tasks
+
+    func body(content: Content) -> some View {
+        content.dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first else { return false }
             tasks.drop(id, in: section.id)
             return true
+        } isTargeted: { isTargeted in
+            if isTargeted { targets.insert(part) } else { targets.remove(part) }
         }
     }
 }
