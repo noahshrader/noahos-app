@@ -123,6 +123,20 @@ extension VaultStore {
             await undo()
             check("undo restores the line", tv.string == original)
 
+            // a checklist starts on an empty line, keeps a normal line height with nothing after the marker, and comes off again
+            let blank = ns.range(of: "\n\n").location + 1
+            caret(blank)
+            undoable { editor.toggle(.task) }
+            check("Checklist on an empty line writes the marker there", (tv.string as NSString).substring(from: blank).hasPrefix("- [ ] \n") && tv.selectedRange() == NSRange(location: blank + 6, length: 0))
+            if let layout = tv.textLayoutManager, let content = tv.textContentStorage,
+               let at = content.location(content.documentRange.location, offsetBy: blank) {
+                layout.ensureLayout(for: layout.documentRange)
+                let height = layout.textLayoutFragment(for: at)?.layoutFragmentFrame.height ?? 0
+                check("the empty item keeps a normal line height (\(Int(height)) pt)", height >= 14)
+            }
+            undoable { editor.toggle(.task) }
+            check("Checklist again takes it off", tv.string == original)
+
             // cost
             let big = NSTextStorage(string: String(repeating: original, count: 300_000 / original.utf16.count + 1))
             let styler = LivePreviewStyler()

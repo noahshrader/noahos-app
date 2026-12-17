@@ -99,11 +99,13 @@ import AppKit
         let paragraph = NSMutableParagraphStyle()
         var decoration: PreviewDecoration?
 
+        var lineFont = body
         switch line.kind {
         case .paragraph:
             break
         case .heading(let level):
-            storage.addAttribute(.font, value: headingFont(level), range: whole)
+            lineFont = headingFont(level)
+            storage.addAttribute(.font, value: lineFont, range: whole)
             paragraph.paragraphSpacingBefore = level <= 2 ? 10 : 6
             marker(line.marker, revealed: revealed, in: storage)
         case .quote(let depth):
@@ -130,6 +132,7 @@ import AppKit
             hide(line.hiddenPrefix, in: storage)
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: number)
         case .fence, .code:
+            lineFont = mono
             storage.addAttributes([.font: mono, .foregroundColor: line.kind == .fence ? NSColor.secondaryLabelColor : NSColor.labelColor], range: whole)
             paragraph.firstLineHeadIndent = 4; paragraph.headIndent = 4
             decoration = PreviewDecoration(.codeBlock)
@@ -138,8 +141,11 @@ import AppKit
             else { hide(line.range, in: storage); decoration = PreviewDecoration(.rule) }
             paragraph.minimumLineHeight = body.pointSize * 1.6
         case .frontmatter:
+            lineFont = small
             storage.addAttributes([.font: small, .foregroundColor: NSColor.secondaryLabelColor], range: whole)
         }
+        // a line whose characters are all hidden (`- [ ] ` with nothing after it) would otherwise collapse to nothing
+        paragraph.minimumLineHeight = max(paragraph.minimumLineHeight, (lineFont.ascender - lineFont.descender + lineFont.leading).rounded(.up))
         // a hidden tab still advances to the next tab stop, whatever its font size: where indentation is made of tabs,
         // tabs stop advancing (the paragraph is indented by its head indent instead)
         if let hidden = line.hiddenPrefix, hidden.length > 0, (storage.string as NSString).substring(with: hidden).contains("\t") {

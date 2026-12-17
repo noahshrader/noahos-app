@@ -49,11 +49,12 @@ nonisolated enum Formatting {
 
     enum Prefix: Equatable, Sendable { case bullet, numbered, task, quote, heading(Int), body }
 
-    /// Applies a list/checkbox/heading prefix to every non-blank line the selection touches, or removes it when they all
-    /// already have it. Returns nil when there is nothing to change.
+    /// Applies a list/checkbox/heading prefix to every line the selection touches, or removes it when they all already
+    /// have it. Blank lines between the lines of a multi-line selection are left alone; a lone blank line (a caret on an
+    /// empty line) is where the prefix starts. Returns nil when there is nothing to change.
     static func toggle(_ prefix: Prefix, in text: String, selection sel: NSRange) -> TextEdit? {
         let block = LineBlock(text, sel)
-        let live = block.lines.indices.filter { !block.lines[$0].isBlank }
+        let live = block.lines.count == 1 ? [0] : block.lines.indices.filter { !block.lines[$0].isBlank }
         guard !live.isEmpty else { return nil }
         let allSet = live.allSatisfy { block.lines[$0].has(prefix) }
         var newLines = block.lines.map(\.raw)

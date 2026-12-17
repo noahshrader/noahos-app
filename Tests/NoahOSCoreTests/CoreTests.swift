@@ -269,7 +269,19 @@ import CryptoKit
         #expect(run(Formatting.toggle(.heading(2), in: "title", selection: c), on: "title") == "## title")
         #expect(run(Formatting.toggle(.heading(1), in: "## title", selection: c), on: "## title") == "# title")
         #expect(run(Formatting.toggle(.heading(2), in: "## title", selection: c), on: "## title") == "title")
-        #expect(Formatting.toggle(.heading(1), in: "", selection: NSRange(location: 0, length: 0)) == nil)
+    }
+
+    @Test func prefixesStartOnAnEmptyLineAndComeOff() {
+        let caret = NSRange(location: 0, length: 0)
+        let box = Formatting.toggle(.task, in: "", selection: caret)
+        #expect(box?.applied(to: "") == "- [ ] ")
+        #expect(box?.selection == NSRange(location: 6, length: 0))
+        // the marker alone is a checklist item: toggling again takes it off
+        #expect(run(Formatting.toggle(.task, in: "- [ ] ", selection: NSRange(location: 6, length: 0)), on: "- [ ] ") == "")
+        #expect(run(Formatting.toggle(.bullet, in: "a\n\nb", selection: NSRange(location: 2, length: 0)), on: "a\n\nb") == "a\n- \nb")
+        #expect(run(Formatting.toggle(.heading(2), in: "", selection: caret), on: "") == "## ")
+        // blank lines inside a multi-line selection are still skipped
+        #expect(run(Formatting.toggle(.bullet, in: "a\n\nb", selection: NSRange(location: 0, length: 4)), on: "a\n\nb") == "- a\n\n- b")
     }
 
     @Test func editsAreMinimalAndCaretFollows() {
