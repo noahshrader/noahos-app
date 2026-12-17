@@ -129,3 +129,23 @@ Known issues and not yet hand-tested:
 - Still to hand-test: IME composition, VoiceOver, paste, and typing feel.
 - Not done: concealing Markdown markers (optional spike), pinned notes, custom folder order, search, wikilink following (Phase 3).
 - Editing the live Obsidian vault is out of scope. Use a scratch copy such as `~/Documents/NoahOS-TestVault`.
+
+## Status after Phase 3 (2026-12-16)
+
+Phase 3 (everyday workflow) is built in the `NoahOS` repo, branch `phase-3-workflow`, not yet committed.
+
+- Search: in memory, no database. Note texts are folded (case, accents, width) once when indexed and a query is a byte search over about 13 MB; 8 to 95 ms per query on the 2,125-note vault in a debug build. Every word must match the title or the text; title matches come first.
+- Links: `[[path]]`, `[[name]]`, with heading and alias, with or without `.md`; same-folder then shallowest path wins and a tie is reported as ambiguous, never guessed. Links in frontmatter properties and table cells (`\|`) count; code does not. Backlinks come from the index. Following a link scrolls to its heading; a missing target offers to create the note where the link points.
+- App state (pins, sort per folder, daily note settings) is `<vault>/.noahos/state.json`: plain JSON beside the notes, skipped by the indexer, tolerant of missing keys, and never overwritten if it cannot be read.
+- Operations never overwrite: new notes take "Name 2" if the name is taken; rename refuses an existing name and recovers from a failed case-only rename; trash goes to the system Trash.
+- Rename and links: the file is renamed first, then only the target part of each link that resolved to it is rewritten (aliases, headings and all other bytes untouched), each with a hash-checked save. A note that changed meanwhile, or is read-only, is skipped and listed. The pin moves with the note.
+- Daily note: from the vault's template, in a folder with the current year (`{yyyy}`), opened if it already exists.
+- Independent review found and we fixed: links in properties and table cells not following a rename, a stranded file after a failed case-only rename, a state file that was replaced by defaults when only unreadable, an endless "create note" prompt for `[[Folder/Note]]`, search cancellation not reaching the scan, a spurious "(my edits)" copy when renaming during an autosave, stale index at rename time, daily-note date read twice, a hidden note whose first read failed staying unsearchable.
+- Verified: 74 unit tests (including the real-vault integration tests); the editing scenario (18 checks) and a new workflow scenario (33 checks) pass in the real sandboxed app; Debug and Release builds compile.
+
+Known gaps and not yet hand-tested:
+
+- Folders cannot be renamed or moved; only notes. `[text](Note.md)` links are not followed or rewritten. Empty folders are not shown (a new folder starts with an "Untitled" note). Notes that are still iCloud placeholders are not searched or checked for links; rename says so.
+- Renaming the open note reopens it, so caret position and undo history are lost.
+- Whether a plain click follows a link in the editable text view needs a hand test; ⌘↩ (Open Link) is the guaranteed path. Also to hand-test: the rename and new-folder prompts, the focus after New Note, shortcuts against the system menus, IME, VoiceOver, paste.
+- Phase 3.5 (live-preview editor) is planned in the main plan and not started.

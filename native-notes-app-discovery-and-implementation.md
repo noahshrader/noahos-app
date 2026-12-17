@@ -15,6 +15,7 @@ What this changes:
 - Moving existing notes in is a **separate, explicit, one-time import** from a copy, never a live link. Do not modify or move the Obsidian vault.
 - App-owned state (pins, sort, folder order) is the app's own, not Notebook Navigator's format.
 - What stays: Markdown files as source of truth, no implicit rewriting, byte-exact round trips, conflict detection, and notes arriving from the import must still survive untouched (frontmatter, wikilinks, odd formatting).
+- **Editor direction (added 2026-12-16): one live-preview mode, like Obsidian's Live Preview.** Notes are Markdown files, but the editor shows rendered formatting (headings, bold, lists, checkboxes, links, quotes, code), not raw syntax. There is no source mode, no code view and no separate reading view. Typing Markdown triggers formatting (`## ` becomes a heading 2), and a native toolbar applies the same formatting to a selection or the current line (Apple Notes style). Scheduled as Phase 3.5, after the everyday workflow; Phase 2's styled-source editor is the interim.
 - Open decisions: how wikilinks and frontmatter conventions are kept (default: keep reading them, since imported notes use them, without requiring Obsidian semantics); where app-owned metadata lives; whether Granola or other tools keep writing notes.
 
 ## 1. Product direction
@@ -152,7 +153,7 @@ This is a starting hypothesis, not a complete specification.
 - **UI:** one SwiftUI multiplatform target. macOS first using `NavigationSplitView` and native controls, adopting the newest OS design system (Liquid Glass) through standard components only (see rule 7); selectively bridge to AppKit/UIKit for mature text editing behavior. The editor text view is a system text view with system text styles and colors, not a themed surface.
 - **Vault access (`VaultStore`):** takes a folder URL. **For now the vault is a plain folder the user picks** (optionally inside iCloud Drive for Apple's own sync), reached with a security-scoped bookmark; no iCloud capability and no paid developer account needed. Moving to the app's own iCloud ubiquity container is a later, optional storage location (needs the paid Apple Developer Program, about $99 a year) that only changes the folder URL and entitlements. Enumerates Markdown and attachment paths, with safe coordinated reads/writes (which also pull down evicted iCloud files) and FSEvents change detection on macOS. App-owned state (pins, sort, folder order) lives inside the vault folder so it moves with it.
 - **Index (`NoteIndex`):** initially an in-memory index of paths, title, dates, tags, frontmatter summary, backlinks and searchable text; rebuildable from vault files. No SQLite/SwiftData until profiling proves a need.
-- **Editor:** exact Markdown source retained as the authoritative buffer; rendered/styled editing projected on top of source text. Evaluate TextKit 2 and mature existing editors rather than promising a full editor implementation upfront.
+- **Editor:** exact Markdown source retained as the authoritative buffer; rendered/styled editing projected on top of source text. The end state is a single live-preview editor (no source or reading mode, see Phase 3.5): syntax characters are hidden or dimmed when the caret is elsewhere and shown while the caret is inside that element, but they always remain in the buffer. Evaluate TextKit 2 and mature existing editors rather than promising a full editor implementation upfront.
 - **App preferences:** small, independent settings store for UI choices and app-owned note state. Notebook Navigator configuration is a design reference only; the app neither reads nor writes it.
 - **Sync:** no app server or custom synchronization engine; iCloud Documents through the app's own container. iCloud behavior is explored and verified before mobile commitments.
 
@@ -226,6 +227,28 @@ Each phase should result in working software and a concise record of decisions a
 - Refine layout, interactions and polish against real usage, still within system components. Custom visuals only for a documented gap.
 
 **Acceptance:** the app can support normal daily note-taking and finding notes without returning to Obsidian for core tasks; known links and attachments keep working; file integrity remains covered by regression tests.
+
+### Phase 3.5 — Live-preview editor
+
+**Goal:** Replace the styled-source editor with a single live-preview editor that behaves like Obsidian's Live Preview and looks rendered, not like Markdown. This is planned, **not started**, and it follows Phase 3.
+
+**Product rules**
+- **One mode only.** No source view, no code view, no reading view, no mode toggle. Everything is edited in place in the rendered view.
+- **Render the formatting, not the syntax.** Headings show as headings, bold as bold, bullets and numbered lists as lists, `- [ ]` as a clickable checkbox, `[[Note|Alias]]` as the alias text, `> ` as a quote, inline code and fenced code as monospaced text. Syntax characters (`##`, `**`, `[[ ]]`, backticks) are hidden while the caret is elsewhere and revealed while the caret is inside that element, as in Obsidian.
+- **Typing triggers formatting.** `## ` at the start of a line makes a heading 2 (levels 1 to 6), `- `, `* `, `1. `, `- [ ] `, `> `, ` ``` ` and `---` start their blocks, and `**text**`, `*text*`, `` `text` `` and `~~text~~` format as the closing marker is typed. Return continues or ends lists; backspace at the start of a block removes its formatting; undo reverses a trigger in one step.
+- **Native formatting toolbar.** A system toolbar control (a `Format` menu or popover in the Apple Notes style, built from standard toolbar items, menus and toggles, no custom controls) applies bold, italic, strikethrough, inline code, link, and block styles (body, H1 to H6, bullet, numbered, checklist, quote, code block). It acts on the selection, or on the whole line or block when nothing is selected, and shows the current state at the caret. The Format menu and its shortcuts from Phase 2 stay and share the same code.
+- Frontmatter appears as a collapsed Properties block, not rendered Markdown. Tables, callouts, Mermaid and inline HTML may stay as styled source at first, in line with the Phase 0B list of rendering compromises. Embedded images render inline.
+
+**Safety rules (unchanged from section 3, and they still win over looks)**
+- The buffer is always the exact Markdown source. Rendering is display only: attributes, hidden-syntax styling and block layout are projected on top of the text, never written back as a model that is serialized.
+- Opening, scrolling, moving the caret and switching notes never change a byte. A toolbar action or typing trigger changes only the characters it adds or removes (for example inserting `## `), producing a small, readable diff. Existing `*` versus `-` bullets, tab indentation and line endings are kept.
+- If a construct cannot be displayed safely, show it as source rather than hide it.
+
+**Spike first (time-boxed, before building)**
+- Choose the technique for hiding syntax on a TextKit 2 text view without altering the stored text: for example per-paragraph display substitution through `NSTextContentStorageDelegate`, custom `NSTextLayoutFragment`s, or collapsing marker glyphs through attributes. Prove caret movement, selection, copy and paste (copy must yield the Markdown source), find, undo, IME composition and VoiceOver with hidden markers, and measure a 300K-character note.
+- **Exit:** a chosen technique with measured results, or a documented reason to fall back (for example keep markers visible but dimmed). Do not start the full build until the spike passes.
+
+**Acceptance:** with no source mode available, everyday writing never requires seeing raw Markdown; unedited notes still round-trip byte-identically (the Phase 2 regression suite plus new cases for each trigger and toolbar action, including no-op selections, nested lists and notes with odd syntax); typing triggers and toolbar actions produce only the expected small diffs; undo, redo, IME, VoiceOver and copy-as-Markdown work; long notes stay responsive; the toolbar uses only system components.
 
 ### Phase 4 — Selective NoahOS and Notebook Navigator parity
 
