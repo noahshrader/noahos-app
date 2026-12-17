@@ -1,10 +1,17 @@
 import SwiftUI
 
 @main struct NoahOSApp: App {
-    @State private var store = VaultStore()
+    @State private var store: VaultStore
     @State private var tasks = TasksModel.makeDefault()
+    @State private var granola: GranolaModel
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
+
+    init() {
+        let store = VaultStore()
+        _store = State(initialValue: store)
+        _granola = State(initialValue: GranolaModel.makeDefault(store: store))
+    }
 
     private var canEdit: Bool { store.editor?.status == .ready }
 
@@ -13,6 +20,9 @@ import SwiftUI
             ContentView()
                 .environment(store)
                 .environment(tasks)
+                .environment(granola)
+                .task { granola.vaultOpened() }
+                .onChange(of: store.vaultURL) { granola.vaultOpened() }
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
@@ -68,6 +78,12 @@ import SwiftUI
                 FormatMenu(editor: store.editor, shortcuts: true)
                     .disabled(!canEdit)
             }
+        }
+
+        Settings {
+            SettingsView()
+                .environment(store)
+                .environment(granola)
         }
     }
 }
