@@ -53,8 +53,8 @@ import AppKit
         hiddenLines = model.hiddenLines(folded: folded)
         guard let edited else { apply(to: Set(model.lines.indices), in: storage); return }
         var dirty = Set(head..<(model.lines.count - tail))
-        // lines that were folded away or brought back, and headings that gained or lost their chevron
-        let oldLooks = foldLooks(of: old, hidden: oldHidden, folded: oldFolded), newLooks = foldLooks(of: model, hidden: hiddenLines, folded: folded)
+        // lines that were folded away or brought back, headings that gained or lost their chevron, and code blocks whose box changed
+        let oldLooks = blockLooks(of: old, hidden: oldHidden, folded: oldFolded), newLooks = blockLooks(of: model, hidden: hiddenLines, folded: folded)
         for i in model.lines.indices {
             guard let o = (i < head ? i : (i >= model.lines.count - tail ? i - delta : nil)) else { continue }
             if oldLooks[o] != newLooks[i] { dirty.insert(i) }
@@ -69,14 +69,18 @@ import AppKit
     }
 
     /// What a line shows of the folds. Lines with equal looks need no styling again.
-    private enum FoldLook: Equatable {
+    private enum BlockLook: Equatable {
         case folded                                                     // folded away
         case heading(key: String, canFold: Bool, isFolded: Bool)        // its chevron
+        case code(opens: Bool, closes: Bool, hidesFences: Bool)         // its place in a code block's box
     }
 
-    private func foldLooks(of model: LivePreviewModel, hidden: Set<Int>, folded: Set<String>) -> [Int: FoldLook] {
-        var looks = Dictionary(uniqueKeysWithValues: hidden.map { ($0, FoldLook.folded) })
+    private func blockLooks(of model: LivePreviewModel, hidden: Set<Int>, folded: Set<String>) -> [Int: BlockLook] {
+        var looks = Dictionary(uniqueKeysWithValues: hidden.map { ($0, BlockLook.folded) })
         for h in model.headings { looks[h.line] = .heading(key: h.key, canFold: h.hasContent, isFolded: folded.contains(h.key)) }
+        for b in model.codeBlocks {
+            for i in b.opener...b.last where looks[i] == nil { looks[i] = .code(opens: i == b.opener, closes: i == b.last, hidesFences: b.hidesFences) }
+        }
         return looks
     }
 
@@ -166,10 +170,9 @@ import AppKit
         let whole = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
         guard whole.length > 0 else { return }
 
-        if hiddenLines.contains(index) {   // folded away: no text, no height, nothing drawn
-            let collapsed = NSMutableParagraphStyle()
-            collapsed.minimumLineHeight = 0.01; collapsed.maximumLineHeight = 0.01
-            storage.setAttributes([.font: hiddenFont, .foregroundColor: NSColor.clear, .paragraphStyle: collapsed], range: whole)
+        if hiddenLines.contains(index) { collapse(whole, toHeight: 0.01, in: storage); return }   // folded away: no height, nothing drawn
+        if model.isHiddenFence(index) {   // a code fence: not its text but the padding of the box, which it is the top or the bottom of
+            collapse(whole, toHeight: typography.codeBlockPadding + typography.codeBlockMargin, decoration: PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography), in: storage)
             return
         }
 
@@ -219,7 +222,7 @@ import AppKit
             lineFont = typography.nsFont(role)
             storage.addAttributes([.font: lineFont, .foregroundColor: line.kind == .fence ? NSColor.secondaryLabelColor : NSColor.labelColor], range: whole)
             paragraph.firstLineHeadIndent = 4; paragraph.headIndent = 4
-            decoration = PreviewDecoration(.codeBlock, typography: typography)
+            decoration = PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography)
         case .rule:
             hide(line.hiddenPrefix, in: storage)
             decoration = PreviewDecoration(.rule, typography: typography)
@@ -279,6 +282,25 @@ import AppKit
     }
 
     // MARK: Helpers
+
+    /// A line with no text showing, as tall as `height`.
+    private func collapse(_ range: NSRange, toHeight height: CGFloat, decoration: PreviewDecoration? = nil, in storage: NSTextStorage) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = height; paragraph.maximumLineHeight = height
+        storage.setAttributes([.font: hiddenFont, .foregroundColor: NSColor.clear, .paragraphStyle: paragraph], range: range)
+        if let decoration { storage.addAttribute(PreviewDecoration.key, value: decoration, range: range) }
+    }
+
+    /// Where line `index` is in its code block's box. With the fences hidden, their lines are the box's padding and its margin.
+    private func codeShape(of index: Int) -> CodeBlockShape {
+        guard let block = model.codeBlock(containing: index) else { return CodeBlockShape() }
+        var shape = CodeBlockShape(roundsTop: index == block.opener, roundsBottom: index == block.last)
+        if block.hidesFences {
+            if index == block.opener { shape.gapTop = typography.codeBlockMargin }
+            if index == block.last { shape.gapBottom = typography.codeBlockMargin }
+        }
+        return shape
+    }
 
     private func hide(_ range: NSRange?, in storage: NSTextStorage) {
         guard let range, range.length > 0 else { return }

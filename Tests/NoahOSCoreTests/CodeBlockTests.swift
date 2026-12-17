@@ -1,0 +1,75 @@
+import Testing
+import Foundation
+@testable import NoahOSCore
+
+@Suite struct CodeBlockEditingTests {
+    private func apply(_ edit: TextEdit?, to text: String) -> String? { edit.map { ($0.applied(to: text)) } }
+
+    @Test func fencesOfAClosedBlockWithCodeAreHidden() {
+        let m = LivePreviewModel.parse("a\n```\ncode\n```\nb")
+        #expect(m.isHiddenFence(1) && m.isHiddenFence(3) && !m.isHiddenFence(0) && !m.isHiddenFence(2))
+        #expect(m.codeBlock(containing: 2) == CodeBlock(opener: 1, closer: 3, last: 3))
+        #expect(m.codeBlock(containing: 4) == nil)
+    }
+
+    @Test func fencesStayShownWhenThereIsNoCodeOrNoEnd() {
+        #expect(!LivePreviewModel.parse("```\n```").isHiddenFence(0))
+        #expect(!LivePreviewModel.parse("```\ncode").isHiddenFence(0))
+        #expect(!LivePreviewModel.parse("```asdf").isHiddenFence(0))
+    }
+
+    @Test func aCaretNeverRestsOnAHiddenFence() {
+        let text = "a\n```\ncode\n```\nb"            // lines start at 0, 2, 6, 11, 15
+        let m = LivePreviewModel.parse(text)
+        #expect(m.restingCaret(2, from: 1) == 6)       // down onto the opening fence: into the code
+        #expect(m.restingCaret(5, from: 6) == 1)       // up onto it: to the end of the line above
+        #expect(m.restingCaret(11, from: 10) == 15)    // down onto the closing fence: out to the line below
+        #expect(m.restingCaret(11, from: 15) == 10)    // up onto it: into the code, at its end
+        let atEnd = LivePreviewModel.parse("```\ncode\n```")
+        #expect(atEnd.restingCaret(9, from: 8) == 8)   // nothing below: stays in the code
+    }
+
+    @Test func returnInsideACodeBlockIsAnOrdinaryNewline() {
+        #expect(Formatting.returnKey(in: "```\ncode\n\n```", caret: 9) == nil)       // an empty last line: a blank line in the code is allowed
+        #expect(Formatting.returnKey(in: "```\n\n```", caret: 4) == nil)
+        #expect(Formatting.returnKey(in: "```\ncode\n```", caret: 8) == nil)
+    }
+
+    @Test func downFromTheLastLineOfACodeBlockMakesALineBelow() {
+        let text = "```\ncode\n```"
+        let edit = LivePreviewModel.parse(text).lineBelowCodeBlock(from: 8)
+        #expect(apply(edit, to: text) == "```\ncode\n```\n" && edit?.selection == NSRange(location: 13, length: 0))
+        #expect(LivePreviewModel.parse(text).lineBelowCodeBlock(from: 6) != nil)                // anywhere on the last line
+        #expect(LivePreviewModel.parse("```\ncode\nmore\n```").lineBelowCodeBlock(from: 6) == nil)   // not the last line
+        #expect(LivePreviewModel.parse(text).lineBelowCodeBlock(from: 6, onLastVisualLine: false) == nil)
+        #expect(LivePreviewModel.parse(text).lineBelowCodeBlock(from: 6, atEndOfLine: true) == nil)
+        let before = "```\ncode\n```\nafter"
+        #expect(apply(LivePreviewModel.parse(before).lineBelowCodeBlock(from: 8), to: before) == "```\ncode\n```\n\nafter")
+        #expect(LivePreviewModel.parse("```\ncode\n```\n\nafter").lineBelowCodeBlock(from: 8) == nil)   // an empty line is there already
+    }
+
+    @Test func returnAfterTypingTheOpeningFenceClosesTheBlock() {
+        let edit = Formatting.returnKey(in: "text\n```", caret: 8)
+        #expect(apply(edit, to: "text\n```") == "text\n```\n\n```" && edit?.selection == NSRange(location: 9, length: 0))
+        #expect(apply(Formatting.returnKey(in: "```swift", caret: 8), to: "```swift") == "```swift\n\n```")
+        #expect(Formatting.returnKey(in: "```\nalready code", caret: 3) == nil)     // a block with something in it is left alone
+    }
+
+    @Test func returnInCodeDoesNotContinueAList() {
+        #expect(Formatting.returnKey(in: "```\n- not a list\n```", caret: 16) == nil)
+    }
+
+    @Test func backspaceAtTheStartOfACodeBlockTurnsItBackIntoText() {
+        let text = "```\ncode\nmore\n```"
+        let edit = LivePreviewModel.parse(text).backspace(at: 4, in: text)
+        #expect(apply(edit, to: text) == "code\nmore")
+    }
+
+    @Test func theLineBreaksBesideAHiddenFenceAreNotDeleted() {
+        let text = "a\n```\ncode\n```\nb"
+        let m = LivePreviewModel.parse(text)
+        #expect(apply(m.backspace(at: 15, in: text), to: text) == text)                  // start of "b": the fence is not deleted
+        #expect(m.backspace(at: 15, in: text)?.selection == NSRange(location: 10, length: 0))
+        #expect(apply(m.deleteForward(at: 1, in: text), to: text) == text)               // end of "a": the fence is not joined to it
+    }
+}

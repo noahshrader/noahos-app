@@ -121,11 +121,33 @@ nonisolated struct FoldableHeading: Equatable, Sendable {
     let hasContent: Bool
 }
 
+/// A fenced code block: the lines from its opening fence to its closing one (or, if it never closes, to the end of the note).
+nonisolated struct CodeBlock: Equatable, Sendable {
+    let opener: Int
+    let closer: Int?
+    /// The block's last line: its closing fence, or the last line of the note.
+    let last: Int
+
+    /// A closed block with code in it shows as a box with no fences: they take up padding, not text. A block without code,
+    /// or one that never closes, shows its fences as written, so the person can see what they typed and finish it.
+    var hidesFences: Bool { closer.map { $0 - opener >= 2 } ?? false }
+}
+
 nonisolated struct LivePreviewModel: Sendable {
     let lines: [PreviewLine]
     let headings: [FoldableHeading]
+    let codeBlocks: [CodeBlock]
 
-    init(lines: [PreviewLine], headings: [FoldableHeading]) { self.lines = lines; self.headings = headings }
+    init(lines: [PreviewLine], headings: [FoldableHeading]) {
+        self.lines = lines; self.headings = headings
+        var blocks: [CodeBlock] = []
+        var open: Int?
+        for (i, line) in lines.enumerated() where line.kind == .fence {
+            if let o = open { blocks.append(CodeBlock(opener: o, closer: i, last: i)); open = nil } else { open = i }
+        }
+        if let o = open { blocks.append(CodeBlock(opener: o, closer: nil, last: lines.count - 1)) }
+        codeBlocks = blocks
+    }
 
     /// The foldable heading on line `index` (`headings` are in line order).
     func heading(atLine index: Int) -> FoldableHeading? {
@@ -213,11 +235,14 @@ nonisolated struct LivePreviewModel: Sendable {
     /// press moving across nothing:
     /// - a hidden line prefix (`## `, `> `, a bullet's marker, a rule): arriving inside it lands at the start of the
     ///   line's text, and stepping left from there goes to the end of the previous line;
+    /// - a hidden code fence: the caret goes into the block or past it;
     /// - hidden emphasis or code markers: the two spots either side of a marker look the same, so the caret rests
     ///   outside the element, and a step across a marker goes on to the next visible character.
     func restingCaret(_ new: Int, from old: Int) -> Int {
         guard new >= 0, new <= (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return new }
-        let line = lines[lineIndex(at: new)]
+        let index = lineIndex(at: new)
+        if isHiddenFence(index) { return caretBeside(hiddenFence: index, forward: new >= old) }
+        let line = lines[index]
         if let hidden = line.hiddenPrefix, hidden.length > 0, NSLocationInRange(new, hidden) {
             if old == NSMaxRange(hidden) && new == NSMaxRange(hidden) - 1 && line.range.location > 0 { return line.range.location - 1 }
             return NSMaxRange(hidden)
@@ -242,19 +267,44 @@ nonisolated struct LivePreviewModel: Sendable {
         return caret
     }
 
-    /// The fenced block a line belongs to: the opening fence's line and the closing fence's (nil if it never closes).
-    func codeBlock(containing index: Int) -> (opener: Int, closer: Int?)? {
-        var open: Int?
-        for (i, line) in lines.enumerated() where line.kind == .fence {
-            if let o = open {
-                if (o...i).contains(index) { return (o, i) }
-                open = nil
-            } else {
-                open = i
-            }
+    /// The fenced block a line belongs to.
+    func codeBlock(containing index: Int) -> CodeBlock? {
+        var lo = 0, hi = codeBlocks.count
+        while lo < hi {   // the first block that starts after the line; the one before it is the only candidate
+            let mid = (lo + hi) / 2
+            if codeBlocks[mid].opener <= index { lo = mid + 1 } else { hi = mid }
         }
-        if let o = open, o <= index { return (o, nil) }
-        return nil
+        return lo > 0 && index <= codeBlocks[lo - 1].last ? codeBlocks[lo - 1] : nil
+    }
+
+    /// Down (or Right, at the very end of the line) from a code block's last line: the arrow makes a new line below the block and
+    /// goes on it, rather than on to whatever is there. Where the line below the block is already empty it goes there, and
+    /// where the caret is not on the last line of the code (or the block is not closed) the key moves the caret as it does anywhere.
+    /// `onLastVisualLine`: the caret is on the last of the lines the code line wraps to; Down from an earlier one moves within the line.
+    func lineBelowCodeBlock(from caret: Int, onLastVisualLine: Bool = true, atEndOfLine: Bool = false) -> TextEdit? {
+        let i = lineIndex(at: caret)
+        guard let block = codeBlock(containing: i), block.hidesFences, let closer = block.closer, i == closer - 1, onLastVisualLine,
+              !atEndOfLine || caret == NSMaxRange(lines[i].range) else { return nil }
+        if closer + 1 < lines.count, lines[closer + 1].range.length == 0 { return nil }   // an empty line is there to go to
+        let end = NSMaxRange(lines[closer].range)
+        return TextEdit(range: NSRange(location: end, length: 0), replacement: "\n", selection: NSRange(location: end + 1, length: 0))
+    }
+
+    /// A fence that is not shown (see `CodeBlock.hidesFences`).
+    func isHiddenFence(_ index: Int) -> Bool { lines[index].kind == .fence && codeBlock(containing: index)?.hidesFences == true }
+
+    /// Where a caret that was put on a hidden fence goes instead, in the direction it was going: into the block, or out of it
+    /// to the next line in that direction. A fence is not text the person can be at.
+    private func caretBeside(hiddenFence i: Int, forward: Bool) -> Int {
+        guard let block = codeBlock(containing: i) else { return lines[i].range.location }
+        func end(_ line: Int) -> Int { NSMaxRange(lines[line].range) }
+        if i == block.opener {
+            if forward { return lines[i + 1].range.location }                                // in
+            return i > 0 ? restingCaret(end(i - 1), from: end(i - 1) + 1) : lines[i + 1].range.location   // out, up
+        }
+        if !forward { return end(i - 1) }                                                    // in, from below
+        let next = i + 1
+        return next < lines.count ? restingCaret(lines[next].range.location, from: lines[next].range.location - 1) : end(i - 1)   // out, down
     }
 
     /// Backspace. Where it would delete something that is not there to see, it deletes what is shown instead: at the
@@ -262,7 +312,18 @@ nonisolated struct LivePreviewModel: Sendable {
     /// just after a styled span it deletes the span's last character, not half of its closing marker. Nil: an ordinary
     /// backspace.
     func backspace(at caret: Int, in text: String) -> TextEdit? {
-        let line = lines[lineIndex(at: caret)]
+        let index = lineIndex(at: caret)
+        let line = lines[index]
+        if caret == line.range.location {
+            // at the start of a code block's first line there is nothing before it to delete: the block turns back into text
+            if let block = codeBlock(containing: index), block.hidesFences, index == block.opener + 1 {
+                return Formatting.toggleCodeBlock(in: text, selection: NSRange(location: caret, length: 0))
+            }
+            // the closing fence before this line is not there to delete: the caret goes to the end of the code
+            if index >= 2, isHiddenFence(index - 1) {
+                return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
+            }
+        }
         if let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) {
             return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))
         }
@@ -273,7 +334,12 @@ nonisolated struct LivePreviewModel: Sendable {
     /// Forward delete, the same way: before a styled span it deletes the span's first character.
     func deleteForward(at caret: Int, in text: String) -> TextEdit? {
         guard caret < (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return nil }
-        return deletion(of: caret, line: lines[lineIndex(at: caret)], caret: caret, in: text)
+        let index = lineIndex(at: caret)
+        // the line break before a hidden fence is not there to delete: it would join the fence to this line and break the block
+        if caret == NSMaxRange(lines[index].range), index + 1 < lines.count, isHiddenFence(index + 1) {
+            return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: NSRange(location: caret, length: 0))
+        }
+        return deletion(of: caret, line: lines[index], caret: caret, in: text)
     }
 
     /// Deleting the character at `index` (a character is a whole emoji or accented letter, not a code unit) when that

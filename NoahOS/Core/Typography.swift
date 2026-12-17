@@ -58,6 +58,11 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The side of a checkbox, and the size of the symbol in it.
     var checkboxSide: CGFloat { (base * 1.07).rounded() }
     var checkboxSymbol: CGFloat { (base * 0.93).rounded() }
+    /// A code block's box: the room inside it above and below the code (taken by the hidden fences' lines), the room outside
+    /// it, and how round its corners are.
+    var codeBlockPadding: CGFloat { (base * 0.53).rounded() }
+    var codeBlockMargin: CGFloat { (base * 0.4).rounded() }
+    var codeBlockRadius: CGFloat { (base * 0.4).rounded() }
     /// The chevron that folds a heading: its hit area and its symbol.
     var chevronSide: CGFloat { (base * 0.93).rounded() }
     var chevronSymbol: CGFloat { (base * 0.8).rounded() }

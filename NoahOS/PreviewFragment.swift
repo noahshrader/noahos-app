@@ -3,9 +3,16 @@ import AppKit
 /// What a line needs drawn that text attributes cannot do: the bullet or checkbox that stands in for a hidden list
 /// marker, a quote's bar, a rule, a code block's background. Carried as an attribute on the line's text and drawn by
 /// `PreviewFragment`.
+/// Where a line is in its code block's box: which corners are round, and how much of the line's own height is outside the box
+/// (the margin that sets the box apart from the text above and below it).
+struct CodeBlockShape: Equatable {
+    var roundsTop = false, roundsBottom = false
+    var gapTop: CGFloat = 0, gapBottom: CGFloat = 0
+}
+
 final class PreviewDecoration: NSObject {
     enum Kind {
-        case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock
+        case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock(CodeBlockShape)
         /// A heading with something under it, which a chevron in the margin folds away. `key` is `FoldableHeading.key`.
         case heading(level: Int, key: String, isFolded: Bool)
     }
@@ -91,10 +98,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         let line = firstLine
         let left = point.x + leftEdge           // the container's left edge, in the drawing context
 
-        if case .codeBlock = decoration.kind {
-            NSColor.quaternaryLabelColor.withAlphaComponent(0.12).setFill()
-            CGRect(x: left + padding - 4, y: point.y, width: width - 2 * padding + 8, height: height).fill()
-        }
+        if case .codeBlock(let shape) = decoration.kind { drawBox(shape, left: left, padding: padding, width: width, top: point.y, height: height, in: context) }
         super.draw(at: point, in: context)
 
         switch decoration.kind {
@@ -134,5 +138,21 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .codeBlock:
             break
         }
+    }
+
+    /// This line's part of its code block's box: one rounded rectangle across the block, clipped to the line, so that the corners
+    /// are only round where the block starts and ends.
+    private func drawBox(_ shape: CodeBlockShape, left: CGFloat, padding: CGFloat, width: CGFloat, top: CGFloat, height: CGFloat, in context: CGContext) {
+        guard let radius = decoration?.typography.codeBlockRadius else { return }
+        let rows = CGRect(x: left + padding - 4, y: top + shape.gapTop, width: width - 2 * padding + 8, height: height - shape.gapTop - shape.gapBottom)
+        // the box is the whole block's; an edge that is not the block's end is left to the line beyond, outside the clip
+        var shown = rows
+        if !shape.roundsTop { shown.origin.y -= 2 * radius; shown.size.height += 2 * radius }
+        if !shape.roundsBottom { shown.size.height += 2 * radius }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: rows)
+        NSColor.labelColor.withAlphaComponent(0.05).setFill()
+        NSBezierPath(roundedRect: shown, xRadius: radius, yRadius: radius).fill()
     }
 }

@@ -116,6 +116,36 @@ nonisolated enum Formatting {
 
     // MARK: Code block, link, list indentation
 
+    // MARK: Title, code block, return key
+
+    /// Return at the end of the note's title: a new empty line at the top of the note, below its properties if it has any,
+    /// with the caret on it. Nil for a note with no text, which already has an empty line to type on.
+    static func lineBelowTitle(in text: String) -> TextEdit? {
+        let ns = text as NSString
+        guard ns.length > 0 else { return nil }
+        guard let front = MarkdownBlocks.scan(text).frontmatter else {
+            return TextEdit(range: NSRange(location: 0, length: 0), replacement: "\n", selection: NSRange(location: 0, length: 0))
+        }
+        let end = NSMaxRange(front)
+        if end >= ns.length {   // the properties are the whole note: the new line follows them
+            return TextEdit(range: NSRange(location: ns.length, length: 0), replacement: "\n\n", selection: NSRange(location: ns.length + 2, length: 0))
+        }
+        return TextEdit(range: NSRange(location: end + 1, length: 0), replacement: "\n", selection: NSRange(location: end + 1, length: 0))
+    }
+
+    /// Return in a code block. On the opening fence of a block that has nothing in it yet (the person has just typed
+    /// the three backticks) it closes the block and puts the caret inside. Anywhere else in a code block it is an ordinary
+    /// newline (code has blank lines too); the way out of a block is the arrow keys, see `LivePreviewModel.lineBelowCodeBlock`.
+    private static func codeBlockReturn(_ block: CodeBlock, line i: Int, in model: LivePreviewModel, text ns: NSString, caret: Int) -> TextEdit? {
+        let line = model.lines[i]
+        if i == block.opener, block.closer == nil, caret == NSMaxRange(line.range),
+           model.lines[(i + 1)...].allSatisfy({ ns.substring(with: $0.range).trimmingCharacters(in: .whitespaces).isEmpty }) {
+            let rest = NSRange(location: caret, length: ns.length - caret)
+            return TextEdit(range: rest, replacement: "\n\n```", selection: NSRange(location: caret + 1, length: 0))
+        }
+        return nil
+    }
+
     /// Fences the lines the selection touches as a code block, or removes the fences when the selection is in one.
     static func toggleCodeBlock(in text: String, selection sel: NSRange) -> TextEdit? {
         let ns = text as NSString
@@ -191,6 +221,14 @@ nonisolated enum Formatting {
         let lineRange = Formatting.lineBounds(of: NSRange(location: caret, length: 0), in: ns)
         let line = Line(ns.substring(with: lineRange))
         let markerEnd = lineRange.location + (line.indent + line.markerText).utf16.count
+        let model = LivePreviewModel.parse(text)
+        let lineIndex = model.lineIndex(at: caret)
+        if let block = model.codeBlock(containing: lineIndex) { return codeBlockReturn(block, line: lineIndex, in: model, text: ns, caret: caret) }   // code is not a list: no marker to continue
+        if case .heading = line.kind, caret == markerEnd, !line.content.isEmpty {
+            // Return at the start of a heading pushes it down, `## ` and all, and leaves a blank line above (the caret is after the
+            // hidden `## `, and a newline there would leave the marker above and the text below it as plain text)
+            return TextEdit(range: NSRange(location: lineRange.location, length: 0), replacement: "\n", selection: NSRange(location: caret + 1, length: 0))
+        }
         guard !line.nextMarker.isEmpty, caret >= markerEnd else { return nil }   // plain and heading lines: default newline
         if line.content.trimmingCharacters(in: .whitespaces).isEmpty && caret == lineRange.location + line.raw.utf16.count {
             return TextEdit(range: NSRange(location: lineRange.location, length: line.raw.utf16.count), replacement: "",

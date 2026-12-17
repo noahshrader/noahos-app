@@ -235,6 +235,14 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(Formatting.toggle(.body, in: "plain", selection: sel(0)) == nil)
     }
 
+    @Test func returnAtTheStartOfAHeadingMovesItDown() {
+        let text = "## Title"
+        let edit = Formatting.returnKey(in: text, caret: 3)      // the caret rests after the hidden marker
+        #expect(apply(edit, to: text) == "\n## Title" && edit?.selection == sel(4))
+        #expect(Formatting.returnKey(in: text, caret: 5) == nil)  // inside the text: an ordinary newline
+        #expect(Formatting.returnKey(in: "## ", caret: 3) == nil)  // an empty heading too
+    }
+
     @Test func returnContinuesAQuote() {
         #expect(Formatting.returnKey(in: "> hi", caret: 4)?.replacement == "\n> ")
         #expect(apply(Formatting.returnKey(in: "> ", caret: 2), to: "> ") == "")        // an empty quote line ends it
