@@ -10,6 +10,14 @@ extension Typography {
         }
     }
 
+    /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
+    func checkboxImage(checked: Bool) -> NSImage? {
+        let palette: [NSColor] = checked ? [.white, .controlAccentColor] : [.secondaryLabelColor]
+        let config = NSImage.SymbolConfiguration(pointSize: checkboxSide, weight: .regular).applying(.init(paletteColors: palette))
+        return NSImage(systemSymbolName: checked ? "checkmark.circle.fill" : "circle", accessibilityDescription: checked ? "Checked" : "Unchecked")?
+            .withSymbolConfiguration(config)
+    }
+
     func font(_ role: Role) -> Font {
         switch role {
         case .code, .frontmatter: .system(size: size(role), design: .monospaced)

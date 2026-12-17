@@ -13,9 +13,7 @@ private struct TaskLine<Title: View, Trailing: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Button { toggle?() } label: {
-                Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: typography.checkboxSide))
-                    .foregroundStyle(isCompleted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                Image(nsImage: typography.checkboxImage(checked: isCompleted) ?? NSImage())
                     .frame(width: typography.checkboxSide, height: typography.lineHeight(.taskTitle))
                     .contentShape(Rectangle())
             }
@@ -40,12 +38,22 @@ private struct TaskTitleField: View {
 
     @Environment(\.typography) private var typography
 
+    /// A done reminder is grey and struck through, as a checked item is in a note. A text field cannot draw a strikethrough, so the
+    /// same words are drawn over it, laid out identically; the field stays under them to take the click, and shows itself, plain,
+    /// while the title is being edited.
+    private var showsDone: Bool { isCompleted && !focus.wrappedValue }
+
     var body: some View {
         TextField(placeholder, text: $text, axis: .vertical)
             .textFieldStyle(.plain)
             .font(typography.font(.taskTitle))
-            .strikethrough(isCompleted)
             .foregroundStyle(isCompleted ? Color.secondary : Color.primary)
+            .opacity(showsDone ? 0 : 1)
+            .overlay(alignment: .topLeading) {
+                if showsDone {
+                    Text(text).font(typography.font(.taskTitle)).strikethrough().foregroundStyle(.secondary).allowsHitTesting(false)
+                }
+            }
             .lineLimit(1...10)
             .focused(focus)
             .onSubmit(onSubmit)

@@ -144,12 +144,11 @@ final class PreviewFragment: NSTextLayoutFragment {
             NSBezierPath(ovalIn: CGRect(x: left + padding + decoration.indent + (decoration.typography.listColumn - d) / 2, y: point.y + markerMidY - d / 2, width: d, height: d)).fill()
         case .task(let checked):
             if let rect = checkboxRect {
-                let name = checked ? "checkmark.circle.fill" : "circle"
-                let palette: [NSColor] = checked ? [.white, .controlAccentColor] : [.secondaryLabelColor]
-                let config = NSImage.SymbolConfiguration(pointSize: decoration.typography.checkboxSymbol, weight: .regular).applying(.init(paletteColors: palette))
-                NSImage(systemSymbolName: name, accessibilityDescription: checked ? "Checked" : "Unchecked")?
-                    .withSymbolConfiguration(config)?
-                    .draw(in: rect.offsetBy(dx: point.x, dy: point.y), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                if let image = decoration.typography.checkboxImage(checked: checked) {
+                    let size = image.size   // the symbol's own proportions, centred in the hit area
+                    image.draw(in: CGRect(x: rect.midX - size.width / 2 + point.x, y: rect.midY - size.height / 2 + point.y, width: size.width, height: size.height),
+                               from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                }
             }
         case .embed(let look, let isSelected):
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }

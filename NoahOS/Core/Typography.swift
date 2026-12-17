@@ -60,9 +60,8 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The room added after an ordered item's number, to the space that is typed there, to match the gap after a bullet.
     var numberGap: CGFloat { (base * 0.27).rounded() }
     var quoteStep: CGFloat { (base * 0.93).rounded() }
-    /// The side of a checkbox, and the size of the symbol in it.
+    /// The side of a checkbox, and the point size of its symbol, in the editor and in the Tasks view alike.
     var checkboxSide: CGFloat { (base * 1.07).rounded() }
-    var checkboxSymbol: CGFloat { (base * 0.93).rounded() }
     /// A code block's box: the room inside it above and below the code (taken by the hidden fences' lines), the room outside
     /// it, and how round its corners are.
     var codeBlockPadding: CGFloat { (base * 0.53).rounded() }
