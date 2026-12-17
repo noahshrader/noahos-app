@@ -156,7 +156,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .table(let look, let isSelected):
             if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .quote(let depth):
-            NSColor.tertiaryLabelColor.setFill()
+            NSColor.controlAccentColor.setFill()
             for level in 0..<depth {
                 NSBezierPath(roundedRect: CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: height),
                              xRadius: 1.5, yRadius: 1.5).fill()
