@@ -23,6 +23,7 @@ struct FormatMenu: View {
             item("Checklist", f.task, key: "l", [.command, .shift]) { $0.toggle(.task) }
             item("Quote", f.quote, key: "'") { $0.toggle(.quote) }
             item("Code Block", f.codeBlock, key: "k", [.command, .shift]) { $0.toggleCodeBlock() }
+            Button("Table") { editor?.insertTable() }.shortcut("t", [.command, .option], if: shortcuts)
             Divider()
             Button("Mark as Checked") { editor?.toggleChecked() }.shortcut("u", [.command, .shift], if: shortcuts)
         }

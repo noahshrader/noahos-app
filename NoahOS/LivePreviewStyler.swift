@@ -26,6 +26,11 @@ import AppKit
     var embeds: EmbedSource?
     var columnWidth: CGFloat = 0
     var redraw: (() -> Void)?
+    /// Whether the text is a table's cell: only its inline elements are Markdown (see `LivePreviewModel.parse(cell:)`).
+    var isCell = false
+
+    /// The cell of a table that is being edited (the offset of the table's first character and the cell): it is drawn tinted.
+    private(set) var activeCell: (table: Int, cell: TableLook.Cell)?
 
     init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body) }
 
@@ -140,16 +145,26 @@ import AppKit
         apply(to: before.union(model.objectLines), in: storage)
     }
 
+    /// A cell is being edited, or no longer is: its table is drawn again.
+    func setActiveCell(_ new: (table: Int, cell: TableLook.Cell)?, in storage: NSTextStorage) {
+        let old = activeCell
+        activeCell = new
+        let starts = Set([old?.table, new?.table].compactMap { $0 })
+        apply(to: Set(model.tables.filter { starts.contains($0.range.location) }.map(\.lines.lowerBound)), in: storage)
+    }
+
     private func parsed(_ text: String) -> LivePreviewModel {
-        var model = LivePreviewModel.parse(text)
+        var model = isCell ? LivePreviewModel.parse(cell: text) : LivePreviewModel.parse(text)
         model.objectLines = objectLines(of: model)
         return model
     }
 
-    /// The lines that are shown as a file: only an embed, of a file the vault has or should have (not a note).
+    /// The lines that are shown as an object: a table, or only an embed of a file the vault has or should have (not a note).
     private func objectLines(of model: LivePreviewModel) -> Set<Int> {
-        guard let embeds, columnWidth > 0 else { return [] }
-        return Set(model.lines.indices.filter { i in model.lines[i].soleEmbed.map { embeds.locate($0.ref) != nil } ?? false })
+        guard columnWidth > 0 else { return [] }
+        var lines = Set(model.tables.flatMap { Array($0.lines) })
+        if let embeds { lines.formUnion(model.lines.indices.filter { i in model.lines[i].soleEmbed.map { embeds.locate($0.ref) != nil } ?? false }) }
+        return lines
     }
 
     /// The caret moved: a link it left hides its address and a link it reached shows it.
@@ -172,7 +187,10 @@ import AppKit
     private func apply(to lineIndexes: Set<Int>, in storage: NSTextStorage) {
         guard storage.length > 0 else { return }
         storage.beginEditing()
-        for i in lineIndexes.sorted() where i < model.lines.count { style(i, in: storage) }
+        // a table is drawn from its first line, whatever line of it changed
+        var all = lineIndexes
+        for i in lineIndexes { if let table = model.table(containingLine: i) { all.formUnion(table.lines) } }
+        for i in all.sorted() where i < model.lines.count { style(i, in: storage) }
         storage.endEditing()
     }
 
@@ -215,6 +233,11 @@ import AppKit
         if hiddenLines.contains(index) { collapse(whole, toHeight: 0.01, in: storage); return }   // folded away: no height, nothing drawn
         if model.isHiddenFence(index) {   // a code fence: not its text but the padding of the box, which it is the top or the bottom of
             collapse(whole, toHeight: typography.codeBlockPadding + typography.codeBlockMargin, decoration: PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography), in: storage)
+            return
+        }
+
+        if model.objectLines.contains(index), let table = model.table(containingLine: index) {
+            styleTable(table, line: index, whole: whole, selected: NSLocationInRange(selection.location, NSRange(location: table.range.location, length: table.range.length + 1)), in: storage)
             return
         }
 
@@ -355,6 +378,15 @@ import AppKit
         let look = EmbedLook.make(resolution, name: sole.ref.raw, root: embeds.root, askedWidth: sole.width, columnWidth: columnWidth,
                                   typography: typography) { [weak self] in self?.redraw?() }
         collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.embed(look, isSelected: selected), typography: typography), in: storage)
+    }
+
+    /// A table is drawn from its first line, which is as tall as the table; the lines under it have no height and show nothing. The
+    /// table is selected, with a ring round it, while the caret or a selection is in it.
+    private func styleTable(_ table: TableBlock, line index: Int, whole: NSRange, selected: Bool, in storage: NSTextStorage) {
+        guard index == table.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
+        let editing = activeCell.flatMap { $0.table == table.range.location ? $0.cell : nil }
+        let look = TableLook(table.table, width: columnWidth, typography: typography, activeCell: editing)
+        collapse(whole, toHeight: look.size.height + typography.tableGap, decoration: PreviewDecoration(.table(look, isSelected: selected && editing == nil), typography: typography), in: storage)
     }
 
     // MARK: Helpers

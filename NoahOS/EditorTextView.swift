@@ -1,6 +1,35 @@
 import SwiftUI
 import AppKit
 
+extension NSTextView {
+    /// Whether the caret is on the first and on the last of the lines its paragraph is laid out in (a long line wraps onto several).
+    func visualLine(of offset: Int) -> (isFirst: Bool, isLast: Bool) {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: offset),
+              let fragment = layout.textLayoutFragment(for: location), let first = fragment.textLineFragments.first,
+              let last = fragment.textLineFragments.last else { return (true, true) }
+        let inParagraph = offset - content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        return (inParagraph < NSMaxRange(first.characterRange) || first === last, inParagraph >= last.characterRange.location)
+    }
+}
+
+extension NSTextView {
+    /// Plain text with Markdown in it: nothing is rewritten as it is typed (quotes, dashes, links, spelling), and undo is on.
+    func configureForMarkdown() {
+        isRichText = false              // plain text in, plain text out
+        allowsUndo = true
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        isAutomaticTextCompletionEnabled = false
+        smartInsertDeleteEnabled = false
+        inlinePredictionType = .no
+    }
+}
+
 /// The text view. Its additions: a click on a task's checkbox toggles the task, and one on a heading's chevron folds the
 /// heading, instead of moving the caret; and a header (the
 /// note's title) that is part of the document, so that it scrolls away with the text.
@@ -17,6 +46,8 @@ final class EditorNSTextView: NSTextView {
     /// The width the text has, told whenever it changes: the room a picture embedded in the note has.
     var onColumnWidthChange: ((_ width: CGFloat) -> Void)?
     private var columnWidth: CGFloat = 0
+    /// Editing the text of a table's cells, in place.
+    let cells = TableCellEditing()
     /// The heading the pointer is over; its fragment draws its chevron while it is.
     let foldHover = FoldHover()
     /// The pointer left one heading and/or reached another (their keys), so they are to be drawn again.
@@ -61,6 +92,7 @@ final class EditorNSTextView: NSTextView {
         super.init(frame: frame, textContainer: textContainer)
         headerHost.view.autoresizingMask = [.width]
         addSubview(headerHost.view)
+        cells.host = self
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -73,6 +105,7 @@ final class EditorNSTextView: NSTextView {
         let inset = NSSize(width: textContainerInset.width, height: height + headerGap)
         if textContainerInset != inset { textContainerInset = inset }
         fillViewport()
+        cells.reposition()
         if let container = textContainer {
             let width = (container.size.width - 2 * container.lineFragmentPadding).rounded(.down)
             if width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
@@ -107,6 +140,7 @@ final class EditorNSTextView: NSTextView {
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
         if let key = chevronKey(at: event) { onToggleFold?(key); return }
         if event.clickCount == 2, let url = embeddedFile(at: event) { AttachmentOpener.open(url); return }   // the first click put the caret in its line
+        if isEditable, event.clickCount == 1, let hit = tableCell(at: event) { cells.edit(hit.cell, ofTableAt: hit.table, caret: .point(event.locationInWindow)); return }
         if isEditable, isBelowText(event) { window?.makeFirstResponder(self); onClickBelowText?(); return }
         let onEmbed = event.clickCount == 1 && embedFragment(at: event) != nil
         super.mouseDown(with: event)
@@ -177,6 +211,22 @@ final class EditorNSTextView: NSTextView {
         return rect.offsetBy(dx: frame.minX, dy: frame.minY).contains(p) ? fragment : nil
     }
 
+    /// The cell of a table under the pointer, and the offset of its table's first character.
+    private func tableCell(at event: NSEvent) -> (table: Int, cell: TableLook.Cell)? {
+        let p = point(for: event)
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let look = fragment.tableLook,
+              let box = fragment.tableRect, let content = textContentStorage else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        guard let cell = look.cell(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)) else { return nil }
+        return (content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), cell)
+    }
+
+    /// Edits `cell` of the table that has the character at `offset` in it or at its end.
+    func editCell(_ cell: TableLook.Cell, ofTableContaining offset: Int) {
+        guard let block = cells.tables()?.first(where: { NSLocationInRange(offset, $0.range) || offset == NSMaxRange($0.range) }) else { return }
+        cells.edit(cell, ofTableAt: block.range.location, caret: .end)
+    }
+
     /// The file whose picture or card is under the pointer.
     private func embeddedFile(at event: NSEvent) -> URL? { embedFragment(at: event)?.embedLook?.url }
 
@@ -222,22 +272,12 @@ struct EditorTextView: NSViewRepresentable {
         tv.onColumnWidthChange = { [weak coordinator = context.coordinator, weak tv] width in if let tv { coordinator?.columnWidthChanged(width, in: tv) } }
         context.coordinator.foldHover = tv.foldHover
         tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }
+        context.coordinator.editCells(of: tv)
         context.coordinator.observeEdits(of: tv)
-        tv.isRichText = false              // plain text in, plain text out
-        tv.allowsUndo = true
+        tv.configureForMarkdown()   // every automatic substitution rewrites what the user typed: Markdown source must stay exactly as typed
         tv.drawsBackground = false
         tv.usesFindBar = true
         tv.textContainerInset = NSSize(width: EditorNSTextView.textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
-        // Every automatic substitution rewrites what the user typed. Markdown source must stay exactly as typed.
-        tv.isAutomaticQuoteSubstitutionEnabled = false
-        tv.isAutomaticDashSubstitutionEnabled = false
-        tv.isAutomaticTextReplacementEnabled = false
-        tv.isAutomaticSpellingCorrectionEnabled = false
-        tv.isAutomaticLinkDetectionEnabled = false
-        tv.isAutomaticDataDetectionEnabled = false
-        tv.isAutomaticTextCompletionEnabled = false
-        tv.smartInsertDeleteEnabled = false
-        tv.inlinePredictionType = .no
         tv.setAccessibilityLabel("Note text")
         scroll.drawsBackground = false
         // the note runs up under the window's top strip (its gradient and blur), and starts below it
@@ -334,6 +374,20 @@ struct EditorTextView: NSViewRepresentable {
         private var embedsVersion = 0
         private var restylesEmbeds = false
 
+        /// What the editor of a table's cells needs of the note: its tables, a way to change its text, and the cell it is editing to be marked.
+        func editCells(of tv: EditorNSTextView) {
+            tv.cells.tables = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.tables } }
+            tv.cells.apply = { [weak self] edit in self?.editor.apply(edit) }
+            tv.cells.removeTable = { [weak self] start in
+                guard let self, !modelIsStale else { return }
+                editor.apply(styler.model.removal(ofObject: styler.model.lineIndex(at: start)))
+            }
+            tv.cells.activeCellChanged = { [weak self, weak tv] active in
+                guard let self, let storage = tv?.textStorage else { return }
+                styler.setActiveCell(active, in: storage)
+            }
+        }
+
         /// Shows the files the note embeds, from where the editor says they are; and again when the vault's files change.
         /// (A note that is being opened is styled when it is shown.)
         func useEmbeds(of editor: NoteEditor, in tv: NSTextView) {
@@ -387,6 +441,7 @@ struct EditorTextView: NSViewRepresentable {
         func use(_ typography: Typography, in tv: NSTextView) {
             guard styler.typography != typography else { return }
             styler.typography = typography
+            (tv as? EditorNSTextView)?.cells.typography = typography
             guard let storage = tv.textStorage else { return }
             styler.restyleAll(storage, selection: tv.selectedRange())
             refreshTypingAttributes(of: tv)
@@ -396,6 +451,7 @@ struct EditorTextView: NSViewRepresentable {
         func show(_ text: String, in scroll: NSScrollView, keepingPosition: Bool) {
             let tv = scroll.documentView as! NSTextView
             let origin = scroll.contentView.bounds.origin, selected = tv.selectedRange()
+            (tv as? EditorNSTextView)?.cells.close(undoable: false)   // the text is not the one it was in
             isLoading = true
             tv.string = text
             let caret = keepingPosition ? NSRange(location: min(selected.location, (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
@@ -441,6 +497,7 @@ struct EditorTextView: NSViewRepresentable {
             tv.window?.isDocumentEdited = true
             editor.textDidChange()
             selectionDidChange(tv)
+            (tv as? EditorNSTextView)?.cells.tablesDidChange()
         }
 
         // MARK: Caret
@@ -528,16 +585,6 @@ struct EditorTextView: NSViewRepresentable {
             return editor.follow(url)
         }
 
-        /// Whether the caret is on the first and on the last of the lines its paragraph is laid out in (a long line wraps onto several).
-        private func visualLine(of offset: Int, in tv: NSTextView) -> (isFirst: Bool, isLast: Bool) {
-            guard let layout = tv.textLayoutManager, let content = layout.textContentManager,
-                  let location = content.location(content.documentRange.location, offsetBy: offset),
-                  let fragment = layout.textLayoutFragment(for: location), let first = fragment.textLineFragments.first,
-                  let last = fragment.textLineFragments.last else { return (true, true) }
-            let inParagraph = offset - content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            return (inParagraph < NSMaxRange(first.characterRange) || first === last, inParagraph >= last.characterRange.location)
-        }
-
         /// Return continues lists, Backspace and Delete remove what the user sees (a line's hidden marker, a styled span's
         /// character) and never half a marker, Tab and Shift-Tab indent list items, Down and Right leave a code block by making
         /// a line below it, and Up, Left and Backspace at the very start of the text go on up to the title.
@@ -552,7 +599,7 @@ struct EditorTextView: NSViewRepresentable {
                 if sel == NSRange(location: 0, length: 0), !tv.hasMarkedText() { editor.backspaceIntoTitle(); return true }   // the first line is the title's
                 edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil
             case #selector(NSResponder.moveUp(_:)):
-                if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == 0, visualLine(of: sel.location, in: tv).isFirst { editor.focusTitle(); return true }
+                if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == 0, tv.visualLine(of: sel.location).isFirst { editor.focusTitle(); return true }
                 edit = nil
             case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveBackward(_:)):
                 if sel.length == 0, !modelIsStale, sel.location == styler.model.restingCaret(0, from: 1) { editor.focusTitle(); return true }
@@ -560,7 +607,7 @@ struct EditorTextView: NSViewRepresentable {
             case #selector(NSResponder.deleteForward(_:)):
                 edit = sel.length == 0 && !modelIsStale ? styler.model.deleteForward(at: sel.location, in: tv.string) : nil
             case #selector(NSResponder.moveDown(_:)):
-                edit = sel.length == 0 && !modelIsStale ? styler.model.lineBelowCodeBlock(from: sel.location, onLastVisualLine: visualLine(of: sel.location, in: tv).isLast) : nil
+                edit = sel.length == 0 && !modelIsStale ? styler.model.lineBelowCodeBlock(from: sel.location, onLastVisualLine: tv.visualLine(of: sel.location).isLast) : nil
             case #selector(NSResponder.moveRight(_:)):
                 edit = sel.length == 0 && !modelIsStale ? styler.model.lineBelowCodeBlock(from: sel.location, atEndOfLine: true) : nil
             case #selector(NSResponder.insertTab(_:)):

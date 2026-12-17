@@ -127,6 +127,7 @@ private struct FormatBar: View {
             toggle("Checklist", "checklist", f.task) { $0.toggle(.task) }
             toggle("Quote", "text.quote", f.quote) { $0.toggle(.quote) }
             toggle("Code Block", "curlybraces", f.codeBlock) { $0.toggleCodeBlock() }
+            button("Table", "tablecells") { $0.insertTable() }
         }
         .disabled(editor.status != .ready)
     }

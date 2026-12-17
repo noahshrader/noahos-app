@@ -17,6 +17,8 @@ final class PreviewDecoration: NSObject {
         case heading(level: Int, key: String, isFolded: Bool)
         /// A line that is only an embedded file: the file is drawn in the room the line leaves above its text.
         case embed(EmbedLook, isSelected: Bool)
+        /// The first line of a Markdown table: the table is drawn in the room the line leaves, and the lines under it are hidden.
+        case table(TableLook, isSelected: Bool)
     }
 
     static let key = NSAttributedString.Key("noahos.previewDecoration")
@@ -82,8 +84,25 @@ final class PreviewFragment: NSTextLayoutFragment {
 
     /// The embedded picture or card, relative to the fragment: at the top of it, above the line's text.
     var embedRect: CGRect? {
-        embedLook.map { CGRect(origin: CGPoint(x: leftEdge + container.padding, y: 0), size: $0.size) }
+        embedLook.map { CGRect(origin: objectOrigin, size: $0.size) }
     }
+
+    /// Where a picture, card or table is drawn, relative to the fragment: at the top of it, where the text starts.
+    private var objectOrigin: CGPoint { CGPoint(x: leftEdge + container.padding, y: 0) }
+
+    /// The table this fragment is the first line of, if it is.
+    var tableLook: TableLook? {
+        guard let d = decoration, case .table(let look, _) = d.kind else { return nil }
+        return look
+    }
+
+    /// The table, relative to the fragment.
+    var tableRect: CGRect? {
+        tableLook.map { CGRect(origin: objectOrigin, size: $0.size) }
+    }
+
+    /// What this fragment shows in the room above its text: a picture, a card or a table.
+    var objectRect: CGRect? { embedRect ?? tableRect }
 
     /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
     var chevronRect: CGRect? {
@@ -102,7 +121,7 @@ final class PreviewFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         let margin = EditorNSTextView.textInset   // the gutter, where the chevron is
         let bounds = super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
-        return embedRect.map(bounds.union) ?? bounds
+        return objectRect.map(bounds.union) ?? bounds
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -134,6 +153,8 @@ final class PreviewFragment: NSTextLayoutFragment {
             }
         case .embed(let look, let isSelected):
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
+        case .table(let look, let isSelected):
+            if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .quote(let depth):
             NSColor.tertiaryLabelColor.setFill()
             for level in 0..<depth {

@@ -151,11 +151,20 @@ import AppKit
     /// (`shouldChangeText`, the change, `didChangeText`) so the delegate, undo and the dirty flag all see it, deletions
     /// included. The selection afterwards is the edit's, unless `selection` says otherwise.
     func apply(_ edit: TextEdit, selection: NSRange? = nil) {
-        guard status == .ready, let tv = textView, tv.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        guard status == .ready, let tv = textView else { return }
+        apply(edit, selection: selection, in: tv)
+    }
+
+    private func apply(_ edit: TextEdit, selection: NSRange?, in tv: NSTextView) {
+        guard tv.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
         tv.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
         tv.didChangeText()
         tv.setSelectedRange(selection ?? edit.selection)
     }
+
+    /// The text view over a table's cell while one is edited. What the formatting controls do to inline text (bold, a link) they do
+    /// there; what is for lines (a heading, a list) they do not do.
+    private var cell: NSTextView? { (textView as? EditorNSTextView)?.cells.editingView }
 
     // MARK: Between the title and the text
 
@@ -194,17 +203,17 @@ import AppKit
     }
 
     func toggle(_ inline: Formatting.Inline) {
-        guard let tv = textView else { return }
-        apply(Formatting.toggle(inline, in: tv.string, selection: tv.selectedRange()))
+        guard let tv = cell ?? textView else { return }
+        apply(Formatting.toggle(inline, in: tv.string, selection: tv.selectedRange()), selection: nil, in: tv)
     }
 
     func toggle(_ prefix: Formatting.Prefix) {
-        guard let tv = textView, let edit = Formatting.toggle(prefix, in: tv.string, selection: tv.selectedRange()) else { return }
+        guard cell == nil, let tv = textView, let edit = Formatting.toggle(prefix, in: tv.string, selection: tv.selectedRange()) else { return }
         apply(edit)
     }
 
     func toggleChecked() {
-        guard let tv = textView, let edit = Formatting.toggleChecked(in: tv.string, selection: tv.selectedRange()) else { return }
+        guard cell == nil, let tv = textView, let edit = Formatting.toggleChecked(in: tv.string, selection: tv.selectedRange()) else { return }
         apply(edit)
     }
 
@@ -215,13 +224,21 @@ import AppKit
     }
 
     func toggleCodeBlock() {
-        guard let tv = textView, let edit = Formatting.toggleCodeBlock(in: tv.string, selection: tv.selectedRange()) else { return }
+        guard cell == nil, let tv = textView, let edit = Formatting.toggleCodeBlock(in: tv.string, selection: tv.selectedRange()) else { return }
         apply(edit)
     }
 
+    /// A table of two rows and two columns after the caret's line (the first of them is the header), with its first cell to write in.
+    func insertTable() {
+        guard cell == nil, let tv = textView else { return }
+        let edit = Formatting.insertingTable(rows: 2, columns: 2, in: tv.string, at: tv.selectedRange().location)
+        apply(edit)
+        (tv as? EditorNSTextView)?.editCell(.init(row: 0, column: 0), ofTableContaining: edit.selection.location)
+    }
+
     func insertLink() {
-        guard let tv = textView else { return }
-        apply(Formatting.link(in: tv.string, selection: tv.selectedRange()))
+        guard let tv = cell ?? textView else { return }
+        apply(Formatting.link(in: tv.string, selection: tv.selectedRange()), selection: nil, in: tv)
     }
 
     func setFormat(_ new: CaretFormat) { if new != format { format = new } }
