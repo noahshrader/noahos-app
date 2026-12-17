@@ -1,6 +1,4 @@
 import SwiftUI
-import QuickLookThumbnailing
-import UniformTypeIdentifiers
 
 struct NoteDetailView: View {
     @Environment(VaultStore.self) private var store
@@ -17,7 +15,6 @@ struct NoteDetailView: View {
 private struct EditorScreen: View {
     @Environment(VaultStore.self) private var store
     @Bindable var editor: NoteEditor
-    @AppStorage(WindowLayout.showInspector) private var showInspector = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,17 +31,6 @@ private struct EditorScreen: View {
                     .background(.background)
             case .ready, .readOnly:
                 EmptyView()
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu { FormatMenu(editor: editor) } label: { Label("Format", systemImage: "textformat") }
-                    .help("Format text")
-                    .disabled(editor.status != .ready)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "info.circle") }
-                    .help("Show backlinks and attachments")
             }
         }
         .task(id: store.selectedNote) { await editor.diskMayHaveChanged() }   // the index saw the file change
@@ -95,83 +81,19 @@ private struct EditorScreen: View {
     private var folder: String { (editor.noteID as NSString).deletingLastPathComponent }
 }
 
-// MARK: Inspector
-
-/// What surrounds the open note: the notes that link to it, and the files embedded in it.
-struct NoteInspector: View {
+/// The Format menu, at the trailing end of the window's top strip while a note is open.
+struct FormatButton: View {
     @Environment(VaultStore.self) private var store
-    let noteID: String
-    let embeds: [ResolvedEmbed]
 
     var body: some View {
-        let backlinks = store.index.backlinks[noteID] ?? []
-        List {
-            Section("Backlinks") {
-                if backlinks.isEmpty {
-                    Text("No notes link here").foregroundStyle(.secondary)
-                }
-                ForEach(backlinks, id: \.self) { id in
-                    Button { store.open(noteID: id) } label: {
-                        VStack(alignment: .leading) {
-                            Text(store.index.notesByID[id]?.title ?? id).lineLimit(1)
-                            if let folder = store.index.notesByID[id]?.folder, !folder.isEmpty {
-                                Text(folder).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Section("Attachments") {
-                if embeds.isEmpty { Text("None").foregroundStyle(.secondary) }
-                ForEach(embeds) { embed in attachment(embed) }
-            }
-        }
-    }
-
-    @ViewBuilder private func attachment(_ embed: ResolvedEmbed) -> some View {
-        switch embed.resolution {
-        case .found(let rel):
-            if let root = store.vaultURL {
-                let url = root.appendingPathComponent(rel)
-                Button { AttachmentOpener.open(url) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Thumbnail(url: url)
-                        Text(url.lastPathComponent).font(.caption).lineLimit(2)
-                    }
-                }
+        if let editor = store.editor {
+            Menu { FormatMenu(editor: editor) } label: { HeaderIcon(systemImage: "textformat") }
+                .menuStyle(.button)
                 .buttonStyle(.plain)
-            }
-        case .ambiguous(let paths):
-            unresolved(embed.ref.raw, "\(paths.count) files share this name", icon: "questionmark.circle")
-        case .missing:
-            unresolved(embed.ref.raw, "Not found in the vault", icon: "exclamationmark.triangle")
-        }
-    }
-
-    private func unresolved(_ name: String, _ reason: String, icon: String) -> some View {
-        Label {
-            VStack(alignment: .leading) {
-                Text(name).lineLimit(1)
-                Text(reason).font(.caption).foregroundStyle(.secondary)
-            }
-        } icon: { Image(systemName: icon) }
-    }
-}
-
-struct Thumbnail: View {
-    let url: URL
-    @State private var image: NSImage?
-
-    var body: some View {
-        Group {
-            if let image { Image(nsImage: image).resizable().scaledToFit() }
-            else { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit().frame(height: 48) }
-        }
-        .frame(maxWidth: .infinity, maxHeight: 200, alignment: .leading)
-        .task(id: url) {
-            let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 240, height: 200), scale: 2, representationTypes: .thumbnail)
-            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) { image = rep.nsImage }
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Format text")
+                .disabled(editor.status != .ready)
         }
     }
 }

@@ -26,7 +26,7 @@ extension VaultStore {
     /// Shows a note: clears any search, switches the sidebar to a place where the note is listed, and selects it.
     func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
         guard let note = index.notesByID[id] else { return }
-        searchText = ""
+        dismissSearch()
         if !noteGroups.contains(where: { $0.notes.contains { $0.id == id } }) {
             sidebarSelection = note.folder.isEmpty ? .allNotes : .folder(note.folder)
         }

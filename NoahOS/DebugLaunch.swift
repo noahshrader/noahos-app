@@ -13,7 +13,7 @@ extension VaultStore {
         guard let path = value("-devVault") else { return false }
         open(URL(fileURLWithPath: path))
         noteSelection = value("-devNote")
-        if let query = value("-devSearch") { searchText = query }
+        if let query = value("-devSearch") { searchText = query; presentSearch() }
         return true
     }
 
@@ -24,6 +24,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         if CommandLine.arguments.contains("-devPreview") { runPreviewScenario(); return }
         if CommandLine.arguments.contains("-devSidebar") { runSidebarScenario(); return }
+        if CommandLine.arguments.contains("-devHitTest") { runHitTestScenario(); return }
         if CommandLine.arguments.contains("-devMoveTiming") { runMoveTimingScenario(); return }
         guard CommandLine.arguments.contains("-devScenario") else { return }
         Task { @MainActor in

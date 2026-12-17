@@ -9,15 +9,14 @@ struct SidebarView: View {
         @Bindable var store = store
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
-            HStack {
+            HStack(spacing: 6) {
                 Text("NoahOS").font(.title2.weight(.semibold))
                 Spacer()
-                Button { store.beginNewFolder(in: store.currentFolder) } label: { Label("New Folder", systemImage: "folder.badge.plus").labelStyle(.iconOnly) }
-                    .buttonStyle(.borderless)
-                    .help("New folder")
+                HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
+                HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
             }
-            .padding(.leading, 14).padding(.trailing, 12)
-            .padding(.top, 10).padding(.bottom, 4)
+            .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
+            .padding(.top, 14).padding(.bottom, 10)
             List(selection: $store.sidebarSelection) {
                 Section {
                     FolderRows(folders: store.folderTree, parent: "")

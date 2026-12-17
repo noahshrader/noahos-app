@@ -16,7 +16,6 @@ import AppKit
     private(set) var keepsPositionOnLoad = false
     private(set) var isDirty = false
     private(set) var changedOnDisk = false        // unsaved edits, and the file was modified underneath them
-    private(set) var embeds: [ResolvedEmbed] = []
     private(set) var format = CaretFormat()    // what the caret is in, for the formatting controls
     var conflict: Conflict?
     var errorMessage: String?
@@ -26,7 +25,6 @@ import AppKit
     @ObservationIgnored private var autosave: Task<Void, Never>?
     @ObservationIgnored private var saveChain: Task<Void, Never>?     // saves run one at a time, in order
     @ObservationIgnored private var isSaving = false
-    @ObservationIgnored private let environment: () -> (index: VaultIndex, folder: String)
     @ObservationIgnored private let notify: @MainActor (String) -> Void
     @ObservationIgnored private let followLink: @MainActor (_ target: String, _ heading: String?) -> Void
     @ObservationIgnored private var pendingHeading: String?
@@ -38,11 +36,10 @@ import AppKit
     ///   - heading: scroll here once the note is shown (`[[Note#Heading]]`)
     ///   - focus: put the caret in the note once it is shown (a note just created)
     init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false,
-         environment: @escaping () -> (index: VaultIndex, folder: String),
          notify: @escaping @MainActor (String) -> Void,
          followLink: @escaping @MainActor (_ target: String, _ heading: String?) -> Void) {
         self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus
-        self.environment = environment; self.notify = notify; self.followLink = followLink
+        self.notify = notify; self.followLink = followLink
     }
 
     // MARK: Loading
@@ -66,14 +63,6 @@ import AppKit
         isDirty = false; changedOnDisk = false; conflict = nil
         keepsPositionOnLoad = keepingPosition
         loadCount += 1
-        refreshEmbeds(from: text)
-    }
-
-    private func refreshEmbeds(from text: String) {
-        let (index, folder) = environment()
-        embeds = EmbedFinder.find(in: text, vaultExtensions: index.attachmentExtensions).map {
-            ResolvedEmbed(ref: $0, resolution: EmbedResolver.resolve($0, noteFolder: folder, index: index))
-        }
     }
 
     // MARK: Links and focus
@@ -186,7 +175,6 @@ import AppKit
             self.base = state
             changedOnDisk = false
             if textView?.string == snapshot { isDirty = false } else { scheduleAutosave() }   // typed more while saving
-            refreshEmbeds(from: snapshot)
         case .failure(SaveError.conflict(let onDisk)): conflict = .changedOnDisk(onDisk)
         case .failure(SaveError.missing): conflict = .deletedOnDisk
         case .failure(SaveError.verifyFailed): errorMessage = "The note could not be saved safely, so it was left as it was."

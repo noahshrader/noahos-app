@@ -11,6 +11,7 @@ import SwiftUI
             ContentView()
                 .environment(store)
         }
+        .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -53,7 +54,7 @@ import SwiftUI
                 Button("Open Link") { store.editor?.followLinkAtCaret() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canEdit)
-                Button("Search Notes") { store.searchFocusRequests += 1 }
+                Button("Search Notes") { store.presentSearch() }
                     .keyboardShortcut("f", modifiers: [.command, .option])
                     .disabled(store.vaultURL == nil)
             }

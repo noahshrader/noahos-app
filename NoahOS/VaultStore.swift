@@ -22,13 +22,15 @@ enum SidebarItem: Hashable {
     /// The app's own per-vault settings (pins, sort order per folder). Loaded with the vault, saved beside its notes.
     private(set) var state = VaultState() { didSet { if state != oldValue { refreshList(); saveState() } } }
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
-    /// While searching: the text around each match, by note id.
+    /// What the search overlay lists for `searchText`, best match first, and the text around each match by note id. Apart from
+    /// `noteGroups`: searching does not change the list behind the overlay.
+    private(set) var searchResults: [NoteRecord] = []
     private(set) var snippets: [String: String] = [:]
     /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
     var prompt: Prompt?
     var promptText = ""
-    /// Bumped to move the keyboard focus to the search field.
-    var searchFocusRequests = 0
+    /// Whether the search overlay is showing.
+    private(set) var isSearchPresented = false
     /// The note list for the current sidebar selection and sort, computed once per change rather than on every redraw.
     private(set) var noteGroups: [NoteGroup] = []
 
@@ -36,7 +38,6 @@ enum SidebarItem: Hashable {
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var reindexTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
-    @ObservationIgnored private var searchHits: [SearchHit] = []
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
     @ObservationIgnored private let stateWriter = VaultStateWriter()
@@ -112,7 +113,7 @@ enum SidebarItem: Hashable {
         vaultURL = url
         index = .empty
         loadState(from: url)
-        searchText = ""
+        dismissSearch()
         sidebarSelection = .allNotes
         selectsFirstFolderOnLoad = true
         noteSelection = nil
@@ -184,8 +185,16 @@ enum SidebarItem: Hashable {
 
     var noteCount: Int { noteGroups.reduce(0) { $0 + $1.notes.count } }
 
+    /// The symbol that goes with `sidebarTitle`.
+    var sidebarSymbol: String {
+        switch sidebarSelection {
+        case .allNotes, nil: "tray.full"
+        case .folder: "folder"
+        case .tag: "number"
+        }
+    }
+
     var sidebarTitle: String {
-        if isSearching { return "Search" }
         return switch sidebarSelection {
         case .allNotes, nil: "All Notes"
         case .folder(let path): path.split(separator: "/").last.map(String.init) ?? path
@@ -202,7 +211,6 @@ enum SidebarItem: Hashable {
         let folder = (id as NSString).deletingLastPathComponent
         let editor = NoteEditor(
             noteID: id, url: root.appendingPathComponent(id), heading: pendingHeading, focus: focusNextEditor,
-            environment: { [weak self] in (self?.index ?? .empty, folder) },
             notify: { [weak self] message in self?.addNotice(message) },
             followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
         pendingHeading = nil; focusNextEditor = false
@@ -222,9 +230,13 @@ enum SidebarItem: Hashable {
 
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    func presentSearch() { isSearchPresented = true }
+
+    func dismissSearch() { isSearchPresented = false; searchText = "" }
+
     private func searchChanged() {
         searchTask?.cancel()
-        guard isSearching else { searchHits = []; snippets = [:]; refreshList(); return }
+        guard isSearching else { searchResults = []; snippets = [:]; return }
         let query = searchText, index = index
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(120))      // wait for a pause in typing
@@ -232,17 +244,12 @@ enum SidebarItem: Hashable {
             let scan = Task.detached(priority: .userInitiated) { NoteSearch.search(query, in: index, isCancelled: { Task.isCancelled }) }
             let hits = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
             guard !Task.isCancelled else { return }
-            searchHits = hits
+            searchResults = hits.compactMap { index.notesByID[$0.id] }
             snippets = Dictionary(hits.compactMap { hit in hit.snippet.map { (hit.id, $0) } }, uniquingKeysWith: { first, _ in first })
-            refreshList()
         }
     }
 
     private func refreshList() {
-        if isSearching {
-            noteGroups = [NoteGroup(title: "", notes: searchHits.compactMap { index.notesByID[$0.id] })]
-            return
-        }
         let base: [NoteRecord]
         switch sidebarSelection {
         case .allNotes, nil: base = index.notes

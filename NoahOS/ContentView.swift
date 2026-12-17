@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(VaultStore.self) private var store
-    @FocusState private var searchFocused: Bool
 
     var body: some View {
         @Bindable var store = store
@@ -19,9 +18,6 @@ struct ContentView: View {
                 }
             } else {
                 AppShell()
-                .searchable(text: $store.searchText, prompt: "Search")
-                .searchFocused($searchFocused)
-                .onChange(of: store.searchFocusRequests) { searchFocused = true }
             }
         }
         .alert(promptTitle, isPresented: Binding(get: { store.prompt != nil }, set: { if !$0 { store.prompt = nil } }), presenting: store.prompt) { prompt in

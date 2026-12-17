@@ -176,7 +176,7 @@ import AppKit
         case .link(let href):
             if let url = Self.url(forHref: href) { storage.addAttribute(.link, value: url, range: inline.content) }
         case .embed:
-            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)   // shown in the inspector
+            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)
         }
         guard line.kind != .frontmatter else { return }   // shown as written
         let parts = [inline.leadingMarker, inline.trailingMarker].filter { $0.length > 0 }

@@ -19,15 +19,17 @@ extension VaultStore {
             }
 
             // search
+            let listBefore = noteCount
             searchText = "design"
-            check("search finds notes", await wait(5) { isSearching && (noteGroups.first?.notes.count ?? 0) > 100 })
-            check("title matches come first", noteGroups.first?.notes.first?.title.lowercased().contains("design") == true)
+            check("search finds notes", await wait(5) { isSearching && searchResults.count > 100 })
+            check("searching leaves the list behind the overlay alone", noteCount == listBefore)
+            check("title matches come first", searchResults.first?.title.lowercased().contains("design") == true)
             searchText = "tensions"          // a word that is in note bodies, not titles
             check("body matches carry a snippet", await wait(5) { !snippets.isEmpty } && snippets.values.contains { $0.lowercased().contains("tensions") })
             searchText = "zzzz-not-in-any-note"
-            check("no match shows nothing", await wait(5) { noteGroups.first?.notes.isEmpty == true })
+            check("no match shows nothing", await wait(5) { searchResults.isEmpty })
             searchText = ""
-            check("clearing search restores the list", await wait(5) { !isSearching && noteGroups.reduce(0) { $0 + $1.notes.count } > 2000 })
+            check("clearing search clears the results and leaves the list", await wait(5) { !isSearching && searchResults.isEmpty && noteCount == listBefore })
 
             // pins and per-folder sort, saved beside the notes
             let pinned = "Meetings/Brit - Noah - impact analysis review.md"

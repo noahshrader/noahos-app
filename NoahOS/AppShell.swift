@@ -4,6 +4,8 @@ import SwiftUI
 /// list and the open note. The surface runs on behind the panel's rounded corners, so the sidebar and the margin around the
 /// panel are the same surface, with no line between them.
 struct AppShell: View {
+    @Environment(VaultStore.self) private var store
+
     static let sidebarWidths: ClosedRange<Double> = 200...360
 
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
@@ -13,6 +15,7 @@ struct AppShell: View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 SidebarView()
+                    .padding(.top, WindowLayout.topStripHeight)
                     .frame(width: sidebarWidth.clamped(to: Self.sidebarWidths))
                     .transition(.move(edge: .leading))
             }
@@ -22,8 +25,11 @@ struct AppShell: View {
                     if sidebarVisible { ResizeHandle(width: $sidebarWidth, range: Self.sidebarWidths).offset(x: -ResizeHandle.thickness / 2) }
                 }
         }
+        .ignoresSafeArea(.container, edges: .top)   // the window has no toolbar: the top strip is laid out here, not by the system
         .background(Surface.window.ignoresSafeArea())
-        .overlay(alignment: .topLeading) { WindowHeader(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
+        .background(TrafficLights())
+        .overlay(alignment: .topLeading) { SidebarToggle(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
+        .overlay { if store.isSearchPresented { SearchOverlay() } }
     }
 }
 
@@ -32,38 +38,25 @@ enum WindowLayout {
     static let sidebarVisible = "sidebarVisible"
     static let sidebarWidth = "sidebarWidth"
     static let noteListWidth = "noteListWidth"
-    static let showInspector = "showInspector"
+
+    /// The height of the window's top strip, where the traffic lights are and the headers sit. The window has no toolbar, so this is ours.
+    static let topStripHeight: CGFloat = 52
 
     static func toggleSidebar(_ visible: Binding<Bool>) { withAnimation(.snappy) { visible.wrappedValue.toggle() } }
 }
 
-/// The sidebar button and the title of what the list shows, in the window's top left beside the traffic lights. Drawn here
-/// and not as toolbar items, which light up under the pointer.
-private struct WindowHeader: View {
-    /// The window's own measures, which the system does not hand to a view: the toolbar's height and where the traffic lights end.
-    private static let toolbarHeight: CGFloat = 52
-    private static let trafficLightsInset: CGFloat = 82
+/// The button that shows and hides the sidebar, in the window's top left beside the traffic lights. Drawn here and not as a
+/// toolbar item, which lights up under the pointer.
+private struct SidebarToggle: View {
+    /// Where the traffic lights end (see `TrafficLights`).
+    private static let trafficLightsInset: CGFloat = 94
 
-    @Environment(VaultStore.self) private var store
     @Binding var sidebarVisible: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button { WindowLayout.toggleSidebar($sidebarVisible) } label: {
-                Image(systemName: "sidebar.left").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Show or hide the sidebar")
-            .accessibilityLabel("Toggle Sidebar")
-            VStack(alignment: .leading, spacing: 0) {
-                Text(store.sidebarTitle).font(.system(size: 13, weight: .bold))
-                Text("\(store.noteCount) notes").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .allowsHitTesting(false)
-        }
-        .padding(.leading, Self.trafficLightsInset)
-        .frame(height: Self.toolbarHeight)
+        HeaderIconButton(title: "Toggle Sidebar", systemImage: "sidebar.left", help: "Show or hide the sidebar") { WindowLayout.toggleSidebar($sidebarVisible) }
+            .padding(.leading, Self.trafficLightsInset)
+            .frame(height: WindowLayout.topStripHeight)
     }
 }
 
@@ -114,4 +107,64 @@ private struct WindowMaterial: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// Puts the window's traffic lights where the headers are: centred in the top strip, 20 points in from the left, so that the
+/// sidebar's title lines up with them. A window without a toolbar draws them higher, and AppKit puts them back whenever the
+/// window is laid out again, so they are placed again after each of those.
+private struct TrafficLights: NSViewRepresentable {
+    static let leftInset: CGFloat = 20
+
+    func makeNSView(context: Context) -> NSView { Anchor() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Anchor: NSView {
+        private var observers: [NSObjectProtocol] = []
+        private var spacing: CGFloat?       // between the buttons, as AppKit first laid them out
+        private var isPlacing = false       // moving a button posts a frame notification, which comes back here
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            guard let window else { return }
+            let names: [Notification.Name] = [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didExitFullScreenNotification,
+                                              NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
+            observers = names.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.place() }
+                }
+            }
+            // and whenever AppKit moves a button itself, which it does after layouts nothing above announces
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(type) else { continue }
+                button.postsFrameChangedNotifications = true
+                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: button, queue: .main) { [weak self] _ in
+                    // after AppKit has finished moving them, which can be all three at once; this settles once they are where they belong
+                    DispatchQueue.main.async { self?.place() }
+                })
+            }
+            place()
+            DispatchQueue.main.async { [weak self] in self?.place() }   // after the first layout, which would undo it
+        }
+
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+        private func place() {
+            guard !isPlacing, let window, !window.styleMask.contains(.fullScreen),
+                  let close = window.standardWindowButton(.closeButton),
+                  let mini = window.standardWindowButton(.miniaturizeButton),
+                  let zoom = window.standardWindowButton(.zoomButton),
+                  let titlebar = close.superview else { return }
+            isPlacing = true
+            defer { isPlacing = false }
+            let spacing = self.spacing ?? mini.frame.minX - close.frame.minX
+            self.spacing = spacing
+            for (index, button) in [close, mini, zoom].enumerated() {
+                // the title bar view is at the top of the window, and its origin is at its bottom left
+                let y = titlebar.bounds.height - WindowLayout.topStripHeight / 2 - button.frame.height / 2
+                let origin = NSPoint(x: TrafficLights.leftInset + CGFloat(index) * spacing, y: y)
+                if button.frame.origin != origin { button.setFrameOrigin(origin) }   // only when it moved: no loop with the notification
+            }
+        }
+    }
 }
