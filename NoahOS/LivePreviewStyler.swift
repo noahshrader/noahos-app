@@ -278,7 +278,9 @@ import AppKit
             role = .heading(level)
             lineFont = typography.nsFont(role)
             storage.addAttribute(.font, value: lineFont, range: whole)
-            paragraph.paragraphSpacingBefore = typography.spaceBefore(heading: level)
+            // right under the properties' box, the box's own gap is all there is, so that it is the same above the box and below it
+            let isUnderProperties = model.properties.map { index == $0.lines.upperBound + 1 } ?? false
+            if !isUnderProperties { paragraph.paragraphSpacingBefore = typography.spaceBefore(heading: level) }
             hide(line.hiddenPrefix, in: storage)
             if let h = model.heading(atLine: index), h.hasContent {
                 decoration = PreviewDecoration(.heading(level: level, key: h.key, isFolded: folded.contains(h.key)), typography: typography)
@@ -419,7 +421,7 @@ import AppKit
     private func styleProperties(_ block: PropertiesBlock, line index: Int, whole: NSRange, in storage: NSTextStorage) {
         guard index == block.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
         let look = PropertiesLook(block.properties, width: columnWidth, typography: typography, editing: activeProperty)
-        collapse(whole, toHeight: look.size.height + typography.tableGap, decoration: PreviewDecoration(.properties(look), typography: typography), in: storage)
+        collapse(whole, toHeight: look.size.height + EditorNSTextView.propertiesGap, decoration: PreviewDecoration(.properties(look), typography: typography), in: storage)
     }
 
     // MARK: Helpers

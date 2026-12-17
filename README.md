@@ -157,3 +157,5 @@ The drag itself is SwiftUI's, with one correction (`SidebarDropGuard`). Just und
 Which folders are open in the sidebar is remembered too (`VaultState.expandedFolders` in `.noahos/state.json`, by path), so it comes back as it was and syncs with the vault to other devices; an opened folder follows the folder when it moves.
 
 While a move is made the sidebar already shows the folder in its new place, dimmed with a progress mark (`pendingFolderMove`, `[FolderNode].moving`), and a folder under the pointer is outlined and tinted as the drop target. Settings are saved by `VaultStateWriter`, on a background queue, newest state only, flushed on quit: file coordination can wait on iCloud or Finder, which must not block the main thread. `-devMoveTiming <folder> <into>` (with `-devVault` on a disposable vault) reports how long a move takes and the longest main-thread stall.
+The box sits `EditorNSTextView.propertiesGap` (16 pt, twice the usual gap under a note's title) below the title and the same above the text under it; a heading right under it adds no space of its own, so the two gaps are equal. A note without properties keeps the plain `headerGap`.
+

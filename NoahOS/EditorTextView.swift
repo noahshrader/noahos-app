@@ -83,7 +83,11 @@ final class EditorNSTextView: NSTextView {
 
     private let headerHost = NSHostingController(rootView: AnyView(EmptyView()))
     /// The room between the header and the first line of text.
-    private let headerGap: CGFloat = 8
+    static let headerGap: CGFloat = 8
+    /// The room above a note's properties box, between it and the header, and the same under it, between it and the text.
+    static let propertiesGap: CGFloat = 16
+    /// Whether the note opens with its properties as a box, which changes the room above the text.
+    var opensWithProperties = false { didSet { if opensWithProperties != oldValue { needsLayout = true } } }
 
     var header: AnyView {
         get { headerHost.rootView }
@@ -105,7 +109,7 @@ final class EditorNSTextView: NSTextView {
         super.layout()
         let height = headerHost.sizeThatFits(in: NSSize(width: bounds.width, height: .greatestFiniteMagnitude)).height.rounded(.up)
         headerHost.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
-        let inset = NSSize(width: textContainerInset.width, height: height + headerGap)
+        let inset = NSSize(width: textContainerInset.width, height: height + (opensWithProperties ? Self.propertiesGap : Self.headerGap))
         if textContainerInset != inset { textContainerInset = inset }
         fillViewport()
         cells.reposition()
@@ -530,7 +534,7 @@ struct EditorTextView: NSViewRepresentable {
             (tv as? EditorNSTextView)?.properties.typography = typography
             guard let storage = tv.textStorage else { return }
             styler.restyleAll(storage, selection: tv.selectedRange())
-            refreshTypingAttributes(of: tv)
+            noteWasStyled(in: tv)
         }
 
         /// Replaces the whole buffer (open, or reload after an external change). Clears undo: it must not undo into another file's text.
@@ -545,7 +549,7 @@ struct EditorTextView: NSViewRepresentable {
             tv.setSelectedRange(caret)
             if let storage = tv.textStorage { styler.restyleAll(storage, selection: tv.selectedRange(), folded: editor.folds) }
             pending = .none; handledVersion = changeVersion
-            refreshTypingAttributes(of: tv)
+            noteWasStyled(in: tv)
             tv.undoManager?.removeAllActions()
             isLoading = false
             defer { editor.didShowText() }
@@ -564,6 +568,13 @@ struct EditorTextView: NSViewRepresentable {
             guard !tv.hasMarkedText(), let storage = tv.textStorage else { return }
             styler.textChanged(storage, selection: tv.selectedRange(), edited: pending.range)
             pending = .none
+            noteWasStyled(in: tv)
+        }
+
+        /// The note was styled: what the styler now knows of it that the text view needs, which is what typed text looks like at the caret
+        /// and whether the note opens with properties.
+        private func noteWasStyled(in tv: NSTextView) {
+            (tv as? EditorNSTextView)?.opensWithProperties = styler.model.properties != nil
             refreshTypingAttributes(of: tv)
         }
 
