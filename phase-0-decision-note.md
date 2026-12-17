@@ -149,3 +149,18 @@ Known gaps and not yet hand-tested:
 - Renaming the open note reopens it, so caret position and undo history are lost.
 - Whether a plain click follows a link in the editable text view needs a hand test; ⌘↩ (Open Link) is the guaranteed path. Also to hand-test: the rename and new-folder prompts, the focus after New Note, shortcuts against the system menus, IME, VoiceOver, paste.
 - Phase 3.5 (live-preview editor) is planned in the main plan and not started.
+
+## Status after Phase 3.5 (2026-12-16)
+
+Phase 3.5 (live-preview editor) is built in the `NoahOS` repo on `main`. The spike question was whether syntax can be hidden on TextKit 2 without touching the stored text. It can: markers get a zero-size font and clear color (measured zero width through `enumerateTextSegments`), caret positions inside them are skipped, and a custom `NSTextLayoutFragment` draws bullets, checkboxes, quote bars, rules and code backgrounds. CodeMirror was not needed and the editor stays the system text view.
+
+- One mode: no source, code or reading view. Typing Markdown formats because the parser reads the source; a toolbar Format menu and the Format menu bar item apply the same formatting. Copy gives Markdown. Unedited notes and caret moves change no bytes (checked in the real text view).
+- Found on the way: AppKit sends no change notification when the undo manager undoes or redoes, so edits made by undo were not marked dirty and would not have autosaved. The editor now watches the text storage's edit notification. `WikiLinkFinder` was also slow (a locale-aware search per link and a linear scan of code spans per match): a 350 K-character note parses in about 30 ms instead of 370 ms, which speeds up indexing too.
+- Cost on a 300 K-character note in a debug build: full style about 200 ms (at load), a caret move 2 ms, a keystroke about 60 ms (only changed lines are restyled).
+- Verified: 114 unit tests; three sandbox scenarios in the real app (editing 18, workflow 33, live preview 34 checks); Debug and Release builds compile.
+
+Not done, and not yet hand-tested:
+
+- Inline images, a Properties block for frontmatter, tables and callouts rendered; they stay as source or dimmed source.
+- VoiceOver reads the hidden marker characters. IME composition near hidden markers, mouse selection across hidden text, a plain click on a link, and dragging need a hand test.
+- Formatting's line parser (`TextEdits`) and the preview's line parser (`LivePreview`) both recognise list, heading and quote lines. They agree on everything tested; merging them is a worthwhile cleanup.

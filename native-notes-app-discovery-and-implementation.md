@@ -230,7 +230,7 @@ Each phase should result in working software and a concise record of decisions a
 
 ### Phase 3.5 — Live-preview editor
 
-**Goal:** Replace the styled-source editor with a single live-preview editor that behaves like Obsidian's Live Preview and looks rendered, not like Markdown. This is planned, **not started**, and it follows Phase 3.
+**Goal:** Replace the styled-source editor with a single live-preview editor that behaves like Obsidian's Live Preview and looks rendered, not like Markdown. **Status (2026-12-16): built, hand-testing pending; see the decision note for results and what is left.**
 
 **Product rules**
 - **One mode only.** No source view, no code view, no reading view, no mode toggle. Everything is edited in place in the rendered view.
