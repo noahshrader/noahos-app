@@ -47,7 +47,7 @@ nonisolated enum Formatting {
 
     // MARK: Line prefixes (lists, checkboxes, headings)
 
-    enum Prefix: Equatable, Sendable { case bullet, numbered, task, heading(Int) }
+    enum Prefix: Equatable, Sendable { case bullet, numbered, task, quote, heading(Int), body }
 
     /// Applies a list/checkbox/heading prefix to every non-blank line the selection touches, or removes it when they all
     /// already have it. Returns nil when there is nothing to change.
@@ -89,6 +89,73 @@ nonisolated enum Formatting {
         return NSRange(location: start, length: end - start)
     }
 
+    // MARK: Code block, link, list indentation
+
+    /// Fences the lines the selection touches as a code block, or removes the fences when the selection is in one.
+    static func toggleCodeBlock(in text: String, selection sel: NSRange) -> TextEdit? {
+        let ns = text as NSString
+        let model = LivePreviewModel.parse(text)
+        if let block = model.codeBlock(containing: model.lineIndex(at: sel.location)) {
+            let opener = model.lines[block.opener].range
+            let inner: NSRange       // the lines between the fences, without the break after the opener or before the closer
+            let end: Int
+            if let closer = block.closer {
+                let closerRange = model.lines[closer].range
+                inner = NSRange(location: NSMaxRange(opener) + 1, length: max(closerRange.location - NSMaxRange(opener) - 2, 0))
+                end = NSMaxRange(closerRange)
+            } else {
+                inner = NSRange(location: min(NSMaxRange(opener) + 1, ns.length), length: max(ns.length - NSMaxRange(opener) - 1, 0))
+                end = ns.length
+            }
+            let body = ns.substring(with: inner)
+            let whole = NSRange(location: opener.location, length: end - opener.location)
+            return TextEdit(range: whole, replacement: body, selection: NSRange(location: opener.location, length: (body as NSString).length))
+        }
+        let lines = lineBounds(of: sel, in: ns)
+        let body = ns.substring(with: lines)
+        return TextEdit(range: lines, replacement: "```\n" + body + "\n```",
+                        selection: NSRange(location: lines.location + 4, length: (body as NSString).length))
+    }
+
+    /// `[selection]()` with the caret where the address goes, or `[]()` with the caret in the brackets. A selected
+    /// address becomes the target of an empty text.
+    static func link(in text: String, selection sel: NSRange) -> TextEdit {
+        let selected = (text as NSString).substring(with: sel)
+        if selected.hasPrefix("http://") || selected.hasPrefix("https://") {
+            return TextEdit(range: sel, replacement: "[](\(selected))", selection: NSRange(location: sel.location + 1, length: 0))
+        }
+        let length = (selected as NSString).length
+        return TextEdit(range: sel, replacement: "[\(selected)]()",
+                        selection: NSRange(location: sel.location + (length == 0 ? 1 : length + 3), length: 0))
+    }
+
+    /// Tab and Shift-Tab on list items: one more (or one less) level of indentation on each list line in the selection.
+    /// Nil when the selection has no list line, so the key keeps its ordinary meaning.
+    static func indent(_ direction: IndentDirection, in text: String, selection sel: NSRange) -> TextEdit? {
+        let block = LineBlock(text, sel)
+        var changed = false
+        let newLines = block.lines.map { line -> String in
+            switch line.kind {
+            case .bullet, .task, .numbered: break
+            default: return line.raw
+            }
+            switch direction {
+            case .deeper:
+                changed = true
+                return "\t" + line.raw
+            case .shallower:
+                if line.raw.hasPrefix("\t") { changed = true; return String(line.raw.dropFirst()) }
+                let spaces = line.raw.prefix { $0 == " " }.count
+                guard spaces > 0 else { return line.raw }
+                changed = true
+                return String(line.raw.dropFirst(min(spaces, 4)))
+            }
+        }
+        return changed ? block.edit(replacingWith: newLines, caretLine: block.caretLineIndex) : nil
+    }
+
+    enum IndentDirection: Sendable { case deeper, shallower }
+
     // MARK: Return key
 
     /// What Return should do on a list line: continue the list (same bullet, `[ ]` for tasks, next number) or, on an empty
@@ -113,7 +180,7 @@ nonisolated enum Formatting {
 // MARK: - Line model
 
 nonisolated private struct Line {
-    enum Kind: Equatable { case plain, bullet, task(checked: Bool), numbered(Int, String), heading(Int) }
+    enum Kind: Equatable { case plain, bullet, task(checked: Bool), numbered(Int, String), heading(Int), quote }
     let raw: String
     let indent: String
     let kind: Kind
@@ -121,7 +188,7 @@ nonisolated private struct Line {
     let bullet: String           // `-`, `*` or `+` as the user wrote it (`-` for lines that are not lists)
 
     private static let pattern = try! NSRegularExpression(
-        pattern: #"^([ \t]*)(?:([-*+]) \[([ xX])\] |([-*+]) |(\d{1,9})([.)]) |(#{1,6}) )?(.*)$"#,
+        pattern: #"^([ \t]*)(?:([-*+]) \[([ xX])\] |([-*+]) |(\d{1,9})([.)]) |(#{1,6}) |(> ?))?(.*)$"#,
         options: .dotMatchesLineSeparators)
 
     init(_ raw: String) {
@@ -132,12 +199,13 @@ nonisolated private struct Line {
         }
         func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
         indent = group(1) ?? ""
-        content = group(8) ?? ""
+        content = group(9) ?? ""
         bullet = group(2) ?? group(4) ?? "-"
         if let box = group(3) { kind = .task(checked: box != " ") }
         else if group(4) != nil { kind = .bullet }
         else if let n = group(5), let d = group(6) { kind = .numbered(Int(n) ?? 1, d) }
         else if let h = group(7) { kind = .heading(h.count) }
+        else if group(8) != nil { kind = .quote }
         else { kind = .plain }
     }
 
@@ -151,12 +219,14 @@ nonisolated private struct Line {
         case .task(let checked): bullet + " [" + (checked ? "x" : " ") + "] "
         case .numbered(let n, let d): "\(n)\(d) "
         case .heading(let l): String(repeating: "#", count: l) + " "
+        case .quote: "> "
         }
     }
 
     var nextMarker: String {
         switch kind {
         case .plain, .heading: ""
+        case .quote: "> "
         case .bullet: bullet + " "
         case .task: bullet + " [ ] "
         case .numbered(let n, let d): "\(n + 1)\(d) "
@@ -165,7 +235,7 @@ nonisolated private struct Line {
 
     func has(_ p: Formatting.Prefix) -> Bool {
         switch (p, kind) {
-        case (.bullet, .bullet), (.task, .task), (.numbered, .numbered): true
+        case (.bullet, .bullet), (.task, .task), (.numbered, .numbered), (.quote, .quote), (.body, .plain): true
         case (.heading(let a), .heading(let b)): a == b
         default: false
         }
@@ -184,6 +254,8 @@ nonisolated private struct Line {
             if case .task = kind { return raw }   // keep the box state of lines that are already tasks
             return indent + (kind == .bullet ? bullet : "-") + " [ ] " + content
         case .heading(let level): return String(repeating: "#", count: level) + " " + content
+        case .quote: return indent + "> " + content
+        case .body: return indent + content
         }
     }
 }

@@ -22,6 +22,7 @@ extension VaultStore {
     /// Run it with `-devVault` and `-devNote` pointing at a disposable copy: it overwrites that note.
     func runDebugScenarioIfRequested() {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
+        if CommandLine.arguments.contains("-devPreview") { runPreviewScenario(); return }
         guard CommandLine.arguments.contains("-devScenario") else { return }
         Task { @MainActor in
             let scenario = Scenario()
@@ -104,7 +105,7 @@ extension VaultStore {
             // restyling the whole note on every keystroke must stay cheap for a very large note
             let big = NSTextStorage(string: String(repeating: original, count: max(1, 300_000 / max(original.utf8.count, 1))))
             let t0 = Date()
-            SourceStyle.apply(to: big)
+            LivePreviewStyler().restyleAll(big, selection: NSRange(location: 0, length: 0))
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             check("styling \(big.length / 1000) K characters takes under a second (\(ms) ms, unoptimised build)", ms < 1000)
 

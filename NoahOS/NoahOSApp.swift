@@ -52,22 +52,8 @@ import SwiftUI
                     .disabled(store.vaultURL == nil)
             }
             CommandMenu("Format") {
-                Group {
-                    Button("Bold") { store.editor?.toggle(.bold) }.keyboardShortcut("b")
-                    Button("Italic") { store.editor?.toggle(.italic) }.keyboardShortcut("i")
-                    Button("Strikethrough") { store.editor?.toggle(.strike) }.keyboardShortcut("x", modifiers: [.command, .shift])
-                    Button("Code") { store.editor?.toggle(.code) }.keyboardShortcut("m", modifiers: [.command, .shift])
-                    Divider()
-                    Button("Heading 1") { store.editor?.toggle(.heading(1)) }.keyboardShortcut("1", modifiers: [.command, .option])
-                    Button("Heading 2") { store.editor?.toggle(.heading(2)) }.keyboardShortcut("2", modifiers: [.command, .option])
-                    Button("Heading 3") { store.editor?.toggle(.heading(3)) }.keyboardShortcut("3", modifiers: [.command, .option])
-                    Divider()
-                    Button("Bulleted List") { store.editor?.toggle(.bullet) }.keyboardShortcut("7", modifiers: [.command, .shift])
-                    Button("Numbered List") { store.editor?.toggle(.numbered) }.keyboardShortcut("9", modifiers: [.command, .shift])
-                    Button("Checklist") { store.editor?.toggle(.task) }.keyboardShortcut("l", modifiers: [.command, .shift])
-                    Button("Mark as Checked") { store.editor?.toggleChecked() }.keyboardShortcut("u", modifiers: [.command, .shift])
-                }
-                .disabled(!canEdit)
+                FormatMenu(editor: store.editor, shortcuts: true)
+                    .disabled(!canEdit)
             }
         }
     }

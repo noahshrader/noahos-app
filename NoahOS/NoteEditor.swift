@@ -17,6 +17,7 @@ import AppKit
     private(set) var isDirty = false
     private(set) var changedOnDisk = false        // unsaved edits, and the file was modified underneath them
     private(set) var embeds: [ResolvedEmbed] = []
+    private(set) var format = CaretFormat()    // what the caret is in, for the formatting controls
     var conflict: Conflict?
     var errorMessage: String?
 
@@ -111,11 +112,14 @@ import AppKit
         scheduleAutosave()
     }
 
-    /// Applies one targeted edit as a single undoable replacement.
-    func apply(_ edit: TextEdit) {
-        guard status == .ready, let tv = textView else { return }
-        tv.insertText(edit.replacement, replacementRange: edit.range)
-        tv.setSelectedRange(edit.selection)
+    /// Applies one targeted edit as a single undoable replacement, through the text view's own change protocol
+    /// (`shouldChangeText`, the change, `didChangeText`) so the delegate, undo and the dirty flag all see it, deletions
+    /// included. The selection afterwards is the edit's, unless `selection` says otherwise.
+    func apply(_ edit: TextEdit, selection: NSRange? = nil) {
+        guard status == .ready, let tv = textView, tv.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        tv.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+        tv.didChangeText()
+        tv.setSelectedRange(selection ?? edit.selection)
     }
 
     func toggle(_ inline: Formatting.Inline) {
@@ -132,6 +136,24 @@ import AppKit
         guard let tv = textView, let edit = Formatting.toggleChecked(in: tv.string, selection: tv.selectedRange()) else { return }
         apply(edit)
     }
+
+    /// A click on a task's checkbox: toggles that task and leaves the caret where it was.
+    func toggleChecked(atLineStart lineStart: Int) {
+        guard let tv = textView, let edit = Formatting.toggleChecked(in: tv.string, selection: NSRange(location: lineStart, length: 0)) else { return }
+        apply(edit, selection: tv.selectedRange())
+    }
+
+    func toggleCodeBlock() {
+        guard let tv = textView, let edit = Formatting.toggleCodeBlock(in: tv.string, selection: tv.selectedRange()) else { return }
+        apply(edit)
+    }
+
+    func insertLink() {
+        guard let tv = textView else { return }
+        apply(Formatting.link(in: tv.string, selection: tv.selectedRange()))
+    }
+
+    func setFormat(_ new: CaretFormat) { if new != format { format = new } }
 
     // MARK: Saving
 

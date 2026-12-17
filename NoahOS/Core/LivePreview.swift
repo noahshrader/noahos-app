@@ -1,0 +1,373 @@
+import Foundation
+
+// What the live-preview editor needs to know about a note's Markdown: which lines are headings, list items, quotes,
+// code, and where the emphasis, code spans and links sit inside a line. Read-only and UI-free: ranges (UTF-16, as
+// NSRange) into the unchanged source text. The editor decides how to draw them; nothing here edits text.
+
+nonisolated struct PreviewInline: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case bold, italic, boldItalic, strike, highlight, code
+        case wikiLink(target: String, heading: String?)
+        case link(href: String)
+        case embed                       // `![[file]]`: shown as written
+    }
+
+    let kind: Kind
+    let range: NSRange                   // the whole element, markers included
+    let content: NSRange                 // the part that stays visible when the markers are hidden
+
+    /// The same element, `delta` characters further on in the text.
+    func matches(_ later: PreviewInline, shiftedBy delta: Int) -> Bool {
+        kind == later.kind && range.length == later.range.length && range.location + delta == later.range.location
+            && content.length == later.content.length && content.location + delta == later.content.location
+    }
+
+    var leadingMarker: NSRange { NSRange(location: range.location, length: content.location - range.location) }
+    var trailingMarker: NSRange { NSRange(location: NSMaxRange(content), length: NSMaxRange(range) - NSMaxRange(content)) }
+
+    /// The caret or selection is in or against the element, so its markers are shown for editing.
+    func isRevealed(by selection: NSRange) -> Bool { range.isTouched(by: selection) }
+}
+
+private extension NSRange {
+    /// The selection overlaps this range or sits right against either end of it.
+    func isTouched(by selection: NSRange) -> Bool { selection.location <= NSMaxRange(self) && NSMaxRange(selection) >= location }
+}
+
+nonisolated struct PreviewLine: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case paragraph
+        case heading(Int)
+        case quote(depth: Int)
+        case bullet
+        case ordered
+        case task(checked: Bool)
+        case fence                       // the ``` line that opens or closes a code block
+        case code                        // a line inside a code block
+        case rule                        // --- *** ___
+        case frontmatter
+    }
+
+    let range: NSRange                   // the line without its line break
+    let kind: Kind
+    let indent: Int                      // leading whitespace, in columns (a tab counts 4)
+    let markerStart: Int                 // where the marker begins (after the indentation)
+    let textStart: Int                   // where the line's own text begins (after the marker and its space)
+    var inlines: [PreviewInline] = []
+
+    var isProse: Bool {
+        switch kind {
+        case .paragraph, .heading, .quote, .bullet, .ordered, .task: true
+        case .fence, .code, .rule, .frontmatter: false
+        }
+    }
+
+    /// Part of the line that never shows: a bullet's or checkbox's marker (the editor draws it instead) and the
+    /// indentation of any list item (the editor indents the paragraph instead). The caret never rests inside it.
+    var hiddenPrefix: NSRange? {
+        switch kind {
+        case .bullet, .task: NSRange(location: range.location, length: textStart - range.location)
+        case .ordered: indent > 0 ? NSRange(location: range.location, length: markerStart - range.location) : nil
+        default: nil
+        }
+    }
+
+    /// Markers that show only while the caret is on the line (`## `, `> `, a rule's dashes).
+    var hasRevealableMarker: Bool {
+        switch kind {
+        case .heading, .quote, .rule: true
+        default: false
+        }
+    }
+
+    var marker: NSRange { NSRange(location: range.location, length: textStart - range.location) }
+
+    /// `later` is this same line, `delta` characters further on in the text: same kind, same markers, same elements.
+    func matches(_ later: PreviewLine, shiftedBy delta: Int) -> Bool {
+        kind == later.kind && indent == later.indent && range.length == later.range.length
+            && range.location + delta == later.range.location && markerStart + delta == later.markerStart && textStart + delta == later.textStart
+            && inlines.count == later.inlines.count && zip(inlines, later.inlines).allSatisfy { $0.matches($1, shiftedBy: delta) }
+    }
+
+    func isRevealed(by selection: NSRange) -> Bool { range.isTouched(by: selection) }
+}
+
+/// What the formatting controls should show for the caret.
+nonisolated struct CaretFormat: Equatable, Sendable {
+    var heading: Int?
+    var bullet = false, ordered = false, task = false, quote = false, codeBlock = false
+    var bold = false, italic = false, strike = false, code = false
+
+    /// An ordinary paragraph: none of the block styles.
+    var isBody: Bool { heading == nil && !bullet && !ordered && !task && !quote && !codeBlock }
+}
+
+nonisolated struct LivePreviewModel: Sendable {
+    let lines: [PreviewLine]
+
+    /// After an edit: how many lines at the start and at the end of `self` are unchanged in `new`. Whatever lies between
+    /// has to be styled again. Lines after the edit have moved by the change in length.
+    func unchangedLines(comparedWith new: LivePreviewModel) -> (head: Int, tail: Int) {
+        let shortest = min(lines.count, new.lines.count)
+        var head = 0
+        while head < shortest, lines[head].matches(new.lines[head], shiftedBy: 0) { head += 1 }
+        let delta = (new.lines.last.map { NSMaxRange($0.range) } ?? 0) - (lines.last.map { NSMaxRange($0.range) } ?? 0)
+        var tail = 0
+        while tail < shortest - head, lines[lines.count - 1 - tail].matches(new.lines[new.lines.count - 1 - tail], shiftedBy: delta) { tail += 1 }
+        return (head, tail)
+    }
+
+    /// Index of the line the offset belongs to (an offset at a line's end, before its break, belongs to that line).
+    func lineIndex(at offset: Int) -> Int { Self.lineIndex(at: offset, in: lines) }
+
+    private static func lineIndex(at offset: Int, in lines: [PreviewLine]) -> Int {
+        var lo = 0, hi = lines.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if lines[mid].range.location <= offset { lo = mid } else { hi = mid - 1 }
+        }
+        return lo
+    }
+
+    /// The lines a selection touches.
+    func lineIndexes(touching selection: NSRange) -> ClosedRange<Int> {
+        lineIndex(at: selection.location)...lineIndex(at: NSMaxRange(selection))
+    }
+
+    func format(at selection: NSRange) -> CaretFormat {
+        var f = CaretFormat()
+        let line = lines[lineIndex(at: selection.location)]
+        switch line.kind {
+        case .heading(let level): f.heading = level
+        case .bullet: f.bullet = true
+        case .ordered: f.ordered = true
+        case .task: f.task = true
+        case .quote: f.quote = true
+        case .fence, .code: f.codeBlock = true
+        case .paragraph, .rule, .frontmatter: break
+        }
+        for inline in line.inlines where selection.location >= inline.content.location && selection.location <= NSMaxRange(inline.content) {
+            switch inline.kind {
+            case .bold: f.bold = true
+            case .italic: f.italic = true
+            case .boldItalic: f.bold = true; f.italic = true
+            case .strike: f.strike = true
+            case .code: f.code = true
+            default: break
+            }
+        }
+        return f
+    }
+
+    /// Where a caret that was moved from `old` to `new` should rest. Characters that never show (a bullet's marker and
+    /// indentation) are skipped over: arriving inside them lands at the start of the item's text, and stepping left from
+    /// there goes to the end of the previous line instead of through invisible positions.
+    func restingCaret(_ new: Int, from old: Int) -> Int {
+        guard new >= 0, new <= (lines.last.map { NSMaxRange($0.range) } ?? 0) else { return new }
+        let line = lines[lineIndex(at: new)]
+        guard let hidden = line.hiddenPrefix, hidden.length > 0, NSLocationInRange(new, hidden) else { return new }
+        if old == NSMaxRange(hidden) && new == NSMaxRange(hidden) - 1 { return max(line.range.location - 1, 0) }
+        return NSMaxRange(hidden)
+    }
+
+    /// The fenced block a line belongs to: the opening fence's line and the closing fence's (nil if it never closes).
+    func codeBlock(containing index: Int) -> (opener: Int, closer: Int?)? {
+        var open: Int?
+        for (i, line) in lines.enumerated() where line.kind == .fence {
+            if let o = open {
+                if (o...i).contains(index) { return (o, i) }
+                open = nil
+            } else {
+                open = i
+            }
+        }
+        if let o = open, o <= index { return (o, nil) }
+        return nil
+    }
+
+    /// Backspace with the caret at the start of a list item's text removes the item's hidden marker (and indentation),
+    /// turning it into a plain line, instead of deleting a character nobody can see.
+    func backspace(at caret: Int) -> TextEdit? {
+        guard let hidden = lines[lineIndex(at: caret)].hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) else { return nil }
+        return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))
+    }
+
+    // MARK: Parsing
+
+    private static let rule = try! NSRegularExpression(pattern: #"^ {0,3}([-*_])(?: *\1){2,} *$"#)
+
+    private static let boldItalic = try! NSRegularExpression(pattern: #"(?<![\\*])\*\*\*(?=[^\s*])(.+?)(?<=[^\s*])\*\*\*(?!\*)"#)
+    private static let bold = try! NSRegularExpression(pattern: #"(?<![\\*])\*\*(?=[^\s*])(.+?)(?<=[^\s*])\*\*(?!\*)|(?<![\\\p{L}\p{N}_])__(?=[^\s_])(.+?)(?<=[^\s_])__(?![\p{L}\p{N}_])"#)
+    private static let italic = try! NSRegularExpression(pattern: #"(?<![\\*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?!\*)|(?<![\\\p{L}\p{N}_])_(?=[^\s_])([^_\n]+?)(?<=[^\s_])_(?![\p{L}\p{N}_])"#)
+    private static let strike = try! NSRegularExpression(pattern: #"(?<![\\~])~~(?=[^\s~])(.+?)(?<=[^\s~])~~(?!~)"#)
+    private static let highlight = try! NSRegularExpression(pattern: #"(?<![\\=])==(?=[^\s=])(.+?)(?<=[^\s=])==(?!=)"#)
+    private static let markdownLink = try! NSRegularExpression(pattern: #"(?<![!\\])\[([^\]\n]+)\]\(([^)\n]*)\)"#)
+
+    static func parse(_ text: String) -> LivePreviewModel {
+        let ns = text as NSString
+        let chars = Array(text.utf16)
+        let blocks = MarkdownBlocks.scan(text)
+        var lines = classifyLines(chars, blocks: blocks)
+
+        // Inline elements are found in the whole text at once, then handed to the line they sit in. A candidate is
+        // dropped if it only partly overlaps one already accepted (priority order), or sits in code or in a link's markers.
+        var byLine: [Int: [PreviewInline]] = [:]
+        func offer(_ inline: PreviewInline, allowInFrontmatter: Bool = false) {
+            let i = lineIndex(at: inline.range.location, in: lines)
+            let line = lines[i]
+            guard (line.isProse && inline.range.location >= line.textStart) || (allowInFrontmatter && line.kind == .frontmatter),
+                  NSMaxRange(inline.range) <= NSMaxRange(line.range) else { return }
+            for other in byLine[i] ?? [] where NSIntersectionRange(other.range, inline.range).length > 0 {
+                if other.kind == .code && NSIntersectionRange(other.range, inline.range) == inline.range { return }   // inside code: verbatim
+                if inline.range.location >= other.content.location && NSMaxRange(inline.range) <= NSMaxRange(other.content) { continue }   // nested
+                if other.range.location >= inline.content.location && NSMaxRange(other.range) <= NSMaxRange(inline.content) { continue }   // wraps it
+                return
+            }
+            byLine[i, default: []].append(inline)
+        }
+        let full = NSRange(location: 0, length: ns.length)
+        for span in blocks.codeSpans { offer(PreviewInline(kind: .code, range: span, content: NSRange(location: span.location + 1, length: span.length - 2))) }
+        for link in WikiLinkFinder.find(in: text, blocks: blocks) {
+            if link.isEmbed { offer(PreviewInline(kind: .embed, range: link.range, content: link.range)); continue }
+            // the visible part is the alias if there is one, else the whole text between the brackets
+            let inner = NSRange(location: link.range.location + 2, length: link.range.length - 4)
+            var content = inner
+            if let alias = link.alias {
+                let aliasLength = (alias as NSString).length
+                content = NSRange(location: NSMaxRange(inner) - aliasLength, length: aliasLength)
+            }
+            offer(PreviewInline(kind: .wikiLink(target: link.target, heading: link.heading), range: link.range, content: content), allowInFrontmatter: true)
+        }
+        for m in markdownLink.matches(in: text, range: full) {
+            offer(PreviewInline(kind: .link(href: ns.substring(with: m.range(at: 2))), range: m.range, content: m.range(at: 1)))
+        }
+        func emphasis(_ regex: NSRegularExpression, _ kind: PreviewInline.Kind, marker: Int) {
+            for m in regex.matches(in: text, range: full) {
+                offer(PreviewInline(kind: kind, range: m.range,
+                                    content: NSRange(location: m.range.location + marker, length: m.range.length - 2 * marker)))
+            }
+        }
+        emphasis(boldItalic, .boldItalic, marker: 3)
+        emphasis(bold, .bold, marker: 2)
+        emphasis(italic, .italic, marker: 1)
+        emphasis(strike, .strike, marker: 2)
+        emphasis(highlight, .highlight, marker: 2)
+
+        for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
+        return LivePreviewModel(lines: lines)
+    }
+
+    private static func classifyLines(_ chars: [UInt16], blocks: MarkdownBlocks) -> [PreviewLine] {
+        let n = chars.count
+        var lines: [PreviewLine] = []
+        var fenceIndex = 0
+        var start = 0
+        while start <= n {
+            var end = start
+            while end < n, chars[end] != 0x0A { end += 1 }
+            let range = NSRange(location: start, length: end - start)
+
+            while fenceIndex < blocks.codeFences.count, NSMaxRange(blocks.codeFences[fenceIndex]) < start { fenceIndex += 1 }
+            if let f = blocks.frontmatter, start <= NSMaxRange(f), start >= f.location {
+                lines.append(PreviewLine(range: range, kind: .frontmatter, indent: 0, markerStart: start, textStart: start))
+            } else if fenceIndex < blocks.codeFences.count, NSLocationInRange(start, blocks.codeFences[fenceIndex]) || (start == n && NSMaxRange(blocks.codeFences[fenceIndex]) == n && start > blocks.codeFences[fenceIndex].location) {
+                let fence = blocks.codeFences[fenceIndex]
+                let isOpener = start == fence.location
+                let isCloser = !isOpener && NSMaxRange(range) == NSMaxRange(fence) && closes(chars, range, openedAt: fence.location)
+                lines.append(PreviewLine(range: range, kind: isOpener || isCloser ? .fence : .code, indent: 0, markerStart: start, textStart: start))
+            } else {
+                lines.append(classify(chars, range))
+            }
+            if end >= n { break }
+            start = end + 1
+        }
+        return lines
+    }
+
+    /// Whether `line` is the closing line of the code block opened at `opener`: only the opening fence's character, at
+    /// least as many times (the same rule `MarkdownBlocks` uses to end the block).
+    private static func closes(_ chars: [UInt16], _ line: NSRange, openedAt opener: Int) -> Bool {
+        func run(from start: Int, to end: Int, of marker: UInt16? = nil) -> (marker: UInt16, count: Int, end: Int)? {
+            var i = start
+            while i < end, chars[i] == 0x20 || chars[i] == 0x09 { i += 1 }
+            guard i < end, marker == nil ? (chars[i] == 0x60 || chars[i] == 0x7E) : chars[i] == marker else { return nil }
+            let m = chars[i]; var count = 0
+            while i < end, chars[i] == m { count += 1; i += 1 }
+            return (m, count, i)
+        }
+        var openerEnd = opener
+        while openerEnd < chars.count, chars[openerEnd] != 0x0A { openerEnd += 1 }
+        guard let open = run(from: opener, to: openerEnd), let close = run(from: line.location, to: NSMaxRange(line), of: open.marker),
+              close.count >= open.count else { return false }
+        var i = close.end
+        while i < NSMaxRange(line), chars[i] == 0x20 || chars[i] == 0x09 { i += 1 }
+        return i == NSMaxRange(line)
+    }
+
+    private static func classify(_ chars: [UInt16], _ range: NSRange) -> PreviewLine {
+        let end = NSMaxRange(range)
+        func isBlankOrSpace(_ c: UInt16) -> Bool { c == 0x20 || c == 0x09 }
+        var i = range.location, columns = 0
+        while i < end, isBlankOrSpace(chars[i]) { columns += chars[i] == 0x09 ? 4 : 1; i += 1 }
+        func line(_ kind: PreviewLine.Kind, markerStart: Int? = nil, textStart: Int) -> PreviewLine {
+            PreviewLine(range: range, kind: kind, indent: columns, markerStart: markerStart ?? i, textStart: textStart)
+        }
+        let plain = line(.paragraph, textStart: range.location)
+        guard i < end else { return plain }
+
+        let c = chars[i]
+        if c == 0x2D || c == 0x2A || c == 0x5F {   // only these can start a rule; most lines skip the regex
+            let lineString = String(decoding: chars[range.location..<end], as: UTF16.self)
+            if rule.firstMatch(in: lineString, range: NSRange(location: 0, length: (lineString as NSString).length)) != nil {
+                return line(.rule, textStart: range.location)
+            }
+        }
+        func skipSpaces(_ from: Int) -> Int { var j = from; while j < end, isBlankOrSpace(chars[j]) { j += 1 }; return j }
+
+        if c == 0x3E {   // > quote, possibly nested (> > text)
+            var j = i, depth = 0
+            while j < end, chars[j] == 0x3E { depth += 1; j += 1; if j < end, chars[j] == 0x20 { j += 1 } }
+            return line(.quote(depth: depth), textStart: j)
+        }
+        if c == 0x23 {   // # heading: 1 to 6 hashes and then a space
+            var j = i
+            while j < end, chars[j] == 0x23 { j += 1 }
+            if (1...6).contains(j - i), j < end, isBlankOrSpace(chars[j]) { return line(.heading(j - i), textStart: skipSpaces(j)) }
+            return plain
+        }
+        if (c == 0x2D || c == 0x2A || c == 0x2B), i + 1 < end, chars[i + 1] == 0x20 {   // - * + bullet
+            // `- [ ] ` and `- [x] ` are tasks
+            if i + 5 < end, chars[i + 2] == 0x5B, chars[i + 4] == 0x5D, chars[i + 5] == 0x20,
+               chars[i + 3] == 0x20 || chars[i + 3] == 0x78 || chars[i + 3] == 0x58 {
+                return line(.task(checked: chars[i + 3] != 0x20), textStart: i + 6)
+            }
+            return line(.bullet, textStart: i + 2)
+        }
+        if c >= 0x30, c <= 0x39 {   // 1. or 1) ordered
+            var j = i
+            while j < end, chars[j] >= 0x30, chars[j] <= 0x39 { j += 1 }
+            if (1...9).contains(j - i), j + 1 < end, chars[j] == 0x2E || chars[j] == 0x29, chars[j + 1] == 0x20 {
+                return line(.ordered, textStart: j + 2)
+            }
+        }
+        return plain
+    }
+}
+
+nonisolated enum MarkdownLink {
+    /// For a link written `[text](Folder/Note.md#Heading)`: the note or file it names in the vault, to be followed like
+    /// a wiki link. Nil for web and mail links (anything with a scheme) and for empty ones.
+    static func vaultTarget(_ href: String) -> (target: String, heading: String?)? {
+        var h = href.trimmingCharacters(in: .whitespaces)
+        if h.hasPrefix("<"), let close = h.firstIndex(of: ">") { h = String(h[h.index(after: h.startIndex)..<close]) }
+        else if let title = h.range(of: " \"") { h = String(h[..<title.lowerBound]) }
+        guard !h.isEmpty, h.range(of: #"^[A-Za-z][A-Za-z0-9+.\-]*:"#, options: .regularExpression) == nil else { return nil }
+        var target = h, heading: String?
+        if let hash = h.firstIndex(of: "#") {
+            target = String(h[..<hash])
+            heading = String(h[h.index(after: hash)...]).removingPercentEncoding.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        target = target.removingPercentEncoding ?? target
+        return target.isEmpty && heading == nil ? nil : (target, heading)
+    }
+}

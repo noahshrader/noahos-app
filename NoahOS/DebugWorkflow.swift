@@ -81,7 +81,7 @@ extension VaultStore {
             let shown = await wait(10) { editor?.noteID == "WF/Linker.md" && editor?.textView?.string.hasPrefix("see [[Renamed]]") == true }
             if shown, let tv = editor?.textView, let storage = tv.textStorage {
                 let text = tv.string as NSString
-                let at = text.range(of: "[[Renamed]]").location, inCode = text.range(of: "`[[Target]]`").location + 1
+                let at = text.range(of: "[[Renamed]]").location + 2, inCode = text.range(of: "`[[Target]]`").location + 1
                 let url = storage.attribute(.link, at: at, effectiveRange: nil) as? URL
                 check("a wiki link carries a link attribute", url.flatMap(WikiLinkURL.parse)?.target == "Renamed")
                 check("a link inside code is plain text", storage.attribute(.link, at: inCode, effectiveRange: nil) == nil)
@@ -89,7 +89,7 @@ extension VaultStore {
                 check("clicking the link opens the note", await wait(10) { noteSelection == "WF/Renamed.md" })
                 open(noteID: "WF/Linker.md")
                 _ = await wait(10) { editor?.noteID == "WF/Linker.md" && editor?.textView?.string.hasPrefix("see [[Renamed]]") == true }
-                editor?.textView?.setSelectedRange(NSRange(location: at + 4, length: 0))
+                editor?.textView?.setSelectedRange(NSRange(location: at + 2, length: 0))
                 editor?.followLinkAtCaret()
                 check("Open Link works from the caret", await wait(10) { noteSelection == "WF/Renamed.md" })
             } else { check("the linking note is shown", false) }

@@ -42,6 +42,11 @@ private struct EditorScreen: View {
         }
         .toolbar {
             ToolbarItem {
+                Menu { FormatMenu(editor: editor) } label: { Label("Format", systemImage: "textformat") }
+                    .help("Format text")
+                    .disabled(editor.status != .ready)
+            }
+            ToolbarItem {
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "info.circle") }
                     .help("Show backlinks and attachments")
             }

@@ -64,7 +64,7 @@ nonisolated enum WikiLinkFinder {
     }
 
     private static func firstIndex(of ch: Character, in ns: NSString, range: NSRange) -> Int? {
-        let r = ns.range(of: String(ch), range: range)
+        let r = ns.range(of: String(ch), options: .literal, range: range)
         return r.location == NSNotFound ? nil : r.location
     }
 }

@@ -1,7 +1,29 @@
 import SwiftUI
 import AppKit
 
-/// The note as editable Markdown *source*: the text view's string is exactly the file's text, styled with attributes only.
+/// The text view. Its one addition: a click on a task's checkbox toggles the task instead of moving the caret.
+final class EditorNSTextView: NSTextView {
+    var onToggleTask: ((_ lineStart: Int) -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
+        super.mouseDown(with: event)
+    }
+
+    private func taskLineStart(at event: NSEvent) -> Int? {
+        guard let layout = textLayoutManager, let content = textContentStorage else { return nil }
+        let p = convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
+        guard let fragment = layout.textLayoutFragment(for: point) as? PreviewFragment, let box = fragment.checkboxRect else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        guard box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -3, dy: -3).contains(point) else { return nil }
+        return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+    }
+}
+
+/// The note as editable Markdown with a live preview: the text view's string is exactly the file's text, and what
+/// shows is attributes only (`LivePreviewStyler`): headings, emphasis, lists, quotes and links look rendered, and the
+/// Markdown characters appear while the caret is in the element being edited. There is no separate source mode.
 /// TextKit 2 (never touch `.layoutManager`: it silently downgrades the view to TextKit 1).
 /// One text view serves every note: switching notes rebinds it to the new editor and replaces its text, rather than
 /// rebuilding the view.
@@ -9,9 +31,15 @@ struct EditorTextView: NSViewRepresentable {
     let editor: NoteEditor
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        let tv = scroll.documentView as! NSTextView
+        let tv = Self.makeTextView()
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = tv
         tv.delegate = context.coordinator
+        tv.textLayoutManager?.delegate = context.coordinator
+        tv.onToggleTask = { [weak coordinator = context.coordinator] lineStart in coordinator?.toggleTask(atLineStart: lineStart) }
+        context.coordinator.observeEdits(of: tv)
         tv.isRichText = false              // plain text in, plain text out
         tv.allowsUndo = true
         tv.drawsBackground = false
@@ -33,6 +61,23 @@ struct EditorTextView: NSViewRepresentable {
         return scroll
     }
 
+    /// A TextKit 2 text view in the usual scroll-view arrangement: it grows with its text and follows the scroll view's width.
+    private static func makeTextView() -> EditorNSTextView {
+        let contentStorage = NSTextContentStorage()
+        let layoutManager = NSTextLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layoutManager.textContainer = container
+        contentStorage.addTextLayoutManager(layoutManager)
+        let tv = EditorNSTextView(frame: .zero, textContainer: container)
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        return tv
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let tv = scroll.documentView as! NSTextView
         let c = context.coordinator
@@ -44,11 +89,43 @@ struct EditorTextView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(editor) }
 
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate, NSTextLayoutManagerDelegate {
         var editor: NoteEditor
         var appliedLoad = -1
         private var isLoading = false
+        private let styler = LivePreviewStyler()
+        /// Where the text changed since it was last styled.
+        private enum PendingEdit: Equatable {
+            case none, one(NSRange), several
+            mutating func record(_ range: NSRange) { self = self == .none ? .one(range) : .several }
+            var range: NSRange? { if case .one(let r) = self { r } else { nil } }
+        }
+        private var pending = PendingEdit.none
+        private var modelIsStale: Bool { pending != .none }   // the styler's model does not describe the text yet
+        private var changeVersion = 0, handledVersion = 0
+        private var editObserver: NSObjectProtocol?
         init(_ editor: NoteEditor) { self.editor = editor }
+        deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
+
+        /// AppKit sends no "text changed" notification when the undo manager undoes or redoes an edit, so the text view's
+        /// delegate would never hear of it. Every change to the characters passes through the text storage, which does
+        /// announce it: a change that `textDidChange` has not already handled is handled right after.
+        func observeEdits(of tv: NSTextView) {
+            guard let storage = tv.textStorage else { return }
+            editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak tv] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let tv, !self.isLoading, storage.editedMask.contains(.editedCharacters) else { return }
+                    self.pending.record(storage.editedRange)
+                    self.changeVersion += 1
+                    let version = self.changeVersion
+                    DispatchQueue.main.async { if self.handledVersion < version { self.textChanged(tv) } }
+                }
+            }
+        }
+
+        func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+            PreviewFragment(textElement: textElement, range: textElement.elementRange)
+        }
 
         /// Replaces the whole buffer (open, or reload after an external change). Clears undo: it must not undo into another file's text.
         func show(_ text: String, in scroll: NSScrollView, keepingPosition: Bool) {
@@ -56,25 +133,76 @@ struct EditorTextView: NSViewRepresentable {
             let origin = scroll.contentView.bounds.origin, selected = tv.selectedRange()
             isLoading = true
             tv.string = text
-            if let storage = tv.textStorage { SourceStyle.apply(to: storage) }
+            let caret = keepingPosition ? NSRange(location: min(selected.location, (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
+            tv.setSelectedRange(caret)
+            if let storage = tv.textStorage { styler.restyleAll(storage, selection: tv.selectedRange()) }
+            pending = .none; handledVersion = changeVersion
+            refreshTypingAttributes(of: tv)
             tv.undoManager?.removeAllActions()
             isLoading = false
             defer { editor.didShowText() }
             if keepingPosition {
-                tv.setSelectedRange(NSRange(location: min(selected.location, (text as NSString).length), length: 0))
                 scroll.contentView.scroll(to: origin)
                 scroll.reflectScrolledClipView(scroll.contentView)
             } else {
                 tv.scrollToBeginningOfDocument(nil)
             }
+            selectionDidChange(tv)
+        }
+
+        /// Styles what changed. Never mid-IME composition: the marked text must stay as the input method has it.
+        private func restyle(_ tv: NSTextView) {
+            guard !tv.hasMarkedText(), let storage = tv.textStorage else { return }
+            styler.textChanged(storage, selection: tv.selectedRange(), edited: pending.range)
+            pending = .none
+            refreshTypingAttributes(of: tv)
+        }
+
+        /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's.
+        private func refreshTypingAttributes(of tv: NSTextView) {
+            guard let storage = tv.textStorage else { return }
+            tv.typingAttributes = styler.typingAttributes(in: storage, caret: tv.selectedRange().location)
         }
 
         func textDidChange(_ notification: Notification) {
             guard !isLoading, let tv = notification.object as? NSTextView else { return }
-            if !tv.hasMarkedText(), let storage = tv.textStorage { SourceStyle.apply(to: storage) }   // never restyle mid-IME composition
+            textChanged(tv)
+        }
+
+        private func textChanged(_ tv: NSTextView) {
+            handledVersion = changeVersion
+            restyle(tv)
             tv.window?.isDocumentEdited = true
             editor.textDidChange()
+            selectionDidChange(tv)
         }
+
+        // MARK: Caret
+
+        /// A caret never rests inside a marker that is not shown.
+        func textView(_ tv: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue], toCharacterRanges new: [NSValue]) -> [NSValue] {
+            guard !isLoading, !modelIsStale, new.count == 1, let target = new.first?.rangeValue, target.length == 0 else { return new }
+            let from = old.first?.rangeValue.location ?? 0
+            return [NSValue(range: NSRange(location: styler.model.restingCaret(target.location, from: from), length: 0))]
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !isLoading, let tv = notification.object as? NSTextView else { return }
+            selectionDidChange(tv)
+        }
+
+        /// Shows the markers of what the caret is in, and tells the formatting controls where it is.
+        private func selectionDidChange(_ tv: NSTextView) {
+            let selection = tv.selectedRange()
+            guard !modelIsStale, let storage = tv.textStorage else { return }
+            if !tv.hasMarkedText() {
+                styler.selectionChanged(storage, to: selection)
+                refreshTypingAttributes(of: tv)
+            }
+            editor.setFormat(styler.model.format(at: selection))
+        }
+
+        func toggleTask(atLineStart lineStart: Int) { editor.toggleChecked(atLineStart: lineStart) }
 
         /// Files are LF-only (CR files open read-only), so pasted CR/CRLF is converted rather than letting it mix line endings in.
         func textView(_ tv: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
@@ -89,9 +217,23 @@ struct EditorTextView: NSViewRepresentable {
             return editor.follow(url)
         }
 
+        /// Return continues lists, Backspace removes a list item's hidden marker, Tab and Shift-Tab indent list items.
         func textView(_ tv: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard selector == #selector(NSResponder.insertNewline(_:)), tv.selectedRange().length == 0,
-                  let edit = Formatting.returnKey(in: tv.string, caret: tv.selectedRange().location) else { return false }
+            let sel = tv.selectedRange()
+            let edit: TextEdit?
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location) : nil
+            case #selector(NSResponder.deleteBackward(_:)):
+                edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location) : nil
+            case #selector(NSResponder.insertTab(_:)):
+                edit = Formatting.indent(.deeper, in: tv.string, selection: sel)
+            case #selector(NSResponder.insertBacktab(_:)):
+                edit = Formatting.indent(.shallower, in: tv.string, selection: sel)
+            default:
+                edit = nil
+            }
+            guard let edit else { return false }
             editor.apply(edit)
             return true
         }

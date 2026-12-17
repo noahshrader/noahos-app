@@ -5,7 +5,7 @@ A personal, native macOS notes app over a plain folder of Markdown files. The fi
 ## Layout
 
 - `NoahOS/` — the app target (folder reference: new files are picked up automatically).
-  - `Core/` — Foundation-only logic: vault index, tag and embed parsing, Markdown block scanner, note decoding, safe saving (`NoteWriter`), text edits and formatting (`TextEdits`), wiki links and resolution (`WikiLinks`), search (`Search`), list grouping (`NoteListing`), app-owned vault state (`VaultState`), file operations (`VaultOperations`) and link-safe rename (`NoteRenamer`), FSEvents watcher. Nothing here touches the UI.
+  - `Core/` — Foundation-only logic: vault index, tag and embed parsing, Markdown block scanner, note decoding, safe saving (`NoteWriter`), text edits and formatting (`TextEdits`), wiki links and resolution (`WikiLinks`), the live-preview model (`LivePreview`: line kinds, inline elements, caret rules), search (`Search`), list grouping (`NoteListing`), app-owned vault state (`VaultState`), file operations (`VaultOperations`) and link-safe rename (`NoteRenamer`), FSEvents watcher. Nothing here touches the UI.
   - `*.swift` — SwiftUI views, `VaultStore` (vault and selection) and `NoteEditor` (one open note: buffer, autosave, conflicts).
 - `Package.swift`, `Tests/` — a command-line test harness that compiles `NoahOS/Core` only.
 
@@ -24,7 +24,7 @@ Integration tests read `~/Documents/NoahOS-TestVault` (override with `NOAHOS_TES
 
 `-devScenario` (with the two flags above) drives the real editor and text view through edit, format, undo, autosave, external-change, conflict and deletion cases, prints `SCENARIO PASS/FAIL` lines and exits. It overwrites the chosen note, so point it at a disposable copy.
 
-`-devWorkflow` (with `-devVault`, no note needed) runs the Phase 3 scenario against a disposable copy of a vault: search, pins, per-folder sort, new note and folder, rename with link rewriting and pin migration, link following, trash, the daily note and a damaged state file. Both scenarios need the app activated, so launch with `open -n --stderr <log> -a NoahOS.app --args …` and read the log.
+`-devWorkflow` (with `-devVault`, no note needed) runs the Phase 3 scenario against a disposable copy of a vault: search, pins, per-folder sort, new note and folder, rename with link rewriting and pin migration, link following, trash, the daily note and a damaged state file. `-devPreview` (with `-devVault` and `-devNote` on a disposable vault holding a note with every construct) drives the live-preview editor in the real text view: which markers show, that hidden markers take no room, that the text is never touched, typing triggers, Tab, Backspace, checkbox clicks and cost on a 300 K-character note. All three scenarios need the app activated, so launch with `open -n --stderr <log> -a NoahOS.app --args …` and read the log.
 
 ## Editing safety
 
@@ -41,3 +41,16 @@ Integration tests read `~/Documents/NoahOS-TestVault` (override with `NOAHOS_TES
 - **New note / folder** (⌘N, ⇧⌘N), **daily note** (⌘D), **pin** (⇧⌘P), **rename** (⌥⌘R) and **Move to Trash**. Nothing is ever overwritten. Rename moves the file and then rewrites only the target part of each `[[link]]` that pointed at it (hash-checked saves; a note that changed meanwhile is skipped and reported), and moves the pin.
 
 Known gaps: folders cannot be renamed or moved; `[text](Note.md)` links are not followed or rewritten; empty folders are not shown; renaming the open note reopens it, losing caret position and undo history; links in notes that are still iCloud placeholders are not seen until they download.
+
+## Live preview (Phase 3.5)
+
+One editing mode, like Obsidian's Live Preview: there is no source, code or reading view. The text view's string is always the exact Markdown; what shows is attributes on it.
+
+- `Core/LivePreview.swift` reads the text into line kinds (heading, quote, bullet, ordered, task, rule, code block, frontmatter) and inline elements (bold, italic, strike, highlight, code, wiki and Markdown links) as ranges. It never edits.
+- `LivePreviewStyler` turns that into attributes. Markers of an element the caret is not in get a zero-size font and a clear color, and show (dimmed) while the caret is in or against the element. Only changed lines, plus lines whose reveal state changed, are styled again on each keystroke.
+- `PreviewFragment` (a TextKit 2 layout fragment) draws what attributes cannot: bullets, checkboxes, quote bars, rules and code backgrounds. Clicking a checkbox toggles the task.
+- A caret never rests inside a hidden marker (arrow keys step over it). Backspace at the start of a list item removes its hidden marker; Tab and Shift-Tab indent list items; Return continues lists and quotes.
+- Typing `## `, `- `, `1. `, `- [ ] `, `> `, `---`, a fence, or `**x**` formats as soon as it is typed, because the source itself is what is parsed. The toolbar's Format menu and the Format menu in the menu bar (one definition, `FormatMenu`) apply the same formatting to the selection or the line and show what the caret is in.
+- Copy gives Markdown. Undo and redo are handled through the text storage, because AppKit does not announce them to the text view's delegate.
+
+Known gaps: embedded images are not drawn inline (they are listed in the inspector and `![[…]]` shows as source); frontmatter shows as dimmed monospaced text, not a Properties block; tables, callouts, Mermaid and inline HTML show as source; VoiceOver reads the hidden marker characters; a tab inside a list item's text (not its indentation) collapses; `[text](Note.md)` links are followed but not rewritten when a note is renamed; emphasis is recognised within one line.

@@ -12,8 +12,18 @@ nonisolated struct MarkdownBlocks: Sendable {
     private static let codeSpan = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
 
     /// Inside a fenced block or an inline code span.
-    func isCode(_ location: Int) -> Bool {
-        codeFences.contains { NSLocationInRange(location, $0) } || codeSpans.contains { NSLocationInRange(location, $0) }
+    func isCode(_ location: Int) -> Bool { Self.contains(location, in: codeFences) || Self.contains(location, in: codeSpans) }
+
+    /// Binary search: both lists are in document order and do not overlap.
+    private static func contains(_ location: Int, in ranges: [NSRange]) -> Bool {
+        var lo = 0, hi = ranges.count - 1
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if location < ranges[mid].location { hi = mid - 1 }
+            else if location >= NSMaxRange(ranges[mid]) { lo = mid + 1 }
+            else { return true }
+        }
+        return false
     }
 
     func isProse(_ location: Int) -> Bool {
