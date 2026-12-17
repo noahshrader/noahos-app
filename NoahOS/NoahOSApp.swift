@@ -3,6 +3,7 @@ import SwiftUI
 @main struct NoahOSApp: App {
     @State private var store = VaultStore()
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
+    @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
 
     private var canEdit: Bool { store.editor?.status == .ready }
 
@@ -32,8 +33,11 @@ import SwiftUI
                     .disabled(store.vaultURL == nil)
             }
             CommandGroup(replacing: .sidebar) {
-                Button(sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { WindowLayout.toggleSidebar($sidebarVisible) }
+                Button(sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { sidebarVisible.toggle() }
                     .keyboardShortcut("s", modifiers: [.command, .control])
+                    .disabled(store.vaultURL == nil)
+                Button(rightSidebarVisible ? "Hide Right Sidebar" : "Show Right Sidebar") { rightSidebarVisible.toggle() }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
                     .disabled(store.vaultURL == nil)
             }
             CommandGroup(replacing: .saveItem) {

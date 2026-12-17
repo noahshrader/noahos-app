@@ -64,8 +64,15 @@ struct NoteListView: View {
 
 /// What the list shows, as a menu: new note and folder here, and how the notes are sorted.
 struct ListHeader: View {
+    /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
+    /// the folder's name keeps to their right.
+    let sidebarVisible: Bool
+
     @Environment(VaultStore.self) private var store
     @State private var isHovered = false
+
+    /// From the header's edge to the folder's name: a little, or, with the sidebar hidden, past its button.
+    private var leadingInset: CGFloat { sidebarVisible ? 10 : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
 
     var body: some View {
         @Bindable var store = store
@@ -97,7 +104,7 @@ struct ListHeader: View {
             .fixedSize()
             Spacer(minLength: 0)
         }
-        .padding(.leading, 10).padding(.trailing, 12)
+        .padding(.leading, leadingInset).padding(.trailing, 12)
         .frame(height: WindowLayout.topStripHeight)
     }
 }

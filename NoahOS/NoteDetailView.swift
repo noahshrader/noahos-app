@@ -86,6 +86,8 @@ struct DetailToolbar: View {
     private static let glyphInset = (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2
     /// Where the note's text starts: the text view's inset and its line padding.
     private static let textInset: CGFloat = 25
+    /// The room right of the header's last icon, in the note's column and in the window's top right corner alike.
+    static let trailingInset: CGFloat = 14
 
     @Environment(VaultStore.self) private var store
 
@@ -93,11 +95,9 @@ struct DetailToolbar: View {
         HStack(spacing: 0) {
             if let editor = store.editor { FormatBar(editor: editor) }
             Spacer(minLength: 12)
-            // the right sidebar is not built yet: this is where it will be opened from
-            HeaderIconButton(title: "Right Sidebar", systemImage: "sidebar.right", help: "Show or hide the right sidebar") {}
         }
         .padding(.leading, Self.textInset - Self.glyphInset)
-        .padding(.trailing, 14)
+        .padding(.trailing, Self.trailingInset)
         .frame(height: WindowLayout.topStripHeight)
     }
 }
@@ -119,7 +119,7 @@ private struct FormatBar: View {
                 Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.toggle(.body) }))
                 HeadingLevelItems(editor: editor)
             } label: { HeaderIcon(systemImage: "textformat.size", isOn: f.heading != nil) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()
                 .help("Heading")
             separator
             toggle("Bulleted List", "list.bullet", f.bullet) { $0.toggle(.bullet) }
@@ -135,7 +135,7 @@ private struct FormatBar: View {
 
     private func toggle(_ title: String, _ symbol: String, _ isOn: Bool, _ action: @escaping (NoteEditor) -> Void) -> some View {
         Button { action(editor) } label: { HeaderIcon(systemImage: symbol, isOn: isOn) }
-            .buttonStyle(.plain)
+            .buttonStyle(HeaderIconButtonStyle())
             .help(title)
             .accessibilityLabel(title)
             .accessibilityAddTraits(isOn ? .isSelected : [])

@@ -18,14 +18,15 @@ struct AppShell: View {
                 SidebarView()
                     .padding(.top, WindowLayout.topStripHeight)
                     .frame(width: sidebarWidth.clamped(to: Self.sidebarWidths))
-                    .transition(.move(edge: .leading))
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            NotePanel()
+            NotePanel(sidebarVisible: sidebarVisible)
                 .overlay(alignment: .leading) {
                     // The panel's edge is the sidebar's edge: dragging it resizes the sidebar.
                     if sidebarVisible { ResizeHandle(width: $sidebarWidth, range: Self.sidebarWidths).offset(x: -ResizeHandle.thickness / 2) }
                 }
         }
+        .animation(WindowLayout.animation, value: sidebarVisible)
         .ignoresSafeArea(.container, edges: .top)   // the window has no toolbar: the top strip is laid out here, not by the system
         .background(Surface.window.ignoresSafeArea())
         .background(TrafficLights())
@@ -35,39 +36,46 @@ struct AppShell: View {
     }
 }
 
-/// The window's remembered layout: the `@AppStorage` keys shared between views and the one way to show or hide the sidebar.
+/// The window's remembered layout: the `@AppStorage` keys shared between views, and the measures and animation they share.
 enum WindowLayout {
     static let sidebarVisible = "sidebarVisible"
     static let sidebarWidth = "sidebarWidth"
     static let noteListWidth = "noteListWidth"
+    static let rightSidebarVisible = "rightSidebarVisible"
+    static let rightSidebarWidth = "rightSidebarWidth"
 
     /// The height of the window's top strip, where the traffic lights are and the headers sit. The window has no toolbar, so this is ours.
     static let topStripHeight: CGFloat = 52
 
-    static func toggleSidebar(_ visible: Binding<Bool>) { withAnimation(.snappy) { visible.wrappedValue.toggle() } }
+    /// How the window's layout changes when a sidebar is shown or hidden: quick, and without overshoot. Views animate their own
+    /// layout with it, by the sidebar's flag, because a flag kept in `@AppStorage` reaches them after the transaction that
+    /// changed it is over, so an animation wrapped around the change is lost.
+    static let animation = Animation.snappy(duration: 0.2, extraBounce: 0)
+
+    /// Where the traffic lights end, and the sidebar's button starts (see `TrafficLights`).
+    static let trafficLightsEnd: CGFloat = 94
 }
 
 /// The button that shows and hides the sidebar, in the window's top left beside the traffic lights. Drawn here and not as a
 /// toolbar item, which lights up under the pointer.
 private struct SidebarToggle: View {
-    /// Where the traffic lights end (see `TrafficLights`).
-    private static let trafficLightsInset: CGFloat = 94
-
     @Binding var sidebarVisible: Bool
 
     var body: some View {
-        HeaderIconButton(title: "Toggle Sidebar", systemImage: "sidebar.left", help: "Show or hide the sidebar") { WindowLayout.toggleSidebar($sidebarVisible) }
-            .padding(.leading, Self.trafficLightsInset)
+        HeaderIconButton(title: "Toggle Sidebar", systemImage: "sidebar.left", help: "Show or hide the sidebar") { sidebarVisible.toggle() }
+            .padding(.leading, WindowLayout.trafficLightsEnd)
             .frame(height: WindowLayout.topStripHeight)
     }
 }
 
-/// An invisible strip that resizes what sits to its left: dragging right makes it wider.
+/// An invisible strip that resizes what sits beside it: dragging away from it makes that wider. By default it is what sits to
+/// its left (dragging right makes it wider); `resizesTrailing` is for what sits to its right.
 struct ResizeHandle: View {
     static let thickness: CGFloat = 9
 
     @Binding var width: Double
     let range: ClosedRange<Double>
+    var resizesTrailing = false
     @State private var dragStart: Double?
 
     var body: some View {
@@ -79,7 +87,7 @@ struct ResizeHandle: View {
                 .onChanged { drag in
                     let start = dragStart ?? width.clamped(to: range)
                     dragStart = start
-                    width = (start + drag.translation.width).clamped(to: range)
+                    width = (start + (resizesTrailing ? -drag.translation.width : drag.translation.width)).clamped(to: range)
                 }
                 .onEnded { _ in dragStart = nil })
     }

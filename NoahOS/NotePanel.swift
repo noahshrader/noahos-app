@@ -1,13 +1,21 @@
 import SwiftUI
 
-/// The note list and the open note, together on one panel with rounded leading corners, divided by a single line that can be
-/// dragged to give the list more or less room. The panel runs to the top and bottom of the window, behind the toolbar.
+/// The note list, the open note and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
+/// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
+/// the window, behind the headers.
 struct NotePanel: View {
     static let cornerRadius: CGFloat = 20
     static let listWidths: ClosedRange<Double> = 240...420
+    static let rightSidebarWidths: ClosedRange<Double> = 240...480
+
+    /// Whether the window's sidebar is shown, which the list's header makes room for.
+    let sidebarVisible: Bool
 
     @AppStorage(WindowLayout.noteListWidth) private var listWidth = 300.0
+    @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
+    @AppStorage(WindowLayout.rightSidebarWidth) private var rightSidebarWidth = 300.0
     private var listColumnWidth: CGFloat { listWidth.clamped(to: Self.listWidths) }
+    private var rightColumnWidth: CGFloat { rightSidebarWidth.clamped(to: Self.rightSidebarWidths) }
 
     /// How far the hairline fades out over, at the top and bottom, so that it never meets the window's own edge line.
     private static let edgeFade: CGFloat = 10
@@ -20,6 +28,15 @@ struct NotePanel: View {
                 .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
             NoteDetailView()   // runs up behind the header too, and starts below it
                 .frame(maxWidth: .infinity)
+            if rightSidebarVisible {
+                HStack(spacing: 0) {
+                    Rectangle().fill(.separator).frame(width: 1)
+                        .overlay { ResizeHandle(width: $rightSidebarWidth, range: Self.rightSidebarWidths, resizesTrailing: true) }
+                    RightSidebarView()
+                        .frame(width: rightColumnWidth)
+                }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: Self.cornerRadius))   // what scrolls past the corners
         .background {
@@ -50,13 +67,21 @@ struct NotePanel: View {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
             DetailToolbar()
                 .padding(.leading, listColumnWidth + 1)
+                .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
+        }
+        .overlay(alignment: .topTrailing) {
+            // Always in the window's top right corner: over the right sidebar's own header when it is shown.
+            HeaderIconButton(title: "Right Sidebar", systemImage: "sidebar.right", help: "Show or hide the right sidebar") { rightSidebarVisible.toggle() }
+                .padding(.trailing, DetailToolbar.trailingInset)
+                .frame(height: WindowLayout.topStripHeight)
         }
         .overlay(alignment: .topLeading) {
             // In the window's top strip, over the list. An overlay, because the system draws a band over scroll views that
             // reach up under the toolbar, and it would hide a header laid out as part of the list.
-            ListHeader()
+            ListHeader(sidebarVisible: sidebarVisible)
                 .frame(width: listColumnWidth)
         }
+        .animation(WindowLayout.animation, value: rightSidebarVisible)
     }
 }
 

@@ -5,6 +5,9 @@ struct HeaderIcon: View {
     static let glyphSize: CGFloat = 14
     static let boxSide: CGFloat = 28
 
+    /// The rounded container behind an icon that is on or being pressed.
+    static var highlight: some View { RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.1)) }
+
     let systemImage: String
     /// Whether what the icon stands for is on (the caret is in bold text): shown on a light fill.
     var isOn = false
@@ -13,9 +16,16 @@ struct HeaderIcon: View {
         Image(systemName: systemImage)
             .font(.system(size: Self.glyphSize))
             .frame(width: Self.boxSide, height: Self.boxSide)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(isOn ? 0.1 : 0)))
+            .background { if isOn { Self.highlight } }
             .contentShape(Rectangle())
             .foregroundStyle(.primary)   // the same as the folder's name in the list header
+    }
+}
+
+/// How every icon button of the headers answers a click: the rounded container shows while it is pressed.
+struct HeaderIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background { if configuration.isPressed { HeaderIcon.highlight } }
     }
 }
 
@@ -28,7 +38,7 @@ struct HeaderIconButton: View {
 
     var body: some View {
         Button(action: action) { HeaderIcon(systemImage: systemImage) }
-            .buttonStyle(.plain)
+            .buttonStyle(HeaderIconButtonStyle())
             .help(help ?? title)
             .accessibilityLabel(title)
     }
