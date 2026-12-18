@@ -1,0 +1,199 @@
+import Foundation
+
+/// A note's life on disk while it is open, on either platform: loads it, tracks whether the buffer has unsaved edits, saves safely
+/// (autosave, on demand, on leaving), and detects changes made to the file by anything else. The live text is the text view's own
+/// string, reached through `liveText`; this class never keeps a second copy of it. Nothing is written that the person has not
+/// seen the file's current bytes for (`NoteWriter`), and unsaved edits are never dropped: if they cannot go in the note they go to
+/// a "(my edits)" copy beside it.
+@MainActor @Observable final class NoteFileSession {
+    enum Status: Equatable { case loading, ready, readOnly(String), failed }
+    enum Conflict: Equatable { case changedOnDisk(Data), deletedOnDisk }
+
+    let url: URL
+    private(set) var status: Status = .loading
+    /// The text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
+    private(set) var text = ""
+    private(set) var loadCount = 0
+    private(set) var keepsPositionOnLoad = false
+    private(set) var isDirty = false
+    /// Unsaved edits, and the file was modified underneath them.
+    private(set) var changedOnDisk = false
+    var conflict: Conflict?
+    var errorMessage: String?
+
+    /// The buffer's text, or nil when there is no buffer (it was let go of).
+    @ObservationIgnored var liveText: () -> String? = { nil }
+    /// Called when a load put a note's text in `text`: with the text if it can be edited, nil if it is shown read-only.
+    @ObservationIgnored var didLoad: (String?) -> Void = { _ in }
+    @ObservationIgnored private var base: DiskState?
+    @ObservationIgnored private var autosave: Task<Void, Never>?
+    @ObservationIgnored private var saveChain: Task<Void, Never>?     // saves run one at a time, in order
+    @ObservationIgnored private var isSaving = false
+    @ObservationIgnored private let notify: @MainActor (String) -> Void
+    /// What is said when the system refuses the write, which is for the app to explain: how permission is given differs.
+    @ObservationIgnored private let permissionMessage: String
+
+    private static let autosaveDelay: Duration = .seconds(1.5)
+
+    init(url: URL, permissionMessage: String, notify: @escaping @MainActor (String) -> Void) {
+        self.url = url; self.permissionMessage = permissionMessage; self.notify = notify
+    }
+
+    // MARK: Loading
+
+    func load() { Task { await reload(keepingPosition: false) } }
+
+    /// Replaces the buffer with what is on disk. Unless `force` (the user chose to discard their edits), text typed while
+    /// the file was being read is never replaced.
+    private func reload(keepingPosition: Bool, force: Bool = false) async {
+        let url = url
+        guard let (data, state) = await Task.detached(priority: .userInitiated) { NoteWriter.read(url) }.value else {
+            if status == .loading { status = .failed }
+            return
+        }
+        if !force && isDirty { changedOnDisk = true; return }
+        switch NoteContent.decode(data) {
+        case .editable(let t): text = t; status = .ready; didLoad(t)
+        case .readOnly(let t, let reason): text = t; status = .readOnly(reason.message); didLoad(nil)
+        }
+        base = state
+        isDirty = false; changedOnDisk = false; conflict = nil
+        keepsPositionOnLoad = keepingPosition
+        loadCount += 1
+    }
+
+    // MARK: Saving
+
+    /// The buffer was edited: it is unsaved, and will be saved soon.
+    func textDidChange() {
+        guard status == .ready else { return }
+        isDirty = true
+        scheduleAutosave()
+    }
+
+    private func scheduleAutosave() {
+        autosave?.cancel()
+        guard conflict == nil else { return }
+        autosave = Task {
+            try? await Task.sleep(for: Self.autosaveDelay)
+            guard !Task.isCancelled else { return }
+            await save()
+        }
+    }
+
+    func save() async {
+        autosave?.cancel()
+        let previous = saveChain
+        let task = Task { await previous?.value; await performSave() }
+        saveChain = task
+        await task.value
+    }
+
+    private func performSave() async {
+        guard status == .ready, isDirty, conflict == nil, let base, let snapshot = liveText() else { return }
+        let data = Data(snapshot.utf8), url = url, expected = base.sha256
+        isSaving = true
+        let result = await Task.detached(priority: .userInitiated) { Result { try NoteWriter.save(data, to: url, expecting: expected) } }.value
+        isSaving = false
+        switch result {
+        case .success(.saved(let state)), .success(.unchanged(let state)):
+            self.base = state
+            changedOnDisk = false
+            if liveText() == snapshot { isDirty = false } else { scheduleAutosave() }   // typed more while saving
+        case .failure(SaveError.conflict(let onDisk)): conflict = .changedOnDisk(onDisk)
+        case .failure(SaveError.missing): conflict = .deletedOnDisk
+        case .failure(SaveError.verifyFailed): errorMessage = "The note could not be saved safely, so it was left as it was."
+        case .failure(let error as CocoaError) where error.code == .fileWriteNoPermission: errorMessage = permissionMessage
+        case .failure(let error): errorMessage = "The note could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Changes made by something else
+
+    /// Call when the index reports the file changed, and when the app becomes active.
+    func diskMayHaveChanged() async {
+        guard status == .ready, !isSaving, conflict == nil, let base else { return }
+        let url = url
+        guard let (_, state) = await Task.detached(priority: .userInitiated) { NoteWriter.read(url) }.value else {
+            if isDirty { conflict = .deletedOnDisk }
+            return
+        }
+        if state.sha256 == base.sha256 { self.base = state; return }      // our own save, or a touch: nothing to do
+        if isDirty { changedOnDisk = true }                                // never replace text the user has not saved
+        else { await reload(keepingPosition: true) }
+    }
+
+    // MARK: Resolving a conflict (each is the user's explicit choice)
+
+    func keepMine(overwriting onDisk: Data) async {
+        base = DiskState(data: onDisk)   // the user has now seen the disk version and chose to replace it
+        conflict = nil
+        await save()
+    }
+
+    func useDiskVersion() async {
+        conflict = nil
+        await reload(keepingPosition: true, force: true)
+    }
+
+    func saveMineAsCopy() async {
+        guard let snapshot = liveText() else { return }
+        let data = Data(snapshot.utf8), url = url
+        do {
+            let copy = try await Task.detached { try NoteWriter.saveCopy(data, besideNoteAt: url) }.value
+            notify("Your edits were saved as “\(copy.lastPathComponent)”.")
+            conflict = nil
+            if liveText() == snapshot { await useDiskVersion() }   // anything typed meanwhile stays as unsaved edits
+        } catch { errorMessage = "Your edits could not be saved as a copy: \(error.localizedDescription)" }
+    }
+
+    // MARK: Leaving
+    //
+    // Unsaved edits are never dropped. If the note changed, vanished or could not be written, they go to a new
+    // "(my edits)" note instead, and the person is told.
+
+    /// Writes unsaved edits now, before returning. For quitting and for switching vaults, when nothing else can run.
+    func flush() {
+        guard let (data, expected) = takePendingEdits() else { return }
+        if let message = Self.writeOrKeepCopy(data, to: url, expecting: expected) { notify(message) }
+    }
+
+    /// Saves unsaved edits and lets go of the buffer, which the next note's editor takes over. The save waits for one already in
+    /// flight, so that is not mistaken for someone else's change. After this the session can no longer read or write the buffer, so a
+    /// late save can never pick up another note's text.
+    func close() {
+        let pending = saveChain
+        let edits = takePendingEdits()
+        liveText = { nil }
+        guard let (data, _) = edits else { return }
+        let url = url, notify = notify
+        Task {
+            await pending?.value
+            guard let expected = base?.sha256 else { return }   // the in-flight save may have moved the baseline
+            if let message = await Task.detached(operation: { Self.writeOrKeepCopy(data, to: url, expecting: expected) }).value { notify(message) }
+        }
+    }
+
+    /// The buffer and the baseline it must still match on disk, if there is anything to save. Marks the session clean.
+    private func takePendingEdits() -> (data: Data, expected: String)? {
+        autosave?.cancel()
+        guard status == .ready, isDirty, let base, let text = liveText() else { return nil }
+        isDirty = false
+        return (Data(text.utf8), base.sha256)
+    }
+
+    /// Nil when the note was written; otherwise what happened to the edits.
+    nonisolated private static func writeOrKeepCopy(_ data: Data, to url: URL, expecting expected: String) -> String? {
+        let name = url.lastPathComponent
+        let reason: String
+        do { _ = try NoteWriter.save(data, to: url, expecting: expected); return nil }
+        catch SaveError.conflict, SaveError.missing { reason = "“\(name)” changed on disk" }
+        catch { reason = "“\(name)” could not be saved (\(error.localizedDescription))" }
+        do {
+            let copy = try NoteWriter.saveCopy(data, besideNoteAt: url)
+            return "\(reason), so your edits were saved as “\(copy.lastPathComponent)”."
+        } catch {
+            return "\(reason), and your latest edits could not be saved as a copy either: \(error.localizedDescription)"
+        }
+    }
+}

@@ -1,0 +1,114 @@
+import Foundation
+
+/// A text view's text, as the formatting controls see it, on either platform.
+@MainActor protocol EditableText: AnyObject {
+    var content: String { get }
+    var selection: NSRange { get set }
+    /// Whether an input method is composing text there (marked text), which nothing is to change under.
+    var isComposing: Bool { get }
+    /// Applies one targeted edit as a single undoable replacement, through the view's own change protocol so its delegate, undo and
+    /// the note's unsaved flag all see it. The selection afterwards is the edit's, unless `selection` says otherwise.
+    func apply(_ edit: TextEdit, selection: NSRange?)
+}
+
+/// What the formatting controls show for the caret, and what they do to the text there: bold, italic, strike and code (at an empty
+/// caret they wait for the first thing typed, `typeStyled`), the block styles, checking a task, a code block. The same on the Mac
+/// and the phone; the text itself is the view's, reached through `text`.
+@MainActor @Observable final class FormattingSession {
+    /// What the text at the caret is in.
+    private(set) var caretFormat = CaretFormat()
+    /// Bold, italic, strike or code asked for at an empty caret, which the text does not have yet: they are written round what is typed
+    /// there (`typeStyled`), so that no Markdown shows before it.
+    private(set) var pending = PendingStyle()
+
+    /// The note's text, if it is open.
+    @ObservationIgnored var text: () -> EditableText? = { nil }
+    /// The text of a table's cell while one is edited, where inline formatting goes and the rest does not.
+    @ObservationIgnored var cell: () -> EditableText? = { nil }
+    /// Whether the note can be changed.
+    @ObservationIgnored var canEdit: () -> Bool = { false }
+    /// What was asked for at the caret changed.
+    @ObservationIgnored var pendingChanged: (PendingStyle) -> Void = { _ in }
+    @ObservationIgnored private var isTypingStyled = false
+
+    /// What the formatting controls show: what the caret is in, and what is asked for at it.
+    var format: CaretFormat {
+        var f = caretFormat
+        f.bold = f.bold || pending.styles.contains(.bold); f.italic = f.italic || pending.styles.contains(.italic)
+        f.strike = f.strike || pending.styles.contains(.strike); f.code = f.code || pending.styles.contains(.code)
+        return f
+    }
+
+    func setFormat(_ new: CaretFormat) { if new != caretFormat { caretFormat = new } }
+
+    private func apply(_ edit: TextEdit, selection: NSRange? = nil) {
+        guard canEdit() else { return }
+        text()?.apply(edit, selection: selection)
+    }
+
+    // MARK: Inline
+
+    func toggle(_ inline: Formatting.Inline) {
+        let cell = cell()
+        guard let tv = cell ?? text() else { return }
+        let selection = tv.selection
+        if cell == nil {
+            let here = pending.location == selection.location ? pending.styles : []
+            if here.contains(inline) {   // asked for again: taken back (what was typed in it is a span now, which is left as it is)
+                setPending(PendingStyle(styles: here.subtracting([inline]), location: selection.location))
+                return
+            }
+            // at an empty caret there is no text to style yet: the style waits for the first thing typed
+            if Formatting.startsStyle(inline, in: tv.content, selection: selection) {
+                setPending(PendingStyle(styles: here.union([inline]), location: selection.location))
+                return
+            }
+        }
+        tv.apply(Formatting.toggle(inline, in: tv.content, selection: selection), selection: nil)
+    }
+
+    private func setPending(_ new: PendingStyle) {
+        pending = new
+        pendingChanged(new)
+    }
+
+    /// The caret moved off where styles were asked for, or something was selected: they are forgotten.
+    func selectionMoved(to selection: NSRange) {
+        if !isTypingStyled, !pending.styles.isEmpty, selection.length > 0 || selection.location != pending.location { setPending(PendingStyle()) }
+    }
+
+    /// What is typed where styles are pending is written with them (`Formatting.typing`). False if it is not for this: it is typed as
+    /// it is, and the styles are forgotten.
+    func typeStyled(_ typed: String, at range: NSRange, in tv: EditableText) -> Bool {
+        guard !pending.styles.isEmpty, !isTypingStyled else { return false }
+        guard range.length == 0, range.location == pending.location, !tv.isComposing,
+              let result = Formatting.typing(typed, under: pending, in: tv.content) else { setPending(PendingStyle()); return false }
+        isTypingStyled = true; defer { isTypingStyled = false }
+        setPending(result.pending)
+        tv.apply(result.edit, selection: nil)
+        return true
+    }
+
+    // MARK: Blocks
+
+    func toggle(_ prefix: Formatting.Prefix) {
+        guard cell() == nil, let tv = text(), let edit = Formatting.toggle(prefix, in: tv.content, selection: tv.selection) else { return }
+        apply(edit)
+    }
+
+    func toggleChecked() {
+        guard cell() == nil, let tv = text(), let edit = Formatting.toggleChecked(in: tv.content, selection: tv.selection) else { return }
+        apply(edit)
+    }
+
+    /// A tap on a task's checkbox: toggles that task and leaves the caret where it was.
+    func toggleChecked(atLineStart lineStart: Int) {
+        guard let tv = text(), let edit = Formatting.toggleChecked(in: tv.content, selection: NSRange(location: lineStart, length: 0)) else { return }
+        apply(edit, selection: tv.selection)
+    }
+
+    func toggleCodeBlock() {
+        guard cell() == nil, let tv = text(), let edit = Formatting.toggleCodeBlock(in: tv.content, selection: tv.selection) else { return }
+        apply(edit)
+    }
+}
