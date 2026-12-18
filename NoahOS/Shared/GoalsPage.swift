@@ -255,6 +255,10 @@ private struct SourceDetails: View {
 
 // MARK: Pieces
 
+/// The level of the Feed's own headings ("Main Themes" and the rest are `####` in a summary note), which every heading of the phone's
+/// Goals page is set at, so that the two screens' headings are one size.
+private let feedHeadingLevel = 4
+
 /// A section's heading: the sidebar's, with a rule running out to its right, or one set as the Feed sets the headings of a note.
 private struct GoalsHeading: View {
     let title: String
@@ -263,7 +267,7 @@ private struct GoalsHeading: View {
 
     var body: some View {
         if feedStyle {
-            Text(title).font(typography.font(.heading(3))).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(title).font(typography.font(.heading(feedHeadingLevel))).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         } else {
             SidebarHeading(title: title)
         }
@@ -275,12 +279,10 @@ private struct GoalsSubheading: View {
     let title: String
     let feedStyle: Bool
     @Environment(\.typography) private var typography
-    /// The level of the Feed's own headings ("Main Themes" and the rest are `####` in a summary note).
-    private static let feedLevel = 4
 
     var body: some View {
         if feedStyle {
-            Text(title).font(typography.font(.heading(Self.feedLevel))).padding(.top, typography.spaceBefore(heading: Self.feedLevel))
+            Text(title).font(typography.font(.heading(feedHeadingLevel))).padding(.top, typography.spaceBefore(heading: feedHeadingLevel))
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         } else {
             Text(title).font(typography.font(.listTitle)).foregroundStyle(.secondary)
