@@ -11,11 +11,8 @@ struct FeedView: View {
         let topics = store.feedTopics
         let topic = topics.first { $0.name == storedTopic } ?? topics.first
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SidebarTitle(title: topic?.name ?? RightSidebarTab.feed.title)
-                FeedPage(topic: topic, text: topic.flatMap { store.index.texts[$0.noteID] }, folder: store.state.feed.folder) { target, heading in
-                    if let topic { store.follow(target: target, heading: heading, fromFolder: store.state.feed.folder, noteID: topic.noteID) }
-                }
+            FeedPage(topic: topic, text: topic.flatMap { store.index.texts[$0.noteID] }, folder: store.state.feed.folder) { target, heading in
+                if let topic { store.follow(target: target, heading: heading, fromFolder: store.state.feed.folder, noteID: topic.noteID) }
             }
             .padding(.horizontal, RightSidebarView.contentInset)
             .padding(.bottom, 24)

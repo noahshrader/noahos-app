@@ -72,7 +72,6 @@ private struct TaskList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SidebarTitle(title: RightSidebarTab.tasks.title)
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
                 ForEach(tasks.sections) { TaskSectionView(section: $0) }
             }

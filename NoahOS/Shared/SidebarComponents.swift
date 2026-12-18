@@ -3,22 +3,6 @@ import SwiftUI
 /// The pieces Tasks, Goals and the Feed are made of on every screen they are shown on, so that they look alike and look like notes.
 
 /// A section's heading in the right sidebar: its title, a note beside it, and a rule across the rest of the row.
-/// The title at the top of a view in the Mac's right sidebar (Tasks, the year's Goals, a Feed topic), as the phone's screens have theirs: an
-/// H3, with the room under it that the first heading below takes, so that what follows starts as it would after any heading.
-struct SidebarTitle: View {
-    let title: String
-    @Environment(\.typography) private var typography
-
-    var body: some View {
-        Text(title)
-            .font(typography.font(.heading(3)))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, typography.gap(from: .heading(3), to: .heading(4)))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 struct SidebarHeading: View {
     let title: String
     var detail: String?

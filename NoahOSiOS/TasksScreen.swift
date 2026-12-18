@@ -28,6 +28,12 @@ struct TasksScreen: View {
     }
 }
 
+/// What the reminders of a day are set on: the grey of a card, on the page's own background (the notes' background), where the grouped
+/// list's own is white on grey.
+private enum TaskCards {
+    static let fill = Color(uiColor: .secondarySystemBackground)
+}
+
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
     @State private var editing: Reminder?
@@ -43,6 +49,7 @@ private struct TaskList: View {
                         Spacer(minLength: 8)
                         Button("Dismiss", systemImage: "xmark") { tasks.message = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
                     }
+                    .listRowBackground(TaskCards.fill)
                 }
             }
             ForEach(tasks.sections) { section in   // every day and month, as on the Mac
@@ -50,10 +57,11 @@ private struct TaskList: View {
                     if !collapsed.isCollapsed(section) {
                         ForEach(section.reminders) { reminder in
                             TaskRow(reminder: reminder, edit: { editing = reminder })
+                                .listRowBackground(TaskCards.fill)
                                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id) }
+                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id).listRowBackground(TaskCards.fill) }
                         }
-                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id) }
+                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id).listRowBackground(TaskCards.fill) }
                     }
                 } header: {
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
@@ -62,6 +70,8 @@ private struct TaskList: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: .systemBackground))      // the notes' own, and the reminders are the cards on it
         .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
