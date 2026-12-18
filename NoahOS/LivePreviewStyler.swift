@@ -17,8 +17,10 @@ import AppKit
     var foldsDidChange: ((Set<String>) -> Void)?
 
     /// The type scale the note is styled in. Setting a new one changes the fonts, but not the text: style the note again after.
-    var typography: Typography { didSet { if typography != oldValue { body = typography.nsFont(.body) } } }
+    var typography: Typography { didSet { if typography != oldValue { body = typography.nsFont(.body); inlineCode = InlineCodeLook(typography) } } }
     private var body: NSFont
+    /// How inline code looks in this type scale.
+    private(set) var inlineCode: InlineCodeLook
     private let hiddenFont = NSFont.systemFont(ofSize: 0.01)
 
     /// Where the note's embedded files are, and the width of the text they are shown in (0 until it is laid out). Without both,
@@ -34,7 +36,7 @@ import AppKit
     /// The property whose value is being edited: its value is not drawn, the text view over it shows it.
     private(set) var activeProperty: Int?
 
-    init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body) }
+    init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body); inlineCode = InlineCodeLook(typography) }
 
     // MARK: Entry points
 
@@ -230,10 +232,11 @@ import AppKit
         func attrs(at i: Int) -> [NSAttributedString.Key: Any]? {
             guard i >= 0, i < storage.length else { return nil }
             let a = storage.attributes(at: i, effectiveRange: nil)
-            return (a[.font] as? NSFont).map { $0.pointSize > 1 } == true ? a : nil
+            let shown = (a[.font] as? NSFont).map { $0.pointSize > 1 } == true && (a[.foregroundColor] as? NSColor)?.alphaComponent != 0   // not a hidden marker
+            return shown ? a : nil
         }
         var a = attrs(at: caret) ?? attrs(at: caret - 1) ?? plain
-        a[.link] = nil; a[.backgroundColor] = nil; a[.kern] = nil; a[PreviewDecoration.key] = nil
+        a[.link] = nil; a[.backgroundColor] = nil; a[.kern] = nil; a[PreviewDecoration.key] = nil; a[InlineCodeLook.key] = nil
         return a
     }
 
@@ -306,14 +309,16 @@ import AppKit
         case .ordered:
             let indent = CGFloat(line.indent) * typography.indentStep
             let number = NSRange(location: line.markerStart, length: line.textStart - line.markerStart)
-            let gap = typography.numberGap
-            let width = (storage.attributedSubstring(from: number).string as NSString).size(withAttributes: [.font: body]).width + gap
-            paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent + width
+            let label = storage.attributedSubstring(from: number).string as NSString   // the number and the spaces after it
+            func width(_ string: String) -> CGFloat { (string as NSString).size(withAttributes: [.font: body]).width }
+            let textOffset = typography.orderedTextOffset(numberWidth: width(label.trimmingCharacters(in: .whitespaces)))
+            paragraph.firstLineHeadIndent = indent + typography.numberInset; paragraph.headIndent = indent + textOffset
             hide(line.hiddenPrefix, in: storage)
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: number)
-            // the gap after the number, on the space that ends it (which is not always there: `1.` with nothing after it)
-            if number.length > 1, (storage.string as NSString).substring(with: NSRange(location: NSMaxRange(number) - 1, length: 1)) == " " {
-                storage.addAttribute(.kern, value: gap, range: NSRange(location: NSMaxRange(number) - 1, length: 1))
+            // the text starts at `textOffset` whatever the spaces that end the number are worth: the difference is on the last of them
+            // (which is not always there: `1.` with nothing after it)
+            if label.length > 1, label.substring(from: label.length - 1) == " " {
+                storage.addAttribute(.kern, value: textOffset - typography.numberInset - width(label as String), range: NSRange(location: NSMaxRange(number) - 1, length: 1))
             }
         case .fence, .code:
             role = .code
@@ -371,7 +376,7 @@ import AppKit
         case .boldItalic: traits(.boldFontMask); traits(.italicFontMask)
         case .strike: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: inline.content)
         case .highlight: storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: inline.content)
-        case .code: storage.addAttributes([.font: typography.nsFont(.code), .backgroundColor: NSColor.quaternaryLabelColor], range: inline.content)
+        case .code: storage.addAttributes([.font: typography.nsFont(.code), InlineCodeLook.key: inlineCode], range: inline.content)
         case .wikiLink(let target, let heading):
             if let url = WikiLinkURL.make(target: target, heading: heading) { storage.addAttribute(.link, value: url, range: inline.content) }
         case .link(let href):
@@ -386,7 +391,15 @@ import AppKit
         guard line.kind != .frontmatter else { return }   // shown as written
         let parts = [inline.leadingMarker, inline.trailingMarker].filter { $0.length > 0 }
         switch inline.markers {
-        case .hidden: parts.forEach { hide($0, in: storage) }
+        case .hidden:
+            parts.forEach { hide($0, in: storage) }
+            // inline code's box has room at each side of its text: the first character of each marker, which is not shown, is as wide as
+            // that room (a gap in the text, as kerning, is dropped at the end of a line and half of it is lost in a run of hidden marks)
+            if inline.kind == .code {
+                for marker in [inline.leadingMarker, inline.trailingMarker] where marker.length > 0 {
+                    storage.addAttribute(.font, value: inlineCode.roomFont, range: NSRange(location: marker.location, length: 1))
+                }
+            }
         case .revealedByCaret:
             // a link's address can only be edited as text, so it shows while the caret is in the link
             if inline.isTouched(by: selection) { parts.forEach { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: $0) } }

@@ -37,6 +37,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     var expandedFolders: [String] = []
     var dailyNote = DailyNoteSettings()
     var granola = GranolaSettings()
+    var goals = GoalsSettings()
+    var feed = FeedSettings()
 
     init() {}
 
@@ -53,6 +55,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         expandedFolders = try c.decodeIfPresent([String].self, forKey: .expandedFolders) ?? expandedFolders
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
         granola = (try? c.decodeIfPresent(GranolaSettings.self, forKey: .granola)) ?? granola
+        goals = (try? c.decodeIfPresent(GoalsSettings.self, forKey: .goals)) ?? goals
+        feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed
     }
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
@@ -106,6 +110,9 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         dailyNote.folder = follow(dailyNote.folder)
         dailyNote.template = dailyNote.template.map(follow)
         granola.meetingsFolder = follow(granola.meetingsFolder)
+        goals.progressNote = follow(goals.progressNote)
+        goals.plannerFolder = follow(goals.plannerFolder)
+        feed.folder = follow(feed.folder)
     }
 
     /// `name` takes position `index` among `names` (the folders at one level as shown, without it), and that level's
@@ -125,10 +132,11 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// What is folded in the note. A note with nothing folded has no entry.
     mutating func setFoldedHeadings(_ keys: Set<String>, in id: String) { folds[id] = keys.isEmpty ? nil : keys.sorted() }
 
-    /// A pin and a note's folds follow it when the note is renamed, and go when the note is deleted.
+    /// A pin, a note's folds and the note the Goals view reads follow it when the note is renamed; the first two go when it is deleted.
     mutating func renamed(_ old: String, to new: String) {
         pins = pins.map { $0 == old ? new : $0 }
         folds[new] = folds.removeValue(forKey: old)
+        if goals.progressNote == old { goals.progressNote = new }
     }
 
     mutating func removed(_ id: String) {

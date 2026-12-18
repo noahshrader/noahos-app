@@ -1,0 +1,88 @@
+import Foundation
+
+/// The development plan, as far as the Goals view reads it: its areas of improvement, ranked, which the chart is drawn from. Read
+/// from the plan note itself, so that changing the plan changes the chart without waiting for the next goals check.
+nonisolated enum GoalsPlan {
+    private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{2,3})\s+areas of improvement\s*$"#, options: .caseInsensitive)
+    private static let anyHeading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})\s+.+$"#)
+    private static let areaColumns: Set = ["area", "name", "category"]
+    private static let placementColumns: Set = ["placement", "rank", "priority", "focus", "focus number", "focus #"]
+    private static let notesColumns: Set = ["notes", "note", "why", "reason", "rationale"]
+
+    /// The plan to use out of the notes in the planner folder, by title: one for `year` before any other, then the first by name.
+    /// A note about the daily regimen is not a plan.
+    static func note(among titles: [String], year: Int) -> String? {
+        let plans = titles.filter { $0.localizedCaseInsensitiveContains("development plan") && !$0.localizedCaseInsensitiveContains("daily regimen") }
+        func isOfYear(_ title: String) -> Bool { title.contains(String(year)) }
+        return plans.sorted { (isOfYear($0) ? 0 : 1, $0) < (isOfYear($1) ? 0 : 1, $1) }.first
+    }
+
+    /// The rows of the first table under the plan's "Areas of Improvement" heading, best first. An area's weight is how many areas
+    /// rank below it, and itself.
+    static func areas(in markdown: String) -> [GoalsDashboard.Area] {
+        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        guard let section = section(of: lines), let table = firstTable(in: section) else { return [] }
+        let header = table.rows[0].map { $0.lowercased() }
+        guard let areaColumn = header.firstIndex(where: areaColumns.contains), let placementColumn = header.firstIndex(where: placementColumns.contains) else { return [] }
+        let notesColumn = header.firstIndex(where: notesColumns.contains)
+        let ranked: [(area: String, placement: Int, notes: String?)] = table.rows.dropFirst().compactMap { row in
+            let area = clean(row[areaColumn])
+            guard !area.isEmpty, let placement = Int(row[placementColumn].trimmingCharacters(in: .whitespaces)), placement > 0 else { return nil }
+            let notes = notesColumn.map { clean(row[$0]) }
+            return (area, placement, notes?.isEmpty == false ? notes : nil)
+        }.sorted { $0.placement < $1.placement }
+        return ranked.map { .init(area: $0.area, placement: $0.placement, weight: max(1, ranked.count - $0.placement + 1), notes: $0.notes) }
+    }
+
+    /// The lines under the heading, up to the next of its level or above.
+    private static func section(of lines: [String]) -> [String]? {
+        func level(_ line: String, _ pattern: NSRegularExpression) -> Int? {
+            let range = NSRange(location: 0, length: (line as NSString).length)
+            return pattern.firstMatch(in: line, range: range).map { (line as NSString).substring(with: $0.range(at: 1)).count }
+        }
+        guard let start = lines.firstIndex(where: { level($0, heading) != nil }), let depth = level(lines[start], heading) else { return nil }
+        let rest = lines[(start + 1)...]
+        let end = rest.firstIndex { level($0, anyHeading).map { $0 <= depth } ?? false } ?? lines.endIndex
+        return Array(lines[(start + 1)..<end])
+    }
+
+    private static func firstTable(in lines: [String]) -> MarkdownTable? {
+        guard let start = lines.indices.dropLast().first(where: {
+            MarkdownTable.hasPipe(lines[$0]) && !lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("```") && MarkdownTable.alignments(ofDelimiter: lines[$0 + 1]) != nil
+        }) else { return nil }
+        let end = lines[(start + 2)...].firstIndex { !MarkdownTable.hasPipe($0) } ?? lines.endIndex
+        return MarkdownTable.parse(Array(lines[start..<end]))
+    }
+
+    /// A cell's words: without the link, emphasis or code marks round them.
+    private static func clean(_ cell: String) -> String {
+        var text = cell
+        for (pattern, template) in [(#"\[\[([^\]|]+)\|([^\]]+)\]\]"#, "$2"), (#"\[\[([^\]]+)\]\]"#, "$1"), (#"\[([^\]]+)\]\([^)]+\)"#, "$1"), (#"[`*_~=]"#, ""), (#"\s+"#, " ")] {
+            text = text.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return text.trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// What the Goals view shows: the progress note as the goals check left it, with the chart's areas from the plan itself.
+nonisolated enum GoalsContent: Equatable, Sendable {
+    /// There is no progress note: no goals check has been made.
+    case missing
+    /// The progress note is there, and the view cannot read it (what is wrong with it, in words).
+    case unreadable(String)
+    /// The areas of improvement are ranked, the first priority first.
+    case ready(GoalsDashboard, areas: [GoalsDashboard.Area])
+
+    /// `progress` is the progress note's text, if there is a note; `plan` gives the development plan's text for a year.
+    static func make(progress: String?, plan: (_ year: Int) -> String?) -> GoalsContent {
+        guard let progress else { return .missing }
+        switch GoalsProgressNote.read(progress) {
+        case .unreadable(let problem): return .unreadable(problem)
+        case .ready(let dashboard):
+            let year = dashboard.developmentPlan?.year ?? Int(dashboard.periodEnd.prefix(4)) ?? 0
+            let live = plan(year).map(GoalsPlan.areas(in:)) ?? []
+            let areas = live.isEmpty ? dashboard.developmentPlan?.areasOfImprovement ?? [] : live
+            return .ready(dashboard, areas: areas.sorted { $0.placement < $1.placement })
+        }
+    }
+}

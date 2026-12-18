@@ -36,6 +36,7 @@ extension VaultStore {
             sidebarSelection = .folder("Meetings")
             togglePin(pinned)
             check("a pin is listed first", await wait(5) { noteGroups.first?.title == "Pinned" && noteGroups.first?.notes.map(\.id) == [pinned] })
+            check("everything else is under a Notes section after it", noteGroups.map(\.title) == ["Pinned", "Notes"])
             flushState()
             check("the pin is saved in the vault", file(".noahos/state.json")?.contains(pinned) == true)
             sort = .title

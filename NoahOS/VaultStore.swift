@@ -160,7 +160,10 @@ enum SidebarItem: Hashable {
             // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
             if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
             let shown = selectionAfterScan(result)
-            if shown != sidebarSelection { sidebarSelection = shown } else { refreshList() }
+            if shown != sidebarSelection {
+                sidebarSelection = shown
+                if noteSelection == nil { openFirstNote() }    // a vault just opened shows its first folder with its first note open, as a click on it would
+            } else { refreshList() }
             if isSearching { searchChanged() }
         }
         reindexTask = task

@@ -288,13 +288,85 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(apply(Formatting.toggleCodeBlock(in: "```swift\ncode", selection: sel(11)), to: "```swift\ncode") == "code")
     }
 
-    @Test func links() {
-        let a = Formatting.link(in: "see text now", selection: sel(4, 4))
-        #expect(a.applied(to: "see text now") == "see [text]() now" && a.selection == sel(4 + 4 + 3))
-        let b = Formatting.link(in: "ab", selection: sel(1))
-        #expect(b.applied(to: "ab") == "a[]()b" && b.selection == sel(2))
-        let c = Formatting.link(in: "https://x.y", selection: sel(0, 11))
-        #expect(c.applied(to: "https://x.y") == "[](https://x.y)" && c.selection == sel(1))
+    @Test func aLinkReplacesTheSelectionOrIsInsertedAtTheCaret() {
+        let a = Formatting.link(text: "text", address: "https://x.y", replacing: sel(4, 4))
+        #expect(a.applied(to: "see text now") == "see [text](https://x.y) now" && a.selection == sel(4 + 4 + 3 + 11 + 1))
+        #expect(Formatting.link(text: "", address: "https://x.y", replacing: sel(1)).applied(to: "ab") == "a[https://x.y](https://x.y)b")
+        #expect(Formatting.link(text: "a [b]\nc", address: "https://x.y", replacing: sel(0)).replacement == "[a (b) c](https://x.y)")
+    }
+
+    @Test func aStyleAskedForAtAnEmptyCaretWaitsForWhatIsTyped() {
+        // an empty pair is not a span and would show as Markdown, so the editor keeps the style until something is typed
+        #expect(Formatting.startsStyle(.bold, in: "a b", selection: sel(1)))
+        #expect(Formatting.startsStyle(.code, in: "a b", selection: NSRange(location: 1, length: 0)))
+        #expect(!Formatting.startsStyle(.bold, in: "a b", selection: sel(1, 1)))        // a selection is wrapped at once
+        #expect(!Formatting.startsStyle(.bold, in: "a **b** c", selection: sel(4)))     // inside a bold span the style comes off
+    }
+
+    @Test func whatIsTypedUnderPendingStylesIsWrittenInThem() throws {
+        var text = "a "
+        var pending = PendingStyle(styles: [.bold], location: 2)
+        func type(_ typed: String) throws {
+            let r = try #require(Formatting.typing(typed, under: pending, in: text))
+            text = r.edit.applied(to: text); pending = r.pending
+        }
+        try type("hi")
+        #expect(text == "a **hi**")
+        try type("!")
+        #expect(text == "a **hi!**")
+        try type(" ")                       // a space cannot end a span, so it waits after it
+        #expect(text == "a **hi!** ")
+        try type("you")                     // and the span takes it in when more comes
+        #expect(text == "a **hi! you**")
+        try type(" and ")
+        #expect(text == "a **hi! you and** ")
+        #expect(pending.location == (text as NSString).length)   // the caret is after the markers
+        #expect(LivePreviewModel.parse(text).lines[0].inlines.map(\.kind) == [.bold])
+    }
+
+    @Test func manyStylesAreWrittenOutermostFirstAndWhitespaceBeforeTheFirstThingIsPlain() throws {
+        let both = PendingStyle(styles: [.bold, .italic, .strike, .code])
+        #expect(Formatting.typing("x", under: both, in: "")?.edit.replacement == "~~***`x`***~~")
+        let first = try #require(Formatting.typing("  x", under: PendingStyle(styles: [.italic]), in: ""))
+        #expect(first.edit.replacement == "  *x*")
+        // only whitespace: nothing to style yet, and the style stays pending
+        let space = try #require(Formatting.typing(" ", under: PendingStyle(styles: [.code]), in: ""))
+        #expect(space.edit.replacement == " " && space.pending == PendingStyle(styles: [.code], location: 1))
+        // a line break ends it, and so does text that is not as the style left it
+        #expect(Formatting.typing("a\nb", under: both, in: "") == nil)
+        #expect(Formatting.typing("a", under: PendingStyle(styles: [.bold], location: 3, closing: 2), in: "abc") == nil)
+    }
+
+    @Test func aLinksAddressIsWhatWasTypedWithAScheme() {
+        #expect(Formatting.linkAddress("  https://x.y/a  ") == "https://x.y/a")
+        #expect(Formatting.linkAddress("x.y/a") == "https://x.y/a")
+        #expect(Formatting.linkAddress("mailto:a@b.c") == "mailto:a@b.c")
+        #expect(Formatting.linkAddress("https://en.wikipedia.org/wiki/A_(b)") == "https://en.wikipedia.org/wiki/A_%28b%29")
+        #expect(Formatting.linkAddress("   ") == nil && Formatting.linkAddress("not an address") == nil)
+    }
+
+    @Test func anAddressAtTheEndOfALineBecomesALinkOnReturn() {
+        func after(_ t: String, caret: Int? = nil) -> String? { Formatting.returnKey(in: t, caret: caret ?? (t as NSString).length)?.applied(to: t) }
+        #expect(after("https://x.y/a") == "[https://x.y/a](https://x.y/a)\n")
+        #expect(after("see https://x.y/a") == "see [https://x.y/a](https://x.y/a)\n")
+        #expect(after("see https://x.y/a.") == "see [https://x.y/a](https://x.y/a).\n")
+        #expect(after("(see https://x.y/a)") == "(see [https://x.y/a](https://x.y/a))\n")   // the parenthesis it did not open is not its own
+        #expect(after("see https://x.y/a_(b)") == "see [https://x.y/a_(b)](https://x.y/a_(b))\n")
+        #expect(after("- https://x.y") == "- [https://x.y](https://x.y)\n- ")      // a list goes on after it
+        #expect(after("- [ ] https://x.y") == "- [ ] [https://x.y](https://x.y)\n- [ ] ")
+        #expect(after("## https://x.y") == "## [https://x.y](https://x.y)\n")
+    }
+
+    @Test func anAddressThatIsAlreadyPartOfSomethingIsLeftAlone() {
+        func after(_ t: String, caret: Int? = nil) -> String? { Formatting.returnKey(in: t, caret: caret ?? (t as NSString).length)?.applied(to: t) }
+        #expect(after("[a](https://x.y)") == nil)
+        #expect(after("<https://x.y>") == nil)
+        #expect(after("`https://x.y`") == nil)
+        #expect(after("https://x.y z") == nil)
+        #expect(after("```\nhttps://x.y", caret: 16) == nil)             // in a code block
+        #expect(after("http://") == nil)
+        #expect(after("https://x.y and more", caret: 9) == nil)           // not at the end of the line: an ordinary newline
+        #expect(after("---\ntitle: https://x.y\n---\n", caret: 21) == nil)   // in the properties
     }
 
     @Test func listItemsIndentWithTab() {

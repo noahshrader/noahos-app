@@ -31,6 +31,15 @@ import CoreGraphics
         #expect(ratio(.heading(1)) < ratio(.heading(3)) && ratio(.heading(3)) < ratio(.body))
     }
 
+    @Test func anOrderedItemsTextStartsWhereABulletsDoesUnlessItsNumberIsTooWide() {
+        for base in [11.0, 15, 20, 24] {
+            let t = Typography(base: CGFloat(base))
+            #expect(t.orderedTextOffset(numberWidth: t.size(.body) * 0.8) == t.listColumn)   // a single digit and its full stop, in most digits' width
+            #expect(t.orderedTextOffset(numberWidth: t.listColumn) > t.listColumn)   // `10.` and longer push the text
+            #expect(t.numberInset > 0 && t.numberInset < t.bulletInset && t.bulletInset > 0 && t.bulletInset + t.bulletDiameter <= t.listColumn)
+        }
+    }
+
     @Test func listTextIsSmallerThanBodyAndTheTitleOutranksItsDetail() {
         let t = Typography()
         #expect(t.size(.listTitle) < t.size(.body))

@@ -10,8 +10,45 @@ nonisolated struct TextEdit: Equatable, Sendable {
     func applied(to text: String) -> String { (text as NSString).replacingCharacters(in: range, with: replacement) }
 }
 
+extension TextEdit {
+    /// The one replacement, as small as it can be, that makes `old` into `new`; nil if they are the same. `selection` is a selection
+    /// of `old`, and the edit's is where it is after: moved by what was changed before it, and, if it was inside what changed, at the
+    /// same distance into the new text, as far as that reaches. Never cuts a surrogate pair in two.
+    static func diff(from old: String, to new: String, keeping selection: NSRange) -> TextEdit? {
+        let before = Array(old.utf16), after = Array(new.utf16)
+        var start = 0
+        while start < min(before.count, after.count), before[start] == after[start] { start += 1 }
+        var tail = 0
+        while tail < min(before.count, after.count) - start, before[before.count - 1 - tail] == after[after.count - 1 - tail] { tail += 1 }
+        if start == before.count && start == after.count { return nil }
+        if start > 0, UTF16.isLeadSurrogate(before[start - 1]) { start -= 1; tail = min(tail, min(before.count, after.count) - start) }
+        if tail > 0, UTF16.isTrailSurrogate(before[before.count - tail]) { tail -= 1 }
+
+        let removed = NSRange(location: start, length: before.count - tail - start)
+        let replacement = String(decoding: after[start..<(after.count - tail)], as: UTF16.self)
+        let growth = after.count - before.count
+        func moved(_ x: Int) -> Int {
+            if x <= start { return x }
+            if x >= NSMaxRange(removed) { return x + growth }
+            return start + min(x - start, (replacement as NSString).length)
+        }
+        let location = moved(selection.location)
+        return TextEdit(range: removed, replacement: replacement, selection: NSRange(location: location, length: max(0, moved(NSMaxRange(selection)) - location)))
+    }
+}
+
+/// Bold, italic, strike or code asked for at an empty caret, before anything is typed in them, and typing in them after. `location` is the
+/// caret; once typing has begun, `closing` is the length of the markers that close the span (just before the caret, or before the
+/// `spaces` of whitespace typed after them).
+nonisolated struct PendingStyle: Equatable, Sendable {
+    var styles: Set<Formatting.Inline> = []
+    var location = 0
+    var closing = 0
+    var spaces = 0
+}
+
 nonisolated enum Formatting {
-    enum Inline: String, Sendable { case bold = "**", italic = "*", code = "`", strike = "~~" }
+    enum Inline: String, Sendable, Hashable { case bold = "**", italic = "*", code = "`", strike = "~~" }
 
     // MARK: Inline markers
 
@@ -44,6 +81,58 @@ nonisolated enum Formatting {
                             selection: NSRange(location: sel.location - m, length: sel.length))
         }
         return TextEdit(range: sel, replacement: marker + selected + marker, selection: NSRange(location: sel.location + m, length: sel.length))
+    }
+
+    /// Whether `toggle` with this caret would only put an empty pair of markers in the text, which is not a styled span and so would
+    /// show as Markdown. The editor does not write it: the style is kept pending, and written round what is typed first.
+    static func startsStyle(_ inline: Inline, in text: String, selection sel: NSRange) -> Bool {
+        guard sel.length == 0 else { return false }
+        let edit = toggle(inline, in: text, selection: sel)
+        return edit.range == sel && edit.replacement == inline.rawValue + inline.rawValue
+    }
+
+    /// The styles that are written round the same text, outermost first, so that bold and italic make `***text***`.
+    private static let nesting: [Inline] = [.strike, .bold, .italic, .code]
+
+    /// What typing `typed` does under styles asked for at an empty caret (`PendingStyle`): the edit, and what is pending after it. Nil if
+    /// it is not for this (it has a line break, or the text round the caret is not as the style left it), and then it is typed as it is.
+    ///
+    /// The first thing typed is written with the styles' markers round it. What is typed after it goes inside the markers, which are
+    /// just before the caret (a caret at the end of a span rests after its hidden markers, never before them). Whitespace is the
+    /// exception, since Markdown does not close a span after a space: it is written after the markers, and the markers move past it
+    /// when more is typed, so that it is one span, `**two words**`, and no Markdown shows in between.
+    static func typing(_ typed: String, under pending: PendingStyle, in text: String) -> (edit: TextEdit, pending: PendingStyle)? {
+        guard !pending.styles.isEmpty, !typed.isEmpty, !typed.contains(where: \.isNewline) else { return nil }
+        func length(_ string: some StringProtocol) -> Int { (String(string) as NSString).length }
+        func result(replacing range: NSRange, with replacement: String, _ after: PendingStyle) -> (edit: TextEdit, pending: PendingStyle) {
+            var after = after
+            after.location = range.location + length(replacement)
+            return (TextEdit(range: range, replacement: replacement, selection: NSRange(location: after.location, length: 0)), after)
+        }
+        let caret = NSRange(location: pending.location, length: 0)
+        let leading = typed.prefix(while: \.isWhitespace), rest = typed.dropFirst(leading.count)
+        guard !rest.isEmpty else {   // only whitespace: nothing to style yet, and nothing to end a span with
+            var after = pending
+            if pending.closing > 0 { after.spaces += length(typed) }
+            return result(replacing: caret, with: typed, after)
+        }
+        let trailing = String(rest.reversed().prefix(while: \.isWhitespace).reversed())
+        let body = rest.dropLast(trailing.count)
+        let ordered = nesting.filter(pending.styles.contains)
+        let open = ordered.map(\.rawValue).joined(), close = ordered.reversed().map(\.rawValue).joined()
+        var after = pending
+        after.spaces = length(trailing)
+
+        guard pending.closing > 0 else {   // the first thing typed
+            after.closing = length(close)
+            return result(replacing: caret, with: leading + open + body + close + trailing, after)
+        }
+        // more typed in a span: the markers, and the whitespace after them, come after it
+        let range = NSRange(location: pending.location - pending.closing - pending.spaces, length: pending.closing + pending.spaces)
+        guard range.location >= 0, NSMaxRange(range) <= (text as NSString).length else { return nil }
+        let was = (text as NSString).substring(with: range)
+        guard was.hasPrefix(close), was.dropFirst(close.count).allSatisfy(\.isWhitespace) else { return nil }
+        return result(replacing: range, with: was.dropFirst(close.count) + leading + body + close + trailing, after)
     }
 
     /// The caret or selection is inside a span that already has this style: take the style off the whole span. Its markers
@@ -223,16 +312,22 @@ nonisolated enum Formatting {
                         selection: NSRange(location: lines.location + 4, length: (body as NSString).length))
     }
 
-    /// `[selection]()` with the caret where the address goes, or `[]()` with the caret in the brackets. A selected
-    /// address becomes the target of an empty text.
-    static func link(in text: String, selection sel: NSRange) -> TextEdit {
-        let selected = (text as NSString).substring(with: sel)
-        if selected.hasPrefix("http://") || selected.hasPrefix("https://") {
-            return TextEdit(range: sel, replacement: "[](\(selected))", selection: NSRange(location: sel.location + 1, length: 0))
-        }
-        let length = (selected as NSString).length
-        return TextEdit(range: sel, replacement: "[\(selected)]()",
-                        selection: NSRange(location: sel.location + (length == 0 ? 1 : length + 3), length: 0))
+    /// The address a person gave for a link: trimmed, with `https://` put in front of one that names no scheme, and its parentheses
+    /// written as `%28` and `%29`, which a link in a note cannot hold. Nil when there is none, or it has a space in it.
+    static func linkAddress(_ typed: String) -> String? {
+        let address = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty, address.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        let withScheme = address.range(of: #"^[A-Za-z][A-Za-z0-9+.\-]*:"#, options: .regularExpression) == nil ? "https://" + address : address
+        return withScheme.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+    }
+
+    /// `[text](address)` in place of `range` (the selection, or the caret), with the caret after it. Without text the address is the
+    /// text. A link's text is one line with no brackets in it, so line breaks become spaces and brackets become parentheses.
+    static func link(text: String, address: String, replacing range: NSRange) -> TextEdit {
+        let flat = text.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+        let link = "[\(flat.isEmpty ? address : flat)](\(address))"
+        return TextEdit(range: range, replacement: link, selection: NSRange(location: range.location + (link as NSString).length, length: 0))
     }
 
     /// Tab and Shift-Tab on list items: one more (or one less) level of indentation on each list line in the selection.
@@ -264,9 +359,48 @@ nonisolated enum Formatting {
 
     // MARK: Return key
 
-    /// What Return should do on a list line: continue the list (same bullet, `[ ]` for tasks, next number) or, on an empty
-    /// item, end the list. Nil means "not a list line / caret inside the marker": let the editor insert a plain newline.
+    /// What Return should do. An address just written or pasted at the end of the line becomes a link first, and then Return does what
+    /// it does after any text: continue the list (same bullet, `[ ]` for tasks, next number) or, on an empty item, end the list. Nil
+    /// means "nothing special": let the editor insert a plain newline.
     static func returnKey(in text: String, caret: Int) -> TextEdit? {
+        guard let link = bareLink(endingAt: caret, in: text) else { return listReturn(in: text, caret: caret) }
+        let linked = link.selection.location      // the caret, after the link, in the text with it
+        let next = listReturn(in: link.applied(to: text), caret: linked)
+        if let next, next.range != NSRange(location: linked, length: 0) { return listReturn(in: text, caret: caret) }   // not an insertion: leave the address as it is
+        let newline = next ?? TextEdit(range: NSRange(location: linked, length: 0), replacement: "\n", selection: NSRange(location: linked + 1, length: 0))
+        return TextEdit(range: link.range, replacement: link.replacement + newline.replacement, selection: newline.selection)
+    }
+
+    /// A web address at the end of the line the caret ends, written by itself (after a space or the line's start, not as part of a
+    /// link, code or a block that is not text), as the link that shows it: `[address](address)`. A full stop, comma or other mark
+    /// after it, or a closing parenthesis it has no opening one for, is not part of it. Nil if there is none.
+    static func bareLink(endingAt caret: Int, in text: String) -> TextEdit? {
+        let ns = text as NSString
+        guard caret >= 0, caret <= ns.length else { return nil }
+        let line = lineBounds(of: NSRange(location: caret, length: 0), in: ns)
+        guard caret == NSMaxRange(line), let found = bareAddress.firstMatch(in: text, range: line) else { return nil }
+        var address = ns.substring(with: found.range(at: 1))
+        while let last = address.last {
+            let closesNothing = last == ")" && address.filter { $0 == ")" }.count > address.filter { $0 == "(" }.count
+            guard ".,;:!?'\"".contains(last) || closesNothing else { break }
+            address.removeLast()
+        }
+        let length = (address as NSString).length
+        guard length > "https://".count else { return nil }
+        let model = LivePreviewModel.parse(text)
+        switch model.lines[model.lineIndex(at: caret)].kind {
+        case .code, .fence, .frontmatter, .table, .rule: return nil
+        default: break
+        }
+        let start = found.range(at: 1).location, tail = ns.substring(with: NSRange(location: start + length, length: caret - start - length))
+        let replacement = "[\(address)](\(address))" + tail
+        return TextEdit(range: NSRange(location: start, length: caret - start), replacement: replacement,
+                        selection: NSRange(location: start + (replacement as NSString).length, length: 0))
+    }
+
+    private static let bareAddress = try! NSRegularExpression(pattern: #"(?:^|\s)(https?://[^\s<>]+)$"#, options: .anchorsMatchLines)
+
+    private static func listReturn(in text: String, caret: Int) -> TextEdit? {
         let ns = text as NSString
         guard caret >= 0, caret <= ns.length else { return nil }
         let lineRange = Formatting.lineBounds(of: NSRange(location: caret, length: 0), in: ns)

@@ -13,7 +13,7 @@ struct FormatMenu: View {
             item("Italic", f.italic, key: "i") { $0.toggle(.italic) }
             item("Strikethrough", f.strike, key: "x", [.command, .shift]) { $0.toggle(.strike) }
             item("Code", f.code, key: "m", [.command, .shift]) { $0.toggle(.code) }
-            Button("Link") { editor?.insertLink() }.shortcut("k", if: shortcuts)
+            Button("Insert Link…") { editor?.insertLink() }.shortcut("k", if: shortcuts)
             Divider()
             item("Body", f.isBody, key: "0", [.command, .option]) { $0.toggle(.body) }
             Menu("Heading") { HeadingLevelItems(editor: editor, shortcuts: shortcuts) }

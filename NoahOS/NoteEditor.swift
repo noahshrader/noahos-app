@@ -23,7 +23,18 @@ import AppKit
     private(set) var keepsPositionOnLoad = false
     private(set) var isDirty = false
     private(set) var changedOnDisk = false        // unsaved edits, and the file was modified underneath them
-    private(set) var format = CaretFormat()    // what the caret is in, for the formatting controls
+    private(set) var caretFormat = CaretFormat()    // what the text at the caret is in
+    /// Bold, italic, strike or code asked for at an empty caret, which the text does not have yet: they are written round what is typed
+    /// there (`typeStyled`), so that no Markdown shows before it.
+    private(set) var pending = PendingStyle()
+    @ObservationIgnored private var isTypingStyled = false
+    /// What the formatting controls show: what the caret is in, and what is asked for at it.
+    var format: CaretFormat {
+        var f = caretFormat
+        f.bold = f.bold || pending.styles.contains(.bold); f.italic = f.italic || pending.styles.contains(.italic)
+        f.strike = f.strike || pending.styles.contains(.strike); f.code = f.code || pending.styles.contains(.code)
+        return f
+    }
     var conflict: Conflict?
     var errorMessage: String?
 
@@ -131,6 +142,18 @@ import AppKit
         (textView as? EditorNSTextView)?.properties.perform(change)
     }
 
+    /// Cleans up the note's formatting (`FormatCleanup`) as one undoable change to what differs, the caret kept where it was in the text.
+    /// Said only when the note is left as it was for a reason.
+    func cleanUpFormatting() {
+        guard status == .ready, let tv = textView else { notify("“\(FormatCleanup.displayName(of: noteID))” can’t be edited yet, so it was left as it was."); return }
+        switch FormatCleanup.clean(tv.string) {
+        case .cleaned(let cleaned):
+            if let edit = TextEdit.diff(from: tv.string, to: cleaned, keeping: tv.selectedRange()) { apply(edit, in: tv) }
+        case .unchanged: break
+        case .declined: notify(FormatCleanup.declinedNotice(for: noteID))
+        }
+    }
+
     func jump(toHeading heading: String) {
         guard let tv = textView, let range = WikiLinkFinder.headingRange(heading, in: tv.string) else { return }
         tv.setSelectedRange(NSRange(location: range.location, length: 0))
@@ -167,7 +190,7 @@ import AppKit
         apply(edit, selection: selection, in: tv)
     }
 
-    private func apply(_ edit: TextEdit, selection: NSRange?, in tv: NSTextView) {
+    private func apply(_ edit: TextEdit, selection: NSRange? = nil, in tv: NSTextView) {
         guard tv.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
         tv.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
         tv.didChangeText()
@@ -219,7 +242,43 @@ import AppKit
 
     func toggle(_ inline: Formatting.Inline) {
         guard let tv = cell ?? textView else { return }
-        apply(Formatting.toggle(inline, in: tv.string, selection: tv.selectedRange()), selection: nil, in: tv)
+        let selection = tv.selectedRange()
+        if cell == nil {
+            let here = pending.location == selection.location ? pending.styles : []
+            if here.contains(inline) {   // asked for again: taken back (what was typed in it is a span now, which is left as it is)
+                setPending(PendingStyle(styles: here.subtracting([inline]), location: selection.location))
+                return
+            }
+            // at an empty caret there is no text to style yet: the style waits for the first thing typed
+            if Formatting.startsStyle(inline, in: tv.string, selection: selection) {
+                setPending(PendingStyle(styles: here.union([inline]), location: selection.location))
+                return
+            }
+        }
+        apply(Formatting.toggle(inline, in: tv.string, selection: selection), selection: nil, in: tv)
+    }
+
+    private func setPending(_ new: PendingStyle) {
+        pending = new
+        let code = new.styles.contains(.code)
+        (textView as? EditorNSTextView)?.inlineCodeCaret.state = !code ? .idle : new.closing == 0 ? .waiting(at: new.location) : .typing
+    }
+
+    /// The caret moved off where styles were asked for, or something was selected: they are forgotten.
+    func selectionMoved(to selection: NSRange) {
+        if !isTypingStyled, !pending.styles.isEmpty, selection.length > 0 || selection.location != pending.location { setPending(PendingStyle()) }
+    }
+
+    /// What is typed where styles are pending is written with them (`Formatting.typing`). False if it is not for this: it is typed as
+    /// it is, and the styles are forgotten.
+    func typeStyled(_ typed: String, at range: NSRange, in tv: NSTextView) -> Bool {
+        guard !pending.styles.isEmpty, !isTypingStyled else { return false }
+        guard range.length == 0, range.location == pending.location, !tv.hasMarkedText(),
+              let result = Formatting.typing(typed, under: pending, in: tv.string) else { setPending(PendingStyle()); return false }
+        isTypingStyled = true; defer { isTypingStyled = false }
+        setPending(result.pending)
+        apply(result.edit, in: tv)
+        return true
     }
 
     func toggle(_ prefix: Formatting.Prefix) {
@@ -251,12 +310,20 @@ import AppKit
         (tv as? EditorNSTextView)?.editCell(.init(row: 0, column: 0), ofTableContaining: edit.selection.location)
     }
 
+    /// Asks for a link's text and address in a sheet, and puts the link where the selection was (or the caret is). A selected web
+    /// address is offered as the address.
     func insertLink() {
-        guard let tv = cell ?? textView else { return }
-        apply(Formatting.link(in: tv.string, selection: tv.selectedRange()), selection: nil, in: tv)
+        guard let tv = cell ?? textView, let window = tv.window else { return }
+        let range = tv.selectedRange()
+        let selected = (tv.string as NSString).substring(with: range)
+        let isAddress = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
+        LinkPrompt.present(text: selected, address: isAddress ? selected : "", in: window) { [weak self, weak tv] text, address in
+            guard let self, let tv, NSMaxRange(range) <= (tv.string as NSString).length, let address = Formatting.linkAddress(address) else { return }
+            apply(Formatting.link(text: text, address: address, replacing: range), in: tv)
+        }
     }
 
-    func setFormat(_ new: CaretFormat) { if new != format { format = new } }
+    func setFormat(_ new: CaretFormat) { if new != caretFormat { caretFormat = new } }
 
     // MARK: Saving
 

@@ -12,7 +12,7 @@ extension VaultStore {
             guard let a = windowToken(for: "Notes/A.md"), let b = windowToken(for: "Notes/B.md") else { s.check("a window is made for a note", false); s.finish() }
             s.check("a note has one window", windowToken(for: "Notes/A.md") == a && a != b && windowEditors.count == 2)
             s.check("its editor loads the note", await s.wait(5) { windowEditors[a]?.status == .ready })
-            s.check("every editor is counted", openEditors.count == 2)
+            s.check("every editor is counted: the two windows' and the main window's, which opened its folder's first note", openEditors.count == 3 && editor != nil)
 
             rename("Notes/A.md", to: "Renamed")
             s.check("a renamed note's window follows it", await s.wait(5) { windowEditors[a]?.noteID == "Notes/Renamed.md" })

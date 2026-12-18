@@ -4,6 +4,8 @@ import SwiftUI
 struct HeaderIcon: View {
     static let glyphSize: CGFloat = 14
     static let boxSide: CGFloat = 28
+    /// The room between icons in a row of the headers (the formatting bar's, the right sidebar's tabs).
+    static let spacing: CGFloat = 2
 
     /// The rounded container behind an icon that is on or being pressed.
     static var highlight: some View { RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.1)) }

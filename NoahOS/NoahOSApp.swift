@@ -76,6 +76,8 @@ import SwiftUI
                 Button("Rename…") { if let id = focusedEditor?.noteID { store.beginRename(id) } }
                     .keyboardShortcut("r", modifiers: [.command, .option])
                     .disabled(focusedEditor == nil)
+                Button("Clean Up Formatting") { if let id = focusedEditor?.noteID { store.cleanUpFormatting(id) } }
+                    .disabled(focusedEditor == nil)
                 Button("Move to Trash") { if let id = focusedEditor?.noteID { store.trash(id) } }
                     .disabled(focusedEditor == nil)
                 Divider()

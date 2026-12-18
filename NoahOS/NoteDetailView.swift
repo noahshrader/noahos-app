@@ -110,12 +110,11 @@ private struct FormatBar: View {
 
     var body: some View {
         let f = editor.format
-        HStack(spacing: 4) {
+        HStack(spacing: HeaderIcon.spacing) {
             toggle("Bold", "bold", f.bold) { $0.toggle(.bold) }
             toggle("Italic", "italic", f.italic) { $0.toggle(.italic) }
             toggle("Strikethrough", "strikethrough", f.strike) { $0.toggle(.strike) }
             toggle("Code", "chevron.left.forwardslash.chevron.right", f.code) { $0.toggle(.code) }
-            button("Link", "link") { $0.insertLink() }
             separator
             Menu {
                 Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.toggle(.body) }))

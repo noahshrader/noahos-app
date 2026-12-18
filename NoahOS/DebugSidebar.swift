@@ -11,6 +11,7 @@ extension VaultStore {
             let check = s.check
             _ = await s.wait(15) { !index.folders.isEmpty }
             try? await Task.sleep(for: .milliseconds(500))
+            check("a vault just opened shows its first folder with that folder's first note open", sidebarSelection == .folder("Archive") && noteSelection == "Archive/d.md")
             // the window has an outline view per list (sidebar, note list): the sidebar is the leftmost
             guard let outline = NSApp.windows.compactMap({ $0.contentView }).flatMap(Self.outlineViews(in:))
                 .min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }) else {
@@ -38,6 +39,16 @@ extension VaultStore {
             let natural = await rows()
             check("clicking a folder selects it, in natural order", natural.map(\.item) == ["Archive", "Areas", "Projects", "Resources"])
 
+            // a folder opens on the first note of its list; one with no notes of its own opens on none
+            var opened: [String: String] = [:]
+            for (row, item) in natural {
+                outline.selectRowIndexes([row], byExtendingSelection: false)
+                try? await Task.sleep(for: .milliseconds(60))
+                opened[item] = noteSelection ?? "none"
+            }
+            check("clicking a folder selects its first note", opened == ["Archive": "Archive/d.md", "Areas": "Areas/c.md", "Projects": "none", "Resources": "Resources/e.md"])
+            noteSelection = nil   // the checks below start with no note open, as they did
+
             if let projects = natural.first(where: { $0.item == "Projects" }) { outline.expandItem(outline.item(atRow: projects.row)) }
             try? await Task.sleep(for: .milliseconds(300))
             let expanded = await rows().map(\.item)
@@ -60,7 +71,8 @@ extension VaultStore {
 
             // a folder dragged into another folder: the drop calls `moveFolder`, which is what this drives (a scenario cannot drag)
             @MainActor func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: vaultURL!.appendingPathComponent(path).path) }
-            sidebarSelection = .folder("Archive")
+            if let archive = await rows().first(where: { $0.item == "Archive" }) { outline.selectRowIndexes([archive.row], byExtendingSelection: false) }   // clicked, as a person does
+            try? await Task.sleep(for: .milliseconds(100))
             moveFolder("Archive", into: "Areas")
             _ = await s.wait(10) { exists("Areas/Archive/d.md") && index.folders.contains { $0.name == "Areas" && $0.children?.contains { $0.name == "Archive" } == true } }
             try? await Task.sleep(for: .milliseconds(300))

@@ -32,6 +32,31 @@ final class PreviewDecoration: NSObject {
     init(_ kind: Kind, indent: CGFloat = 0, typography: Typography) { self.kind = kind; self.indent = indent; self.typography = typography }
 }
 
+/// An inline code span's box: a grey rounded rectangle with room at each side of the text. The room is a gap (kerning) that the hidden
+/// markers carry, and the box is drawn under the text by `PreviewFragment`, from this attribute on the span's text.
+final class InlineCodeLook: NSObject {
+    static let key = NSAttributedString.Key("noahos.inlineCode")
+    let padding: CGFloat, radius: CGFloat, font: NSFont
+    /// A font in which a backtick is `padding` wide: the room at a side of the box is the width of a hidden marker.
+    let roomFont: NSFont
+    init(_ typography: Typography) {
+        padding = typography.inlineCodePadding; radius = typography.inlineCodeRadius; font = typography.nsFont(.code)
+        let unit = ("`" as NSString).size(withAttributes: [.font: NSFont(descriptor: font.fontDescriptor, size: 100) ?? font]).width / 100
+        roomFont = NSFont(descriptor: font.fontDescriptor, size: unit > 0 ? padding / unit : 1) ?? font
+        super.init()
+    }
+
+    /// The box of text from `x0` to `x1` (the room at its sides included), on a line whose baseline is at `baseline`.
+    func box(from x0: CGFloat, to x1: CGFloat, baseline: CGFloat) -> CGRect {
+        CGRect(x: x0, y: baseline - font.ascender - 1, width: x1 - x0, height: font.ascender - font.descender + 2)
+    }
+
+    func fill(_ box: CGRect) {
+        NSColor.labelColor.withAlphaComponent(0.08).setFill()
+        NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
+    }
+}
+
 /// Which foldable heading the pointer is over (its `FoldableHeading.key`): its chevron shows while it is.
 final class FoldHover {
     var key: String?
@@ -138,7 +163,37 @@ final class PreviewFragment: NSTextLayoutFragment {
         return objectRect.map(bounds.union) ?? bounds
     }
 
+    /// The boxes of the inline code in this paragraph, one for each line a span is on, under the text. Where the text is, and so the
+    /// box, is read from the layout (the text segments the caret and the selection are made from), not worked out from the glyphs.
+    private func drawInlineCode(at point: CGPoint, in context: CGContext) {
+        guard let element = textElement as? NSTextParagraph, let layout = textLayoutManager, let elementStart = element.elementRange?.location, element.attributedString.length > 0 else { return }
+        let text = element.attributedString
+        var spans: [(range: NSRange, look: InlineCodeLook)] = []
+        text.enumerateAttribute(InlineCodeLook.key, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let look = value as? InlineCodeLook { spans.append((range, look)) }
+        }
+        guard !spans.isEmpty else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let origin = layoutFragmentFrame.origin
+        for (span, look) in spans {
+            guard let start = layout.location(elementStart, offsetBy: span.location),
+                  let end = layout.location(start, offsetBy: span.length), let range = NSTextRange(location: start, end: end) else { continue }
+            layout.enumerateTextSegments(in: range, type: .standard, options: []) { segment, frame, baselineOffset, _ in
+                // the room at the span's ends is a gap in the hidden markers beside it, so the box reaches into it only there
+                let startsSpan = segment.map { $0.location.compare(start) == .orderedSame } ?? true
+                let endsSpan = segment.map { $0.endLocation.compare(end) == .orderedSame } ?? true
+                let left = frame.minX - (startsSpan ? look.padding : 0), right = frame.maxX + (endsSpan ? look.padding : 0)
+                let baseline = point.y + frame.minY - origin.y + baselineOffset
+                look.fill(look.box(from: point.x + left - origin.x, to: point.x + right - origin.x, baseline: baseline))
+                return true
+            }
+        }
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
+        drawInlineCode(at: point, in: context)
         guard let decoration else { super.draw(at: point, in: context); return }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
@@ -155,7 +210,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .bullet:
             NSColor.labelColor.setFill()
             let d = decoration.typography.bulletDiameter
-            NSBezierPath(ovalIn: CGRect(x: left + padding + decoration.indent + (decoration.typography.listColumn - d) / 2, y: point.y + markerMidY - d / 2, width: d, height: d)).fill()
+            NSBezierPath(ovalIn: CGRect(x: left + padding + decoration.indent + decoration.typography.bulletInset, y: point.y + markerMidY - d / 2, width: d, height: d)).fill()
         case .task(let checked):
             if let rect = checkboxRect {
                 if let image = decoration.typography.checkboxImage(checked: checked) {

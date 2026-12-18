@@ -41,6 +41,8 @@ final class EditorNSTextView: NSTextView {
     var onAttach: ((_ files: [URL], _ index: Int, _ scratch: URL) -> Void)?
     /// A click in the empty space below the last line, which wants a blank line to write on.
     var onClickBelowText: (() -> Void)?
+    var onInsertLink: (() -> Void)?
+    var onCleanUpFormatting: (() -> Void)?
     /// A click on a picture or card, once the click has selected it.
     var onClickEmbed: (() -> Void)?
     /// The width the text has, told whenever it changes: the room a picture embedded in the note has.
@@ -64,17 +66,31 @@ final class EditorNSTextView: NSTextView {
         didSet { if hidesCaret != oldValue { applyCaretVisibility() } }
     }
 
-    private func applyCaretVisibility() {
+    /// The caret TextKit 2 draws, a view of its own (it is a sibling of the text, not under it).
+    private var caretIndicator: NSTextInsertionIndicator? {
         func indicator(in view: NSView) -> NSTextInsertionIndicator? {
             if let found = view as? NSTextInsertionIndicator { return found }
             return view.subviews.lazy.compactMap(indicator(in:)).first
         }
-        indicator(in: self)?.displayMode = hidesCaret ? .hidden : .automatic
+        return indicator(in: self) ?? enclosingScrollView.flatMap(indicator(in:))
     }
+
+    private func applyCaretVisibility() {
+        caretIndicator?.displayMode = hidesCaret ? .hidden : .automatic
+    }
+
+    /// Inline code asked for at an empty caret: its box, and the caret in it.
+    private(set) lazy var inlineCodeCaret = InlineCodeCaret(in: self)
 
     override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
         super.updateInsertionPointStateAndRestartTimer(restartFlag)
         if hidesCaret { applyCaretVisibility() }
+        inlineCodeCaret.follow(caretIndicator)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        inlineCodeCaret.drawWaitingBox()
     }
 
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
@@ -144,8 +160,8 @@ final class EditorNSTextView: NSTextView {
         return convert(event.locationInWindow, from: nil).y > bottom + textContainerOrigin.y
     }
 
-    /// The text's menu, with what is the properties': on a name, to remove the property; in the box, to add one; and anywhere, to
-    /// enable the note's properties or disable them.
+    /// The text's menu, with Insert Link, Clean Up Formatting and what is the properties': on a name, to remove the property; in the box, to add one; and
+    /// anywhere, to enable the note's properties or disable them.
     override func menu(for event: NSEvent) -> NSMenu? {
         let hit = propertiesHit(at: event)
         // the text's own menu selects what it was asked for under the pointer, which in the properties is some of their hidden text
@@ -153,6 +169,10 @@ final class EditorNSTextView: NSTextView {
         guard let menu = super.menu(for: event) else { return nil }
         if hit != nil, selectedRange() != selection { setSelectedRange(selection) }
         var items: [NSMenuItem] = []
+        if hit == nil, isEditable {
+            items.append(menuItem("Insert Link…") { [weak self] in self?.onInsertLink?() })
+            items.append(menuItem("Clean Up Formatting") { [weak self] in self?.onCleanUpFormatting?() })
+        }
         let change = properties.change
         if let hit, change == .remove {
             if hit.inNames { items.append(menuItem("Remove Property") { [weak self] in self?.properties.remove(row: hit.row) }) }
@@ -345,6 +365,8 @@ struct EditorTextView: NSViewRepresentable {
             guard let tv, let coordinator else { return }
             coordinator.attach(files, at: index, in: tv, scratch: scratch)
         }
+        tv.onInsertLink = { [weak coordinator = context.coordinator] in coordinator?.editor.insertLink() }
+        tv.onCleanUpFormatting = { [weak coordinator = context.coordinator] in coordinator?.editor.cleanUpFormatting() }
         tv.onClickBelowText = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedBelowText(in: tv) } }
         tv.onClickEmbed = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedEmbed(in: tv) } }
         tv.onColumnWidthChange = { [weak coordinator = context.coordinator, weak tv] width in if let tv { coordinator?.columnWidthChanged(width, in: tv) } }
@@ -528,6 +550,7 @@ struct EditorTextView: NSViewRepresentable {
 
         /// Restyles the note in a new type scale (the reading size was changed).
         func use(_ typography: Typography, in tv: NSTextView) {
+            defer { (tv as? EditorNSTextView)?.inlineCodeCaret.look = styler.inlineCode }   // also the first time, when the scale is the styler's own
             guard styler.typography != typography else { return }
             styler.typography = typography
             (tv as? EditorNSTextView)?.cells.typography = typography
@@ -643,6 +666,7 @@ struct EditorTextView: NSViewRepresentable {
                 let rested = styler.model.restingCaret(selection.location, from: selection.location)
                 if rested != selection.location { tv.setSelectedRange(NSRange(location: rested, length: 0)); return }
             }
+            editor.selectionMoved(to: selection)
             editor.setFormat(styler.model.format(at: selection))
             (tv as? EditorNSTextView)?.hidesCaret = selection.length == 0 && styler.model.isObject(at: selection.location)
         }
@@ -681,6 +705,7 @@ struct EditorTextView: NSViewRepresentable {
             let isUndoing = tv.undoManager.map { $0.isUndoing || $0.isRedoing } == true
             if !modelIsStale, !isLoading, !isUndoing, (tv as? EditorNSTextView)?.properties.isWriting != true,
                styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }
+            if let typed = replacementString, !isUndoing, editor.typeStyled(typed, at: range, in: tv) { return false }
             guard let s = replacementString, s.contains("\r") else { return true }
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             tv.insertText(normalized, replacementRange: range)

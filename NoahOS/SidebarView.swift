@@ -17,7 +17,7 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
-            List(selection: $store.sidebarSelection) {
+            List(selection: Binding(get: { store.sidebarSelection }, set: { store.choose($0) })) {
                 Section {
                     FolderRows(folders: store.folderTree, parent: "")
                 }

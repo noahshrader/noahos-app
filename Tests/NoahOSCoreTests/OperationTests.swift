@@ -127,6 +127,30 @@ import Foundation
         #expect(groups.dropFirst().flatMap(\.notes).map(\.id) == ["b.md"])          // a pinned note is not repeated below
     }
 
+    @Test func withPinsEverythingElseIsOneNotesSection() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let notes = [note("a.md", 1), note("b.md", 20), note("c.md", 3), note("d.md", 90)]
+        let groups = NoteListing.groups(notes, sort: .modified, pinned: ["d.md"], now: now)
+        #expect(groups.map(\.title) == ["Pinned", "Notes"])
+        #expect(groups[1].notes.map(\.id) == ["a.md", "c.md", "b.md"])                 // newest first, not split by date
+        #expect(NoteListing.groups(notes, sort: .title, pinned: ["a.md"], now: now).map(\.title) == ["Pinned", "Notes"])
+        #expect(NoteListing.groups(notes, sort: .modified, pinned: ["a.md", "b.md", "c.md", "d.md"], now: now).map(\.title) == ["Pinned"])
+        #expect(NoteListing.groups(notes, sort: .modified, pinned: [], now: now).map(\.title).contains("Notes") == false)
+    }
+
+    @Test func titleSortRunsEitherWay() throws {
+        let notes = [note("b 10.md", 1), note("b 2.md", 2), note("a.md", 3)]
+        let groups = NoteListing.groups(notes, sort: .titleDescending, pinned: [])
+        #expect(groups.count == 1 && groups[0].title.isEmpty && groups[0].notes.map(\.id) == ["b 10.md", "b 2.md", "a.md"])
+        #expect(NoteListing.groups(notes, sort: .titleDescending, pinned: ["a.md"]).map { $0.notes.map(\.id) } == [["a.md"], ["b 10.md", "b 2.md"]])
+        #expect(NoteSort.titleDescending.isByTitle && NoteSort.title.isByTitle && !NoteSort.modified.isByTitle && NoteSort.titleDescending.kind == .title)
+
+        var state = VaultState()
+        state.setSort(.titleDescending, forFolder: "Projects")
+        let loaded = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        #expect(loaded.sort(forFolder: "Projects") == .titleDescending)
+    }
+
     @Test func titleSortHasOneSection() {
         let notes = [note("b 10.md", 1), note("b 2.md", 2), note("a.md", 3)]
         let groups = NoteListing.groups(notes, sort: .title, pinned: [])

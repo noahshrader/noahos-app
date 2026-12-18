@@ -1,19 +1,25 @@
 import SwiftUI
 
 /// The column at the right of the note panel, opened from the header's right sidebar button: the Tasks view, the person's
-/// Apple Reminders laid out by day.
+/// Apple Reminders laid out by day, the Goals view or the Feed, as the header's icons choose.
 struct RightSidebarView: View {
     /// From the column's edge to the text of its headings and rows.
     static let contentInset: CGFloat = 20
 
     @Environment(TasksModel.self) private var tasks
+    @AppStorage(WindowLayout.rightSidebarTab) private var tab = RightSidebarTab.tasks
 
     var body: some View {
         ZStack(alignment: .top) {
-            switch tasks.access {
-            case .granted: TaskList()
-            case .notDetermined: TasksAccessNotice(denied: false)
-            case .denied: TasksAccessNotice(denied: true)
+            switch tab {
+            case .tasks:
+                switch tasks.access {
+                case .granted: TaskList()
+                case .notDetermined: TasksAccessNotice(denied: false)
+                case .denied: TasksAccessNotice(denied: true)
+                }
+            case .goals: GoalsView()
+            case .feed: FeedView()
             }
         }
         .task { await tasks.start() }
@@ -21,11 +27,11 @@ struct RightSidebarView: View {
 }
 
 /// What the column shows, one at a time, chosen by the icons at the left of its header.
-enum RightSidebarTab: CaseIterable {
-    case tasks
+enum RightSidebarTab: String, CaseIterable {
+    case tasks, goals, feed
 
-    var title: String { switch self { case .tasks: "Tasks" } }
-    var symbol: String { switch self { case .tasks: "checkmark.circle" } }
+    var title: String { switch self { case .tasks: "Tasks"; case .goals: "Goals"; case .feed: "Feed" } }
+    var symbol: String { switch self { case .tasks: "checkmark.circle"; case .goals: "target"; case .feed: "dot.radiowaves.up.forward" } }
 }
 
 /// The column's header, in the window's top strip: a tab for each thing it shows, and to the left of the button that closes the
@@ -33,20 +39,20 @@ enum RightSidebarTab: CaseIterable {
 /// the blur that the strip puts over what scrolls under it.
 struct RightSidebarHeader: View {
     @Environment(TasksModel.self) private var tasks
-    /// The only tab so far; a tab becomes a button that chooses it once there are more.
-    private let selected = RightSidebarTab.tasks
+    @AppStorage(WindowLayout.rightSidebarTab) private var selected = RightSidebarTab.tasks
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: HeaderIcon.spacing) {
             ForEach(RightSidebarTab.allCases, id: \.self) { tab in
                 let isSelected = tab == selected
-                HeaderIcon(systemImage: tab.symbol, isOn: isSelected)
+                Button { selected = tab } label: { HeaderIcon(systemImage: tab.symbol, isOn: isSelected) }
+                    .buttonStyle(HeaderIconButtonStyle())
                     .help(tab.title)
                     .accessibilityLabel(tab.title)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
             Spacer(minLength: 0)
-            if tasks.access == .granted {
+            if selected == .tasks, tasks.access == .granted {
                 Button { Task { await tasks.refresh() } } label: {
                     if tasks.isSyncing { ProgressView().controlSize(.small).frame(width: HeaderIcon.boxSide, height: HeaderIcon.boxSide) }
                     else { HeaderIcon(systemImage: "arrow.clockwise") }
@@ -54,7 +60,7 @@ struct RightSidebarHeader: View {
                 .buttonStyle(HeaderIconButtonStyle())
                 .help("Sync with Reminders")
                 .accessibilityLabel("Sync Reminders")
-                .padding(.trailing, HeaderIcon.boxSide + 4)   // the button that closes the column is over this corner
+                .padding(.trailing, HeaderIcon.boxSide + HeaderIcon.spacing)   // the button that closes the column is over this corner
             }
         }
         .padding(.leading, RightSidebarView.contentInset - (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2)   // the first icon's glyph is where the text starts
@@ -94,14 +100,9 @@ private struct TaskSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text("\(Text(section.title).font(typography.font(.heading(5))).foregroundStyle(isPastDue ? Color.red : Color.primary))\(Text(section.dateLabel.map { "  \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
-                    .lineLimit(1).fixedSize().layoutPriority(1)   // the rule takes what is left, not the date's room
-                Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
-            }
-            .padding(.bottom, 2)
-            .accessibilityAddTraits(.isHeader)
-            .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets))
+            SidebarHeading(title: section.title, detail: section.dateLabel, color: isPastDue ? .red : .primary)
+                .padding(.bottom, 2)
+                .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets))
 
             let draft = tasks.draft?.sectionID == section.id ? tasks.draft : nil
             ForEach(section.reminders) { reminder in

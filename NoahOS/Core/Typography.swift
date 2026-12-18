@@ -58,8 +58,15 @@ nonisolated struct Typography: Equatable, Sendable {
     var indentStep: CGFloat { (base * 0.47).rounded() }
     /// The room a bullet or checkbox takes before the text: the checkbox's own width and the gap after it.
     var listColumn: CGFloat { (base * 1.5).rounded() }
-    /// The room added after an ordered item's number, to the space that is typed there, to match the gap after a bullet.
-    var numberGap: CGFloat { (base * 0.27).rounded() }
+    /// Where a bullet's dot starts, from the item's own indentation: it is centred in the room before the text.
+    var bulletInset: CGFloat { (listColumn - bulletDiameter) / 2 }
+    /// Where an ordered item's number starts: left of the dot, so the number leaves room before the text.
+    var numberInset: CGFloat { base * 0.3 }
+    /// The least room between an ordered item's number and its text, which is only that when the number is too wide to leave more.
+    var numberGap: CGFloat { base * 0.1 }
+    /// Where the text of an ordered item starts, from the item's own indentation, when its number is `numberWidth` wide: with the text
+    /// of bullets and tasks (after `listColumn`), unless a wide number (`10.`) needs more room.
+    func orderedTextOffset(numberWidth: CGFloat) -> CGFloat { max(listColumn, numberInset + numberWidth + numberGap) }
     var quoteStep: CGFloat { (base * 0.93).rounded() }
     /// The side of a checkbox, and the point size of its symbol, in the editor and in the Tasks view alike.
     var checkboxSide: CGFloat { (base * 1.07).rounded() }
@@ -68,6 +75,9 @@ nonisolated struct Typography: Equatable, Sendable {
     var codeBlockPadding: CGFloat { (base * 0.53).rounded() }
     var codeBlockMargin: CGFloat { (base * 0.4).rounded() }
     var codeBlockRadius: CGFloat { (base * 0.4).rounded() }
+    /// An inline code span's box: the room it has at each side of its text, and how round its corners are.
+    var inlineCodePadding: CGFloat { (base * 0.33).rounded() }
+    var inlineCodeRadius: CGFloat { (base * 0.27).rounded() }
     /// The chevron that folds a heading: its hit area and its symbol.
     var chevronSide: CGFloat { (base * 0.93).rounded() }
     var chevronSymbol: CGFloat { (base * 0.8).rounded() }

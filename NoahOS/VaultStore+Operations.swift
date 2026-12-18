@@ -23,6 +23,18 @@ extension VaultStore {
 
     // MARK: Going to a note
 
+    /// The sidebar was clicked (or moved through with the keys): the place is shown, and a folder opens on the first note of its list, the
+    /// first of those pinned if any, or on none if it has none, so that the note beside the list is always one of the list's.
+    func choose(_ item: SidebarItem?) {
+        sidebarSelection = item
+        openFirstNote()
+    }
+
+    /// The open folder's first note is the open note (see `choose`); nothing changes if what is shown is not a folder.
+    func openFirstNote() {
+        if case .folder? = sidebarSelection { noteSelection = noteGroups.first?.notes.first?.id }
+    }
+
     /// Shows a note: clears any search, switches the sidebar to a place where the note is listed, and selects it.
     func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
         guard let note = index.notesByID[id] else { return }
@@ -48,11 +60,43 @@ extension VaultStore {
         if noteSelection != id { pendingProperties = nil }   // not a note that can be opened
     }
 
+    /// Cleans up the note's formatting (`FormatCleanup`). A note that is open is cleaned in its editor, where it is one undo step and
+    /// covers what was typed and not yet saved; any other is cleaned in its file, which is saved only if it is still as it was read.
+    /// Said only when the note is left as it was for a reason.
+    func cleanUpFormatting(_ id: String) {
+        if let open = openEditors.first(where: { $0.noteID == id }) { open.cleanUpFormatting(); return }
+        guard let root = vaultURL else { return }
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) { try FormatCleanup.cleanUp(fileAt: root.appendingPathComponent(id)) }.value
+                await refreshIndex()
+                if result == .declined { addNotice(FormatCleanup.declinedNotice(for: id)) }
+            } catch { errorMessage = "“\(FormatCleanup.displayName(of: id))” could not be cleaned up. \(error.localizedDescription)" }
+        }
+    }
+
     /// What the list's menu can do with the properties of the note, as the note is now: its editor's, if it has one (the main window's or a
     /// note window's), which is current as it is typed in; else the index's, which is as it was last saved.
     func propertiesChange(for id: String) -> PropertiesChange? {
         if let open = openEditors.first(where: { $0.noteID == id }) { return open.propertiesChange }
         return index.texts[id].flatMap { NoteProperties.change(for: $0) }
+    }
+
+    // MARK: Feed
+
+    /// The Feed's topics: a tab for each summary note in the feed's folder.
+    var feedTopics: [FeedTopic] { Feed.topics(in: index.notes, folder: state.feed.folder) }
+
+    // MARK: Goals
+
+    /// What the Goals view shows now: the progress note and the development plan as the index last read them.
+    var goalsContent: GoalsContent {
+        GoalsContent.make(progress: index.texts[state.goals.progressNote]) { year in
+            let plans = index.notes.filter { $0.folder == state.goals.plannerFolder }
+            return GoalsPlan.note(among: plans.map(\.title), year: year)
+                .flatMap { title in plans.first { $0.title == title } }
+                .flatMap { index.texts[$0.id] }
+        }
     }
 
     /// A `[[link]]` was followed from the note in `fromFolder`.

@@ -10,18 +10,20 @@ struct NoteListView: View {
     var body: some View {
         @Bindable var store = store
         List(selection: $store.noteSelection) {
-            ForEach(store.noteGroups) { group in
+            ForEach(Array(store.noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
                     rows(group.notes)
                 } else {
-                    Section { rows(group.notes) } header: { SectionBadge(title: group.title) }
+                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
                 }
             }
         }
         .listSectionSeparator(.hidden)
+        .environment(\.defaultMinListRowHeight, SectionBadge.minRowHeight)   // a section's title row is as tall as its bubble (see `SectionBadge`)
+        .environment(\.defaultMinListHeaderHeight, SectionBadge.minRowHeight)
         .scrollContentBackground(.hidden)
         .background(PinnedTitleChrome())
-        .safeAreaPadding(.top, WindowLayout.topStripHeight)   // the first note and the pinned titles start below the header; the notes scroll up behind it
+        .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
@@ -54,6 +56,7 @@ struct NoteListView: View {
                         store.changeProperties(of: note.id)
                     }
                 }
+                Button("Clean Up Formatting", systemImage: "paintbrush") { store.cleanUpFormatting(note.id) }
                 Divider()
                 Button("Move to Trash", systemImage: "trash", role: .destructive) { store.trash(note.id) }
             }
@@ -78,9 +81,7 @@ private struct NoteRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Label { Text(note.title).lineLimit(1) } icon: { if store.isPinned(note.id) { Image(systemName: "pin.fill") } }
-                    .labelStyle(.titleAndIcon)
-                    .font(typography.font(.listTitle))
+                Text(note.title).lineLimit(1).font(typography.font(.listTitle))
                 HStack(spacing: 6) {
                     Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
                     if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
@@ -115,10 +116,18 @@ struct ListHeader: View {
                 Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
                 Divider()
                 Menu("Sort By", systemImage: "arrow.up.arrow.down") {
-                    Picker("Sort By", selection: $store.sort) {
-                        ForEach(NoteSort.allCases) { Text($0.label).tag($0) }
+                    Picker("Sort By", selection: Binding(get: { store.sort.kind }, set: { store.sort = $0 })) {   // choosing Title again keeps its direction
+                        ForEach(NoteSort.kinds) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.inline)
+                    if store.sort.isByTitle {
+                        Divider()
+                        Picker("Order", selection: $store.sort) {
+                            ForEach(NoteSort.titleDirections) { Text($0.directionLabel).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    }
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -142,17 +151,39 @@ struct ListHeader: View {
     }
 }
 
-/// A section's title ("Today", "Previous 7 Days"): a small translucent bubble, which stays at the top as that section scrolls.
+/// A section's title ("Today", "Previous 7 Days"): a small translucent bubble, which stays at the top as that section scrolls, in the
+/// size of the dates under the notes' names.
+///
+/// The list gives a title's row at least 28 points, with 4 points of its own above and below what it is given, and 20 points of space
+/// above it, which left the bubble far from the notes it names. The list's minimum heights are lowered, and the bubble is given
+/// negative padding by what the list adds, so that the row is exactly as tall as the bubble, whatever size it is (it spills over the
+/// content's own bounds, into the list's padding, and is not cut off: the row is as tall as it is).
 private struct SectionBadge: View {
     let title: String
+    var isFirst = false
+    @Environment(\.typography) private var typography
+
+    /// What the list's minimum row and title heights are set to: under what a title's row comes to, so that they do not apply.
+    static let minRowHeight: CGFloat = 8
+    /// The list's own room above and below a title's content.
+    private static let listPadding: CGFloat = 4
+    /// The room between a title and the first note under it. The first title has it from the list's own room above its first row (the
+    /// title, pinned at the very top, is drawn that far above its row), so the others are given as much, to be as far from their notes.
+    private static let noteGap: CGFloat = 10
+
+    /// How far under the header the first title is put, over what the shorter row leaves: the first title is a little closer to the
+    /// header than the others are to the notes above them.
+    static let firstDrop: CGFloat = 3
 
     var body: some View {
         Text(title)
-            .font(.caption.weight(.semibold))
+            .font(typography.font(.listDetail).weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(.thinMaterial, in: Capsule())
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, -Self.listPadding)
+            .padding(.bottom, isFirst ? 0 : Self.noteGap)
     }
 }
 
@@ -165,49 +196,71 @@ private struct PinnedTitleChrome: NSViewRepresentable {
     func updateNSView(_ view: Anchor, context: Context) { view.hide() }
 
     final class Anchor: NSView {
-        private var observer: NSObjectProtocol?
+        private var windowObserver: NSObjectProtocol?
+        private var scrollObserver: NSObjectProtocol?
         private weak var scrollView: NSScrollView?
+        /// One watch for each view taken away, for AppKit showing it again.
+        private let watches = NSMapTable<NSView, NSKeyValueObservation>(keyOptions: .weakMemory, valueOptions: .strongMemory)
 
+        /// The pinned title's row is made anew whenever the list lays out (as when another folder's notes replace these) and when
+        /// another section's title takes over as it scrolls, with its banner and separator showing, and nothing announces it. So the
+        /// chrome is taken away at every update of the window and every scroll of the list, and each view is watched, so that AppKit
+        /// showing it again (as the edge effect when scrolling begins) is undone as it happens, or its hard edge would be a line.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            observer.map(NotificationCenter.default.removeObserver)
-            observer = nil
-            guard window != nil else { return }
-            DispatchQueue.main.async { [weak self] in self?.attach() }   // the list is a sibling, and is not there yet
-        }
-
-        deinit { observer.map(NotificationCenter.default.removeObserver) }
-
-        private func attach() {
-            guard window != nil, scrollView == nil, let found = coveredList else { return }
-            scrollView = found
-            found.contentView.postsBoundsChangedNotifications = true
-            // titles are pinned as the list scrolls, so what draws behind them is made then
-            observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: found.contentView, queue: .main) { [weak self] _ in
+            windowObserver.map(NotificationCenter.default.removeObserver)
+            windowObserver = nil
+            guard let window else { return }
+            windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.hide() }
             }
-            hide()
-            // the pinned title is made once the list has laid out, with nothing scrolled to announce it
-            for delay in [0.2, 0.6, 1.5] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.hide() } }
+        }
+
+        deinit {
+            windowObserver.map(NotificationCenter.default.removeObserver)
+            scrollObserver.map(NotificationCenter.default.removeObserver)
         }
 
         func hide() {
-            if scrollView == nil { attach() }
+            if scrollView == nil, let found = coveredList { scrollView = found; observeScrolling(of: found) }   // the list is a sibling, and is not in the window at first
             guard let scrollView else { return }
-            Self.hideChrome(in: scrollView)
-        }
-
-        private static func hideChrome(in view: NSView) {
-            for child in view.subviews {
-                let name = String(describing: type(of: child))
-                if name.contains("Banner") || name.contains("Pocket") {
-                    child.isHidden = true
-                } else if name.contains("RowSeparator"), view is NSTableRowView, view.superview?.className.contains("Floating") == true {
-                    child.isHidden = true   // under the pinned title's row
-                } else {
-                    hideChrome(in: child)
-                }
+            for view in PinnedTitleChrome.chrome(in: scrollView) {
+                view.isHidden = true
+                watch(view)
+            }
+            // AppKit reuses row views: the one that was the pinned title's, with its separator taken away, is a note's row when the
+            // title moves on, and its separator must show again, or the note has no line under it.
+            for view in watches.keyEnumerator().allObjects as? [NSView] ?? [] where !PinnedTitleChrome.isChrome(view) {
+                view.isHidden = false
+                watches.removeObject(forKey: view)
             }
         }
+
+        private func observeScrolling(of scrollView: NSScrollView) {
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hide() }
+            }
+        }
+
+        private func watch(_ view: NSView) {
+            guard watches.object(forKey: view) == nil else { return }
+            watches.setObject(view.observe(\.isHidden, options: .new) { view, change in
+                if change.newValue == false, PinnedTitleChrome.isChrome(view) { view.isHidden = true }
+            }, forKey: view)
+        }
+    }
+
+    /// Whether this view is one to take away: the banner and the edge effect, and the separator under a pinned title's row (not
+    /// that of a note's row, which is what the same row view is when the title is not pinned).
+    static func isChrome(_ view: NSView) -> Bool {
+        let name = String(describing: type(of: view))
+        if name.contains("Banner") || name.contains("Pocket") { return true }
+        return name.contains("RowSeparator") && view.superview is NSTableRowView && view.superview?.superview?.className.contains("Floating") == true
+    }
+
+    /// The views to take away, in this view.
+    static func chrome(in view: NSView) -> [NSView] {
+        view.subviews.flatMap { child in isChrome(child) ? [child] : chrome(in: child) }
     }
 }
