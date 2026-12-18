@@ -177,3 +177,59 @@ import Foundation
         #expect(reports.count == 0)
     }
 }
+
+@Suite struct SharedListingTests {
+    private func index() -> VaultIndex {
+        let vault = ScratchVault()
+        vault.write("Root.md", "plain #idea")
+        vault.write("A/One.md", "first note about apples")
+        vault.write("A/B/Two.md", "second note #idea")
+        return VaultIndexer.build(root: vault.root)
+    }
+
+    @Test func aPlaceHoldsItsOwnNotes() {
+        let index = index()
+        #expect(Set(index.notes(in: .allNotes).map(\.id)) == ["Root.md", "A/One.md", "A/B/Two.md"])
+        #expect(index.notes(in: .folder("A")).map(\.id) == ["A/One.md"])           // not the subfolder's
+        #expect(index.notes(in: .folder("")).map(\.id) == ["Root.md"])
+        #expect(Set(index.notes(in: .tag("idea")).map(\.id)) == ["Root.md", "A/B/Two.md"])
+        #expect(index.notes(in: .tag("none")).isEmpty)
+    }
+
+    @Test func foldersKeepTheirOwnSortAndTheRestShareTheDefault() {
+        #expect(SidebarItem.folder("A/B").sortKey == "A/B")
+        #expect(SidebarItem.allNotes.sortKey == "")
+        #expect(SidebarItem.tag("idea").sortKey == "")
+    }
+
+    @Test func aPlaceListsItsNotesInItsOwnSortWithThePinsFirst() {
+        let vault = ScratchVault()
+        vault.write("A/Banana.md"); vault.write("A/Apple.md"); vault.write("A/Cherry.md"); vault.write("Root.md")
+        let index = VaultIndexer.build(root: vault.root)
+        var state = VaultState()
+        state.setSort(.title, forFolder: "A")
+        state.pins = ["A/Cherry.md"]
+        let titles = NoteListing.groups(in: index, place: .folder("A"), state: state).map { $0.notes.map(\.title) }
+        #expect(titles == [["Cherry"], ["Apple", "Banana"]])                       // pinned, then the rest by title
+        #expect(NoteListing.groups(in: index, place: nil, state: VaultState()).flatMap(\.notes).count == 4)   // no place: All Notes
+    }
+
+    @Test func searchFindsNotesWithTheirSnippets() async {
+        let found = await NoteSearch.find("apples", in: index())
+        #expect(found.notes.map(\.id) == ["A/One.md"])
+        #expect(found.snippets["A/One.md"]?.contains("apples") == true)
+        #expect(await NoteSearch.find("   ", in: index()).notes.isEmpty)
+    }
+
+    @Test func aReaderLeavesAnUnreadableSettingsFileWhereItIs() throws {
+        let vault = ScratchVault()
+        vault.write(".noahos/state.json", "{ not json")
+        let loaded = try VaultStateFile.load(from: vault.root, setsAsideUnreadable: false)
+        #expect(loaded.recovered)
+        #expect(loaded.state == VaultState())
+        #expect(vault.read(".noahos/state.json") == "{ not json")                  // not moved aside
+        let writer = try VaultStateFile.load(from: vault.root)                      // the app that owns the file does set it aside
+        #expect(writer.recovered)
+        #expect(!vault.exists(".noahos/state.json"))
+    }
+}

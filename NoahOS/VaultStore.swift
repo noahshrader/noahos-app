@@ -1,12 +1,6 @@
 import SwiftUI
 import Observation
 
-enum SidebarItem: Hashable {
-    case allNotes
-    case folder(String)
-    case tag(String)
-}
-
 @MainActor @Observable final class VaultStore {
     private(set) var vaultURL: URL?
     private(set) var index = VaultIndex.empty
@@ -236,12 +230,9 @@ enum SidebarItem: Hashable {
 
     // MARK: Sorting, pins and search
 
-    /// Folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
-    private var sortKey: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
-
     var sort: NoteSort {
-        get { state.sort(forFolder: sortKey) }
-        set { state.setSort(newValue, forFolder: sortKey) }
+        get { state.sort(forFolder: (sidebarSelection ?? .allNotes).sortKey) }
+        set { state.setSort(newValue, forFolder: (sidebarSelection ?? .allNotes).sortKey) }
     }
 
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -257,22 +248,15 @@ enum SidebarItem: Hashable {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(120))      // wait for a pause in typing
             guard !Task.isCancelled else { return }
-            let scan = Task.detached(priority: .userInitiated) { NoteSearch.search(query, in: index, isCancelled: { Task.isCancelled }) }
-            let hits = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+            let found = await NoteSearch.find(query, in: index)
             guard !Task.isCancelled else { return }
-            searchResults = hits.compactMap { index.notesByID[$0.id] }
-            snippets = Dictionary(hits.compactMap { hit in hit.snippet.map { (hit.id, $0) } }, uniquingKeysWith: { first, _ in first })
+            searchResults = found.notes
+            snippets = found.snippets
         }
     }
 
     private func refreshList() {
-        let base: [NoteRecord]
-        switch sidebarSelection {
-        case .allNotes, nil: base = index.notes
-        case .folder(let path): base = index.notes.filter { $0.folder == path }   // the folder's own notes, not its subfolders'
-        case .tag(let t): base = index.notes.filter { $0.tags.contains(t) }
-        }
-        noteGroups = NoteListing.groups(base, sort: sort, pinned: state.pins)
+        noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
     }
 
     // MARK: App-owned state

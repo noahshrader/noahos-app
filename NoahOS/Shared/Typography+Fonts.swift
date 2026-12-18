@@ -1,28 +1,25 @@
-import AppKit
 import SwiftUI
 
-/// `Typography` as fonts, for the text view (AppKit) and for SwiftUI.
+/// `Typography` as fonts, for the text view (AppKit or UIKit) and for SwiftUI.
 extension Typography {
-    func nsFont(_ role: Role) -> NSFont {
+    func platformFont(_ role: Role) -> PlatformFont {
         switch role {
         case .code, .frontmatter: .monospacedSystemFont(ofSize: size(role), weight: .regular)
-        default: .systemFont(ofSize: size(role), weight: weight(role).nsWeight)
+        default: .systemFont(ofSize: size(role), weight: weight(role).platformWeight)
         }
     }
 
     /// The room to add between the lines of `role` in SwiftUI so that they are as far apart as in the text view, which sets them taller
     /// than the font's own.
     func lineSpacing(_ role: Role) -> CGFloat {
-        let font = nsFont(role)
+        let font = platformFont(role)
         return max(lineHeight(role) - (font.ascender - font.descender + font.leading).rounded(), 0)
     }
 
     /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
-    func checkboxImage(checked: Bool) -> NSImage? {
-        let palette: [NSColor] = checked ? [.white, .controlAccentColor] : [.secondaryLabelColor]
-        let config = NSImage.SymbolConfiguration(pointSize: checkboxSide, weight: .regular).applying(.init(paletteColors: palette))
-        return NSImage(systemSymbolName: checked ? "checkmark.circle.fill" : "circle", accessibilityDescription: checked ? "Checked" : "Unchecked")?
-            .withSymbolConfiguration(config)
+    func checkboxImage(checked: Bool) -> PlatformImage? {
+        PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide,
+                             colors: checked ? [.white, Palette.accent] : [Palette.secondaryLabel], description: checked ? "Checked" : "Unchecked")
     }
 
     func font(_ role: Role) -> Font {
@@ -34,7 +31,7 @@ extension Typography {
 }
 
 private extension Typography.Weight {
-    var nsWeight: NSFont.Weight {
+    var platformWeight: PlatformFont.Weight {
         switch self {
         case .regular: .regular
         case .semibold: .semibold

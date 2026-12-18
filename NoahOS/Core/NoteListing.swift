@@ -73,9 +73,36 @@ nonisolated struct NoteGroup: Identifiable, Sendable {
     var notes: [NoteRecord]
 }
 
+/// What the note list shows: every note, one folder's own notes, or the notes with a tag.
+nonisolated enum SidebarItem: Hashable, Sendable {
+    case allNotes
+    case folder(String)
+    case tag(String)
+
+    /// The folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
+    var sortKey: String { if case .folder(let path) = self { path } else { "" } }
+}
+
+nonisolated extension VaultIndex {
+    /// The notes of a place: a folder's own, not its subfolders'.
+    func notes(in item: SidebarItem) -> [NoteRecord] {
+        switch item {
+        case .allNotes: notes
+        case .folder(let path): notes.filter { $0.folder == path }
+        case .tag(let tag): notes.filter { $0.tags.contains(tag) }
+        }
+    }
+}
+
 nonisolated enum NoteListing {
     static let pinnedTitle = "Pinned"
     static let notesTitle = "Notes"
+
+    /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first.
+    static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
+        let item = place ?? .allNotes
+        return groups(index.notes(in: item), sort: state.sort(forFolder: item.sortKey), pinned: state.pins)
+    }
 
     /// With no pinned notes, Apple Notes style date sections, the newest or the oldest first (or one plain section when sorted by title).
     /// With some, a "Pinned" section, then a "Notes" section that everything else falls under, in the order of the sort, so that the two are told apart.

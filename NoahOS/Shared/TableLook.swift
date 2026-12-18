@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 
 /// How a Markdown table looks in a note: a grid that is as wide as the text, whose columns share that width and whose rows are as
 /// tall as the text that wraps in their cells, each cell shown formatted (`**bold**` is bold, `[[a link]]` is a link). Made by
@@ -50,7 +54,7 @@ final class TableLook {
     static func finish(_ storage: NSTextStorage, header: Bool, alignment: MarkdownTable.Alignment) {
         let whole = NSRange(location: 0, length: storage.length)
         storage.enumerateAttribute(.font, in: whole) { value, run, _ in
-            if let font = value as? NSFont, header { storage.addAttribute(.font, value: bold(font), range: run) }
+            if let font = value as? PlatformFont, header { storage.addAttribute(.font, value: font.with(bold: true), range: run) }
         }
         storage.enumerateAttribute(.paragraphStyle, in: whole) { value, run, _ in
             storage.addAttribute(.paragraphStyle, value: aligned(value as? NSParagraphStyle, alignment), range: run)
@@ -64,12 +68,10 @@ final class TableLook {
     /// The same for the attributes new text in a cell is typed with.
     static func finish(typing attributes: [NSAttributedString.Key: Any], header: Bool, alignment: MarkdownTable.Alignment) -> [NSAttributedString.Key: Any] {
         var a = attributes
-        if header, let font = a[.font] as? NSFont { a[.font] = bold(font) }
+        if header, let font = a[.font] as? PlatformFont { a[.font] = font.with(bold: true) }
         a[.paragraphStyle] = aligned(a[.paragraphStyle] as? NSParagraphStyle, alignment)
         return a
     }
-
-    private static func bold(_ font: NSFont) -> NSFont { NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
 
     private static func aligned(_ style: NSParagraphStyle?, _ alignment: MarkdownTable.Alignment) -> NSParagraphStyle {
         let copy = (style?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
@@ -114,34 +116,33 @@ final class TableLook {
     /// Draws the table with its top left at `origin`, in a flipped graphics context; selected, with a ring round it.
     func draw(at origin: CGPoint, isSelected: Bool) {
         let frame = CGRect(origin: origin, size: size)
-        let shape = NSBezierPath(roundedRect: frame, xRadius: Self.corner, yRadius: Self.corner)
-        NSGraphicsContext.saveGraphicsState()
-        shape.addClip()
-        NSColor.labelColor.withAlphaComponent(0.04).setFill()
-        NSBezierPath(rect: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: rowHeights[0])).fill()
-        if let active = activeCell {   // a tint, not a border: nothing moves when a cell is entered
-            NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-            NSBezierPath(rect: rect(of: active).offsetBy(dx: origin.x, dy: origin.y)).fill()
-        }
-        NSColor.separatorColor.setStroke()
-        let grid = NSBezierPath()
-        grid.lineWidth = 0.5
-        var x = frame.minX
-        for w in columnWidths.dropLast() { x += w; grid.move(to: CGPoint(x: x, y: frame.minY)); grid.line(to: CGPoint(x: x, y: frame.maxY)) }
-        var y = frame.minY
-        for h in rowHeights.dropLast() { y += h; grid.move(to: CGPoint(x: frame.minX, y: y)); grid.line(to: CGPoint(x: frame.maxX, y: y)) }
-        grid.stroke()
-        let padX = typography.tableCellPaddingX, padY = typography.tableCellPaddingY
-        for (r, row) in text.enumerated() {
-            for (c, cell) in row.enumerated() where Cell(row: r, column: c) != activeCell {
-                let box = rect(of: Cell(row: r, column: c)).offsetBy(dx: origin.x, dy: origin.y)
-                cell.draw(at: CGPoint(x: box.minX + padX, y: box.minY + padY))
+        preservingGraphicsState {
+            PlatformPath.rounded(frame, radius: Self.corner).addClip()
+            Palette.label.withAlphaComponent(0.04).setFill()
+            PlatformPath(rect: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: rowHeights[0])).fill()
+            if let active = activeCell {   // a tint, not a border: nothing moves when a cell is entered
+                Palette.accent.withAlphaComponent(0.12).setFill()
+                PlatformPath(rect: rect(of: active).offsetBy(dx: origin.x, dy: origin.y)).fill()
+            }
+            Palette.separator.setStroke()
+            let grid = PlatformPath()
+            grid.lineWidth = 0.5
+            var x = frame.minX
+            for w in columnWidths.dropLast() { x += w; grid.addSegment(from: CGPoint(x: x, y: frame.minY), to: CGPoint(x: x, y: frame.maxY)) }
+            var y = frame.minY
+            for h in rowHeights.dropLast() { y += h; grid.addSegment(from: CGPoint(x: frame.minX, y: y), to: CGPoint(x: frame.maxX, y: y)) }
+            grid.stroke()
+            let padX = typography.tableCellPaddingX, padY = typography.tableCellPaddingY
+            for (r, row) in text.enumerated() {
+                for (c, cell) in row.enumerated() where Cell(row: r, column: c) != activeCell {
+                    let box = rect(of: Cell(row: r, column: c)).offsetBy(dx: origin.x, dy: origin.y)
+                    cell.draw(at: CGPoint(x: box.minX + padX, y: box.minY + padY))
+                }
             }
         }
-        NSGraphicsContext.restoreGraphicsState()
         let width: CGFloat = isSelected ? 3 : 0.5
-        (isSelected ? NSColor.controlAccentColor : NSColor.separatorColor).setStroke()
-        let outline = NSBezierPath(roundedRect: frame.insetBy(dx: width / 2, dy: width / 2), xRadius: Self.corner, yRadius: Self.corner)
+        (isSelected ? Palette.accent : Palette.separator).setStroke()
+        let outline = PlatformPath.rounded(frame.insetBy(dx: width / 2, dy: width / 2), radius: Self.corner)
         outline.lineWidth = width
         outline.stroke()
     }
@@ -153,7 +154,7 @@ final class CellText {
     private let layout = NSTextLayoutManager()
 
     init(_ text: NSAttributedString, width: CGFloat) {
-        let container = NSTextContainer(size: NSSize(width: max(width, 1), height: CGFloat.greatestFiniteMagnitude))
+        let container = NSTextContainer(size: CGSize(width: max(width, 1), height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         layout.textContainer = container
         content.addTextLayoutManager(layout)
@@ -168,7 +169,7 @@ final class CellText {
 
     /// Draws the text with its top left at `origin`, in a flipped graphics context.
     func draw(at origin: CGPoint) {
-        guard content.textStorage?.length ?? 0 > 0, let context = NSGraphicsContext.current?.cgContext else { return }
+        guard content.textStorage?.length ?? 0 > 0, let context = currentCGContext else { return }
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
             fragment.draw(at: CGPoint(x: origin.x + fragment.layoutFragmentFrame.minX, y: origin.y + fragment.layoutFragmentFrame.minY), in: context)
             return true

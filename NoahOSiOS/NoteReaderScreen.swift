@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One note's text. Opening a note that is only in iCloud downloads it first and says so. Read-only for now.
-struct NoteTextScreen: View {
+/// One note, read: styled as the Mac shows it, but not editable yet. Opening a note that is only in iCloud downloads it first and says
+/// so. When the note changes on disk (another device, or iCloud) it is read again.
+struct NoteReaderScreen: View {
     @Environment(PhoneVault.self) private var vault
     let note: NoteRecord
     @State private var phase = Phase.loading
@@ -15,14 +16,20 @@ struct NoteTextScreen: View {
             case .loading:
                 ProgressView(downloading ? "Downloading from iCloud…" : "Opening…")
             case .text(let text):
-                ScrollView { Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }
+                ReaderTextView(text: text) { vault.follow($0, from: note) }
             case .failed(let message):
                 ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.icloud", description: Text(message))
             }
         }
         .navigationTitle(note.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: note.id) { await load() }
+        .task(id: Version(note)) { await load() }
+    }
+
+    /// What identifies the note's bytes: a different one means the note is to be read again.
+    private struct Version: Hashable {
+        let id: String, modified: Date, byteCount: Int, isAway: Bool
+        init(_ note: NoteRecord) { id = note.id; modified = note.modified; byteCount = note.byteCount; isAway = note.contentSkipped }
     }
 
     private func load() async {

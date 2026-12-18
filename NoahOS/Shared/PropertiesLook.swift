@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 
 /// How a note's properties look at the top of it: a rounded box like a code block's, with the properties' names in one column and
 /// their values in the other, in the small size. Made by `LivePreviewStyler` for the frontmatter's lines and drawn by
@@ -6,6 +10,8 @@ import AppKit
 final class PropertiesLook {
     /// How far the box reaches past the text on each side, as a code block's does.
     static let overhang: CGFloat = 4
+    /// The room between the box and the text under it.
+    static let gap: CGFloat = 16
 
     /// As drawn, in points.
     let size: CGSize
@@ -19,12 +25,12 @@ final class PropertiesLook {
     /// The properties laid out in a column of text `width` wide. The value of the property being edited (`editing`) is not drawn: the
     /// text view over it shows it.
     init(_ properties: [NoteProperty], width: CGFloat, typography: Typography, editing: Int? = nil) {
-        let font = typography.nsFont(.property)
+        let font = typography.platformFont(.property)
         padding = CGSize(width: typography.propertiesPaddingX, height: typography.propertiesPaddingY)
         radius = typography.codeBlockRadius
         rowGap = typography.propertiesRowGap
         let inner = width + 2 * Self.overhang - 2 * padding.width
-        let names = properties.map { NSAttributedString(string: $0.name, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]) }
+        let names = properties.map { NSAttributedString(string: $0.name, attributes: [.font: font, .foregroundColor: Palette.secondaryLabel]) }
         // the names take what they need, up to a third of the box, and the values the rest
         let nameWidth = min((names.map { $0.size().width }.max() ?? 0).rounded(.up), (inner / 3).rounded())
         valueX = padding.width + nameWidth + typography.propertiesColumnGap
@@ -41,9 +47,9 @@ final class PropertiesLook {
 
     /// A value as the text it shows: a date as a date, anything else as the text that is edited (tags in the accent colour, as they are
     /// in a note).
-    private static func text(of value: NoteProperty.Value, font: NSFont) -> NSAttributedString {
-        var color = NSColor.labelColor
-        if case .tags = value { color = .controlAccentColor }
+    private static func text(of value: NoteProperty.Value, font: PlatformFont) -> NSAttributedString {
+        var color = Palette.label
+        if case .tags = value { color = Palette.accent }
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         guard case .date(let date, let hasTime) = value else { return NSAttributedString(string: value.editableText ?? "", attributes: attributes) }
         let style = Date.FormatStyle().month(.abbreviated).day().year()
@@ -78,8 +84,8 @@ final class PropertiesLook {
 
     /// Draws the box with its top left at `origin`, in a flipped graphics context.
     func draw(at origin: CGPoint) {
-        NSColor.labelColor.withAlphaComponent(0.05).setFill()
-        NSBezierPath(roundedRect: CGRect(origin: origin, size: size), xRadius: radius, yRadius: radius).fill()
+        Palette.label.withAlphaComponent(0.05).setFill()
+        PlatformPath.rounded(CGRect(origin: origin, size: size), radius: radius).fill()
         var y = origin.y + padding.height
         for row in rows {
             row.name.draw(at: CGPoint(x: origin.x + padding.width, y: y))

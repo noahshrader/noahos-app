@@ -101,8 +101,8 @@ final class EmbedLook {
         icon.draw(in: CGRect(x: rect.minX + pad, y: rect.minY + inset, width: side, height: side), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         let left = rect.minX + pad + side + pad, room = rect.maxX - left - pad
         let main = NSMutableParagraphStyle(); main.lineBreakMode = .byTruncatingMiddle
-        let titleText = NSAttributedString(string: title, attributes: [.font: typography.nsFont(.listTitle), .foregroundColor: NSColor.labelColor, .paragraphStyle: main])
-        let detailText = NSAttributedString(string: detail, attributes: [.font: typography.nsFont(.listDetail), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: main])
+        let titleText = NSAttributedString(string: title, attributes: [.font: typography.platformFont(.listTitle), .foregroundColor: NSColor.labelColor, .paragraphStyle: main])
+        let detailText = NSAttributedString(string: detail, attributes: [.font: typography.platformFont(.listDetail), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: main])
         let titleHeight = titleText.size().height, detailHeight = detailText.size().height
         let top = rect.midY - (titleHeight + Self.cardLineGap + detailHeight) / 2
         titleText.draw(with: CGRect(x: left, y: top, width: room, height: titleHeight), options: [.usesLineFragmentOrigin])

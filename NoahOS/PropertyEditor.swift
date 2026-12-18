@@ -147,7 +147,7 @@ import AppKit
         guard !view.hasMarkedText(), let storage = view.textStorage, let active, let property = block()?.properties[safe: active] else { return }
         var color = NSColor.labelColor
         if case .tags = property.value { color = .controlAccentColor }
-        let attributes: [NSAttributedString.Key: Any] = [.font: typography.nsFont(.property), .foregroundColor: color]
+        let attributes: [NSAttributedString.Key: Any] = [.font: typography.platformFont(.property), .foregroundColor: color]
         storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
         view.typingAttributes = attributes
     }

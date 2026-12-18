@@ -13,6 +13,7 @@
   "files": [
     { "kind": "folder", "path": "NoahOS", "target-membership": [ "NoahOS" ] },
     { "kind": "folder", "path": "NoahOS/Core", "target-membership": [ "NoahOSiOS" ] },
+    { "kind": "folder", "path": "NoahOS/Shared", "target-membership": [ "NoahOSiOS" ] },
     { "kind": "folder", "path": "NoahOSiOS", "target-membership": [ "NoahOSiOS" ] },
     {
       "kind": "group",

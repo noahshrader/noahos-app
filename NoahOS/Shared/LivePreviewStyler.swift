@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 
 /// Turns `LivePreviewModel` into what the text view shows. Everything is attributes on the unchanged source text:
 /// Markdown markers get a zero-size font and a clear color (the one exception is a link's address, which shows while the
@@ -17,26 +21,32 @@ import AppKit
     var foldsDidChange: ((Set<String>) -> Void)?
 
     /// The type scale the note is styled in. Setting a new one changes the fonts, but not the text: style the note again after.
-    var typography: Typography { didSet { if typography != oldValue { body = typography.nsFont(.body); inlineCode = InlineCodeLook(typography) } } }
-    private var body: NSFont
+    var typography: Typography { didSet { if typography != oldValue { body = typography.platformFont(.body); inlineCode = InlineCodeLook(typography) } } }
+    private var body: PlatformFont
     /// How inline code looks in this type scale.
     private(set) var inlineCode: InlineCodeLook
-    private let hiddenFont = NSFont.systemFont(ofSize: 0.01)
+    private let hiddenFont = PlatformFont.systemFont(ofSize: 0.01)
 
-    /// Where the note's embedded files are, and the width of the text they are shown in (0 until it is laid out). Without both,
-    /// an embed is shown as written. `redraw` is called when a picture has been decoded.
-    var embeds: EmbedSource?
-    var columnWidth: CGFloat = 0
-    var redraw: (() -> Void)?
     /// Whether the text is a table's cell: only its inline elements are Markdown (see `LivePreviewModel.parse(cell:)`).
     var isCell = false
+
+    /// The width of the text that tables and the properties box are drawn to fit (0 until it is laid out: they are shown as written
+    /// until then).
+    var columnWidth: CGFloat = 0
 
     /// The cell of a table that is being edited (the offset of the table's first character and the cell): it is drawn tinted.
     private(set) var activeCell: (table: Int, cell: TableLook.Cell)?
     /// The property whose value is being edited: its value is not drawn, the text view over it shows it.
     private(set) var activeProperty: Int?
 
-    init(typography: Typography = Typography()) { self.typography = typography; body = typography.nsFont(.body); inlineCode = InlineCodeLook(typography) }
+    #if os(macOS)
+    /// Where the note's embedded files are. Without them (and `columnWidth`), an embed is shown as written. `redraw` is called when a
+    /// picture has been decoded. Pictures are drawn by the Mac editor only for now.
+    var embeds: EmbedSource?
+    var redraw: (() -> Void)?
+    #endif
+
+    init(typography: Typography = Typography()) { self.typography = typography; body = typography.platformFont(.body); inlineCode = InlineCodeLook(typography) }
 
     // MARK: Entry points
 
@@ -146,7 +156,7 @@ import AppKit
 
     /// The embedded pictures and cards, the tables and the properties are made again: the text's width changed, or the files in the
     /// vault did.
-    func restyleEmbeds(in storage: NSTextStorage) {
+    func restyleObjects(in storage: NSTextStorage) {
         var dirty = model.objectLines
         model.objectLines = objectLines(of: model)
         dirty.formUnion(model.objectLines)
@@ -179,7 +189,9 @@ import AppKit
     private func objectLines(of model: LivePreviewModel) -> Set<Int> {
         guard columnWidth > 0 else { return [] }
         var lines = Set(model.tables.flatMap { Array($0.lines) })
+        #if os(macOS)
         if let embeds { lines.formUnion(model.lines.indices.filter { i in model.lines[i].soleEmbed.map { embeds.locate($0.ref) != nil } ?? false }) }
+        #endif
         return lines
     }
 
@@ -227,12 +239,12 @@ import AppKit
     /// On the empty line that ends the note there is no text to take it from, and the line break before it belongs to the line
     /// above (a heading's size), so it is a plain body line.
     func typingAttributes(in storage: NSTextStorage, caret: Int) -> [NSAttributedString.Key: Any] {
-        let plain: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: NSColor.labelColor, .paragraphStyle: plainParagraph]
+        let plain: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: Palette.label, .paragraphStyle: plainParagraph]
         if caret == storage.length, caret > 0, (storage.string as NSString).character(at: caret - 1) == 0x0A { return plain }
         func attrs(at i: Int) -> [NSAttributedString.Key: Any]? {
             guard i >= 0, i < storage.length else { return nil }
             let a = storage.attributes(at: i, effectiveRange: nil)
-            let shown = (a[.font] as? NSFont).map { $0.pointSize > 1 } == true && (a[.foregroundColor] as? NSColor)?.alphaComponent != 0   // not a hidden marker
+            let shown = (a[.font] as? PlatformFont).map { $0.pointSize > 1 } == true && (a[.foregroundColor] as? PlatformColor)?.alpha != 0   // not a hidden marker
             return shown ? a : nil
         }
         var a = attrs(at: caret) ?? attrs(at: caret - 1) ?? plain
@@ -263,12 +275,14 @@ import AppKit
             return
         }
 
+        #if os(macOS)
         if model.objectLines.contains(index), let sole = line.soleEmbed {
             styleEmbed(sole, whole: whole, selected: sole.inline.isTouched(by: selection), in: storage)
             return
         }
+        #endif
 
-        storage.setAttributes([.font: body, .foregroundColor: NSColor.labelColor], range: whole)
+        storage.setAttributes([.font: body, .foregroundColor: Palette.label], range: whole)
         let paragraph = NSMutableParagraphStyle()
         var decoration: PreviewDecoration?
 
@@ -279,7 +293,7 @@ import AppKit
             break
         case .heading(let level):
             role = .heading(level)
-            lineFont = typography.nsFont(role)
+            lineFont = typography.platformFont(role)
             storage.addAttribute(.font, value: lineFont, range: whole)
             // right under the properties' box, the box's own gap is all there is, so that it is the same above the box and below it
             let isUnderProperties = model.properties.map { index == $0.lines.upperBound + 1 } ?? false
@@ -291,7 +305,7 @@ import AppKit
         case .quote(let depth):
             let indent = CGFloat(depth) * typography.quoteStep
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent
-            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: whole)
+            storage.addAttribute(.foregroundColor, value: Palette.secondaryLabel, range: whole)
             hide(line.hiddenPrefix, in: storage)
             decoration = PreviewDecoration(.quote(depth: depth), typography: typography)
         case .bullet, .task:
@@ -300,7 +314,7 @@ import AppKit
             hide(line.hiddenPrefix, in: storage)
             if case .task(let checked) = line.kind {
                 if checked {   // done: grey and struck through
-                    storage.addAttributes([.foregroundColor: NSColor.secondaryLabelColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: textRange(of: line, whole))
+                    storage.addAttributes([.foregroundColor: Palette.secondaryLabel, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: textRange(of: line, whole))
                 }
                 decoration = PreviewDecoration(.task(checked: checked), indent: CGFloat(line.indent) * typography.indentStep, typography: typography)
             } else {
@@ -314,7 +328,7 @@ import AppKit
             let textOffset = typography.orderedTextOffset(numberWidth: width(label.trimmingCharacters(in: .whitespaces)))
             paragraph.firstLineHeadIndent = indent + typography.numberInset; paragraph.headIndent = indent + textOffset
             hide(line.hiddenPrefix, in: storage)
-            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: number)
+            storage.addAttribute(.foregroundColor, value: Palette.secondaryLabel, range: number)
             // the text starts at `textOffset` whatever the spaces that end the number are worth: the difference is on the last of them
             // (which is not always there: `1.` with nothing after it)
             if label.length > 1, label.substring(from: label.length - 1) == " " {
@@ -322,8 +336,8 @@ import AppKit
             }
         case .fence, .code:
             role = .code
-            lineFont = typography.nsFont(role)
-            storage.addAttributes([.font: lineFont, .foregroundColor: line.kind == .fence ? NSColor.secondaryLabelColor : NSColor.labelColor], range: whole)
+            lineFont = typography.platformFont(role)
+            storage.addAttributes([.font: lineFont, .foregroundColor: line.kind == .fence ? Palette.secondaryLabel : Palette.label], range: whole)
             paragraph.firstLineHeadIndent = 4; paragraph.headIndent = 4
             decoration = PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography)
         case .rule:
@@ -331,8 +345,8 @@ import AppKit
             decoration = PreviewDecoration(.rule, typography: typography)
         case .frontmatter:
             role = .frontmatter
-            lineFont = typography.nsFont(role)
-            storage.addAttributes([.font: lineFont, .foregroundColor: NSColor.secondaryLabelColor], range: whole)
+            lineFont = typography.platformFont(role)
+            storage.addAttributes([.font: lineFont, .foregroundColor: Palette.secondaryLabel], range: whole)
         }
         // Every line is the height its role gives it, whatever is in it (code or a hidden marker in a line of text would otherwise
         // change it), and never less than its own font: a line whose characters are all hidden (`- [ ] ` with nothing after it)
@@ -351,7 +365,7 @@ import AppKit
     }
 
     /// Makes a paragraph's lines as tall as its role gives them (see where a line is styled).
-    private func fixLineHeight(of paragraph: NSMutableParagraphStyle, role: Typography.Role, font: NSFont) {
+    private func fixLineHeight(of paragraph: NSMutableParagraphStyle, role: Typography.Role, font: PlatformFont) {
         let fontHeight = (font.ascender - font.descender + font.leading).rounded(.up)
         paragraph.minimumLineHeight = max(typography.lineHeight(role), fontHeight)
         paragraph.maximumLineHeight = paragraph.minimumLineHeight
@@ -365,18 +379,18 @@ import AppKit
     }
 
     private func style(_ inline: PreviewInline, of line: PreviewLine, in storage: NSTextStorage) {
-        func traits(_ mask: NSFontTraitMask) {
-            var runs: [(NSRange, NSFont)] = []
-            storage.enumerateAttribute(.font, in: inline.content) { value, run, _ in runs.append((run, (value as? NSFont) ?? body)) }
-            for (run, font) in runs { storage.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: mask), range: run) }
+        func traits(bold: Bool = false, italic: Bool = false) {
+            var runs: [(NSRange, PlatformFont)] = []
+            storage.enumerateAttribute(.font, in: inline.content) { value, run, _ in runs.append((run, (value as? PlatformFont) ?? body)) }
+            for (run, font) in runs { storage.addAttribute(.font, value: font.with(bold: bold, italic: italic), range: run) }
         }
         switch inline.kind {
-        case .bold: traits(.boldFontMask)
-        case .italic: traits(.italicFontMask)
-        case .boldItalic: traits(.boldFontMask); traits(.italicFontMask)
+        case .bold: traits(bold: true)
+        case .italic: traits(italic: true)
+        case .boldItalic: traits(bold: true, italic: true)
         case .strike: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: inline.content)
-        case .highlight: storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: inline.content)
-        case .code: storage.addAttributes([.font: typography.nsFont(.code), InlineCodeLook.key: inlineCode], range: inline.content)
+        case .highlight: storage.addAttribute(.backgroundColor, value: Palette.highlight, range: inline.content)
+        case .code: storage.addAttributes([.font: typography.platformFont(.code), InlineCodeLook.key: inlineCode], range: inline.content)
         case .wikiLink(let target, let heading):
             if let url = WikiLinkURL.make(target: target, heading: heading) { storage.addAttribute(.link, value: url, range: inline.content) }
         case .link(let href):
@@ -384,9 +398,9 @@ import AppKit
         case .tag:
             // Typing a tag only makes it one when it is ended: with a space, or by moving on. Until then it is plain text.
             let isBeingTyped = selection.length == 0 && selection.location == NSMaxRange(inline.range) && NSMaxRange(inline.range) == NSMaxRange(line.range)
-            if !isBeingTyped { storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: inline.range) }
+            if !isBeingTyped { storage.addAttribute(.foregroundColor, value: Palette.accent, range: inline.range) }
         case .embed:
-            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inline.range)   // as written: not the sole thing on its line, or not a file
+            storage.addAttribute(.foregroundColor, value: Palette.link, range: inline.range)   // as written: not the sole thing on its line, or not a file
         }
         guard line.kind != .frontmatter else { return }   // shown as written
         let parts = [inline.leadingMarker, inline.trailingMarker].filter { $0.length > 0 }
@@ -402,12 +416,13 @@ import AppKit
             }
         case .revealedByCaret:
             // a link's address can only be edited as text, so it shows while the caret is in the link
-            if inline.isTouched(by: selection) { parts.forEach { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: $0) } }
+            if inline.isTouched(by: selection) { parts.forEach { storage.addAttribute(.foregroundColor, value: Palette.tertiaryLabel, range: $0) } }
             else { parts.forEach { hide($0, in: storage) } }
         case .shown: break
         }
     }
 
+    #if os(macOS)
     // MARK: Embedded files
 
     /// A line that is only an embedded file is the file, as an object: the line is as tall as the file's picture, which is drawn
@@ -419,6 +434,7 @@ import AppKit
                                   typography: typography) { [weak self] in self?.redraw?() }
         collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.embed(look, isSelected: selected), typography: typography), in: storage)
     }
+    #endif
 
     /// A table is drawn from its first line, which is as tall as the table; the lines under it have no height and show nothing. The
     /// table is selected, with a ring round it, while the caret or a selection is in it.
@@ -434,7 +450,7 @@ import AppKit
     private func styleProperties(_ block: PropertiesBlock, line index: Int, whole: NSRange, in storage: NSTextStorage) {
         guard index == block.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
         let look = PropertiesLook(block.properties, width: columnWidth, typography: typography, editing: activeProperty)
-        collapse(whole, toHeight: look.size.height + EditorNSTextView.propertiesGap, decoration: PreviewDecoration(.properties(look), typography: typography), in: storage)
+        collapse(whole, toHeight: look.size.height + PropertiesLook.gap, decoration: PreviewDecoration(.properties(look), typography: typography), in: storage)
     }
 
     // MARK: Helpers
@@ -443,7 +459,7 @@ import AppKit
     private func collapse(_ range: NSRange, toHeight height: CGFloat, decoration: PreviewDecoration? = nil, in storage: NSTextStorage) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = height; paragraph.maximumLineHeight = height
-        storage.setAttributes([.font: hiddenFont, .foregroundColor: NSColor.clear, .paragraphStyle: paragraph], range: range)
+        storage.setAttributes([.font: hiddenFont, .foregroundColor: PlatformColor.clear, .paragraphStyle: paragraph], range: range)
         if let decoration { storage.addAttribute(PreviewDecoration.key, value: decoration, range: range) }
     }
 
@@ -460,7 +476,7 @@ import AppKit
 
     private func hide(_ range: NSRange?, in storage: NSTextStorage) {
         guard let range, range.length > 0 else { return }
-        storage.addAttributes([.font: hiddenFont, .foregroundColor: NSColor.clear], range: range)
+        storage.addAttributes([.font: hiddenFont, .foregroundColor: PlatformColor.clear], range: range)
     }
 
     private func textRange(of line: PreviewLine, _ whole: NSRange) -> NSRange {

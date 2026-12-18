@@ -42,6 +42,15 @@ nonisolated enum NoteSearch {
         }
     }
 
+    /// The notes a query finds, best match first, and the text around each match by note id. The search runs off the calling task, which
+    /// cancelling stops (what has been found is then partial: check `Task.isCancelled` before using it).
+    static func find(_ query: String, in index: VaultIndex) async -> (notes: [NoteRecord], snippets: [String: String]) {
+        let scan = Task.detached(priority: .userInitiated) { search(query, in: index, isCancelled: { Task.isCancelled }) }
+        let hits = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+        return (hits.compactMap { index.notesByID[$0.id] },
+                Dictionary(hits.compactMap { hit in hit.snippet.map { (hit.id, $0) } }, uniquingKeysWith: { first, _ in first }))
+    }
+
     /// The line holding the first match of any word, trimmed to a readable window around it.
     static func snippet(in text: String, words: [String]) -> String? {
         guard let at = words.compactMap({ text.range(of: $0, options: options)?.lowerBound }).min() else { return nil }

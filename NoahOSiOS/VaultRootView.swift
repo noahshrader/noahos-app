@@ -17,7 +17,7 @@ struct VaultRootView: View {
                     Button("Choose Folder") { isPicking = true }.buttonStyle(.borderedProminent)
                 }
             } else {
-                NoteListScreen(choosesFolder: { isPicking = true })
+                VaultSplitView(choosesFolder: { isPicking = true })
             }
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { vault.choose($0) }

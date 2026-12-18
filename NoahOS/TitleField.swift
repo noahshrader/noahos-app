@@ -30,7 +30,7 @@ struct TitleField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        field.font = typography.nsFont(.noteTitle)
+        field.font = typography.platformFont(.noteTitle)
         field.textColor = .labelColor
         if field.currentEditor() == nil, field.stringValue != name { field.stringValue = name }   // renamed elsewhere
     }

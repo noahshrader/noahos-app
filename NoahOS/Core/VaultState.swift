@@ -186,9 +186,10 @@ nonisolated enum VaultStateFile {
     static func url(in root: URL) -> URL { root.appendingPathComponent(".noahos/state.json") }
 
     /// What the file holds, or defaults if there is none. A file that is there but is not valid JSON is set aside as
-    /// `state.unreadable-<time>.json` rather than being overwritten later, and `recovered` says so. A file that cannot
+    /// `state.unreadable-<time>.json` rather than being overwritten later, and `recovered` says so (unless `setsAsideUnreadable` is
+    /// false, for a reader that must not change the vault: it is then just not used). A file that cannot
     /// be read at all (no permission, not downloaded) throws, so the caller does not replace it with defaults.
-    static func load(from root: URL) throws -> (state: VaultState, recovered: Bool) {
+    static func load(from root: URL, setsAsideUnreadable: Bool = true) throws -> (state: VaultState, recovered: Bool) {
         let file = url(in: root)
         guard FileManager.default.fileExists(atPath: file.path) else { return (VaultState(), false) }
         var coordError: NSError?
@@ -199,6 +200,7 @@ nonisolated enum VaultStateFile {
         if let coordError { throw coordError }
         let data = try read!.get()
         if let state = try? JSONDecoder().decode(VaultState.self, from: data) { return (state, false) }
+        guard setsAsideUnreadable else { return (VaultState(), true) }
         let aside = file.deletingLastPathComponent().appendingPathComponent("state.unreadable-\(Int(Date().timeIntervalSince1970)).json")
         try? FileManager.default.moveItem(at: file, to: aside)
         return (VaultState(), true)

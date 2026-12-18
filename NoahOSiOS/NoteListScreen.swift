@@ -1,46 +1,48 @@
 import SwiftUI
 
-/// Every note in the vault, newest edit first, with a mark on the ones that are still only in iCloud.
+/// The notes of the place the sidebar shows, in its sort order with the pinned notes first; or, while there is a search, what it finds.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
-    let choosesFolder: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(vault.notes) { note in
-                    NavigationLink(value: note) { NoteRow(note: note) }
+        @Bindable var vault = vault
+        List(selection: $vault.noteSelection) {
+            if vault.isSearching {
+                ForEach(vault.searchResults) { note in
+                    NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder).tag(note.id)
                 }
-                if let message = vault.errorMessage { Text(message).foregroundStyle(.red) }
-                Section { } footer: { Text(summary) }
-            }
-            .listStyle(.plain)
-            .navigationTitle("Notes")
-            .navigationDestination(for: NoteRecord.self) { NoteTextScreen(note: $0) }
-            .refreshable { vault.rescan() }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Vault", systemImage: "ellipsis.circle") {
-                        Button("Choose Another Folder…", systemImage: "folder", action: choosesFolder)
-                        Button("Reload", systemImage: "arrow.clockwise") { vault.rescan() }
+            } else {
+                ForEach(vault.noteGroups) { group in
+                    Section(group.title) {
+                        ForEach(group.notes) { note in
+                            NoteRow(note: note, detail: note.modified.formatted(date: .abbreviated, time: .shortened)).tag(note.id)
+                        }
                     }
                 }
             }
-            .overlay { if vault.notes.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text", description: Text("This folder has no Markdown notes.")) } }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .searchable(text: $vault.searchText, prompt: "Search all notes")
+        .refreshable { vault.rescan() }
+        .overlay {
+            if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
+            else if !vault.isSearching && vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
-    private var summary: String {
-        let index = vault.index
-        var parts = ["\(index.notes.count) notes"]
-        if index.skippedContentCount > 0 { parts.append("\(index.skippedContentCount) not downloaded") }
-        parts.append(vault.isScanning ? "scanning…" : String(format: "scanned in %.1f s", index.indexSeconds))
-        return parts.joined(separator: " · ")
+    private var title: String {
+        switch vault.sidebarSelection {
+        case .allNotes, nil: "All Notes"
+        case .folder(let path): FolderPath.name(of: path)
+        case .tag(let tag): "#" + tag
+        }
     }
 }
 
 private struct NoteRow: View {
     let note: NoteRecord
+    let detail: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -48,8 +50,7 @@ private struct NoteRow: View {
                 Text(note.title).font(.headline).lineLimit(1)
                 if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
             }
-            Text([note.folder.isEmpty ? nil : note.folder, note.modified.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
         }
     }
 }

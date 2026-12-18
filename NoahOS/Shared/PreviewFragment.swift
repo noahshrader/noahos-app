@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 
 /// What a line needs drawn that text attributes cannot do: the bullet or checkbox that stands in for a hidden list
 /// marker, a quote's bar, a rule, a code block's background. Carried as an attribute on the line's text and drawn by
@@ -15,8 +19,10 @@ final class PreviewDecoration: NSObject {
         case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock(CodeBlockShape)
         /// A heading with something under it, which a chevron in the margin folds away. `key` is `FoldableHeading.key`.
         case heading(level: Int, key: String, isFolded: Bool)
+        #if os(macOS)
         /// A line that is only an embedded file: the file is drawn in the room the line leaves above its text.
         case embed(EmbedLook, isSelected: Bool)
+        #endif
         /// The first line of a Markdown table: the table is drawn in the room the line leaves, and the lines under it are hidden.
         case table(TableLook, isSelected: Bool)
         /// The first line of the note's frontmatter, when it is shown as properties: they are drawn in the room the line leaves, and the
@@ -36,13 +42,13 @@ final class PreviewDecoration: NSObject {
 /// markers carry, and the box is drawn under the text by `PreviewFragment`, from this attribute on the span's text.
 final class InlineCodeLook: NSObject {
     static let key = NSAttributedString.Key("noahos.inlineCode")
-    let padding: CGFloat, radius: CGFloat, font: NSFont
+    let padding: CGFloat, radius: CGFloat, font: PlatformFont
     /// A font in which a backtick is `padding` wide: the room at a side of the box is the width of a hidden marker.
-    let roomFont: NSFont
+    let roomFont: PlatformFont
     init(_ typography: Typography) {
-        padding = typography.inlineCodePadding; radius = typography.inlineCodeRadius; font = typography.nsFont(.code)
-        let unit = ("`" as NSString).size(withAttributes: [.font: NSFont(descriptor: font.fontDescriptor, size: 100) ?? font]).width / 100
-        roomFont = NSFont(descriptor: font.fontDescriptor, size: unit > 0 ? padding / unit : 1) ?? font
+        padding = typography.inlineCodePadding; radius = typography.inlineCodeRadius; font = typography.platformFont(.code)
+        let unit = ("`" as NSString).size(withAttributes: [.font: font.resized(to: 100)]).width / 100
+        roomFont = font.resized(to: unit > 0 ? padding / unit : 1)
         super.init()
     }
 
@@ -52,8 +58,8 @@ final class InlineCodeLook: NSObject {
     }
 
     func fill(_ box: CGRect) {
-        NSColor.labelColor.withAlphaComponent(0.08).setFill()
-        NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
+        Palette.label.withAlphaComponent(0.08).setFill()
+        PlatformPath.rounded(box, radius: radius).fill()
     }
 }
 
@@ -64,6 +70,9 @@ final class FoldHover {
 
 /// A paragraph's layout fragment, drawing its `PreviewDecoration` around the text TextKit lays out.
 final class PreviewFragment: NSTextLayoutFragment {
+    /// The room between the text view's edge and its text, where a heading's chevron is.
+    static let gutter: CGFloat = 20
+
     var hover: FoldHover?
 
     var decoration: PreviewDecoration? {
@@ -89,7 +98,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         guard let line = textLineFragments.first, let d = decoration else { return firstLine.midY }
         var role = Typography.Role.body
         if case .heading(let level, _, _) = d.kind { role = .heading(level) }
-        let baseline = (line.typographicBounds.maxY + d.typography.nsFont(role).descender).rounded()
+        let baseline = (line.typographicBounds.maxY + d.typography.platformFont(role).descender).rounded()
         return baseline - d.typography.size(role) * 0.35
     }
 
@@ -104,6 +113,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         return CGRect(x: leftEdge + container.padding + d.indent, y: markerMidY - side / 2, width: side, height: side)
     }
 
+    #if os(macOS)
     /// The embedded file this fragment shows, if it is one.
     var embedLook: EmbedLook? {
         guard let d = decoration, case .embed(let look, _) = d.kind else { return nil }
@@ -114,6 +124,7 @@ final class PreviewFragment: NSTextLayoutFragment {
     var embedRect: CGRect? {
         embedLook.map { CGRect(origin: objectOrigin, size: $0.size) }
     }
+    #endif
 
     /// Where a picture, card or table is drawn, relative to the fragment: at the top of it, where the text starts.
     private var objectOrigin: CGPoint { CGPoint(x: leftEdge + container.padding, y: 0) }
@@ -141,13 +152,18 @@ final class PreviewFragment: NSTextLayoutFragment {
     }
 
     /// What this fragment shows in the room above its text: a picture, a card, a table or the properties.
-    var objectRect: CGRect? { embedRect ?? tableRect ?? propertiesRect }
+    var objectRect: CGRect? {
+        #if os(macOS)
+        if let rect = embedRect { return rect }
+        #endif
+        return tableRect ?? propertiesRect
+    }
 
     /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
     var chevronRect: CGRect? {
         guard let d = decoration, case .heading = d.kind else { return nil }
         // centred in the gutter: the room between the text view's edge and the text
-        let side = d.typography.chevronSide, gutter = EditorNSTextView.textInset + container.padding
+        let side = d.typography.chevronSide, gutter = Self.gutter + container.padding
         return CGRect(x: leftEdge + container.padding - gutter / 2 - side / 2, y: markerMidY - side / 2, width: side, height: side)
     }
 
@@ -158,7 +174,7 @@ final class PreviewFragment: NSTextLayoutFragment {
     }
 
     override var renderingSurfaceBounds: CGRect {
-        let margin = EditorNSTextView.textInset   // the gutter, where the chevron is
+        let margin = Self.gutter   // where the chevron is
         let bounds = super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
         return objectRect.map(bounds.union) ?? bounds
     }
@@ -173,11 +189,8 @@ final class PreviewFragment: NSTextLayoutFragment {
             if let look = value as? InlineCodeLook { spans.append((range, look)) }
         }
         guard !spans.isEmpty else { return }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        defer { NSGraphicsContext.restoreGraphicsState() }
         let origin = layoutFragmentFrame.origin
-        for (span, look) in spans {
+        withDrawingContext(context) { for (span, look) in spans {
             guard let start = layout.location(elementStart, offsetBy: span.location),
                   let end = layout.location(start, offsetBy: span.length), let range = NSTextRange(location: start, end: end) else { continue }
             layout.enumerateTextSegments(in: range, type: .standard, options: []) { segment, frame, baselineOffset, _ in
@@ -189,15 +202,12 @@ final class PreviewFragment: NSTextLayoutFragment {
                 look.fill(look.box(from: point.x + left - origin.x, to: point.x + right - origin.x, baseline: baseline))
                 return true
             }
-        }
+        } }
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
         drawInlineCode(at: point, in: context)
         guard let decoration else { super.draw(at: point, in: context); return }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        defer { NSGraphicsContext.restoreGraphicsState() }
         let (padding, width) = container
         let height = layoutFragmentFrame.height
         let line = firstLine
@@ -206,47 +216,41 @@ final class PreviewFragment: NSTextLayoutFragment {
         if case .codeBlock(let shape) = decoration.kind { drawBox(shape, left: left, padding: padding, width: width, top: point.y, height: height, in: context) }
         super.draw(at: point, in: context)
 
+        withDrawingContext(context) {
         switch decoration.kind {
         case .bullet:
-            NSColor.labelColor.setFill()
+            Palette.label.setFill()
             let d = decoration.typography.bulletDiameter
-            NSBezierPath(ovalIn: CGRect(x: left + padding + decoration.indent + decoration.typography.bulletInset, y: point.y + markerMidY - d / 2, width: d, height: d)).fill()
+            PlatformPath.oval(in: CGRect(x: left + padding + decoration.indent + decoration.typography.bulletInset, y: point.y + markerMidY - d / 2, width: d, height: d)).fill()
         case .task(let checked):
-            if let rect = checkboxRect {
-                if let image = decoration.typography.checkboxImage(checked: checked) {
-                    let size = image.size   // the symbol's own proportions, centred in the hit area
-                    image.draw(in: CGRect(x: rect.midX - size.width / 2 + point.x, y: rect.midY - size.height / 2 + point.y, width: size.width, height: size.height),
-                               from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                }
+            if let rect = checkboxRect, let image = decoration.typography.checkboxImage(checked: checked) {
+                image.draw(centeredIn: rect.offsetBy(dx: point.x, dy: point.y))   // the symbol's own proportions, centred in the hit area
             }
+        #if os(macOS)
         case .embed(let look, let isSelected):
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
+        #endif
         case .table(let look, let isSelected):
             if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .properties(let look):
             if let rect = propertiesRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY)) }
         case .quote(let depth):
-            NSColor.controlAccentColor.setFill()
+            Palette.accent.setFill()
             for level in 0..<depth {
-                NSBezierPath(roundedRect: CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: height),
-                             xRadius: 1.5, yRadius: 1.5).fill()
+                PlatformPath.rounded(CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: height), radius: 1.5).fill()
             }
         case .rule:
-            NSColor.separatorColor.setFill()
-            CGRect(x: left + padding, y: point.y + line.midY - 0.5, width: width - 2 * padding, height: 1).fill()
+            Palette.separator.setFill()
+            PlatformPath(rect: CGRect(x: left + padding, y: point.y + line.midY - 0.5, width: width - 2 * padding, height: 1)).fill()
         case .heading(_, let key, let isFolded):
             // folded: always shown, pointing right; open: only while the pointer is over the heading
             guard isFolded || hover?.key == key, let rect = chevronRect else { break }
-            let config = NSImage.SymbolConfiguration(pointSize: decoration.typography.chevronSymbol, weight: .semibold)
-                .applying(.init(paletteColors: [.secondaryLabelColor]))
-            if let image = NSImage(systemSymbolName: isFolded ? "chevron.right" : "chevron.down", accessibilityDescription: isFolded ? "Folded" : "Open")?
-                .withSymbolConfiguration(config) {
-                let size = image.size   // the symbol's own proportions, centred in the hit area
-                image.draw(in: CGRect(x: rect.midX - size.width / 2 + point.x, y: rect.midY - size.height / 2 + point.y, width: size.width, height: size.height),
-                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            }
+            PlatformImage.symbol(isFolded ? "chevron.right" : "chevron.down", pointSize: decoration.typography.chevronSymbol, semibold: true,
+                                 colors: [Palette.secondaryLabel], description: isFolded ? "Folded" : "Open")?
+                .draw(centeredIn: rect.offsetBy(dx: point.x, dy: point.y))   // the symbol's own proportions, centred in the hit area
         case .codeBlock:
             break
+        }
         }
     }
 
@@ -262,7 +266,9 @@ final class PreviewFragment: NSTextLayoutFragment {
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: rows)
-        NSColor.labelColor.withAlphaComponent(0.05).setFill()
-        NSBezierPath(roundedRect: shown, xRadius: radius, yRadius: radius).fill()
+        withDrawingContext(context) {
+            Palette.label.withAlphaComponent(0.05).setFill()
+            PlatformPath.rounded(shown, radius: radius).fill()
+        }
     }
 }

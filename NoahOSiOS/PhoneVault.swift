@@ -1,27 +1,49 @@
 import SwiftUI
 import Observation
 
-/// The vault folder the person picked, and what is in it. The folder is chosen once with the system picker and remembered as a
-/// bookmark. The notes are re-listed when the app comes to the front and whenever iCloud reports a change.
+/// The vault folder the person picked, and what is in it: the notes, the app's settings read from the vault (pins, sort orders,
+/// folder order) and what the sidebar, the note list and the search show. The folder is chosen once with the system picker and
+/// remembered as a bookmark. Everything is re-read when the app comes to the front and whenever iCloud reports a change.
+/// Read-only: nothing is written to the vault from here.
 @MainActor @Observable final class PhoneVault {
     private(set) var url: URL?
     private(set) var index = VaultIndex.empty
-    /// The notes, newest edit first. Sorted once per scan, not on every redraw.
-    private(set) var notes: [NoteRecord] = []
     private(set) var isScanning = false
     var errorMessage: String?
+    /// The app's settings for this vault, as the last scan found them.
+    private(set) var state = VaultState()
+
+    /// Where the person is: the sidebar's choice, and the note open in the reader. Both are paths relative to the vault, so they
+    /// survive a re-scan.
+    var sidebarSelection: SidebarItem? { didSet { refreshList() } }
+    var noteSelection: String?
+    /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
+    private(set) var noteGroups: [NoteGroup] = []
+
+    var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
+    private(set) var searchResults: [NoteRecord] = []
+    private(set) var snippets: [String: String] = [:]
+    var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
     @ObservationIgnored private var scopeStarted = false
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
     private let bookmarkKey = "vaultBookmark"
 
     init() {
-        if let path = Self.debugVaultPath { open(URL(fileURLWithPath: path), scopeStarted: false) } else { restore() }
+        if let path = Self.launchValue("-devVault") {
+            open(URL(fileURLWithPath: path), scopeStarted: false)
+            if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
+            if let note = Self.launchValue("-devNote") { noteSelection = note }
+        } else { restore() }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rescan() }   // changes made by a writer that skips file coordination are not announced
         }
     }
+
+    /// The sidebar's folders, in the order the vault's settings give them.
+    var folderTree: [FolderNode] { state.ordered(index.folders) }
 
     // MARK: Choosing the folder
 
@@ -56,7 +78,10 @@ import Observation
         url = folder
         scopeStarted = started
         index = .empty
-        notes = []
+        state = VaultState()
+        sidebarSelection = nil
+        noteSelection = nil
+        searchText = ""
         errorMessage = nil
         guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else {
             errorMessage = "NoahOS cannot read that folder. It may have been moved or deleted, or iCloud Drive may be off. Choose it again."
@@ -74,28 +99,68 @@ import Observation
         if scopeStarted { url?.stopAccessingSecurityScopedResource(); scopeStarted = false }
     }
 
-    // MARK: Listing the notes
+    // MARK: Reading the vault
 
-    /// Off-main re-scan; a newer one replaces the one in flight. Unchanged notes are not read again.
+    /// Off-main re-scan of the notes and the settings; a newer one replaces the one in flight. Unchanged notes are not read again.
     func rescan() {
         guard let root = url else { return }
         scanTask?.cancel()
         isScanning = true
         let previous = index
         scanTask = Task {
+            async let settings = Task.detached { try? VaultStateFile.load(from: root, setsAsideUnreadable: false).state }.value
             let result = await VaultIndexer.scan(root: root, previous: previous)
+            let loaded = await settings
             guard !Task.isCancelled, url == root else { return }
             index = result
-            notes = result.notes.sorted { $0.modified > $1.modified }
+            if let loaded { state = loaded }
             isScanning = false
+            if let selected = noteSelection, result.notesByID[selected] == nil { noteSelection = nil }   // it was deleted or moved
+            refreshList()
+            if isSearching { searchChanged() }
         }
     }
 
-    /// `-devVault <folder>` (Debug builds): opens a folder without the picker, for the simulator.
-    private static var debugVaultPath: String? {
+    private func refreshList() {
+        noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
+    }
+
+    private func searchChanged() {
+        searchTask?.cancel()
+        guard isSearching else { searchResults = []; snippets = [:]; return }
+        let query = searchText, index = index
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))      // wait for a pause in typing
+            guard !Task.isCancelled else { return }
+            let found = await NoteSearch.find(query, in: index)
+            guard !Task.isCancelled else { return }
+            searchResults = found.notes
+            snippets = found.snippets
+        }
+    }
+
+    // MARK: Opening notes
+
+    /// Opens a note, showing its folder in the list beside it.
+    func open(noteID id: String) {
+        guard let note = index.notesByID[id] else { return }
+        sidebarSelection = note.folder.isEmpty ? .allNotes : .folder(note.folder)
+        noteSelection = id
+        searchText = ""
+    }
+
+    /// Follows a link in a note: to the note it names, when there is exactly one. Other links (web, mail) are the system's to open.
+    func follow(_ link: URL, from note: NoteRecord) {
+        guard let target = WikiLinkURL.parse(link), case .found(let id) = index.resolveNote(target.target, from: note.folder) else { return }
+        open(noteID: id)
+    }
+
+    /// `-devVault <folder>`, `-devFolder <path>` and `-devNote <path>` (Debug builds): open a folder, and a place in it, without the
+    /// picker and the taps, for the simulator.
+    private static func launchValue(_ flag: String) -> String? {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
-        guard let i = args.firstIndex(of: "-devVault"), args.indices.contains(i + 1) else { return nil }
+        guard let i = args.firstIndex(of: flag), args.indices.contains(i + 1) else { return nil }
         return args[i + 1]
         #else
         return nil

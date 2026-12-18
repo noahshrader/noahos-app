@@ -1,0 +1,161 @@
+import CoreGraphics
+
+// What the styling and drawing code shares between the Mac (AppKit) and the iPhone and iPad (UIKit): one name for each kind of
+// object, and the few things that are spelled differently. Nothing here is a layer of its own: each is a thin function.
+
+#if canImport(AppKit)
+import AppKit
+typealias PlatformFont = NSFont
+typealias PlatformColor = NSColor
+typealias PlatformImage = NSImage
+typealias PlatformPath = NSBezierPath
+#else
+import UIKit
+typealias PlatformFont = UIFont
+typealias PlatformColor = UIColor
+typealias PlatformImage = UIImage
+typealias PlatformPath = UIBezierPath
+#endif
+
+/// The system colors the text uses, by role.
+enum Palette {
+    #if canImport(AppKit)
+    static var label: PlatformColor { .labelColor }
+    static var secondaryLabel: PlatformColor { .secondaryLabelColor }
+    static var tertiaryLabel: PlatformColor { .tertiaryLabelColor }
+    static var separator: PlatformColor { .separatorColor }
+    static var accent: PlatformColor { .controlAccentColor }
+    static var link: PlatformColor { .linkColor }
+    #else
+    static var label: PlatformColor { .label }
+    static var secondaryLabel: PlatformColor { .secondaryLabel }
+    static var tertiaryLabel: PlatformColor { .tertiaryLabel }
+    static var separator: PlatformColor { .separator }
+    static var accent: PlatformColor { .tintColor }
+    static var link: PlatformColor { .link }
+    #endif
+    static var highlight: PlatformColor { PlatformColor.systemYellow.withAlphaComponent(0.35) }
+}
+
+extension PlatformColor {
+    /// 0 for a color that is not drawn (a hidden marker's).
+    var alpha: CGFloat {
+        #if canImport(AppKit)
+        alphaComponent
+        #else
+        cgColor.alpha
+        #endif
+    }
+}
+
+extension PlatformFont {
+    /// This font made bold and/or italic, in the same family and size.
+    func with(bold: Bool = false, italic: Bool = false) -> PlatformFont {
+        #if canImport(AppKit)
+        var font = self
+        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+        if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        return font
+        #else
+        var traits = fontDescriptor.symbolicTraits
+        if bold { traits.insert(.traitBold) }
+        if italic { traits.insert(.traitItalic) }
+        return fontDescriptor.withSymbolicTraits(traits).map { UIFont(descriptor: $0, size: pointSize) } ?? self
+        #endif
+    }
+
+    /// The same face at another size.
+    func resized(to size: CGFloat) -> PlatformFont {
+        #if canImport(AppKit)
+        NSFont(descriptor: fontDescriptor, size: size) ?? self
+        #else
+        UIFont(descriptor: fontDescriptor, size: size)
+        #endif
+    }
+}
+
+extension PlatformPath {
+    static func rounded(_ rect: CGRect, radius: CGFloat) -> PlatformPath {
+        #if canImport(AppKit)
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        #else
+        UIBezierPath(roundedRect: rect, cornerRadius: radius)
+        #endif
+    }
+
+    /// A line between `a` and `b`, to be stroked.
+    func addSegment(from a: CGPoint, to b: CGPoint) {
+        #if canImport(AppKit)
+        move(to: a); line(to: b)
+        #else
+        move(to: a); addLine(to: b)
+        #endif
+    }
+
+    static func oval(in rect: CGRect) -> PlatformPath {
+        #if canImport(AppKit)
+        NSBezierPath(ovalIn: rect)
+        #else
+        UIBezierPath(ovalIn: rect)
+        #endif
+    }
+}
+
+extension PlatformImage {
+    /// A system symbol at `pointSize`, in `colors` (one: monochrome; more: palette).
+    static func symbol(_ name: String, pointSize: CGFloat, semibold: Bool = false, colors: [PlatformColor], description: String) -> PlatformImage? {
+        #if canImport(AppKit)
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: semibold ? .semibold : .regular).applying(.init(paletteColors: colors))
+        return NSImage(systemSymbolName: name, accessibilityDescription: description)?.withSymbolConfiguration(config)
+        #else
+        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: semibold ? .semibold : .regular).applying(UIImage.SymbolConfiguration(paletteColors: colors))
+        return UIImage(systemName: name, withConfiguration: config)
+        #endif
+    }
+
+    /// Draws the image at its own size, centred on `rect`, in the current graphics context (see `withDrawingContext`).
+    func draw(centeredIn rect: CGRect) {
+        let target = CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
+        #if canImport(AppKit)
+        draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        #else
+        draw(in: target)
+        #endif
+    }
+}
+
+/// The context drawing goes to now: the one `withDrawingContext` made current, or the one a text view is drawing into.
+var currentCGContext: CGContext? {
+    #if canImport(AppKit)
+    NSGraphicsContext.current?.cgContext
+    #else
+    UIGraphicsGetCurrentContext()
+    #endif
+}
+
+/// Runs `body` and then puts the graphics state (clip, colors, line width) back as it was.
+func preservingGraphicsState(_ body: () -> Void) {
+    #if canImport(AppKit)
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    #else
+    let context = UIGraphicsGetCurrentContext()
+    context?.saveGState()
+    defer { context?.restoreGState() }
+    #endif
+    body()
+}
+
+/// Runs `body` with `context` as the current graphics context, y pointing down as in the text, so that colors, paths and images
+/// can draw themselves into what a text layout fragment was handed.
+func withDrawingContext(_ context: CGContext, _ body: () -> Void) {
+    #if canImport(AppKit)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    #else
+    UIGraphicsPushContext(context)
+    defer { UIGraphicsPopContext() }
+    #endif
+    body()
+}

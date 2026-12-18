@@ -8,7 +8,8 @@ A personal, native macOS notes app (with an iPhone and iPad app in progress, see
   - `Core/` — Foundation-only logic: vault index, tag and embed parsing, Markdown block scanner, note decoding, safe saving (`NoteWriter`), text edits and formatting (`TextEdits`), wiki links and resolution (`WikiLinks`), the live-preview model (`LivePreview`: line kinds, inline elements, caret rules), search (`Search`), list grouping (`NoteListing`), app-owned vault state (`VaultState`), file operations (`VaultOperations`) and link-safe rename (`NoteRenamer`), change watching (`VaultWatcher`: FSEvents on the Mac, file presentation on iOS), iCloud files (`ICloudFile`: stubs, availability, downloads), the saved vault-folder bookmark (`VaultBookmark`), and the Granola sync (`Granola*.swift`: payload, transcript, note and screenshot parsing and building, ownership, the sync engine and its files). Nothing here touches the UI.
   - `Granola/` — Granola in the app: the sign-in (`GranolaService`, Keychain store), the MCP client, `GranolaModel` and the Settings window.
   - `*.swift` — SwiftUI views, `VaultStore` (vault and selection) and `NoteEditor` (one open note: buffer, autosave, conflicts).
-- `NoahOSiOS/` — the iPhone and iPad app (its own target, `NoahOSiOS`): picks the vault folder and lists its notes. It compiles `NoahOS/Core` and nothing else from `NoahOS/`, which is the Mac target's.
+- `NoahOS/Shared/` — UIKit-and-AppKit code both apps compile: the type scale as fonts (`Typography+Fonts`), the platform names and drawing helpers (`PlatformTypes`), the live-preview styler and the layout fragment that draws its bullets, checkboxes, quote bars, rules and code boxes, and the looks of tables and the properties box. Embedded pictures (`EmbedLook`) are Mac-only for now and sit behind `#if os(macOS)`.
+- `NoahOSiOS/` — the iPhone and iPad app (its own target, `NoahOSiOS`): folders, notes, search and a styled reader. It compiles `NoahOS/Core` and `NoahOS/Shared` and nothing else from `NoahOS/`, which is the Mac target's.
 - `Package.swift`, `Tests/` — a command-line test harness that compiles `NoahOS/Core` only, for macOS and the iOS simulator.
 
 ## Build and test
@@ -28,9 +29,15 @@ Core's tests also run on the simulator: from a folder holding only `Package.swif
 
 Integration tests read `~/Documents/NoahOS-TestVault` (override with `NOAHOS_TEST_VAULT`) and are skipped if it is missing.
 
-## iPhone and iPad (Phase 5.1)
+## iPhone and iPad (Phases 5.1 and 5.2)
 
-The app opens the same plain iCloud Drive folder as the Mac. The folder is chosen once with the system picker and kept as a bookmark; the first screen asks only when there is none, or when the folder can no longer be opened. The list shows every note, newest edit first, and marks notes that are still only in iCloud (listed either under their name or as a hidden `.Name.md.icloud` stub, which the index treats as the note it stands for, without reading it). Opening one downloads it first. The list is re-scanned when the app comes to the front and when iCloud reports a change through file presentation (writers that skip file coordination are not announced, hence the rescan). Nothing is written from the phone yet. In the simulator, `-devVault <folder>` opens a folder without the picker (Debug builds). Not yet tried on a device: see the Phase 5.1 checklist in the plan.
+The app opens the same plain iCloud Drive folder as the Mac. The folder is chosen once with the system picker and kept as a bookmark; the first screen asks only when there is none, or when the folder can no longer be opened. It is read-only: nothing is written to the vault from the phone yet, not even `.noahos/state.json`, which is only read (pins, each folder's sort order and the folder order come from it, and a file it cannot read is left where it is).
+
+- **Navigation:** a sidebar (All Notes, the folders in the vault's order with their notes' counts, the tags), the notes of the place chosen (the pinned ones first, in the place's sort order, with the Mac's date sections), and the note. A three-column split on an iPad, three screens on an iPhone. Search covers every note's title and text, with the text around each match.
+- **The reader:** the note is shown by the Mac editor's own styler and layout fragment, in a text view that cannot be edited: headings, bold, italic, strike, highlight, inline and fenced code, lists, checkboxes, quotes, rules, links and tags look as they do on the Mac. A link to a note in the vault opens it; web links open as the system does. The properties box and tables are drawn as on the Mac (fitted to the screen's width, and made again when it changes). Pictures are shown as written for now, and headings are not foldable. The text follows the system text size when the note is shown.
+- **iCloud:** notes that are only in iCloud (listed under their name or as a hidden `.Name.md.icloud` stub, which the index treats as the note it stands for, without reading it) are marked in the list; opening one downloads it first. The list is re-read when the app comes to the front and when iCloud reports a change through file presentation (writers that skip file coordination are not announced, and the settings file is not watched, hence the rescan).
+- **Simulator:** `-devVault <folder>` opens a folder without the picker, `-devFolder <path>` starts in a folder and `-devNote <path>` in a note (Debug builds).
+- **Not yet tried on a device:** see the Phase 5.1 checklist in the plan.
 
 ## Debug launch options (Debug builds only)
 

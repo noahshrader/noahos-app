@@ -57,7 +57,7 @@ final class EditorNSTextView: NSTextView {
     /// The pointer left one heading and/or reached another (their keys), so they are to be drawn again.
     var onHoverChange: ((_ keys: [String]) -> Void)?
     /// The room left of the text, in which a heading's chevron sits (the text container's inset, not counting its line padding).
-    static let textInset: CGFloat = 20
+    static let textInset = PreviewFragment.gutter
 
     /// Whether the caret is not drawn: it is in an embedded file, which is what is selected there, not text. TextKit 2 draws the
     /// caret as an `NSTextInsertionIndicator` (a public view, somewhere below this one) and, in places, with `drawInsertionPoint`:
@@ -101,7 +101,7 @@ final class EditorNSTextView: NSTextView {
     /// The room between the header and the first line of text.
     static let headerGap: CGFloat = 8
     /// The room above a note's properties box, between it and the header, and the same under it, between it and the text.
-    static let propertiesGap: CGFloat = 16
+    static let propertiesGap = PropertiesLook.gap
     /// Whether the note opens with its properties as a box, which changes the room above the text.
     var opensWithProperties = false { didSet { if opensWithProperties != oldValue { needsLayout = true } } }
 
@@ -544,7 +544,7 @@ struct EditorTextView: NSViewRepresentable {
                 guard let self, let tv else { return }
                 restylesEmbeds = false
                 guard !modelIsStale, !tv.hasMarkedText(), let storage = tv.textStorage else { return }
-                styler.restyleEmbeds(in: storage)
+                styler.restyleObjects(in: storage)
             }
         }
 
