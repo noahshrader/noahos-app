@@ -10,6 +10,20 @@ nonisolated struct RenameResult: Equatable, Sendable {
     }
 }
 
+/// What the person is told after a note or folder was moved and the links to it were rewritten (`done` is "Renamed" or "Moved"): the notes
+/// whose links could not be updated, and that notes not downloaded from iCloud were not checked. Nil when there is nothing to tell.
+nonisolated func linkUpdateNotice(done: String, skipped: [(id: String, reason: String)], skippedContentCount: Int) -> String? {
+    var notices: [String] = []
+    if !skipped.isEmpty {
+        notices.append("\(done), but links in these notes could not be updated: "
+            + skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
+    }
+    if skippedContentCount > 0 {
+        notices.append("\(skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
+    }
+    return notices.isEmpty ? nil : notices.joined(separator: "\n\n")
+}
+
 /// Renames a note and keeps `[[wiki links]]` to it working. The file is renamed first; then each note that links to it
 /// is updated with the same hash-checked save as editing, so a note changed by something else meanwhile is skipped
 /// and reported, never overwritten. Only the target part of a link changes: headings, aliases and every other

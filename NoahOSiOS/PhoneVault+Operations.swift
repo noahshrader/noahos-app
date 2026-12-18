@@ -2,8 +2,8 @@ import Foundation
 
 /// What changes the vault from the phone, as the person does it: a new note or folder, renaming or deleting a note. The file
 /// work is Core's (`VaultOperations`, `NoteRenamer`: the same tested code as the Mac); this decides what the app does around it: saving
-/// what is typed first, reading the vault again, and showing the result. The vault's settings (`.noahos/state.json`: pins, the Goals
-/// note) are not changed by a rename from the phone yet (Phase 5.4), so a note that they name is not renamed here.
+/// what is typed first, reading the vault again, and showing the result. A rename moves what the vault's settings (`.noahos/state.json`)
+/// hold for the note (its pin, its folds, the note Goals reads) with it, in a write to the file as it is now (`VaultStateFile.update`).
 extension PhoneVault {
     /// The folder new notes go in: the open folder, else the vault root.
     var currentFolder: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
@@ -50,30 +50,19 @@ extension PhoneVault {
         }
     }
 
-    /// Whether the vault's settings name the note, so that renaming it would have to change them.
-    func isNamedBySettings(_ id: String) -> Bool { state.pins.contains(id) || state.goals.progressNote == id }
-
     /// Renames the note, and keeps the links to it working. The title is checked as any rename is.
     func rename(_ id: String, to title: String) {
-        guard !isNamedBySettings(id) else {
-            notice = "“\(index.notesByID[id]?.title ?? id)” is pinned, or is the note Goals reads, and the phone does not change the app’s settings yet. Rename it on the Mac."
-            return
-        }
         Task {
             await saveOpenNote()             // this note, or one whose links are about to be rewritten
             await refreshIndex()             // so every note that links here, as of now, is updated
             let before = index
             guard let newID = await perform("The note could not be renamed", { root in
                 let result = try NoteRenamer.rename(id, to: title, root: root, index: before)
-                var notices: [String] = []
-                if !result.skipped.isEmpty {
-                    notices.append("Renamed, but links in these notes could not be updated: "
-                        + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
-                }
-                if before.skippedContentCount > 0 {
-                    notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
-                }
-                return Outcome(id: result.newID, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
+                var notices = [linkUpdateNotice(done: "Renamed", skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
+                do { try VaultStateFile.update(in: root) { $0.renamed(id, to: result.newID) } }
+                catch { notices.append("Renamed, but its pin and folds could not be moved to the new name: \(error.localizedDescription)") }
+                let message = notices.compactMap { $0 }.joined(separator: "\n\n")
+                return Outcome(id: result.newID, notice: message.isEmpty ? nil : message)
             }) else { return }
             if noteSelection == id || noteSelection == nil { noteSelection = newID }
         }

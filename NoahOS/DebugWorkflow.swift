@@ -135,8 +135,8 @@ extension VaultStore {
 
 extension VaultStore {
     /// Debug builds only. `-devSharedState` (with `-devVault` on a disposable vault holding `Notes/A.md` and `Notes/B.md`) checks that the
-    /// settings another device wrote to `.noahos/state.json` (a pin made on the phone) are taken up, and that the app's own unwritten changes
-    /// and a file it cannot read are never replaced by them.
+    /// settings another device wrote to `.noahos/state.json` (a pin made on the phone) are taken up, that a change here and one there made
+    /// at the same time both stay, and that the app's own unwritten changes and a file it cannot read are never replaced by them.
     func runSharedStateScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -159,6 +159,16 @@ extension VaultStore {
             try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone unpins the first
             reload()
             s.check("a pin taken away by another device goes", await s.wait(10) { state.pins == ["Notes/B.md"] })
+
+            updateState { $0.togglePin("Notes/A.md") }                                                   // a change here …
+            try? VaultStateFile.update(in: root) { $0.setSort(.title, forFolder: "Notes") }              // … and the phone's, whichever is written first
+            flushState()
+            s.check("a change here and another device's are both in the file", await s.wait(10) {
+                onDisk().map { $0.pins == ["Notes/B.md", "Notes/A.md"] && $0.sort(forFolder: "Notes") == .title } == true })
+            reload()
+            s.check("…and both are shown", await s.wait(10) { state.pins == ["Notes/B.md", "Notes/A.md"] && state.sort(forFolder: "Notes") == .title })
+            updateState { $0.togglePin("Notes/A.md") }
+            flushState()
 
             try? Data("{ not json".utf8).write(to: VaultStateFile.url(in: root))
             reload()

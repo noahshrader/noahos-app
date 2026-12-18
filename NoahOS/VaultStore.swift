@@ -282,6 +282,7 @@ import Observation
         do {
             let (loaded, recovered) = try VaultStateFile.load(from: root)
             state = loaded
+            stateWriter.startFrom(loaded)
             stateCanSave = true
             if recovered { addNotice("The app’s settings for this vault (pins and sort orders) could not be read, so they were reset. The old file was kept beside it in .noahos.") }
         } catch {
@@ -290,11 +291,14 @@ import Observation
         }
     }
 
-    /// The settings as another device (the phone) left them in the file. Only when nothing here has changed them since they were read and
-    /// nothing is waiting to be written, so that what is only in memory is never replaced by an older file; the app's own saves, which
-    /// the watcher reports too, read back as what is already held.
+    /// The settings as they are in the file: as another device (the phone) left them, or as a save here left them with the other device's
+    /// changes in it. Only when nothing here has changed them since they were read and nothing is waiting to be written, so that what is
+    /// only in memory is never replaced by an older file; the app's own saves, which the watcher reports too, read back as what is
+    /// already held.
     private func adoptSettings(_ onDisk: VaultState) {
-        guard stateCanSave, stateWriter.isIdle, onDisk != state else { return }
+        guard stateCanSave, stateWriter.isIdle else { return }
+        stateWriter.startFrom(onDisk)
+        guard onDisk != state else { return }
         isAdoptingState = true
         state = onDisk
         isAdoptingState = false
@@ -302,9 +306,13 @@ import Observation
 
     private func saveState() {
         guard stateCanSave, let root = vaultURL else { return }
-        stateWriter.save(state, to: root) { [weak self] error in
+        let version = stateVersion
+        stateWriter.save(state, to: root, onSaved: { [weak self] written in
+            // what another device changed meanwhile is in the file now, and shown here, unless a change here has been made since
+            Task { @MainActor in if self?.stateVersion == version { self?.adoptSettings(written) } }
+        }, onFailure: { [weak self] error in
             Task { @MainActor in self?.errorMessage = "The app’s settings for this vault could not be saved: \(error.localizedDescription)" }
-        }
+        })
     }
 
     /// Changes the settings and saves them.

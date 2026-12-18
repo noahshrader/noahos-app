@@ -419,7 +419,7 @@ import Foundation
         let writer = VaultStateWriter()
         for i in 0..<50 {
             var s = VaultState(); s.pins = ["note \(i).md"]
-            writer.save(s, to: v.root) { _ in Issue.record("the save failed") }
+            writer.save(s, to: v.root, onFailure: { _ in Issue.record("the save failed") })
         }
         writer.flush()                                                                      // everything queued is in the file now
         #expect(try VaultStateFile.load(from: v.root).state.pins == ["note 49.md"])
@@ -437,7 +437,7 @@ import Foundation
         let v = ScratchVault()
         let writer = VaultStateWriter()
         #expect(writer.isIdle)
-        for _ in 0..<10 { writer.save(VaultState(), to: v.root) { _ in } }
+        for _ in 0..<10 { writer.save(VaultState(), to: v.root, onFailure: { _ in }) }
         writer.flush()
         #expect(writer.isIdle)
     }
@@ -465,14 +465,117 @@ import Foundation
         #expect(VaultStateFile.onDisk(in: ScratchVault().root) == nil)                  // no file
     }
 
+    @Test func aSaveKeepsWhatAnotherDeviceWroteSinceTheFileWasRead() throws {
+        let v = ScratchVault()
+        var read = VaultState(); read.pins = ["a.md"]
+        try VaultStateFile.save(read, to: v.root)
+        let writer = VaultStateWriter()
+        writer.startFrom(read)
+        var phone = read; phone.pins.append("phone.md"); phone.setSort(.title, forFolder: "X")
+        try VaultStateFile.save(phone, to: v.root)                                            // written after this device read the file
+        var mac = read; mac.pins.append("mac.md"); mac.expandedFolders = ["Y"]
+        let saved = LockedState()
+        writer.save(mac, to: v.root, onSaved: { saved.set($0) }, onFailure: { _ in Issue.record("the save failed") })
+        writer.flush()
+        let file = try VaultStateFile.load(from: v.root).state
+        #expect(file.pins == ["a.md", "mac.md", "phone.md"] && file.sort(forFolder: "X") == .title && file.expandedFolders == ["Y"])
+        #expect(saved.value == file)                                                          // and the caller is told what is in it
+    }
+
+    @Test func eachSaveBuildsOnWhatTheLastOneWrote() throws {
+        let v = ScratchVault()
+        var read = VaultState(); read.pins = ["a.md"]
+        try VaultStateFile.save(read, to: v.root)
+        let writer = VaultStateWriter()
+        writer.startFrom(read)
+        var phone = read; phone.pins.append("phone.md")
+        try VaultStateFile.save(phone, to: v.root)
+        var mac = read; mac.pins.append("mac.md")
+        writer.save(mac, to: v.root, onFailure: { _ in Issue.record("the save failed") })
+        writer.flush()
+        mac.pins.removeAll { $0 == "mac.md" }                                                 // taken away again here
+        writer.save(mac, to: v.root, onFailure: { _ in Issue.record("the save failed") })
+        writer.flush()
+        #expect(try VaultStateFile.load(from: v.root).state.pins == ["a.md", "phone.md"])
+    }
+
+    @Test func whatTheCallerHasNotTakenUpIsNotTakenAwayByTheNextSave() throws {
+        let v = ScratchVault()
+        var read = VaultState(); read.pins = ["a.md"]
+        try VaultStateFile.save(read, to: v.root)
+        let writer = VaultStateWriter()
+        writer.startFrom(read)
+        var phone = read; phone.pins.append("phone.md")
+        try VaultStateFile.save(phone, to: v.root)
+        var mac = read; mac.setSort(.title, forFolder: "X")
+        writer.save(mac, to: v.root, onFailure: { _ in Issue.record("the save failed") })
+        writer.flush()                                   // the file holds the phone's pin; this device has not shown it yet
+        mac.setSort(.created, forFolder: "Y")
+        writer.save(mac, to: v.root, onFailure: { _ in Issue.record("the save failed") })
+        writer.flush()
+        let file = try VaultStateFile.load(from: v.root).state
+        #expect(file.pins == ["a.md", "phone.md"] && file.sort(forFolder: "X") == .title && file.sort(forFolder: "Y") == .created)
+    }
+
+    @Test func twoDevicesWritingAtOnceLoseNothing() async throws {
+        let v = ScratchVault()
+        let root = v.root
+        let writer = VaultStateWriter()
+        let mac = Task.detached {                                   // the Mac: settings it holds, which only grow here
+            var settings = VaultState()
+            for i in 0..<60 {
+                settings.setSort(.title, forFolder: "mac \(i)")
+                writer.save(settings, to: root, onFailure: { _ in Issue.record("the save failed") })
+            }
+        }
+        let phone = Task.detached {                                 // the phone: a fresh read and write each time
+            for i in 0..<60 { try VaultStateFile.update(in: root) { $0.setSort(.created, forFolder: "phone \(i)") } }
+        }
+        _ = await mac.result
+        try await phone.value
+        writer.flush()
+        let file = try VaultStateFile.load(from: root).state
+        #expect((0..<60).allSatisfy { file.sortByFolder["mac \($0)"] == .title && file.sortByFolder["phone \($0)"] == .created })
+    }
+
+    @Test func aSaveNeverReplacesAFileItCannotRead() throws {
+        let v = ScratchVault()
+        let file = VaultStateFile.url(in: v.root)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: file)
+        let writer = VaultStateWriter()
+        let failed = LockedFlag()
+        var mac = VaultState(); mac.pins = ["a.md"]
+        writer.save(mac, to: v.root, onFailure: { _ in failed.set() })
+        writer.flush()
+        #expect(failed.value)
+        #expect(try Data(contentsOf: file) == Data("not json".utf8))
+    }
+
+    @Test func aSaveWithNoFileWritesTheSettingsAsTheyAre() throws {
+        let v = ScratchVault()
+        let writer = VaultStateWriter()
+        var mac = VaultState(); mac.pins = ["a.md"]; mac.dailyNote.enabled = true
+        writer.save(mac, to: v.root, onFailure: { _ in Issue.record("the save failed") })
+        writer.flush()
+        #expect(try VaultStateFile.load(from: v.root).state == mac)
+    }
+
     @Test func aFailedSaveIsReported() throws {
         let writer = VaultStateWriter()
         let missing = URL(fileURLWithPath: "/dev/null/not-a-folder")
         let failed = LockedFlag()
-        writer.save(VaultState(), to: missing) { _ in failed.set() }
+        var settings = VaultState(); settings.pins = ["a.md"]
+        writer.save(settings, to: missing, onFailure: { _ in failed.set() })
         writer.flush()
         #expect(failed.value)
     }
+}
+
+private final class LockedState: @unchecked Sendable {
+    private let lock = NSLock(); private var state: VaultState?
+    func set(_ new: VaultState) { lock.withLock { state = new } }
+    var value: VaultState? { lock.withLock { state } }
 }
 
 private final class LockedFlag: @unchecked Sendable {

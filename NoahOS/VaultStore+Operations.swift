@@ -203,15 +203,7 @@ extension VaultStore {
             let before = index
             perform("The note could not be renamed") { root in
                 let result = try NoteRenamer.rename(id, to: title, root: root, index: before)
-                var notices: [String] = []
-                if !result.skipped.isEmpty {
-                    notices.append("Renamed, but links in these notes could not be updated: "
-                        + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
-                }
-                if before.skippedContentCount > 0 {
-                    notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
-                }
-                return Outcome(id: result.newID, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
+                return Outcome(id: result.newID, notice: linkUpdateNotice(done: "Renamed", skipped: result.skipped, skippedContentCount: before.skippedContentCount))
             } then: { newID in
                 self.updateState { $0.renamed(id, to: newID) }
                 self.moveWindows { $0 == id ? newID : $0 }
@@ -253,15 +245,7 @@ extension VaultStore {
         let before = index
         let newPath = await perform("The folder could not be moved") { root in
             let result = try FolderMover.move(folder, into: parent, root: root, index: before)
-            var notices: [String] = []
-            if !result.skipped.isEmpty {
-                notices.append("Moved, but links in these notes could not be updated: "
-                    + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
-            }
-            if before.skippedContentCount > 0 {
-                notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
-            }
-            return Outcome(id: result.newPath, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
+            return Outcome(id: result.newPath, notice: linkUpdateNotice(done: "Moved", skipped: result.skipped, skippedContentCount: before.skippedContentCount))
         }
         guard let newPath else { return }
         updateState {

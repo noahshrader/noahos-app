@@ -166,6 +166,11 @@ enum EditScenario {
         try? VaultStateFile.save(onDisk, to: vaultRoot)                       // as if the Mac had written it since the last scan
         vault.togglePin("Notes/Another.md")
         s.check("pinning writes the pin and keeps what else the file held", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot).map { $0.pins == ["Notes/Another.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.isPinned("Notes/Another.md") })
+        vault.rename("Notes/Another.md", to: "Renamed")
+        s.check("renaming a pinned note takes its pin along, and keeps what else the file held", await s.wait(10) {
+            exists("Notes/Renamed.md") && VaultStateFile.onDisk(in: vaultRoot).map { $0.pins == ["Notes/Renamed.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.isPinned("Notes/Renamed.md") })
+        vault.rename("Notes/Renamed.md", to: "Another")
+        s.check("…and back", await s.wait(10) { exists("Notes/Another.md") && VaultStateFile.onDisk(in: vaultRoot)?.pins == ["Notes/Another.md"] && vault.isPinned("Notes/Another.md") })
         vault.togglePin("Notes/Another.md")
         s.check("pinning again takes it away", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot)?.pins == [] && !vault.isPinned("Notes/Another.md") })
         // a delete either happens, or is refused and says so (the simulator has no Trash), and never half-happens

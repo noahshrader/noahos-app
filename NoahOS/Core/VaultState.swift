@@ -223,47 +223,91 @@ nonisolated enum VaultStateFile {
     /// replaced by defaults. Returns the settings as they are written.
     @discardableResult
     static func update(in root: URL, _ change: (inout VaultState) -> Void) throws -> VaultState {
-        let (current, recovered) = try load(from: root, setsAsideUnreadable: false)
-        guard !recovered else { throw CocoaError(.fileReadCorruptFile) }
-        var changed = current
-        change(&changed)
-        if changed != current { try save(changed, to: root) }
-        return changed
+        try modify(in: root) { var settings = $0 ?? VaultState(); change(&settings); return settings }
     }
 
-    static func save(_ state: VaultState, to root: URL) throws {
+    /// Writes the settings a device holds (`local`) on top of the file as it is now, keeping what another device wrote since `base`, the
+    /// settings the device started from (`VaultState.merged`). Throws, and writes nothing, if the file is there but cannot be read: it
+    /// is never replaced. Returns what the file holds now.
+    @discardableResult
+    static func write(_ local: VaultState, since base: VaultState, in root: URL) throws -> VaultState {
+        try modify(in: root) { $0.map { VaultState.merged(base: base, local: local, remote: $0) } ?? local }
+    }
+
+    /// Reads the file, works out what it should hold from that (`transform` is given nil if there is no file), and writes it if that is not
+    /// what it holds, all in one coordinated write: another device's write is either before the read or after the write, never between, where
+    /// it would be undone. The file is never replaced if it cannot be read.
+    private static func modify(in root: URL, _ transform: (VaultState?) -> VaultState) throws -> VaultState {
         let file = url(in: root)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var coordError: NSError?
+        var outcome: Result<VaultState, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: file, options: .forReplacing, error: &coordError) { u in
+            outcome = Result {
+                var current: VaultState?
+                if FileManager.default.fileExists(atPath: u.path) {
+                    let data = try Data(contentsOf: u)
+                    guard let decoded = try? JSONDecoder().decode(VaultState.self, from: data) else { throw CocoaError(.fileReadCorruptFile) }
+                    current = decoded
+                }
+                let next = transform(current)
+                if next != (current ?? VaultState()) {
+                    try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try encoded(next).write(to: u, options: .atomic)
+                }
+                return next
+            }
+        }
+        if let coordError { throw coordError }
+        return try outcome!.get()
+    }
+
+    private static func encoded(_ state: VaultState) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(state)
-        var coordError: NSError?
-        var failure: Error?
-        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: file, options: .forReplacing, error: &coordError) { u in
-            do { try data.write(to: u, options: .atomic) } catch { failure = error }
-        }
-        if let error = coordError ?? failure { throw error }
+        return try encoder.encode(state)
     }
+
+    /// Makes the file hold exactly `state`, whatever it held (but not one that cannot be read). For a device that is not working from
+    /// what was in the file, and for setting one up.
+    static func save(_ state: VaultState, to root: URL) throws { try modify(in: root) { _ in state } }
 }
 
-/// Writes the state file off the main thread, in order, and only the newest state when several changes come at once.
-/// File coordination can wait on other processes (iCloud, Finder), which must never stall the interface. `flush` waits
-/// for what is queued, for when the app quits.
+/// Writes the state file off the main thread, in order, and only the newest state when several changes come at once. What it writes
+/// goes on top of what another device wrote to the file meanwhile (`VaultStateFile.write`), for which it keeps the settings its caller
+/// started from: what it was given to write last, until the caller says it has taken up what the file holds (`startFrom`). File
+/// coordination can wait on other processes (iCloud, Finder), which must never stall the interface. `flush` waits for what is queued,
+/// for when the app quits.
 nonisolated final class VaultStateWriter: @unchecked Sendable {
     private let queue = DispatchQueue(label: "VaultStateWriter", qos: .utility)
     private let lock = NSLock()
     private var pending: (state: VaultState, root: URL)?
+    private var base = VaultState()
     private var unfinished = 0
 
     /// Whether every save asked for has been written (or has failed). A file read while one is not could be older than the app's settings.
     var isIdle: Bool { lock.withLock { unfinished == 0 } }
 
-    func save(_ state: VaultState, to root: URL, onFailure: @escaping @Sendable (Error) -> Void) {
+    /// The settings as the caller holds them now, having read them from the file or taken up what a save left in it: its changes from here
+    /// on are changes to these. Not while a save is waiting.
+    func startFrom(_ state: VaultState) { lock.withLock { base = state } }
+
+    /// `onSaved` gets what the file holds once the save is in it: the settings, with whatever another device changed.
+    func save(_ state: VaultState, to root: URL, onSaved: @escaping @Sendable (VaultState) -> Void = { _ in }, onFailure: @escaping @Sendable (Error) -> Void) {
         lock.withLock { pending = (state, root); unfinished += 1 }
         queue.async { [self] in
-            defer { lock.withLock { unfinished -= 1 } }
-            guard let job = lock.withLock({ defer { pending = nil }; return pending }) else { return }   // a newer save already took it
-            do { try VaultStateFile.save(job.state, to: job.root) } catch { onFailure(error) }
+            guard let (job, base) = lock.withLock({ defer { pending = nil }; return pending.map { ($0, self.base) } }) else {   // a newer save already took it
+                lock.withLock { unfinished -= 1 }
+                return
+            }
+            let outcome = Result { try VaultStateFile.write(job.state, since: base, in: job.root) }
+            lock.withLock {
+                if case .success = outcome { self.base = job.state }     // not what the file holds: the caller may not have taken that up
+                unfinished -= 1
+            }
+            switch outcome {
+            case .success(let written): onSaved(written)
+            case .failure(let error): onFailure(error)
+            }
         }
     }
 

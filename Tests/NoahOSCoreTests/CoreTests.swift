@@ -542,3 +542,12 @@ import CryptoKit
         #expect(FolderPath.canMove("A", into: "AB"))           // only a name that starts the same
     }
 }
+
+@Suite struct LinkUpdateNoticeTests {
+    @Test func saysWhatCouldNotBeUpdatedAndWhatWasNotChecked() {
+        #expect(linkUpdateNotice(done: "Renamed", skipped: [], skippedContentCount: 0) == nil)
+        #expect(linkUpdateNotice(done: "Moved", skipped: [], skippedContentCount: 3) == "3 notes are not downloaded from iCloud yet, so links in them were not checked.")
+        let both = linkUpdateNotice(done: "Renamed", skipped: [(id: "Folder/Other.md", reason: "it is read-only")], skippedContentCount: 1)
+        #expect(both == "Renamed, but links in these notes could not be updated: “Other.md” (it is read-only).\n\n1 notes are not downloaded from iCloud yet, so links in them were not checked.")
+    }
+}
