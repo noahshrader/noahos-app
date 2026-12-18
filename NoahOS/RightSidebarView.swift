@@ -62,13 +62,15 @@ struct RightSidebarHeader: View {
 }
 
 /// The days, one under another, each with its reminders; the first day's heading starts below the top strip and what scrolls
-/// up passes under it.
+/// up passes under it. A plain stack, not a lazy one: the rows' heights (their titles wrap) are known only once they are laid
+/// out, so a lazy stack's estimate of the whole is corrected as the person scrolls, and the scroll view jumps by the difference,
+/// which shows as a jitter when the list is pulled past its top.
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
                 ForEach(tasks.sections) { TaskSectionView(section: $0) }
             }
