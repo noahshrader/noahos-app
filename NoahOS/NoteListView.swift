@@ -165,6 +165,8 @@ private struct SectionBadge: View {
 
     /// What the list's minimum row and title heights are set to: under what a title's row comes to, so that they do not apply.
     static let minRowHeight: CGFloat = 8
+    /// The room between a title's text and the bubble's edge at the sides.
+    private static let bubblePadding: CGFloat = 10
     /// The list's own room above and below a title's content.
     private static let listPadding: CGFloat = 4
     /// The room between a title and the first note under it. The first title has it from the list's own room above its first row (the
@@ -179,9 +181,10 @@ private struct SectionBadge: View {
         Text(title)
             .font(typography.font(.listDetail).weight(.semibold))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .padding(.horizontal, Self.bubblePadding).padding(.vertical, 4)
             .background(.thinMaterial, in: Capsule())
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
             .padding(.vertical, -Self.listPadding)
             .padding(.bottom, isFirst ? 0 : Self.noteGap)
     }
