@@ -91,6 +91,11 @@ final class SidebarController: UICollectionViewController {
                 if entry.count > 0 { accessories.append(.label(text: entry.count.formatted())) }
                 accessories.append(entry.hasChildren ? .outlineDisclosure() : .disclosureIndicator())
                 cell.accessories = accessories
+                // A folder in a folder is indented by its level: the list puts a row at its indentation or its margin, whichever is the
+                // larger, so the margin is moved into the row's content, for the indentation to come on top of it.
+                content.directionalLayoutMargins.leading = cell.directionalLayoutMargins.leading
+                cell.directionalLayoutMargins.leading = 0
+                cell.indentationWidth = 12
             }
             cell.contentConfiguration = content
         }
