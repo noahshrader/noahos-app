@@ -662,12 +662,12 @@ struct EditorTextView: NSViewRepresentable {
                 let rested = styler.model.restingCaret(selection.location, from: selection.location)
                 if rested != selection.location { tv.setSelectedRange(NSRange(location: rested, length: 0)); return }
             }
-            editor.selectionMoved(to: selection)
-            editor.setFormat(styler.model.format(at: selection))
+            editor.formatting.selectionMoved(to: selection)
+            editor.formatting.setFormat(styler.model.format(at: selection))
             (tv as? EditorNSTextView)?.hidesCaret = selection.length == 0 && styler.model.isObject(at: selection.location)
         }
 
-        func toggleTask(atLineStart lineStart: Int) { editor.toggleChecked(atLineStart: lineStart) }
+        func toggleTask(atLineStart lineStart: Int) { editor.formatting.toggleChecked(atLineStart: lineStart) }
 
         /// Fragments are drawn once and kept until their text's attributes change, so a chevron that appears or goes with the
         /// pointer is drawn by styling its heading again.
@@ -701,7 +701,7 @@ struct EditorTextView: NSViewRepresentable {
             let isUndoing = tv.undoManager.map { $0.isUndoing || $0.isRedoing } == true
             if !modelIsStale, !isLoading, !isUndoing, (tv as? EditorNSTextView)?.properties.isWriting != true,
                styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }
-            if let typed = replacementString, !isUndoing, editor.typeStyled(typed, at: range, in: tv) { return false }
+            if let typed = replacementString, !isUndoing, editor.formatting.typeStyled(typed, at: range, in: tv) { return false }
             guard let s = replacementString, s.contains("\r") else { return true }
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             tv.insertText(normalized, replacementRange: range)

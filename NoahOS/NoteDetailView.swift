@@ -90,7 +90,7 @@ private struct FormatBar: View {
             ForEach(FormatAction.inline, id: \.self) { action in toggle(action, f) }
             separator
             Menu {
-                Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.toggle(.body) }))
+                Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.formatting.toggle(.body) }))
                 HeadingLevelItems(editor: editor)
             } label: { HeaderIcon(systemImage: "textformat.size", isOn: f.heading != nil) }
                 .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()

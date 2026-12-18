@@ -119,18 +119,18 @@ extension VaultStore {
 
             // checkbox
             let task = line(startingWith: "- [ ] Open task")
-            undoable { editor.toggleChecked(atLineStart: task.location) }
+            undoable { editor.formatting.toggleChecked(atLineStart: task.location) }
             check("clicking a checkbox checks the task and nothing else", tv.string.contains("- [x] Open task") && tv.string.utf16.count == ns.length)
-            undoable { editor.toggleChecked(atLineStart: task.location) }
+            undoable { editor.formatting.toggleChecked(atLineStart: task.location) }
             check("and again unchecks it", tv.string == original)
 
             // formatting through the toolbar's actions
             caret(at("A paragraph").location + 3)
-            undoable { editor.toggle(.heading(3)) }
+            undoable { editor.formatting.toggle(.heading(3)) }
             check("Heading 3 puts ### on the line", tv.string.contains("\n### A paragraph with"))
-            undoable { editor.toggle(.body) }
+            undoable { editor.formatting.toggle(.body) }
             check("Body takes it off", tv.string == original)
-            undoable { editor.toggle(.quote) }
+            undoable { editor.formatting.toggle(.quote) }
             check("Quote adds > ", tv.string.contains("\n> A paragraph with"))
             await undo()
             check("undo restores the line", tv.string == original)
@@ -138,7 +138,7 @@ extension VaultStore {
             // a checklist starts on an empty line, keeps a normal line height with nothing after the marker, and comes off again
             let blank = ns.range(of: "\n\n").location + 1
             caret(blank)
-            undoable { editor.toggle(.task) }
+            undoable { editor.formatting.toggle(.task) }
             check("Checklist on an empty line writes the marker there", (tv.string as NSString).substring(from: blank).hasPrefix("- [ ] \n") && tv.selectedRange() == NSRange(location: blank + 6, length: 0))
             if let layout = tv.textLayoutManager, let content = tv.textContentStorage,
                let at = content.location(content.documentRange.location, offsetBy: blank) {
@@ -146,7 +146,7 @@ extension VaultStore {
                 let height = layout.textLayoutFragment(for: at)?.layoutFragmentFrame.height ?? 0
                 check("the empty item keeps a normal line height (\(Int(height)) pt)", height >= 14)
             }
-            undoable { editor.toggle(.task) }
+            undoable { editor.formatting.toggle(.task) }
             check("Checklist again takes it off", tv.string == original)
 
             // cost

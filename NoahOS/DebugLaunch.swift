@@ -85,7 +85,7 @@ extension VaultStore {
             // format through the real text view
             let before = disk()
             tv.setSelectedRange(NSRange(location: 0, length: min(4, (before as NSString).length)))
-            tv.undoManager?.beginUndoGrouping(); editor.toggle(.bold); tv.undoManager?.endUndoGrouping()
+            tv.undoManager?.beginUndoGrouping(); editor.formatting.toggle(.bold); tv.undoManager?.endUndoGrouping()
             await editor.save()
             check("bold adds exactly four bytes", disk().utf8.count == before.utf8.count + 4)
 

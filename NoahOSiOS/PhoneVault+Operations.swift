@@ -15,8 +15,7 @@ extension PhoneVault {
             guard let id = await perform("The note could not be created", { root in
                 Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: folder, root: root))
             }) else { return }
-            noteToFocus = id
-            open(noteID: id)
+            openToWrite(id)
         }
     }
 
@@ -27,9 +26,14 @@ extension PhoneVault {
                 let path = try VaultOperations.createFolder(named: name, inFolder: parent, root: root)
                 return Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: path, root: root))
             }) else { return }
-            noteToFocus = id
-            open(noteID: id)
+            openToWrite(id)
         }
+    }
+
+    /// Opens a note that was just made, with the caret in it.
+    private func openToWrite(_ id: String) {
+        noteToFocus = id
+        open(noteID: id)
     }
 
     /// Whether the vault's settings name the note, so that renaming it would have to change them.

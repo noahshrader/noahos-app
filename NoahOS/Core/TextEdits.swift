@@ -273,6 +273,14 @@ nonisolated enum Formatting {
         return TextEdit(range: NSRange(location: end + 1, length: 0), replacement: "\n", selection: NSRange(location: end + 1, length: 0))
     }
 
+    /// Backspace at the start of the note's text (`textStart`: below its properties, if it has any), which goes up to the title: an
+    /// empty first line is taken away first, so that the caret does not leave a blank line behind. Nil if there is none.
+    static func removingEmptyLineBelowTitle(in text: String, textStart: Int) -> TextEdit? {
+        let ns = text as NSString
+        guard textStart >= 0, textStart < ns.length, ns.character(at: textStart) == 0x0A else { return nil }
+        return TextEdit(range: NSRange(location: textStart, length: 1), replacement: "", selection: NSRange(location: textStart, length: 0))
+    }
+
     /// Return in a code block. On the opening fence of a block that has nothing in it yet (the person has just typed
     /// the three backticks) it closes the block and puts the caret inside. Anywhere else in a code block it is an ordinary
     /// newline (code has blank lines too); the way out of a block is the arrow keys, see `LivePreviewModel.lineBelowCodeBlock`.
@@ -319,6 +327,12 @@ nonisolated enum Formatting {
         guard !address.isEmpty, address.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
         let withScheme = address.range(of: #"^[A-Za-z][A-Za-z0-9+.\-]*:"#, options: .regularExpression) == nil ? "https://" + address : address
         return withScheme.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+    }
+
+    /// What the link prompt starts with for a selection: its text is the selection, and so is its address when that is a web address.
+    static func linkFields(forSelection selected: String) -> (text: String, address: String) {
+        let isAddress = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
+        return (selected, isAddress ? selected : "")
     }
 
     /// `[text](address)` in place of `range` (the selection, or the caret), with the caret after it. Without text the address is the

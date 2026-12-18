@@ -378,7 +378,8 @@ nonisolated struct LivePreviewModel: Sendable {
     }
 
     /// Backspace. Where it would delete something that is not there to see, it deletes what is shown instead: at the
-    /// start of a heading, quote, list item or rule it removes the hidden marker (turning the line into plain text), and
+    /// start of a heading, quote, list item or rule it removes the hidden marker (turning the line into plain text; a heading under an
+    /// empty line instead takes that line away and keeps its level), and
     /// just after a styled span it deletes the span's last character, not half of its closing marker. Nil: an ordinary
     /// backspace.
     func backspace(at caret: Int, in text: String) -> TextEdit? {
@@ -396,6 +397,12 @@ nonisolated struct LivePreviewModel: Sendable {
             if index >= 2, isHiddenFence(index - 1) {
                 return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
             }
+        }
+        // a heading under an empty line: the empty line goes, and the heading moves up as it is, as it moves down, still a heading, when a
+        // line is made above it
+        if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden),
+           index > 0, lines[index - 1].range.length == 0, !objectLines.contains(index - 1) {
+            return TextEdit(range: NSRange(location: lines[index - 1].range.location, length: 1), replacement: "", selection: NSRange(location: caret - 1, length: 0))
         }
         if let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) {
             return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))

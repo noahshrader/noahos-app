@@ -345,6 +345,21 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(Formatting.linkAddress("   ") == nil && Formatting.linkAddress("not an address") == nil)
     }
 
+    @Test func theLinkPromptStartsWithTheSelectionAndItsAddressIfItIsOne() {
+        #expect(Formatting.linkFields(forSelection: "a word") == (text: "a word", address: ""))
+        #expect(Formatting.linkFields(forSelection: "https://x.y/a") == (text: "https://x.y/a", address: "https://x.y/a"))
+        #expect(Formatting.linkFields(forSelection: "") == (text: "", address: ""))
+    }
+
+    @Test func backspaceAtTheStartOfTheTextTakesAnEmptyFirstLineAwayBeforeGoingUpToTheTitle() {
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "\nb", textStart: 0) == TextEdit(range: NSRange(location: 0, length: 1), replacement: "", selection: NSRange(location: 0, length: 0)))
+        let withProperties = "---\na: b\n---\n\nb"
+        let start = LivePreviewModel.parse(withProperties).textStart
+        #expect(Formatting.removingEmptyLineBelowTitle(in: withProperties, textStart: start)?.range == NSRange(location: start, length: 1) && start > 0)
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "text\n", textStart: 0) == nil)
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "", textStart: 0) == nil)
+    }
+
     @Test func anAddressAtTheEndOfALineBecomesALinkOnReturn() {
         func after(_ t: String, caret: Int? = nil) -> String? { Formatting.returnKey(in: t, caret: caret ?? (t as NSString).length)?.applied(to: t) }
         #expect(after("https://x.y/a") == "[https://x.y/a](https://x.y/a)\n")
@@ -397,6 +412,18 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(back("---", 3) == "")
         #expect(back("## ", 3) == "")                    // a heading with nothing typed yet
         #expect(back("## Title", 5) == nil)              // inside the title: ordinary
+    }
+
+    @Test func backspaceAtTheStartOfAHeadingUnderAnEmptyLineTakesThatLineAwayAndKeepsTheLevel() {
+        let text = "a\n\n## Title\n\nb"
+        let edit = LivePreviewModel.parse(text).backspace(at: 6, in: text)
+        #expect(edit?.applied(to: text) == "a\n## Title\n\nb" && edit?.selection == sel(5))
+        // under a line with text the marker still goes first (the lines cannot be joined without the heading's # in the middle)
+        let under = "a\n## Title"
+        #expect(LivePreviewModel.parse(under).backspace(at: 5, in: under)?.applied(to: under) == "a\nTitle")
+        // other styles keep taking the style off, empty line or not
+        let quote = "a\n\n> q"
+        #expect(LivePreviewModel.parse(quote).backspace(at: 5, in: quote)?.applied(to: quote) == "a\n\nq")
     }
 
     @Test func deletingNextToAStyledSpanNeverBreaksItsMarkers() {

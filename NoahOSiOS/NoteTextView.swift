@@ -85,6 +85,7 @@ struct NoteTextView: UIViewRepresentable {
             (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = self
             view.onColumnWidthChange = { [weak self, weak view] width in if let view { self?.columnWidthChanged(width, in: view) } }
             view.onIndent = { [weak self] direction in self?.indent(direction) }
+            view.onBackspaceAtStart = { [weak self] in self?.backspaceIntoTitle() ?? false }
             view.targetAt = { [weak self] point in self?.tapTarget(at: point) }
             view.onTap = { [weak self] target in self?.tapped(target) }
             view.formatBar.perform = { [weak self] in self?.perform($0) }
@@ -101,8 +102,8 @@ struct NoteTextView: UIViewRepresentable {
             let storage = view.textStorage
             editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak view] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let view, !self.isLoading, storage.editedMask.contains(.editedCharacters) else { return }
-                    self.pending.record(storage.editedRange)
+                    guard let self, let view, !self.isLoading, view.textStorage.editedMask.contains(.editedCharacters) else { return }
+                    self.pending.record(view.textStorage.editedRange)
                     self.changeVersion += 1
                     let version = self.changeVersion
                     DispatchQueue.main.async { if self.handledVersion < version { self.textChanged(view) } }
@@ -155,6 +156,18 @@ struct NoteTextView: UIViewRepresentable {
             }
         }
 
+        /// Backspace at the very start of the text (under the properties, if the note has them): an empty first line is removed, then the
+        /// caret is in the title, at its end, as on the Mac. False if the caret is not there, which is an ordinary Backspace.
+        private func backspaceIntoTitle() -> Bool {
+            guard let view, session.status == .ready, !modelIsStale, !view.isComposing else { return false }
+            let selection = view.selectedRange, start = styler.model.textStart
+            guard selection.length == 0, selection.location == start else { return false }
+            if let edit = Formatting.removingEmptyLineBelowTitle(in: view.text, textStart: start) { view.apply(edit, selection: nil) }
+            view.noteTitleView.becomeFirstResponder()
+            view.noteTitleView.selectedRange = NSRange(location: (view.noteTitleView.text as NSString).length, length: 0)
+            return true
+        }
+
         /// Return in the title: a new line at the top of the text, with the caret on it.
         private func titleReturned() {
             guard let view else { return }
@@ -164,10 +177,10 @@ struct NoteTextView: UIViewRepresentable {
         }
 
         /// Tables and the properties box are made again for the new width, once the layout pass that found it is over.
-        func columnWidthChanged(_ width: CGFloat, in view: UITextView) {
+        func columnWidthChanged(_ width: CGFloat, in view: NoteUITextView) {
             styler.columnWidth = width
             DispatchQueue.main.async { [weak self, weak view] in
-                guard let self, let view, !modelIsStale, !(view as? NoteUITextView)!.isComposing else { return }
+                guard let self, let view, !modelIsStale, !view.isComposing else { return }
                 styler.restyleObjects(in: view.textStorage)
             }
         }
@@ -294,10 +307,10 @@ struct NoteTextView: UIViewRepresentable {
             guard let view, session.status == .ready, let presenter = view.window?.rootViewController?.topPresented else { return }
             let range = view.selectedRange
             let selected = (view.text as NSString).substring(with: range)
-            let isAddress = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
+            let fields = Formatting.linkFields(forSelection: selected)
             let alert = UIAlertController(title: "Insert Link", message: nil, preferredStyle: .alert)
-            alert.addTextField { $0.placeholder = "Text"; $0.text = isAddress ? "" : selected; $0.autocapitalizationType = .none }
-            alert.addTextField { $0.placeholder = "Address"; $0.text = isAddress ? selected : ""; $0.keyboardType = .URL; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+            alert.addTextField { $0.placeholder = "Text"; $0.text = fields.text; $0.autocapitalizationType = .none }
+            alert.addTextField { $0.placeholder = "Address"; $0.text = fields.address; $0.keyboardType = .URL; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
             alert.addAction(UIAlertAction(title: "Insert", style: .default) { [weak view] _ in
                 guard let view, NSMaxRange(range) <= (view.text as NSString).length,
@@ -359,6 +372,8 @@ struct NoteTextView: UIViewRepresentable {
 final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegate {
     var onColumnWidthChange: ((CGFloat) -> Void)?
     var onIndent: ((Formatting.IndentDirection) -> Void)?
+    /// Backspace with the caret at the start of the text: true if it went up to the title.
+    var onBackspaceAtStart: (() -> Bool)?
     /// What a tap at a point is for, if not for the caret; and the tap. (Optional, and the others lazy: `UITextView(usingTextLayoutManager:)`
     /// does not run this class's own initializers, so a property has no default value but nil, zero and false.)
     var targetAt: ((CGPoint) -> NoteTextView.Coordinator.TapTarget?)?
@@ -442,6 +457,13 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         let shallower = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(indentShallower))
         for command in [deeper, shallower] { command.wantsPriorityOverSystemBehavior = true }
         return (super.keyCommands ?? []) + [deeper, shallower]
+    }
+
+    /// The system gives the delegate nothing to decide when there is nothing before the caret to delete, so Backspace at the start of the
+    /// text is caught here.
+    override func deleteBackward() {
+        if onBackspaceAtStart?() == true { return }
+        super.deleteBackward()
     }
 
     @objc private func indentDeeper() { onIndent?(.deeper) }

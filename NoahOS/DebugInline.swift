@@ -30,12 +30,12 @@ extension VaultStore {
             }
 
             atEnd()
-            editor.toggle(.bold)
+            editor.formatting.toggle(.bold)
             s.check("bold at the caret writes nothing", tv.string == original)
             s.check("…and lights the bold control", editor.format.bold)
-            editor.toggle(.bold)
+            editor.formatting.toggle(.bold)
             s.check("…and asking again takes it back", !editor.format.bold && tv.string == original)
-            editor.toggle(.bold)
+            editor.formatting.toggle(.bold)
             tv.insertText("hi", replacementRange: tv.selectedRange())
             s.check("what is typed is written bold", tv.string == "# A\n\nsee text now**hi**\n")
             s.check("…with the caret after it", tv.selectedRange() == NSRange(location: (original as NSString).length - 1 + 6, length: 0))
@@ -51,14 +51,14 @@ extension VaultStore {
 
             reset(original)
             atEnd()
-            editor.toggle(.italic); editor.toggle(.strike)
+            editor.formatting.toggle(.italic); editor.formatting.toggle(.strike)
             s.check("italic and strike together write nothing", tv.string == original && editor.format.italic && editor.format.strike)
             tv.insertText("x", replacementRange: tv.selectedRange())
             s.check("…and are written round what is typed", tv.string == "# A\n\nsee text now~~*x*~~\n")
 
             reset(original)
             atEnd()
-            editor.toggle(.bold)
+            editor.formatting.toggle(.bold)
             tv.setSelectedRange(NSRange(location: 3, length: 0))
             s.check("moving the caret forgets what was asked for", !editor.format.bold)
             atEnd()
@@ -67,15 +67,15 @@ extension VaultStore {
 
             reset("# A\n\nsee `code` here\n\nand \n")
             tv.setSelectedRange(NSRange(location: (tv.string as NSString).length - 1, length: 0))
-            editor.toggle(.code)
+            editor.formatting.toggle(.code)
             s.check("code at the caret writes nothing, and shows the room for the box", tv.string == "# A\n\nsee `code` here\n\nand \n" && (tv as? EditorNSTextView)?.inlineCodeCaret.state == .waiting(at: (tv.string as NSString).length - 1))
             editor.focusText()
             let waiting = await caretOffset()
             s.check("the caret is in the room of the box, where typing starts (\(waiting ?? -1) in, room \(room))", waiting.map { abs($0 - room) < 1.5 } == true)
-            editor.toggle(.code)
+            editor.formatting.toggle(.code)
             let back = await caretOffset()
             s.check("…and it is back where it was when the style is taken back", back.map { abs($0) < 1.5 } == true && (tv as? EditorNSTextView)?.inlineCodeCaret.state == .idle)
-            editor.toggle(.code)
+            editor.formatting.toggle(.code)
             if CommandLine.arguments.contains("-devHold") { try? await Task.sleep(for: .seconds(14)) }   // to look at
             tv.insertText("typed", replacementRange: tv.selectedRange())
             do {   // the text starts where the caret was, plus the room at the box's side, and the box ends as far past it

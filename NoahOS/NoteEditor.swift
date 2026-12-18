@@ -214,9 +214,7 @@ import AppKit
     /// Backspace at the very start of the text (`textStart`: under the properties, if the note has them): an empty first line is
     /// removed, then the caret is in the title.
     func backspaceIntoTitle(textStart: Int) {
-        if let text = textView?.string as NSString?, text.length > textStart, text.character(at: textStart) == 0x0A {
-            apply(TextEdit(range: NSRange(location: textStart, length: 1), replacement: "", selection: NSRange(location: textStart, length: 0)))
-        }
+        if let tv = textView, let edit = Formatting.removingEmptyLineBelowTitle(in: tv.string, textStart: textStart) { apply(edit) }
         focusTitle()
     }
 
@@ -225,16 +223,6 @@ import AppKit
         tv.window?.makeFirstResponder(tv)
         if scrollingToCaret { tv.scrollRangeToVisible(tv.selectedRange()) }
     }
-
-    func toggle(_ inline: Formatting.Inline) { formatting.toggle(inline) }
-    func toggle(_ prefix: Formatting.Prefix) { formatting.toggle(prefix) }
-    func toggleChecked() { formatting.toggleChecked() }
-    /// A click on a task's checkbox: toggles that task and leaves the caret where it was.
-    func toggleChecked(atLineStart lineStart: Int) { formatting.toggleChecked(atLineStart: lineStart) }
-    func toggleCodeBlock() { formatting.toggleCodeBlock() }
-    func selectionMoved(to selection: NSRange) { formatting.selectionMoved(to: selection) }
-    func typeStyled(_ typed: String, at range: NSRange, in tv: NSTextView) -> Bool { formatting.typeStyled(typed, at: range, in: tv) }
-    func setFormat(_ new: CaretFormat) { formatting.setFormat(new) }
 
     /// A table of two rows and two columns after the caret's line (the first of them is the header), with its first cell to write in.
     func insertTable() {
@@ -250,8 +238,8 @@ import AppKit
         guard let tv = cell ?? textView, let window = tv.window else { return }
         let range = tv.selectedRange()
         let selected = (tv.string as NSString).substring(with: range)
-        let isAddress = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
-        LinkPrompt.present(text: selected, address: isAddress ? selected : "", in: window) { [weak self, weak tv] text, address in
+        let fields = Formatting.linkFields(forSelection: selected)
+        LinkPrompt.present(text: fields.text, address: fields.address, in: window) { [weak self, weak tv] text, address in
             guard let self, let tv, NSMaxRange(range) <= (tv.string as NSString).length, let address = Formatting.linkAddress(address) else { return }
             tv.apply(Formatting.link(text: text, address: address, replacing: range), selection: nil)
         }

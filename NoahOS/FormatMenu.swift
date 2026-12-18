@@ -15,7 +15,7 @@ struct FormatMenu: View {
             item(.code, f, key: "m", [.command, .shift])
             Button("Insert Link…") { editor?.insertLink() }.shortcut("k", if: shortcuts)
             Divider()
-            Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor?.toggle(.body) })).shortcut("0", [.command, .option], if: shortcuts)
+            Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor?.formatting.toggle(.body) })).shortcut("0", [.command, .option], if: shortcuts)
             Menu("Heading") { HeadingLevelItems(editor: editor, shortcuts: shortcuts) }
             Divider()
             item(.bullet, f, key: "7", [.command, .shift])
@@ -25,7 +25,7 @@ struct FormatMenu: View {
             item(.codeBlock, f, key: "k", [.command, .shift])
             Button("Table") { editor?.insertTable() }.shortcut("t", [.command, .option], if: shortcuts)
             Divider()
-            Button("Mark as Checked") { editor?.toggleChecked() }.shortcut("u", [.command, .shift], if: shortcuts)
+            Button("Mark as Checked") { editor?.formatting.toggleChecked() }.shortcut("u", [.command, .shift], if: shortcuts)
         }
     }
 
@@ -43,7 +43,7 @@ struct HeadingLevelItems: View {
     var body: some View {
         let current = editor?.format.heading
         ForEach(1...6, id: \.self) { level in
-            Toggle("Heading \(level)", isOn: Binding(get: { current == level }, set: { _ in editor?.toggle(.heading(level)) }))
+            Toggle("Heading \(level)", isOn: Binding(get: { current == level }, set: { _ in editor?.formatting.toggle(.heading(level)) }))
                 .shortcut(KeyEquivalent(Character("\(level)")), [.command, .option], if: shortcuts)
         }
     }

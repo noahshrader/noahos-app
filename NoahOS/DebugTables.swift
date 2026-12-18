@@ -155,11 +155,11 @@ extension VaultStore {
             // the toolbar's bold and link act on the text in the cell, and what is for lines does nothing there
             cells.edit(Cell(row: 1, column: 0), ofTableAt: start, caret: .all); await settle()
             let textBefore = tv.string
-            editor.toggle(.bold); await settle()
+            editor.formatting.toggle(.bold); await settle()
             s.check("Bold makes the cell's text bold (\(cell(1, 0) ?? "nil"))", cell(1, 0) == "**1**" && block()?.table.rowCount == 8)
-            editor.toggle(.bullet); editor.toggleCodeBlock(); editor.insertTable(); await settle()
+            editor.formatting.toggle(.bullet); editor.formatting.toggleCodeBlock(); editor.insertTable(); await settle()
             s.check("a list, a code block or a table is not made in a cell (\(cell(1, 0) ?? "nil"), \(cells.tables()?.count ?? 0), \(tv.string.count - textBefore.count))", cell(1, 0) == "**1**" && cells.tables()?.count == 2 && tv.string.count == textBefore.count)   // the padding took up the two pairs of asterisks
-            editor.toggle(.bold); await settle()
+            editor.formatting.toggle(.bold); await settle()
             s.check("Bold again takes it off (\(cell(1, 0) ?? "nil"))", cell(1, 0) == "1" && tv.string == textBefore)
 
             // dragging the handle of row 5 up above row 2

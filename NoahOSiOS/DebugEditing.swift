@@ -94,6 +94,21 @@ enum EditScenario {
         for _ in 1...3 { tv.undoManager?.undo(); await tick() }
         await tick()
 
+        // Backspace at the start of a heading under an empty line moves the heading up, still a heading; at the start of the text it goes up to the title
+        let saved = tv.text ?? ""
+        func replaceAll(_ text: String, caret: Int) { tv.apply(TextEdit(range: NSRange(location: 0, length: (tv.text as NSString).length), replacement: text, selection: NSRange(location: caret, length: 0)), selection: nil) }
+        replaceAll("a\n\n## Title\n", caret: 6)
+        await tick()
+        backspace()
+        s.check("Backspace at the start of a heading takes the empty line above it away and keeps the heading", tv.text == "a\n## Title\n")
+        replaceAll("plain first line\n", caret: 0)
+        await tick()
+        tv.deleteBackward()
+        s.check("Backspace at the start of the text goes up to the title, which keeps its name", tv.noteTitleView.isFirstResponder && tv.text == "plain first line\n")
+        _ = tv.becomeFirstResponder()
+        replaceAll(saved, caret: 0)
+        await tick()
+
         // a tap on a task's checkbox, and on a link (the note is styled again a moment after it is edited)
         try? await Task.sleep(for: .milliseconds(500))
         let state = tv.text ?? ""
