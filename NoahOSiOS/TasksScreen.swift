@@ -48,7 +48,7 @@ private struct TaskList: View {
                     }
                 }
             }
-            ForEach(shown) { section in
+            ForEach(tasks.sections) { section in   // every day and month, as on the Mac   // every day and month, as on the Mac
                 Section {
                     ForEach(section.reminders) { reminder in
                         TaskRow(reminder: reminder, edit: { editing = reminder })
@@ -65,22 +65,20 @@ private struct TaskList: View {
         .sheet(item: $editing) { ReminderSheet(reminder: $0) }
     }
 
-    /// The sections with something in them, and today, which a new reminder goes into.
-    private var shown: [ReminderSection] {
-        tasks.sections.filter { !$0.reminders.isEmpty || $0.kind == .today || tasks.draft?.sectionID == $0.id }
-    }
 }
 
+/// A day's (or month's) heading: the sidebar's own heading style, flush with the title above, and its date at the far right.
 private struct SectionHeader: View {
     let section: ReminderSection
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(section.title).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
-            if let date = section.dateLabel { Text(date).foregroundStyle(.secondary).font(.footnote) }
+            Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
+            Spacer(minLength: 8)
+            if let date = section.dateLabel { Text(date).font(.subheadline).foregroundStyle(Color.primary) }
         }
-        .font(.headline)
         .textCase(nil)
+        .listRowInsets(EdgeInsets())
     }
 }
 
