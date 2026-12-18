@@ -33,31 +33,7 @@ struct NoteEditorScreen: View {
             }
         }
         .task(id: store.index.notesByID[editor.noteID]) { await editor.diskMayHaveChanged() }   // the index saw the file change
-        .alert(conflictTitle, isPresented: Binding(get: { editor.conflict != nil }, set: { if !$0 { editor.conflict = nil } }), presenting: editor.conflict) { conflict in
-            switch conflict {
-            case .changedOnDisk(let onDisk):
-                Button("Keep My Version") { Task { await editor.keepMine(overwriting: onDisk) } }
-                Button("Save Mine as a Copy") { Task { await editor.saveMineAsCopy() } }
-                Button("Use Version on Disk", role: .destructive) { Task { await editor.useDiskVersion() } }
-                Button("Cancel", role: .cancel) {}
-            case .deletedOnDisk:
-                Button("Save Mine as a Copy") { Task { await editor.saveMineAsCopy() } }
-                Button("Cancel", role: .cancel) {}
-            }
-        } message: { conflict in
-            switch conflict {
-            case .changedOnDisk: Text("Something else changed this note after you opened it. Nothing has been overwritten. Choose which version to keep.")
-            case .deletedOnDisk: Text("This note was deleted or moved after you opened it. Your edits are still here; you can save them as a new note.")
-            }
-        }
-        .alert("Couldn't Save", isPresented: Binding(get: { editor.errorMessage != nil }, set: { if !$0 { editor.errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(editor.errorMessage ?? "") }
-    }
-
-    private var conflictTitle: String {
-        if case .deletedOnDisk? = editor.conflict { return "This Note Is Gone" }
-        return "This Note Changed on Disk"
+        .noteSessionAlerts(editor.file)
     }
 
     private var header: some View {
@@ -111,10 +87,7 @@ private struct FormatBar: View {
     var body: some View {
         let f = editor.format
         HStack(spacing: HeaderIcon.spacing) {
-            toggle("Bold", "bold", f.bold) { $0.toggle(.bold) }
-            toggle("Italic", "italic", f.italic) { $0.toggle(.italic) }
-            toggle("Strikethrough", "strikethrough", f.strike) { $0.toggle(.strike) }
-            toggle("Code", "chevron.left.forwardslash.chevron.right", f.code) { $0.toggle(.code) }
+            ForEach(FormatAction.inline, id: \.self) { action in toggle(action, f) }
             separator
             Menu {
                 Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.toggle(.body) }))
@@ -123,11 +96,7 @@ private struct FormatBar: View {
                 .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()
                 .help("Heading")
             separator
-            toggle("Bulleted List", "list.bullet", f.bullet) { $0.toggle(.bullet) }
-            toggle("Numbered List", "list.number", f.ordered) { $0.toggle(.numbered) }
-            toggle("Checklist", "checklist", f.task) { $0.toggle(.task) }
-            toggle("Quote", "text.quote", f.quote) { $0.toggle(.quote) }
-            toggle("Code Block", "curlybraces", f.codeBlock) { $0.toggleCodeBlock() }
+            ForEach(FormatAction.blocks, id: \.self) { action in toggle(action, f) }
             button("Table", "tablecells") { $0.insertTable() }
         }
         .disabled(editor.status != .ready)
@@ -135,15 +104,15 @@ private struct FormatBar: View {
 
     private var separator: some View { Divider().frame(height: 16).padding(.horizontal, 4) }
 
-    private func toggle(_ title: String, _ symbol: String, _ isOn: Bool, _ action: @escaping (NoteEditor) -> Void) -> some View {
+    private func toggle(_ action: FormatAction, _ format: CaretFormat) -> some View {
+        button(action.title, action.symbol, isOn: action.isOn(format)) { action.perform(in: $0.formatting) }
+    }
+
+    private func button(_ title: String, _ symbol: String, isOn: Bool = false, _ action: @escaping (NoteEditor) -> Void) -> some View {
         Button { action(editor) } label: { HeaderIcon(systemImage: symbol, isOn: isOn) }
             .buttonStyle(HeaderIconButtonStyle())
             .help(title)
             .accessibilityLabel(title)
             .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private func button(_ title: String, _ symbol: String, _ action: @escaping (NoteEditor) -> Void) -> some View {
-        toggle(title, symbol, false, action)
     }
 }

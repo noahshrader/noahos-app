@@ -4,12 +4,15 @@ import Observation
 /// The vault folder the person picked, and what is in it: the notes, the app's settings read from the vault (pins, sort orders,
 /// folder order) and what the sidebar, the note list and the search show. The folder is chosen once with the system picker and
 /// remembered as a bookmark. Everything is re-read when the app comes to the front and whenever iCloud reports a change.
-/// Read-only: nothing is written to the vault from here.
+/// What is written to the vault from here is the notes the person edits (`NoteFileSession`); the app's own settings (`.noahos/state.json`)
+/// are not written from the phone until 5.4 settles how the devices share them.
 @MainActor @Observable final class PhoneVault {
     private(set) var url: URL?
     private(set) var index = VaultIndex.empty
     private(set) var isScanning = false
     var errorMessage: String?
+    /// Something to tell the person that is not an error of the vault: edits that went to a copy beside their note.
+    var notice: String?
     /// The app's settings for this vault, as the last scan found them.
     private(set) var state = VaultState()
 

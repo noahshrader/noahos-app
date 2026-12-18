@@ -1,0 +1,174 @@
+#if DEBUG
+import SwiftUI
+import UIKit
+
+/// Debug builds only. `-devEdit` (with `-devVault` on a disposable vault holding `Notes/E.md`, and `-devFolder Notes -devNote Notes/E.md`)
+/// drives the note's real text view through what typing, the bar above the keyboard and a tap do (the simulator cannot be tapped or typed
+/// in), checks the text and the file after each, prints PASS/FAIL lines to stderr, and exits. It overwrites that note.
+enum EditScenario {
+    @MainActor static func run(vaultRoot: URL) async {
+        let s = Scenario()
+        let file = vaultRoot.appendingPathComponent("Notes/E.md")
+        func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+        guard let tv = await find(s), s.checkNow("the note opened as editable text", tv.isEditable) else { s.finish() }
+        _ = tv.becomeFirstResponder()      // as when the person taps into the note: typing goes through the delegate
+        let original = tv.text ?? ""
+        s.check("the text is the file, byte for byte", original == disk())
+        let opened = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
+        try? await Task.sleep(for: .seconds(3))     // opening, styling and a caret in the text write nothing
+        s.check("opening the note changed no byte, and did not touch the file", disk() == original
+                && (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date == opened)
+        func range(of string: String) -> NSRange { (tv.text as NSString).range(of: string) }
+        func put(_ caret: Int, length: Int = 0) { tv.selectedRange = NSRange(location: caret, length: length) }
+        /// A moment, as there is between one thing a person does and the next: the system's undo groups what happens in one turn of the run loop.
+        func tick() async { try? await Task.sleep(for: .milliseconds(120)) }
+        func bar(_ action: FormatBar.Action) { tv.formatBar.perform(action) }
+        /// What the keyboard does: asks the delegate, and inserts what it lets through.
+        func type(_ string: String) {
+            if tv.delegate?.textView?(tv, shouldChangeTextIn: tv.selectedRange, replacementText: string) ?? true { tv.insertText(string) }
+        }
+        func backspace() {
+            let selected = tv.selectedRange
+            let range = selected.length > 0 ? selected : NSRange(location: max(0, selected.location - 1), length: min(1, selected.location))
+            if tv.delegate?.textView?(tv, shouldChangeTextIn: range, replacementText: "") ?? true { backspace() }
+        }
+
+        // Return continues a list, Backspace on its empty marker takes the marker away, and undo and redo walk back and forward
+        put(NSMaxRange(range(of: "- two")))
+        type("\n")
+        await tick()
+        s.check("Return continues the list", tv.text.contains("- two\n- \n\n"))
+        let afterReturn = tv.text ?? ""
+        backspace()
+        await tick()
+        s.check("Backspace on the empty marker takes it away, not half of it", !tv.text.contains("- \n") && tv.text.contains("- two\n"))
+        tv.undoManager?.undo()
+        await tick()
+        s.check("undo brings the marker back", tv.text == afterReturn)
+        tv.undoManager?.redo()
+        await tick()
+        s.check("redo takes it away again", !tv.text.contains("- \n"))
+        tv.undoManager?.undo()
+        await tick()
+        tv.undoManager?.undo()
+        await tick()
+        s.check("undo twice is the note as it was", tv.text == original)
+
+        // bold on a selection, and again
+        put(range(of: "text").location, length: 4)
+        bar(.format(.bold))
+        await tick()
+        s.check("bold wraps the selection", tv.text.contains("see **text** now"))
+        bar(.format(.bold))
+        await tick()
+        s.check("bold again unwraps it", tv.text == original)
+
+        // a heading and back to body
+        put(range(of: "see text").location + 2)
+        bar(.heading(2))
+        await tick()
+        s.check("a heading level is set on the line", tv.text.contains("\n## see text now"))
+        bar(.heading(nil))
+        await tick()
+        s.check("body takes it off", tv.text == original)
+
+        // a block style on a line, and the indent of a list item
+        put(range(of: "- two").location + 3)
+        bar(.indent(.deeper))
+        await tick()
+        s.check("indent makes the item a sub-item", tv.text.contains("- one\n  - two") || tv.text.contains("- one\n\t- two"))
+        bar(.indent(.shallower))
+        await tick()
+        s.check("outdent puts it back", tv.text == original)
+
+        // bold asked for at an empty caret waits for what is typed
+        put((tv.text as NSString).length)
+        type("\n")
+        await tick()
+        bar(.format(.bold))
+        await tick()
+        let beforeTyping = tv.text ?? ""
+        type("hi")
+        await tick()
+        s.check("bold at an empty caret writes nothing until something is typed, then writes it inside", beforeTyping.hasSuffix("\n") && tv.text.hasSuffix("\n**hi**"))
+        for _ in 1...3 { tv.undoManager?.undo(); await tick() }
+        await tick()
+
+        // a tap on a task's checkbox, and on a link (the note is styled again a moment after it is edited)
+        try? await Task.sleep(for: .milliseconds(500))
+        let state = tv.text ?? ""
+        if let point = checkboxPoint(in: tv), case .checkbox? = tv.targetAt?(point) {
+            tv.onTap?(.checkbox(lineStart: range(of: "- [ ] task").location))
+            s.check("a tap on a checkbox checks the task and leaves the caret", tv.text.contains("- [x] task"))
+            tv.onTap?(.checkbox(lineStart: range(of: "- [x] task").location))
+        } else { s.check("a point on the checkbox is a checkbox", false) }
+        s.check("…and again unchecks it", tv.text.contains("- [ ] task"))
+        _ = state
+        if let point = linkPoint(in: tv), case .link(let url)? = tv.targetAt?(point) {
+            s.check("a tap on a note link is for the link", url.scheme == "noahos-link")
+        } else { s.check("a point on the link is a link", false) }
+        s.check("a tap on plain text is for the caret", tv.targetAt?(CGPoint(x: 30, y: 4)) == nil)
+
+        // what is typed is saved without anyone asking
+        put((tv.text as NSString).length)
+        type("saved by itself")
+        await tick()
+        s.check("autosave writes what was typed", await s.wait(8) { disk() == tv.text })
+
+        // the file changes under a clean note: it is read again; under unsaved typing: the typing stays and the file is not overwritten
+        try? Data("# Plan\n\nchanged elsewhere\n".utf8).write(to: file)
+        s.check("a note with nothing unsaved shows what changed on disk", await s.wait(10) { tv.text == "# Plan\n\nchanged elsewhere\n" })
+        put((tv.text as NSString).length)
+        type("mine")
+        await tick()
+        try? Data("# Plan\n\ntheirs\n".utf8).write(to: file)
+        try? await Task.sleep(for: .seconds(5))
+        s.check("unsaved typing is kept, and the file that changed is not overwritten", tv.text.hasSuffix("mine") && disk() == "# Plan\n\ntheirs\n")
+        s.finish()
+    }
+
+    @MainActor private static func find(_ s: Scenario) async -> NoteUITextView? {
+        func search(_ view: UIView) -> NoteUITextView? {
+            (view as? NoteUITextView) ?? view.subviews.lazy.compactMap(search).first
+        }
+        var found: NoteUITextView?
+        _ = await s.wait(20) {
+            found = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows }.flatMap { $0 }.lazy.compactMap(search).first
+            return found?.text.contains("see text now") == true
+        }
+        return found
+    }
+
+    /// Where the first task's checkbox is, in the text view's coordinates.
+    @MainActor private static func checkboxPoint(in tv: NoteUITextView) -> CGPoint? {
+        guard let manager = tv.textLayoutManager else { return nil }
+        var point: CGPoint?
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) { fragment in
+            if let fragment = fragment as? PreviewFragment, let box = fragment.checkboxRect {
+                point = CGPoint(x: fragment.layoutFragmentFrame.minX + box.midX + tv.textContainerInset.left,
+                                y: fragment.layoutFragmentFrame.minY + box.midY + tv.textContainerInset.top)
+                return false
+            }
+            return true
+        }
+        return point
+    }
+
+    /// Where the middle of the first link is, in the text view's coordinates.
+    @MainActor private static func linkPoint(in tv: NoteUITextView) -> CGPoint? {
+        var found: NSRange?
+        tv.textStorage.enumerateAttribute(.link, in: NSRange(location: 0, length: tv.textStorage.length)) { value, range, stop in
+            if value != nil { found = range; stop.pointee = true }
+        }
+        guard let found, let start = tv.position(from: tv.beginningOfDocument, offset: found.location),
+              let end = tv.position(from: start, offset: found.length), let range = tv.textRange(from: start, to: end) else { return nil }
+        let rect = tv.firstRect(for: range)
+        return CGPoint(x: rect.midX, y: rect.midY)
+    }
+}
+
+extension Scenario {
+    /// Checks and says whether it held.
+    func checkNow(_ name: String, _ ok: Bool) -> Bool { check(name, ok); return ok }
+}
+#endif

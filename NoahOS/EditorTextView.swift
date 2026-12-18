@@ -427,11 +427,6 @@ struct EditorTextView: NSViewRepresentable {
         private var isLoading = false
         private let styler = LivePreviewStyler()
         /// Where the text changed since it was last styled.
-        private enum PendingEdit: Equatable {
-            case none, one(NSRange), several
-            mutating func record(_ range: NSRange) { self = self == .none ? .one(range) : .several }
-            var range: NSRange? { if case .one(let r) = self { r } else { nil } }
-        }
         private var pending = PendingEdit.none
         private var modelIsStale: Bool { pending != .none }   // the styler's model does not describe the text yet
         private var changeVersion = 0, handledVersion = 0

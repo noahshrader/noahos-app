@@ -16,7 +16,7 @@ struct VaultSplitView: View {
                 .phoneTabBar()
         } detail: {
             if let id = vault.noteSelection, let note = vault.index.notesByID[id] {
-                NoteReaderScreen(note: note)
+                NoteEditorScreen(note: note).id(note.id)   // a note of its own for each note: its text, its undo, its session
             } else {
                 ContentUnavailableView("No note selected", systemImage: "doc.text")
             }

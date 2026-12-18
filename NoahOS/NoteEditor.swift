@@ -10,7 +10,8 @@ import AppKit
 
     let noteID: String
     let url: URL
-    @ObservationIgnored private let file: NoteFileSession
+    /// The note's life on disk, whose alerts the screen shows.
+    @ObservationIgnored let file: NoteFileSession
     /// Where the files this note embeds are, for showing them in the text.
     let embeds: EmbedSource?
     /// Counts the times the vault's files changed, so that what shows of them is made again.
@@ -25,7 +26,7 @@ import AppKit
     var keepsPositionOnLoad: Bool { file.keepsPositionOnLoad }
     var isDirty: Bool { file.isDirty }
     var changedOnDisk: Bool { file.changedOnDisk }  // unsaved edits, and the file was modified underneath them
-    @ObservationIgnored private let formatting = FormattingSession()
+    @ObservationIgnored let formatting = FormattingSession()
     /// What the formatting controls show: what the caret is in, and what is asked for at it.
     var format: CaretFormat { formatting.format }
     var pending: PendingStyle { formatting.pending }

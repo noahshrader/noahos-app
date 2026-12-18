@@ -9,29 +9,28 @@ struct FormatMenu: View {
     var body: some View {
         let f = editor?.format ?? CaretFormat()
         Group {
-            item("Bold", f.bold, key: "b") { $0.toggle(.bold) }
-            item("Italic", f.italic, key: "i") { $0.toggle(.italic) }
-            item("Strikethrough", f.strike, key: "x", [.command, .shift]) { $0.toggle(.strike) }
-            item("Code", f.code, key: "m", [.command, .shift]) { $0.toggle(.code) }
+            item(.bold, f, key: "b")
+            item(.italic, f, key: "i")
+            item(.strike, f, key: "x", [.command, .shift])
+            item(.code, f, key: "m", [.command, .shift])
             Button("Insert Link…") { editor?.insertLink() }.shortcut("k", if: shortcuts)
             Divider()
-            item("Body", f.isBody, key: "0", [.command, .option]) { $0.toggle(.body) }
+            Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor?.toggle(.body) })).shortcut("0", [.command, .option], if: shortcuts)
             Menu("Heading") { HeadingLevelItems(editor: editor, shortcuts: shortcuts) }
             Divider()
-            item("Bulleted List", f.bullet, key: "7", [.command, .shift]) { $0.toggle(.bullet) }
-            item("Numbered List", f.ordered, key: "9", [.command, .shift]) { $0.toggle(.numbered) }
-            item("Checklist", f.task, key: "l", [.command, .shift]) { $0.toggle(.task) }
-            item("Quote", f.quote, key: "'") { $0.toggle(.quote) }
-            item("Code Block", f.codeBlock, key: "k", [.command, .shift]) { $0.toggleCodeBlock() }
+            item(.bullet, f, key: "7", [.command, .shift])
+            item(.numbered, f, key: "9", [.command, .shift])
+            item(.checklist, f, key: "l", [.command, .shift])
+            item(.quote, f, key: "'")
+            item(.codeBlock, f, key: "k", [.command, .shift])
             Button("Table") { editor?.insertTable() }.shortcut("t", [.command, .option], if: shortcuts)
             Divider()
             Button("Mark as Checked") { editor?.toggleChecked() }.shortcut("u", [.command, .shift], if: shortcuts)
         }
     }
 
-    private func item(_ title: String, _ isOn: Bool, key: KeyEquivalent, _ modifiers: EventModifiers = .command,
-                      _ action: @escaping (NoteEditor) -> Void) -> some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: { _ in if let editor { action(editor) } }))
+    private func item(_ action: FormatAction, _ format: CaretFormat, key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> some View {
+        Toggle(action.title, isOn: Binding(get: { action.isOn(format) }, set: { _ in if let editor { action.perform(in: editor.formatting) } }))
             .shortcut(key, modifiers, if: shortcuts)
     }
 }

@@ -1,0 +1,431 @@
+import SwiftUI
+import UIKit
+
+/// A note's text, styled by the same `LivePreviewStyler` and drawn by the same `PreviewFragment` as the Mac editor, in a text view that
+/// edits it. The text view holds the note's exact Markdown; headings, lists, quotes and the rest are attributes on it, and the
+/// Markdown shows where the caret is, as on the Mac. Tables, the properties box and embedded pictures and files are drawn in the room
+/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it.
+struct NoteTextView: UIViewRepresentable {
+    let title: String
+    let session: NoteFileSession
+    let formatting: FormattingSession
+    /// Where the note's embedded files are; without it they are shown as written.
+    let embeds: EmbedSource?
+    let openLink: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(session: session, formatting: formatting) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = NoteUITextView(usingTextLayoutManager: true)
+        let coordinator = context.coordinator
+        coordinator.attach(to: view)
+        view.backgroundColor = .clear
+        view.alwaysBounceVertical = true
+        view.keyboardDismissMode = .interactive
+        view.textContainerInset = UIEdgeInsets(top: 8, left: PreviewFragment.gutter, bottom: 32, right: PreviewFragment.gutter)
+        view.noteTitleLabel.font = coordinator.typography.platformFont(.noteTitle)
+        view.configureForMarkdown()
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        guard let view = view as? NoteUITextView else { return }
+        view.noteTitleLabel.text = title
+        let coordinator = context.coordinator
+        coordinator.openLink = openLink
+        coordinator.embeds = embeds
+        coordinator.showIfLoaded(in: view)
+        view.isEditable = session.status == .ready
+    }
+
+    @MainActor final class Coordinator: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
+        var openLink: (URL) -> Void = { _ in }
+        var embeds: EmbedSource?
+        private let session: NoteFileSession
+        private let formatting: FormattingSession
+        /// The size of the text follows the reader's chosen text size (as at the time the note is shown).
+        private let styler = LivePreviewStyler(typography: .phone)
+        var typography: Typography { styler.typography }
+        private weak var view: NoteUITextView?
+        private var appliedLoad = 0
+        private var isLoading = false
+        private var pending = PendingEdit.none
+        /// The styler's model does not describe the text yet: it was edited and not styled again.
+        private var modelIsStale: Bool { pending != .none }
+        private var changeVersion = 0, handledVersion = 0
+        private var editObserver: NSObjectProtocol?
+        private var lastCaret = 0
+        private var isMovingCaret = false
+
+        init(session: NoteFileSession, formatting: FormattingSession) {
+            self.session = session
+            self.formatting = formatting
+            super.init()
+        }
+        deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
+
+        /// Connects the text view to the note's sessions: what they ask of the text, and what the text tells them.
+        func attach(to view: NoteUITextView) {
+            self.view = view
+            view.delegate = self
+            view.textLayoutManager?.delegate = self
+            (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = self
+            view.onColumnWidthChange = { [weak self, weak view] width in if let view { self?.columnWidthChanged(width, in: view) } }
+            view.onIndent = { [weak self] direction in self?.indent(direction) }
+            view.targetAt = { [weak self] point in self?.tapTarget(at: point) }
+            view.onTap = { [weak self] target in self?.tapped(target) }
+            view.formatBar.perform = { [weak self] in self?.perform($0) }
+            session.liveText = { [weak view] in view?.text }
+            formatting.text = { [weak view] in view }
+            formatting.canEdit = { [weak self] in self?.session.status == .ready }
+            formatting.pendingChanged = { [weak self] _ in self?.showFormat() }
+            observeEdits(of: view)
+        }
+
+        /// A change that the text view's delegate is not told of (undo and redo) still passes through the text storage, which announces
+        /// it: a change that `textViewDidChange` has not already handled is handled right after.
+        private func observeEdits(of view: NoteUITextView) {
+            let storage = view.textStorage
+            editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak view] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let view, !self.isLoading, storage.editedMask.contains(.editedCharacters) else { return }
+                    self.pending.record(storage.editedRange)
+                    self.changeVersion += 1
+                    let version = self.changeVersion
+                    DispatchQueue.main.async { if self.handledVersion < version { self.textChanged(view) } }
+                }
+            }
+        }
+
+        // MARK: Showing the note
+
+        /// Puts the note's text in the view, when it has been loaded and the view does not have that load yet. Clears undo: it must not
+        /// undo into another note's, or an earlier version's, text.
+        func showIfLoaded(in view: NoteUITextView) {
+            guard session.status != .loading, appliedLoad != session.loadCount else { return }
+            appliedLoad = session.loadCount
+            styler.embeds = embeds
+            styler.displayScale = view.traitCollection.displayScale
+            styler.redraw = { [weak view] in
+                guard let manager = view?.textLayoutManager else { return }
+                manager.invalidateLayout(for: manager.documentRange)       // a picture has been decoded: it is drawn again
+            }
+            let keptCaret = session.keepsPositionOnLoad ? view.selectedRange : NSRange(location: 0, length: 0)
+            isLoading = true
+            let storage = view.textStorage
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: session.text)
+            let caret = NSRange(location: min(keptCaret.location, storage.length), length: 0)
+            view.selectedRange = caret
+            styler.restyleAll(storage, selection: caret)
+            pending = .none; handledVersion = changeVersion
+            lastCaret = caret.location
+            view.undoManager?.removeAllActions()
+            isLoading = false
+            refreshTypingAttributes(of: view)
+            showFormat()
+        }
+
+        /// Tables and the properties box are made again for the new width, once the layout pass that found it is over.
+        func columnWidthChanged(_ width: CGFloat, in view: UITextView) {
+            styler.columnWidth = width
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, !modelIsStale, !(view as? NoteUITextView)!.isComposing else { return }
+                styler.restyleObjects(in: view.textStorage)
+            }
+        }
+
+        func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+            PreviewFragment(textElement: textElement, range: textElement.elementRange)
+        }
+
+        func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+            guard let text = storage.textStorage, let paragraph = styler.paragraphForLayout(range, of: text) else { return nil }
+            return NSTextParagraph(attributedString: paragraph)
+        }
+
+        // MARK: Changes to the text
+
+        /// Return continues lists, Backspace removes what the person sees (a line's hidden marker, a styled span's character) and never
+        /// half a marker, and what the note cannot take (an embedded file's or the properties' characters) is not typed in. Files are
+        /// LF-only, so pasted CR and CRLF are converted.
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            guard let tv = textView as? NoteUITextView, !tv.isApplying, !isLoading else { return true }
+            if !modelIsStale, !tv.isComposing, styler.model.blocksEdit(in: range, replacement: replacement) {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                return false
+            }
+            if !replacement.isEmpty, formatting.typeStyled(replacement, at: range, in: tv) { return false }
+            let selection = tv.selectedRange
+            if replacement == "\n", range.length == 0, !tv.isComposing {
+                guard let edit = Formatting.returnKey(in: tv.text, caret: range.location) else { return true }
+                tv.apply(edit, selection: nil)
+                return false
+            }
+            if replacement.isEmpty, selection.length == 0, range.length > 0, !modelIsStale, !tv.isComposing {
+                let edit = NSMaxRange(range) == selection.location ? styler.model.backspace(at: selection.location, in: tv.text)
+                         : range.location == selection.location ? styler.model.deleteForward(at: selection.location, in: tv.text) : nil
+                if let edit { tv.apply(edit, selection: nil); return false }
+            }
+            guard replacement.contains("\r") else { return true }
+            let normalized = replacement.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            tv.apply(TextEdit(range: range, replacement: normalized, selection: NSRange(location: range.location + (normalized as NSString).length, length: 0)), selection: nil)
+            return false
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            guard !isLoading, let tv = textView as? NoteUITextView else { return }
+            textChanged(tv)
+        }
+
+        private func textChanged(_ tv: NoteUITextView) {
+            handledVersion = changeVersion
+            restyle(tv)
+            session.textDidChange()
+            selectionDidChange(tv)
+        }
+
+        /// Styles what changed. Never mid-composition: the marked text must stay as the input method has it.
+        private func restyle(_ tv: NoteUITextView) {
+            guard !tv.isComposing else { return }
+            styler.textChanged(tv.textStorage, selection: tv.selectedRange, edited: pending.range)
+            pending = .none
+            refreshTypingAttributes(of: tv)
+        }
+
+        /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's.
+        private func refreshTypingAttributes(of tv: UITextView) {
+            tv.typingAttributes = styler.typingAttributes(in: tv.textStorage, caret: tv.selectedRange.location)
+        }
+
+        // MARK: Caret
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !isLoading, !isMovingCaret, let tv = textView as? NoteUITextView else { return }
+            selectionDidChange(tv)
+        }
+
+        /// A caret never rests inside a marker that is not shown, nor in the properties; and the formatting controls are told where it is.
+        private func selectionDidChange(_ tv: NoteUITextView) {
+            let selection = tv.selectedRange
+            guard !modelIsStale else { return }
+            if selection.length == 0 {
+                var caret = styler.model.restingCaret(selection.location, from: lastCaret)
+                if styler.model.isInProperties(caret) { caret = styler.model.restingCaret(caret, from: caret) }
+                lastCaret = caret
+                if caret != selection.location {
+                    isMovingCaret = true; defer { isMovingCaret = false }
+                    tv.selectedRange = NSRange(location: caret, length: 0)
+                    selectionDidChange(tv)
+                    return
+                }
+            }
+            if !tv.isComposing {
+                styler.selectionChanged(tv.textStorage, to: selection)
+                refreshTypingAttributes(of: tv)
+            }
+            formatting.selectionMoved(to: selection)
+            formatting.setFormat(styler.model.format(at: selection))
+            showFormat()
+        }
+
+        /// The bar above the keyboard shows what the caret is in.
+        private func showFormat() { view?.formatBar.show(formatting.format, canEdit: session.status == .ready) }
+
+        // MARK: What the bar and the keys do
+
+        private func perform(_ action: FormatBar.Action) {
+            guard let view else { return }
+            switch action {
+            case .format(let action): action.perform(in: formatting)
+            case .heading(let level): formatting.toggle(level.map { .heading($0) } ?? .body)
+            case .indent(let direction): indent(direction)
+            case .link: insertLink()
+            case .dismiss: view.resignFirstResponder()
+            }
+            showFormat()
+        }
+
+        private func indent(_ direction: Formatting.IndentDirection) {
+            guard let view, session.status == .ready, !modelIsStale, let edit = Formatting.indent(direction, in: view.text, selection: view.selectedRange) else { return }
+            view.apply(edit, selection: nil)
+        }
+
+        /// Asks for a link's text and address, and puts the link where the selection was (or the caret is). A selected web address is
+        /// offered as the address.
+        private func insertLink() {
+            guard let view, session.status == .ready, let presenter = view.window?.rootViewController?.topPresented else { return }
+            let range = view.selectedRange
+            let selected = (view.text as NSString).substring(with: range)
+            let isAddress = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
+            let alert = UIAlertController(title: "Insert Link", message: nil, preferredStyle: .alert)
+            alert.addTextField { $0.placeholder = "Text"; $0.text = isAddress ? "" : selected; $0.autocapitalizationType = .none }
+            alert.addTextField { $0.placeholder = "Address"; $0.text = isAddress ? selected : ""; $0.keyboardType = .URL; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Insert", style: .default) { [weak view] _ in
+                guard let view, NSMaxRange(range) <= (view.text as NSString).length,
+                      let address = Formatting.linkAddress(alert.textFields?[1].text ?? "") else { return }
+                view.apply(Formatting.link(text: alert.textFields?[0].text ?? "", address: address, replacing: range), selection: nil)
+            })
+            presenter.present(alert, animated: true)
+        }
+
+        // MARK: Taps
+
+        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, or a link.
+        enum TapTarget { case checkbox(lineStart: Int), link(URL) }
+
+        private func tapTarget(at point: CGPoint) -> TapTarget? {
+            guard let view, !modelIsStale else { return nil }
+            if let lineStart = checkboxLineStart(at: point, in: view) { return .checkbox(lineStart: lineStart) }
+            return linkURL(at: point, in: view).map { .link($0) }
+        }
+
+        private func tapped(_ target: TapTarget) {
+            switch target {
+            case .checkbox(let lineStart): formatting.toggleChecked(atLineStart: lineStart)
+            case .link(let url):
+                if url.scheme == "noahos-link" { openLink(url) } else { UIApplication.shared.open(url) }
+            }
+        }
+
+        /// The start of the task line whose checkbox is under the point.
+        private func checkboxLineStart(at point: CGPoint, in view: NoteUITextView) -> Int? {
+            guard let content = view.textLayoutManager?.textContentManager as? NSTextContentStorage,
+                  let fragment = view.previewFragment(at: point), let box = fragment.checkboxRect else { return nil }
+            let frame = fragment.layoutFragmentFrame, p = view.textContainerPoint(point)
+            guard box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -12, dy: -12).contains(p) else { return nil }
+            return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        }
+
+        /// The link under the point: on the characters of the link itself, not in the room after the end of its line.
+        private func linkURL(at point: CGPoint, in view: NoteUITextView) -> URL? {
+            guard let layout = view.textLayoutManager, let content = layout.textContentManager as? NSTextContentStorage else { return nil }
+            let p = view.textContainerPoint(point)
+            guard let fragment = layout.textLayoutFragment(for: p) else { return nil }
+            let frame = fragment.layoutFragmentFrame
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            for line in fragment.textLineFragments {
+                let bounds = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
+                guard p.y >= bounds.minY, p.y <= bounds.maxY, p.x >= bounds.minX - 4, p.x <= bounds.maxX + 4 else { continue }
+                let index = start + line.characterIndex(for: CGPoint(x: p.x - bounds.minX, y: p.y - bounds.minY))
+                guard index >= 0, index < view.textStorage.length else { return nil }
+                return view.textStorage.attribute(.link, at: index, effectiveRange: nil) as? URL
+            }
+            return nil
+        }
+    }
+}
+
+/// The note's text view as the formatting controls see it, and what it adds to a text view: the title above its text, the text's
+/// width told to whoever fits tables to it, a bar above the keyboard, and taps that are for a checkbox or a link.
+final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegate {
+    var onColumnWidthChange: ((CGFloat) -> Void)?
+    var onIndent: ((Formatting.IndentDirection) -> Void)?
+    /// What a tap at a point is for, if not for the caret; and the tap. (Optional, and the others lazy: `UITextView(usingTextLayoutManager:)`
+    /// does not run this class's own initializers, so a property has no default value but nil, zero and false.)
+    var targetAt: ((CGPoint) -> NoteTextView.Coordinator.TapTarget?)?
+    var onTap: ((NoteTextView.Coordinator.TapTarget) -> Void)?
+    private var columnWidth: CGFloat = 0
+    /// The room above the text, once the title and its spacing are over.
+    private static let textTop: CGFloat = 8
+    /// Whether an edit of the formatting controls is being made, which is not the person's typing.
+    private(set) var isApplying = false
+
+    lazy var formatBar = FormatBar()
+
+    /// Lazy, because `UITextView(usingTextLayoutManager:)` does not run this class's own initializers.
+    lazy var noteTitleLabel: UILabel = {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textColor = Palette.label
+        label.accessibilityTraits = .header
+        addSubview(label)
+        return label
+    }()
+
+    private lazy var tap: UITapGestureRecognizer = {
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        recognizer.delegate = self
+        addGestureRecognizer(recognizer)
+        return recognizer
+    }()
+
+    /// Plain text with Markdown in it: nothing is rewritten as it is typed (quotes, dashes), and the bar is above the keyboard.
+    func configureForMarkdown() {
+        smartQuotesType = .no
+        smartDashesType = .no
+        smartInsertDeleteType = .no
+        inputAccessoryView = formatBar
+        _ = tap
+    }
+
+    var isComposing: Bool { markedTextRange != nil }
+    var content: String { text }
+    var selection: NSRange {
+        get { selectedRange }
+        set { selectedRange = newValue }
+    }
+
+    /// Replaces the characters of the edit as one undoable change (through the text input, which the system's undo watches).
+    func apply(_ edit: TextEdit, selection: NSRange?) {
+        guard let start = position(from: beginningOfDocument, offset: edit.range.location),
+              let end = position(from: start, offset: edit.range.length), let range = textRange(from: start, to: end) else { return }
+        isApplying = true
+        replace(range, withText: edit.replacement)
+        isApplying = false
+        selectedRange = selection ?? edit.selection
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let left = textContainerInset.left + textContainer.lineFragmentPadding
+        let width = (bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding).rounded(.down)
+        if width > 0 {
+            let height = noteTitleLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+            noteTitleLabel.frame = CGRect(x: left, y: NoteTitleSpacing.top, width: width, height: height)
+            let top = NoteTitleSpacing.top + height + NoteTitleSpacing.bottom + Self.textTop
+            if textContainerInset.top != top { textContainerInset.top = top }
+        }
+        if width > 0, width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
+    }
+
+    // MARK: Keys
+
+    override var keyCommands: [UIKeyCommand]? {
+        let deeper = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(indentDeeper))
+        let shallower = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(indentShallower))
+        for command in [deeper, shallower] { command.wantsPriorityOverSystemBehavior = true }
+        return (super.keyCommands ?? []) + [deeper, shallower]
+    }
+
+    @objc private func indentDeeper() { onIndent?(.deeper) }
+    @objc private func indentShallower() { onIndent?(.shallower) }
+
+    // MARK: Taps
+
+    /// The text's own single tap would put the caret under a checkbox or a link: where the tap is for one of them, it is not begun.
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        let isTarget = targetAt?(recognizer.location(in: self)) != nil
+        if recognizer === tap { return isTarget }
+        if let other = recognizer as? UITapGestureRecognizer, other.numberOfTapsRequired == 1, isTarget { return false }
+        return super.gestureRecognizerShouldBegin(recognizer)
+    }
+
+    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+        if let target = targetAt?(recognizer.location(in: self)) { onTap?(target) }
+    }
+
+    /// The point in the text container's own coordinates, which the text layout's are in.
+    func textContainerPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
+    }
+
+    func previewFragment(at point: CGPoint) -> PreviewFragment? {
+        textLayoutManager?.textLayoutFragment(for: textContainerPoint(point)) as? PreviewFragment
+    }
+}
+
+private extension UIViewController {
+    /// The view controller in front, which is where an alert is put.
+    var topPresented: UIViewController { presentedViewController?.topPresented ?? self }
+}

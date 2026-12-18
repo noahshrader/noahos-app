@@ -1,0 +1,85 @@
+import SwiftUI
+import UIKit
+
+/// One note, edited: styled as the Mac shows it, saved as it is typed, and kept safe the way the Mac keeps it (`NoteFileSession`: nothing
+/// is overwritten that the person has not seen, and edits that cannot go in the note go to a copy beside it). Opening a note that is only
+/// in iCloud downloads it first and says so. When the note changes on disk (another device, or iCloud) and has no unsaved edits it is read
+/// again; with unsaved edits it is left, and the person is told.
+struct NoteEditorScreen: View {
+    @Environment(PhoneVault.self) private var vault
+    @Environment(\.scenePhase) private var scenePhase
+    let note: NoteRecord
+    @State private var session: NoteFileSession?
+    @State private var formatting = FormattingSession()
+    @State private var downloading = false
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let failure {
+                ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.icloud", description: Text(failure))
+            } else if let session, session.status != .loading {
+                if session.status == .failed {
+                    ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.triangle", description: Text("The file could not be read."))
+                } else {
+                    NoteTextView(title: note.title, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder)) { vault.follow($0, from: note) }
+                        .ignoresSafeArea(.container)   // the text scrolls under the bars and the home indicator, as in Apple Notes
+                        .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
+                        .noteSessionAlerts(session)
+                }
+            } else {
+                ProgressView(downloading ? "Downloading from iCloud…" : "Opening…")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await open() }
+        .task(id: Version(note)) { await session?.diskMayHaveChanged() }   // the index saw the file change
+        .onChange(of: scenePhase) { _, phase in if phase != .active { saveNow() } }
+        .onDisappear { session?.close() }
+    }
+
+    /// Why the note cannot be typed in, or that it changed under the person's edits.
+    @ViewBuilder private func status(of session: NoteFileSession) -> some View {
+        if case .readOnly(let why) = session.status {
+            Label(why, systemImage: "lock").font(.footnote).foregroundStyle(.secondary).padding(8)
+        } else if session.changedOnDisk {
+            Label("This note changed on disk. Saving will ask which version to keep.", systemImage: "exclamationmark.triangle")
+                .font(.footnote).foregroundStyle(.secondary).padding(8)
+        }
+    }
+
+    /// What identifies the note's bytes: a different one means the note may have been changed by something else.
+    private struct Version: Hashable {
+        let id: String, modified: Date, byteCount: Int, isAway: Bool
+        init(_ note: NoteRecord) { id = note.id; modified = note.modified; byteCount = note.byteCount; isAway = note.contentSkipped }
+    }
+
+    private func open() async {
+        guard let root = vault.url else { return }
+        let file = root.appendingPathComponent(note.id)
+        do {
+            if ICloudFile.availability(of: file) != .local {
+                downloading = true
+                try await ICloudFile.download(file)
+                vault.rescan()      // it is on the device now: the list stops marking it
+            }
+            let opened = NoteFileSession(url: file, permissionMessage:
+                "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
+            session = opened
+            opened.load()
+        } catch is CancellationError {
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    /// The app is leaving the front: what was typed is saved before it can be suspended.
+    private func saveNow() {
+        guard let session else { return }
+        let task = UIApplication.shared.beginBackgroundTask()
+        Task {
+            await session.save()
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+}

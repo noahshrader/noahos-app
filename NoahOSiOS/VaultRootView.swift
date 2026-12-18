@@ -22,6 +22,9 @@ struct VaultRootView: View {
             }
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { vault.choose($0) }
+        .alert("NoahOS", isPresented: Binding(get: { vault.notice != nil }, set: { if !$0 { vault.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(vault.notice ?? "") }
     }
 }
 
