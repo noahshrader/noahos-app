@@ -25,6 +25,16 @@ import Foundation
         #expect(ICloudFile.availability(of: vault.root.appendingPathComponent("Nowhere.md")) == nil)
     }
 
+    @Test func aPictureThatIsOnlyAStubIsFoundAndNotDownloaded() {
+        let vault = ScratchVault()
+        vault.write("Note.md", "![[away.png]]")
+        vault.write("Attachments/.away.png.icloud", "stub")
+        let index = VaultIndexer.build(root: vault.root)
+        let ref = EmbedFinder.find(in: "![[away.png]]").first!
+        #expect(EmbedResolver.locate(ref, noteFolder: "", index: index) == .found("Attachments/away.png"))
+        #expect(ICloudFile.availability(of: vault.root.appendingPathComponent("Attachments/away.png")) == .notDownloaded)
+    }
+
     @Test func aDownloadOfALocalFileReturnsAtOnce() async throws {
         let vault = ScratchVault()
         try await ICloudFile.download(vault.write("Here.md"), timeout: 1)

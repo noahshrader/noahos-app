@@ -19,10 +19,8 @@ final class PreviewDecoration: NSObject {
         case bullet, task(checked: Bool), quote(depth: Int), rule, codeBlock(CodeBlockShape)
         /// A heading with something under it, which a chevron in the margin folds away. `key` is `FoldableHeading.key`.
         case heading(level: Int, key: String, isFolded: Bool)
-        #if os(macOS)
         /// A line that is only an embedded file: the file is drawn in the room the line leaves above its text.
         case embed(EmbedLook, isSelected: Bool)
-        #endif
         /// The first line of a Markdown table: the table is drawn in the room the line leaves, and the lines under it are hidden.
         case table(TableLook, isSelected: Bool)
         /// The first line of the note's frontmatter, when it is shown as properties: they are drawn in the room the line leaves, and the
@@ -113,7 +111,6 @@ final class PreviewFragment: NSTextLayoutFragment {
         return CGRect(x: leftEdge + container.padding + d.indent, y: markerMidY - side / 2, width: side, height: side)
     }
 
-    #if os(macOS)
     /// The embedded file this fragment shows, if it is one.
     var embedLook: EmbedLook? {
         guard let d = decoration, case .embed(let look, _) = d.kind else { return nil }
@@ -124,7 +121,6 @@ final class PreviewFragment: NSTextLayoutFragment {
     var embedRect: CGRect? {
         embedLook.map { CGRect(origin: objectOrigin, size: $0.size) }
     }
-    #endif
 
     /// Where a picture, card or table is drawn, relative to the fragment: at the top of it, where the text starts.
     private var objectOrigin: CGPoint { CGPoint(x: leftEdge + container.padding, y: 0) }
@@ -153,9 +149,7 @@ final class PreviewFragment: NSTextLayoutFragment {
 
     /// What this fragment shows in the room above its text: a picture, a card, a table or the properties.
     var objectRect: CGRect? {
-        #if os(macOS)
         if let rect = embedRect { return rect }
-        #endif
         return tableRect ?? propertiesRect
     }
 
@@ -226,10 +220,8 @@ final class PreviewFragment: NSTextLayoutFragment {
             if let rect = checkboxRect, let image = decoration.typography.checkboxImage(checked: checked) {
                 image.draw(centeredIn: rect.offsetBy(dx: point.x, dy: point.y))   // the symbol's own proportions, centred in the hit area
             }
-        #if os(macOS)
         case .embed(let look, let isSelected):
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
-        #endif
         case .table(let look, let isSelected):
             if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .properties(let look):

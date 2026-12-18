@@ -90,7 +90,9 @@ private struct NoteRow: View {
                 .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let picture = store.index.thumbnailAttachment(for: note.id) { NoteThumbnail(attachment: picture) }
+            if let root = store.vaultURL, let picture = store.index.thumbnailAttachment(for: note.id) {
+                NoteThumbnail(url: root.appendingPathComponent(picture))
+            }
         }
         .frame(height: NoteThumbnail.side)
     }

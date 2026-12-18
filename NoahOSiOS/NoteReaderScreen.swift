@@ -16,12 +16,11 @@ struct NoteReaderScreen: View {
             case .loading:
                 ProgressView(downloading ? "Downloading from iCloud…" : "Opening…")
             case .text(let text):
-                ReaderTextView(text: text) { vault.follow($0, from: note) }
+                ReaderTextView(title: note.title, text: text, embeds: vault.embedSource(forNoteIn: note.folder)) { vault.follow($0, from: note) }
             case .failed(let message):
                 ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.icloud", description: Text(message))
             }
         }
-        .navigationTitle(note.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: Version(note)) { await load() }
     }

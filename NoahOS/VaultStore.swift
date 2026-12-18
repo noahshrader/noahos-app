@@ -218,10 +218,8 @@ import Observation
             noteID: id, url: root.appendingPathComponent(id), heading: heading, focus: focus, properties: properties,
             folds: state.foldedHeadings(in: id),
             foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
-            embeds: EmbedSource(root: root, locate: { [weak self] ref in
-                guard let index = self?.index, EmbedFinder.isAttachment(ref.raw, vaultExtensions: index.attachmentExtensions) else { return nil }
-                return EmbedResolver.resolve(ref, noteFolder: folder, index: index)
-            }, filesAdded: { [weak self] in self?.reload() }),
+            embeds: EmbedSource(root: root, locate: { [weak self] ref in self.flatMap { EmbedResolver.locate(ref, noteFolder: folder, index: $0.index) } },
+                                filesAdded: { [weak self] in self?.reload() }),
             notify: { [weak self] message in self?.addNotice(message) },
             followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
         editor.load()

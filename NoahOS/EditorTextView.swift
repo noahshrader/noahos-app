@@ -503,6 +503,7 @@ struct EditorTextView: NSViewRepresentable {
         /// (A note that is being opened is styled when it is shown.)
         func useEmbeds(of editor: NoteEditor, in tv: NSTextView) {
             styler.embeds = editor.embeds
+            styler.displayScale = NSScreen.main?.backingScaleFactor ?? 2
             styler.redraw = { [weak tv] in tv?.needsDisplay = true }
             let id = ObjectIdentifier(editor)
             defer { embedsEditor = id; embedsVersion = editor.embedsVersion }

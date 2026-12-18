@@ -1,8 +1,7 @@
 import SwiftUI
-import ImageIO
 
 /// Decodes small previews of a note's picture off the main thread and keeps the recent ones. A picture that is an iCloud
-/// placeholder is not read (that would download it): its note simply has no thumbnail until the file is on this Mac.
+/// placeholder is not read (that would download it): its note simply has no thumbnail until the file is on this device.
 actor ThumbnailLoader {
     static let shared = ThumbnailLoader()
 
@@ -15,20 +14,9 @@ actor ThumbnailLoader {
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
         let key = "\(url.path)|\(modified)|\(pixels)" as NSString
         if let hit = cache.object(forKey: key) { return hit.image }
-        guard let image = Self.decode(url, pixels: pixels) else { return nil }
+        guard let image = PictureDecoder.decode(url, pixels: pixels) else { return nil }
         cache.setObject(Box(image), forKey: key)
         return image
-    }
-
-    /// The picture at `url`, no more than `pixels` along its longer side.
-    nonisolated static func decode(_ url: URL, pixels: Int) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,       // not the (often tiny or missing) embedded preview
-            kCGImageSourceCreateThumbnailWithTransform: true,         // honour the camera's rotation
-            kCGImageSourceThumbnailMaxPixelSize: pixels,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 
@@ -36,15 +24,14 @@ actor ThumbnailLoader {
 struct NoteThumbnail: View {
     static let side: CGFloat = 44
 
-    @Environment(VaultStore.self) private var store
-    let attachment: String           // vault-relative path of the picture
+    let url: URL                     // the picture's file
     @State private var state = LoadState.loading
 
     private enum LoadState { case loading, loaded(CGImage), failed }
 
     var body: some View {
         picture
-            .task(id: attachment) { await load() }     // outside the states, so a picture that failed is tried again when the note's picture changes
+            .task(id: url) { await load() }     // outside the states, so a picture that failed is tried again when the note's picture changes
     }
 
     @ViewBuilder private var picture: some View {
@@ -67,8 +54,6 @@ struct NoteThumbnail: View {
     }
 
     private func load() async {
-        guard let root = store.vaultURL else { state = .failed; return }
-        let url = root.appendingPathComponent(attachment)
         if let image = await ThumbnailLoader.shared.thumbnail(at: url, pixels: Int(Self.side) * 4) { state = .loaded(image) } else { state = .failed }
     }
 }

@@ -42,6 +42,14 @@ import Observation
         }
     }
 
+    /// Where the embedded files of a note in `folder` are: found in the vault's index, read from where the vault is.
+    func embedSource(forNoteIn folder: String) -> EmbedSource? {
+        guard let root = url else { return nil }
+        return EmbedSource(root: root) { [weak self] ref in
+            self.flatMap { EmbedResolver.locate(ref, noteFolder: folder, index: $0.index) }
+        }
+    }
+
     /// The sidebar's folders, in the order the vault's settings give them.
     var folderTree: [FolderNode] { state.ordered(index.folders) }
 
@@ -114,6 +122,7 @@ import Observation
             guard !Task.isCancelled, url == root else { return }
             index = result
             if let loaded { state = loaded }
+            if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
             isScanning = false
             if let selected = noteSelection, result.notesByID[selected] == nil { noteSelection = nil }   // it was deleted or moved
             refreshList()

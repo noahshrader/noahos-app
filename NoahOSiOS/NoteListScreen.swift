@@ -41,16 +41,23 @@ struct NoteListScreen: View {
 }
 
 private struct NoteRow: View {
+    @Environment(PhoneVault.self) private var vault
     let note: NoteRecord
     let detail: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(note.title).font(.headline).lineLimit(1)
-                if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(note.title).font(.headline).lineLimit(1)
+                    if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
+                }
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
             }
-            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let root = vault.url, let picture = vault.index.thumbnailAttachment(for: note.id) {
+                NoteThumbnail(url: root.appendingPathComponent(picture))
+            }
         }
     }
 }

@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import UniformTypeIdentifiers
 
 /// Where a note's embedded files are.
@@ -7,7 +11,7 @@ struct EmbedSource {
     /// What an embed names, or `nil` if it is no file (`![[Another Note]]` is a note).
     let locate: @MainActor (EmbedRef) -> EmbedResolution?
     /// Files were added to the vault: it is looked at again.
-    let filesAdded: @MainActor () -> Void
+    var filesAdded: @MainActor () -> Void = {}
 }
 
 /// How a file embedded in a note looks in it: the picture itself, or, for a file that is not a picture (or that cannot be shown),
@@ -25,9 +29,9 @@ final class EmbedLook {
     private let typography: Typography
     /// The picture, once it is decoded.
     private var image: CGImage?
-    private lazy var icon: NSImage = {
-        if let url { return NSWorkspace.shared.icon(forFile: url.path) }
-        return NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage()
+    private lazy var icon: PlatformImage = {
+        if let url { return PlatformImage.icon(forFile: url) }
+        return PlatformImage.symbol("exclamationmark.triangle", pointSize: typography.embedCardHeight / 2, colors: [Palette.secondaryLabel], description: "Not shown") ?? PlatformImage()
     }()
 
     private static let corner: CGFloat = 6
@@ -38,9 +42,9 @@ final class EmbedLook {
         self.url = url; self.name = name; self.content = content; self.size = size; self.typography = typography
     }
 
-    /// The look of the file `resolution` names, in a column `width` wide. `redraw` is called when a picture arrives.
+    /// The look of the file `resolution` names, in a column `width` wide, on a display of `displayScale` pixels to the point. `redraw` is called when a picture arrives.
     @MainActor static func make(_ resolution: EmbedResolution, name: String, root: URL, askedWidth: Int?, columnWidth width: CGFloat,
-                                typography: Typography, redraw: @escaping () -> Void) -> EmbedLook {
+                                displayScale: CGFloat, typography: Typography, redraw: @escaping () -> Void) -> EmbedLook {
         let card = CGSize(width: min(width, 360), height: typography.embedCardHeight)
         func notice(_ text: String, url: URL? = nil) -> EmbedLook { EmbedLook(url: url, name: name, content: .notice(text), size: card, typography: typography) }
         switch resolution {
@@ -48,7 +52,11 @@ final class EmbedLook {
         case .ambiguous: return notice("More than one file has this name")
         case .found(let path):
             let url = root.appendingPathComponent(path), shown = (path as NSString).lastPathComponent
-            if ICloudFile.isDataless(url) { return notice("Not downloaded from iCloud yet", url: url) }
+            switch ICloudFile.availability(of: url) {
+            case .local: break
+            case nil: return notice("Not found in the vault")         // it was there when the vault was read
+            case .notDownloaded, .downloading: return notice("Not downloaded from iCloud yet", url: url)
+            }
             guard EmbedFinder.isImage(path) else {
                 let kind = UTType(filenameExtension: url.pathExtension)?.localizedDescription ?? "File"
                 let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
@@ -59,8 +67,7 @@ final class EmbedLook {
             var h = w * pixels.height / pixels.width
             if h > typography.embedMaxHeight { h = typography.embedMaxHeight; w = h * pixels.width / pixels.height }
             let look = EmbedLook(url: url, name: shown, content: .picture, size: CGSize(width: w.rounded(), height: h.rounded()), typography: typography)
-            let scale = NSScreen.main?.backingScaleFactor ?? 2
-            look.image = EmbedPictures.shared.picture(at: url, pixels: Int(max(w, h) * scale)) { [weak look] image in
+            look.image = EmbedPictures.shared.picture(at: url, pixels: Int(max(w, h) * displayScale)) { [weak look] image in
                 guard let look, let image else { return }
                 look.image = image
                 redraw()
@@ -72,40 +79,40 @@ final class EmbedLook {
     /// Draws the look with its top left at `origin`, in a flipped graphics context; selected, with a ring round it.
     func draw(at origin: CGPoint, isSelected: Bool) {
         let rect = CGRect(origin: origin, size: size)
-        let shape = NSBezierPath(roundedRect: rect, xRadius: Self.corner, yRadius: Self.corner)
+        let shape = PlatformPath.rounded(rect, radius: Self.corner)
         switch content {
         case .picture:
             if let image {
-                NSGraphicsContext.saveGraphicsState()
-                shape.addClip()
-                NSImage(cgImage: image, size: size).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
-                NSGraphicsContext.restoreGraphicsState()
+                preservingGraphicsState {
+                    shape.addClip()
+                    PlatformImage.picture(image, size: size).draw(filling: rect, smooth: true)
+                }
             } else {
-                NSColor.quaternaryLabelColor.setFill()
+                Palette.quaternaryLabel.setFill()
                 shape.fill()
             }
         case .file(let detail): drawCard(shape, in: rect, title: name, detail: detail)
         case .notice(let text): drawCard(shape, in: rect, title: name, detail: text)
         }
         let width: CGFloat = isSelected ? 3 : 0.5
-        (isSelected ? NSColor.controlAccentColor : NSColor.separatorColor).setStroke()
-        let outline = NSBezierPath(roundedRect: rect.insetBy(dx: width / 2, dy: width / 2), xRadius: Self.corner, yRadius: Self.corner)
+        (isSelected ? Palette.accent : Palette.separator).setStroke()
+        let outline = PlatformPath.rounded(rect.insetBy(dx: width / 2, dy: width / 2), radius: Self.corner)
         outline.lineWidth = width
         outline.stroke()
     }
 
-    private func drawCard(_ shape: NSBezierPath, in rect: CGRect, title: String, detail: String) {
-        NSColor.labelColor.withAlphaComponent(0.04).setFill()
+    private func drawCard(_ shape: PlatformPath, in rect: CGRect, title: String, detail: String) {
+        Palette.label.withAlphaComponent(0.04).setFill()
         shape.fill()
         let pad = Self.cardPadding, inset = Self.cardInset, side = rect.height - 2 * inset
-        icon.draw(in: CGRect(x: rect.minX + pad, y: rect.minY + inset, width: side, height: side), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        icon.draw(filling: CGRect(x: rect.minX + pad, y: rect.minY + inset, width: side, height: side))
         let left = rect.minX + pad + side + pad, room = rect.maxX - left - pad
         let main = NSMutableParagraphStyle(); main.lineBreakMode = .byTruncatingMiddle
-        let titleText = NSAttributedString(string: title, attributes: [.font: typography.platformFont(.listTitle), .foregroundColor: NSColor.labelColor, .paragraphStyle: main])
-        let detailText = NSAttributedString(string: detail, attributes: [.font: typography.platformFont(.listDetail), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: main])
+        let titleText = NSAttributedString(string: title, attributes: [.font: typography.platformFont(.listTitle), .foregroundColor: Palette.label, .paragraphStyle: main])
+        let detailText = NSAttributedString(string: detail, attributes: [.font: typography.platformFont(.listDetail), .foregroundColor: Palette.secondaryLabel, .paragraphStyle: main])
         let titleHeight = titleText.size().height, detailHeight = detailText.size().height
         let top = rect.midY - (titleHeight + Self.cardLineGap + detailHeight) / 2
-        titleText.draw(with: CGRect(x: left, y: top, width: room, height: titleHeight), options: [.usesLineFragmentOrigin])
-        detailText.draw(with: CGRect(x: left, y: top + titleHeight + Self.cardLineGap, width: room, height: detailHeight), options: [.usesLineFragmentOrigin])
+        titleText.draw(with: CGRect(x: left, y: top, width: room, height: titleHeight), options: [.usesLineFragmentOrigin], context: nil)
+        detailText.draw(with: CGRect(x: left, y: top + titleHeight + Self.cardLineGap, width: room, height: detailHeight), options: [.usesLineFragmentOrigin], context: nil)
     }
 }

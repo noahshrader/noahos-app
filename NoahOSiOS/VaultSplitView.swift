@@ -4,10 +4,11 @@ import SwiftUI
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
     let choosesFolder: () -> Void
+    @State private var column = NavigationSplitViewColumn.sidebar
 
     var body: some View {
-        NavigationSplitView {
-            FolderSidebar(choosesFolder: choosesFolder)
+        NavigationSplitView(preferredCompactColumn: $column) {
+            FolderSidebar(choosesFolder: choosesFolder, open: { column = .content })
         } content: {
             NoteListScreen()
         } detail: {
@@ -20,49 +21,32 @@ struct VaultSplitView: View {
     }
 }
 
-/// All Notes, the vault's folders in the order the vault keeps them, and the tags.
+/// The vault's folders in the order the vault keeps them, and the tags. (There is no list of every note, as on the Mac.)
 private struct FolderSidebar: View {
     @Environment(PhoneVault.self) private var vault
     let choosesFolder: () -> Void
+    /// Shows the notes of what was chosen.
+    let open: () -> Void
 
     var body: some View {
-        @Bindable var vault = vault
-        List(selection: $vault.sidebarSelection) {
-            Label("All Notes", systemImage: "tray.full").tag(SidebarItem.allNotes)
-            if !vault.folderTree.isEmpty {
-                Section("Folders") {
-                    OutlineGroup(vault.folderTree, children: \.children) { folder in
-                        Label(folder.name, systemImage: "folder").badge(folder.ownCount).tag(SidebarItem.folder(folder.id))
+        SidebarList(folders: vault.folderTree, tags: vault.index.tags,
+                    open: { vault.sidebarSelection = $0; open() }, refresh: { vault.rescan() })
+            .ignoresSafeArea()
+            .navigationTitle("NoahOS")
+            .task(id: vault.index.notes.count) {
+                // a vault with no folders has no sidebar worth showing: go straight to its notes
+                if vault.folderTree.isEmpty, vault.sidebarSelection == .allNotes { open() }
+            }
+            .overlay(alignment: .bottom) {
+                if let message = vault.errorMessage { Text(message).foregroundStyle(.red).padding() }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Vault", systemImage: "ellipsis.circle") {
+                        Button("Choose Another Folder…", systemImage: "folder", action: choosesFolder)
+                        Button("Reload", systemImage: "arrow.clockwise") { vault.rescan() }
                     }
                 }
             }
-            if !vault.index.tags.isEmpty {
-                Section("Tags") {
-                    ForEach(vault.index.tags, id: \.name) { tag in
-                        Label(tag.name, systemImage: "number").badge(tag.count).tag(SidebarItem.tag(tag.name))
-                    }
-                }
-            }
-            if let message = vault.errorMessage { Text(message).foregroundStyle(.red) }
-            Section { } footer: { Text(summary) }
-        }
-        .navigationTitle("NoahOS")
-        .refreshable { vault.rescan() }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("Vault", systemImage: "ellipsis.circle") {
-                    Button("Choose Another Folder…", systemImage: "folder", action: choosesFolder)
-                    Button("Reload", systemImage: "arrow.clockwise") { vault.rescan() }
-                }
-            }
-        }
-    }
-
-    private var summary: String {
-        let index = vault.index
-        var parts = ["\(index.notes.count) notes"]
-        if index.skippedContentCount > 0 { parts.append("\(index.skippedContentCount) not downloaded") }
-        parts.append(vault.isScanning ? "scanning…" : String(format: "scanned in %.1f s", index.indexSeconds))
-        return parts.joined(separator: " · ")
     }
 }

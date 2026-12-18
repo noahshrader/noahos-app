@@ -1,7 +1,7 @@
-import AppKit
+import Foundation
 import ImageIO
 
-/// The pictures embedded in a note, for the editor to draw: how big each is, which a line needs before it is laid out, and its
+/// The pictures embedded in a note, for the editor or reader to draw: how big each is, which a line needs before it is laid out, and its
 /// pixels, decoded off the main thread and kept while there is room. A picture that is still an iCloud placeholder is never read,
 /// since that would download it.
 @MainActor final class EmbedPictures {
@@ -22,12 +22,7 @@ import ImageIO
     func pixelSize(of url: URL) -> CGSize? {
         let key = stamp(url)
         if let known = sizes[key] { return known }
-        guard !ICloudFile.isDataless(url), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Double, let height = properties[kCGImagePropertyPixelHeight] as? Double,
-              width > 0, height > 0 else { return nil }
-        let turned = ((properties[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5   // the orientations that put the sides the other way round
-        let size = turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        guard !ICloudFile.isDataless(url), let size = PictureDecoder.pixelSize(of: url) else { return nil }
         sizes[key] = size
         return size
     }
@@ -43,7 +38,7 @@ import ImageIO
         waiting[key, default: []].append(then)
         guard !alreadyLoading else { return nil }
         Task {
-            let image = await Task.detached(priority: .userInitiated) { ThumbnailLoader.decode(url, pixels: pixels) }.value
+            let image = await Task.detached(priority: .userInitiated) { PictureDecoder.decode(url, pixels: pixels) }.value
             if let image { cache.setObject(Box(image), forKey: key as NSString, cost: image.bytesPerRow * image.height) }
             for done in waiting.removeValue(forKey: key) ?? [] { done(image) }
         }

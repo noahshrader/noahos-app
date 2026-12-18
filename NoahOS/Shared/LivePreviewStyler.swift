@@ -39,12 +39,12 @@ import UIKit
     /// The property whose value is being edited: its value is not drawn, the text view over it shows it.
     private(set) var activeProperty: Int?
 
-    #if os(macOS)
     /// Where the note's embedded files are. Without them (and `columnWidth`), an embed is shown as written. `redraw` is called when a
-    /// picture has been decoded. Pictures are drawn by the Mac editor only for now.
+    /// picture has been decoded.
     var embeds: EmbedSource?
     var redraw: (() -> Void)?
-    #endif
+    /// Pixels to the point of the display the note is on: how fine a picture is decoded.
+    var displayScale: CGFloat = 2
 
     init(typography: Typography = Typography()) { self.typography = typography; body = typography.platformFont(.body); inlineCode = InlineCodeLook(typography) }
 
@@ -189,9 +189,7 @@ import UIKit
     private func objectLines(of model: LivePreviewModel) -> Set<Int> {
         guard columnWidth > 0 else { return [] }
         var lines = Set(model.tables.flatMap { Array($0.lines) })
-        #if os(macOS)
         if let embeds { lines.formUnion(model.lines.indices.filter { i in model.lines[i].soleEmbed.map { embeds.locate($0.ref) != nil } ?? false }) }
-        #endif
         return lines
     }
 
@@ -275,12 +273,10 @@ import UIKit
             return
         }
 
-        #if os(macOS)
         if model.objectLines.contains(index), let sole = line.soleEmbed {
             styleEmbed(sole, whole: whole, selected: sole.inline.isTouched(by: selection), in: storage)
             return
         }
-        #endif
 
         storage.setAttributes([.font: body, .foregroundColor: Palette.label], range: whole)
         let paragraph = NSMutableParagraphStyle()
@@ -422,7 +418,6 @@ import UIKit
         }
     }
 
-    #if os(macOS)
     // MARK: Embedded files
 
     /// A line that is only an embedded file is the file, as an object: the line is as tall as the file's picture, which is drawn
@@ -431,10 +426,9 @@ import UIKit
     private func styleEmbed(_ sole: (ref: EmbedRef, width: Int?, inline: PreviewInline), whole: NSRange, selected: Bool, in storage: NSTextStorage) {
         guard let embeds, let resolution = embeds.locate(sole.ref) else { return }
         let look = EmbedLook.make(resolution, name: sole.ref.raw, root: embeds.root, askedWidth: sole.width, columnWidth: columnWidth,
-                                  typography: typography) { [weak self] in self?.redraw?() }
+                                  displayScale: displayScale, typography: typography) { [weak self] in self?.redraw?() }
         collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.embed(look, isSelected: selected), typography: typography), in: storage)
     }
-    #endif
 
     /// A table is drawn from its first line, which is as tall as the table; the lines under it have no height and show nothing. The
     /// table is selected, with a ring round it, while the caret or a selection is in it.

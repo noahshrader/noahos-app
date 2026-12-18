@@ -116,7 +116,7 @@ nonisolated enum PathKey {
 
 nonisolated enum VaultIndexer {
     /// Whether a change at this path (its components below the vault root) concerns the index: nothing inside a dot-folder
-    /// (`.obsidian`, `.git`, `.trash`, `.noahos`), no dot-file (`.DS_Store`), except an iCloud stub, which stands for a note.
+    /// (`.obsidian`, `.git`, `.trash`, `.noahos`), no dot-file (`.DS_Store`), except an iCloud stub, which stands for the file it replaces.
     /// The scan below applies the same rule name by name.
     static func isListed(_ components: [String]) -> Bool {
         guard let last = components.last else { return true }
@@ -147,9 +147,9 @@ nonisolated enum VaultIndexer {
             if isCancelled() { return index }
             var rel = found
             var name = (rel as NSString).lastPathComponent
-            // A note that is not on this device may be listed as a hidden stub, ".Note.md.icloud": it is still the note "Note.md".
+            // A file that is not on this device may be listed as a hidden stub, ".Note.md.icloud": it is still the file "Note.md".
             var isStub = false
-            if name.hasPrefix("."), let real = ICloudFile.realName(ofStub: name), real.lowercased().hasSuffix(".md") {
+            if name.hasPrefix("."), let real = ICloudFile.realName(ofStub: name), !real.hasPrefix(".") {
                 rel = ((rel as NSString).deletingLastPathComponent as NSString).appendingPathComponent(real)
                 name = real
                 isStub = true

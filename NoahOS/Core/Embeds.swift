@@ -69,6 +69,12 @@ nonisolated enum EmbedFinder {
 }
 
 nonisolated enum EmbedResolver {
+    /// The file an embed in a note of `noteFolder` names, or nil if it is no file (`![[Another Note]]` is a note).
+    static func locate(_ ref: EmbedRef, noteFolder: String, index: VaultIndex) -> EmbedResolution? {
+        guard EmbedFinder.isAttachment(ref.raw, vaultExtensions: index.attachmentExtensions) else { return nil }
+        return resolve(ref, noteFolder: noteFolder, index: index)
+    }
+
     static func resolve(_ ref: EmbedRef, noteFolder: String, index: VaultIndex) -> EmbedResolution {
         let target = ref.raw
         // explicit path: relative to the note, then to the vault root

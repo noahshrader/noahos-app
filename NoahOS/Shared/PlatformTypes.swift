@@ -34,6 +34,11 @@ enum Palette {
     static var accent: PlatformColor { .tintColor }
     static var link: PlatformColor { .link }
     #endif
+    #if canImport(AppKit)
+    static var quaternaryLabel: PlatformColor { .quaternaryLabelColor }
+    #else
+    static var quaternaryLabel: PlatformColor { .quaternaryLabel }
+    #endif
     static var highlight: PlatformColor { PlatformColor.systemYellow.withAlphaComponent(0.35) }
 }
 
@@ -110,6 +115,34 @@ extension PlatformImage {
         #else
         let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: semibold ? .semibold : .regular).applying(UIImage.SymbolConfiguration(paletteColors: colors))
         return UIImage(systemName: name, withConfiguration: config)
+        #endif
+    }
+
+    /// A picture of the pixels `image` holds, shown `size` points big.
+    static func picture(_ image: CGImage, size: CGSize) -> PlatformImage {
+        #if canImport(AppKit)
+        NSImage(cgImage: image, size: size)
+        #else
+        UIImage(cgImage: image)
+        #endif
+    }
+
+    /// The icon the system shows for the file at `url`, or a generic document where the system has none to give.
+    static func icon(forFile url: URL) -> PlatformImage {
+        #if canImport(AppKit)
+        NSWorkspace.shared.icon(forFile: url.path)
+        #else
+        PlatformImage.symbol("doc.fill", pointSize: 32, colors: [Palette.secondaryLabel], description: "File") ?? UIImage()
+        #endif
+    }
+
+    /// Draws the image scaled to fill `rect`, upright in the current (flipped) graphics context; `smooth` for a photograph.
+    func draw(filling rect: CGRect, smooth: Bool = false) {
+        #if canImport(AppKit)
+        draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: smooth ? [.interpolation: NSImageInterpolation.high] : nil)
+        #else
+        if smooth { currentCGContext?.interpolationQuality = .high }
+        draw(in: rect)
         #endif
     }
 
