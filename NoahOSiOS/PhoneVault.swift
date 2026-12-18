@@ -171,8 +171,7 @@ import Observation
             if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
             isScanning = false
             leaveWhatIsGone(from: result)
-            refreshList()
-            if isSearching { searchChanged() }
+            indexChanged()
             checkConflictsIfDue(in: root)
         }
     }
@@ -192,9 +191,14 @@ import Observation
             let shown = index
             index = patched
             if remembersPlace { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
-            refreshList()
-            if isSearching { searchChanged() }
+            indexChanged()
         }
+    }
+
+    /// What is made from the index is made again: the note list, and a search's results.
+    private func indexChanged() {
+        refreshList()
+        if isSearching { searchChanged() }
     }
 
     /// Back out of a folder, tag or note that is not in the vault as `index` has it: it was deleted or moved, here or on another device.

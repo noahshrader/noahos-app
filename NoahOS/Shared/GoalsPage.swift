@@ -39,7 +39,7 @@ struct GoalsPage: View {
 
     /// The room above a section but the first: the room above a heading that the Feed gives its own (a host that sets the sections its own
     /// way gives them theirs).
-    private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(feedSectionLevel)) : 0 }
+    private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
 }
 
 /// The sections of the Goals view, which its tabs lead to and follow as it scrolls.
@@ -242,11 +242,6 @@ private struct SourceDetails: View {
 
 // MARK: Pieces
 
-/// The levels of the Feed's own headings: "Main Themes" and the rest are `####` in a summary note, and what is under one of them (a
-/// framework in "Frameworks and Models") is `#####`. The Goals page sets its sections and its labels at the same two.
-private let feedSectionLevel = 4
-private let feedLabelLevel = 5
-
 /// A section: its heading over what it holds. No room separates a heading from what follows it but its own room below
 /// (`Typography.gap`), which the heading carries, so the body is spaced on its own. A host that sets sections its own way
 /// (`PageSectionStyle`) sets this one: its title, what stands beside it, and its body.
@@ -287,8 +282,8 @@ private struct GoalsHeading: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        Text(title).font(typography.font(.heading(feedSectionLevel))).fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, typography.spaceAfter(heading: feedSectionLevel)).accessibilityAddTraits(.isHeader)
+        Text(title).font(typography.font(.heading(FeedMarkdown.sectionLevel))).fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, typography.spaceAfter(heading: FeedMarkdown.sectionLevel)).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -298,8 +293,8 @@ private struct GoalsSubheading: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        Text(title).font(typography.font(.heading(feedLabelLevel))).fixedSize(horizontal: false, vertical: true)
-            .padding(.top, typography.gap(from: .item, to: .heading(feedLabelLevel))).padding(.bottom, typography.spaceAfter(heading: feedLabelLevel))
+        Text(title).font(typography.font(.heading(FeedMarkdown.labelLevel))).fixedSize(horizontal: false, vertical: true)
+            .padding(.top, typography.gap(from: .item, to: .heading(FeedMarkdown.labelLevel))).padding(.bottom, typography.spaceAfter(heading: FeedMarkdown.labelLevel))
             .accessibilityAddTraits(.isHeader)
     }
 }

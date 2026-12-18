@@ -52,7 +52,10 @@ nonisolated struct CollapsedSections: Equatable, Sendable {
 
     mutating func expand(_ section: ReminderSection) { keys.remove(Self.key(for: section)) }
 
-    // MARK: Notes
+    // MARK: Notes, Goals and the Feed
+
+    /// What a heading is remembered by: the page it is on (a folder's note list, "Goals", a Feed topic) and its name.
+    static func key(page: String, heading: String) -> String { page + "\n" + heading }
 
     /// What a heading of a folder's (or tag's) note list is remembered by: where the list is, and the heading's name.
     static func key(place: SidebarItem?, heading: String) -> String {
@@ -62,13 +65,8 @@ nonisolated struct CollapsedSections: Equatable, Sendable {
         case .folder(let path): name = "folder:" + path
         case .tag(let tag): name = "tag:" + tag
         }
-        return name + "\n" + heading
+        return key(page: name, heading: heading)
     }
-
-    // MARK: Goals and the Feed
-
-    /// What a section of Goals (`page` is "Goals") or of a Feed topic's summary (`page` is the topic) is remembered by.
-    static func key(page: String, heading: String) -> String { page + "\n" + heading }
 
     // MARK: Kept
 

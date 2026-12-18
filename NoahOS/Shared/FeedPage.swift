@@ -31,9 +31,6 @@ struct FeedSummary: View {
     @Environment(\.typography) private var typography
     @Environment(\.pageSectionStyle) private var sectionStyle
 
-    /// The level of a summary's own section headings ("Main Themes" and the rest).
-    private static let sectionLevel = 4
-
     var body: some View {
         let blocks = FeedMarkdown.blocks(Feed.body(of: text ?? ""))
         if blocks.isEmpty {
@@ -66,7 +63,7 @@ struct FeedSummary: View {
     /// The summary as its host sets its sections (`PageSectionStyle`): each under its heading, and what is between them in a flow. A
     /// section brings its own room above it, which is its heading's.
     private func sections(of blocks: [FeedBlock], style: PageSectionStyle) -> some View {
-        let segments = FeedMarkdown.segments(blocks, sectionLevel: Self.sectionLevel)
+        let segments = FeedMarkdown.segments(blocks, sectionLevel: FeedMarkdown.sectionLevel)
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                 switch segment {

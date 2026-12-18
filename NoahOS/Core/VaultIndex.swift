@@ -207,19 +207,19 @@ nonisolated enum VaultIndexer {
                 if FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { continue }   // downloaded since: listed under its own name
             } else if name.hasPrefix(".") { walker.skipDescendants(); continue }   // .obsidian, .git, .trash, .DS_Store
             let url = root.appendingPathComponent(rel)
-            guard let values = try? (isStub ? root.appendingPathComponent(found) : url).resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            let onDisk = isStub ? root.appendingPathComponent(found) : url      // what is there: the file, or its stub
+            guard let values = try? onDisk.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
             let parts = rel.split(separator: "/").map(String.init)
             if url.pathExtension.lowercased() == "md" {
                 let skipped = isStub || ICloudFile.isDataless(url)
                 let modified = values.contentModificationDate ?? .distantPast
                 let byteCount = isStub ? 0 : (values.fileSize ?? 0)   // a stub's own size says nothing about the note
                 var tags: [String] = []
-                let unchanged = previous?.notesByID[rel].flatMap { $0.modified == modified && $0.byteCount == byteCount && $0.contentSkipped == skipped ? $0 : nil }
+                let old = previous?.notesByID[rel].flatMap { $0.modified == modified && $0.byteCount == byteCount ? $0 : nil }   // the note as it was, if the file is the same
                 let hasConflicts: Bool
-                if conflicts == .changedOnly, let unchanged { hasConflicts = unchanged.hasConflictingVersions }
-                else { hasConflicts = hasConflictingVersions(isStub ? root.appendingPathComponent(found) : url) }
-                if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount,
-                   previous?.texts[rel] != nil {          // a note whose first read failed is read again
+                if conflicts == .changedOnly, let old, old.contentSkipped == skipped { hasConflicts = old.hasConflictingVersions }
+                else { hasConflicts = hasConflictingVersions(onDisk) }
+                if let old, !old.contentSkipped, previous?.texts[rel] != nil {          // a note whose first read failed is read again
                     tags = old.tags
                     index.links[rel] = previous?.links[rel]
                     index.imageRefs[rel] = previous?.imageRefs[rel]
