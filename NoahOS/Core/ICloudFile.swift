@@ -9,8 +9,10 @@ nonisolated enum ICloudFile {
         case downloading       // iCloud is fetching them now
     }
 
-    enum DownloadError: Error, Equatable, Sendable {
+    enum DownloadError: LocalizedError, Equatable, Sendable {
         case timedOut
+
+        var errorDescription: String? { "iCloud has not delivered this note yet. Check the connection and open it again." }
     }
 
     /// iCloud may list a file that is not on the device as a hidden stub next to where it belongs: "Note.md" becomes ".Note.md.icloud".

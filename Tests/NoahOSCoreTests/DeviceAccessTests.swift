@@ -3,6 +3,10 @@ import Foundation
 @testable import NoahOSCore
 
 @Suite struct ICloudStubTests {
+    @Test func aDownloadThatTimesOutSaysSoInWords() {
+        #expect(ICloudFile.DownloadError.timedOut.localizedDescription.hasPrefix("iCloud has not delivered this note yet"))
+    }
+
     @Test func stubNamesRoundTrip() {
         #expect(ICloudFile.stubName(for: "Note.md") == ".Note.md.icloud")
         #expect(ICloudFile.realName(ofStub: ".Note.md.icloud") == "Note.md")
