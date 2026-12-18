@@ -78,7 +78,7 @@ private struct SectionHeader: View {
             if let date = section.dateLabel { Text(date).font(.subheadline).foregroundStyle(Color.primary) }
         }
         .textCase(nil)
-        .listRowInsets(EdgeInsets())
+        .listRowInsets(.sidebarHeading)
     }
 }
 
