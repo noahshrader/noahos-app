@@ -13,7 +13,7 @@ struct GoalsScreen: View {
                 } else {
                     let content = vault.goalsContent
                     ScrollView {
-                        GoalsPage(content: content, progressNote: vault.state.goals.progressNote, feedStyle: true)
+                        GoalsPage(content: content, progressNote: vault.state.goals.progressNote)
                             .padding(.horizontal)
                             .padding(.bottom, 24)
                     }

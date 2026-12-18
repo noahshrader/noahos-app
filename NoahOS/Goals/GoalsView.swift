@@ -9,9 +9,12 @@ struct GoalsView: View {
     var body: some View {
         let content = store.goalsContent
         ScrollView {
-            GoalsPage(content: content, progressNote: store.state.goals.progressNote)
-                .padding(.horizontal, RightSidebarView.contentInset)
-                .padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: 0) {
+                SidebarTitle(title: GoalsPage.title(of: content))
+                GoalsPage(content: content, progressNote: store.state.goals.progressNote)
+            }
+            .padding(.horizontal, RightSidebarView.contentInset)
+            .padding(.bottom, 24)
         }
         .scrollPosition(id: $section, anchor: .top)
         .sidebarTabs(tabs(of: content), selection: Binding(get: { section }, set: { next in withAnimation(WindowLayout.animation) { section = next } }))
