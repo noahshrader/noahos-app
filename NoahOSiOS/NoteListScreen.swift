@@ -8,7 +8,6 @@ struct NoteListScreen: View {
     @State private var noteToDelete: NoteRecord?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load(.notes)
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         @Bindable var vault = vault
@@ -17,7 +16,6 @@ struct NoteListScreen: View {
                 Section {
                     ForEach(vault.searchResults) { note in
                         NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
-                            .cardRow(isMarked: isOpenBeside(note))
                     }
                 }
             } else {
@@ -28,7 +26,7 @@ struct NoteListScreen: View {
                         Section {
                             if !isCollapsed(group) { rows(of: group) }
                         } header: {
-                            FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), tap: { toggle(group) }, fold: { toggle(group) }) {
+                            FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), setting: .plainList, tap: { toggle(group) }, fold: { toggle(group) }) {
                                 Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
                             }
                         }
@@ -36,8 +34,7 @@ struct NoteListScreen: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .cardList()
+        .listStyle(.plain)
         .navigationTitle(title)
         .refreshable { vault.rescan() }
         .onChange(of: collapsed) { collapsed.save() }
@@ -70,13 +67,8 @@ struct NoteListScreen: View {
     private func rows(of group: NoteGroup) -> some View {
         ForEach(group.notes) { note in
             NoteRow(note: note, detail: vault.sort.date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
-                .cardRow(isMarked: isOpenBeside(note))
         }
     }
-
-    /// Whether the note is open beside the list, which is marked where they are side by side (an iPad). On a phone the note has the whole
-    /// screen, and the note opened last is not marked on the way back.
-    private func isOpenBeside(_ note: NoteRecord) -> Bool { sizeClass == .regular && vault.noteSelection == note.id }
 
     private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: vault.sidebarSelection, heading: group.title) }
     private func isCollapsed(_ group: NoteGroup) -> Bool { collapsed.isCollapsed(key: key(group)) }

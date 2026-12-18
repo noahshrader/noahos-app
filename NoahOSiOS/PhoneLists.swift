@@ -1,35 +1,45 @@
 import SwiftUI
 
-/// What the phone's lists (Tasks, the notes of a folder) set their rows on: the grey of a card, on the page's own background (the
-/// notes' background), where the grouped list's own is white on grey.
+/// What the Tasks list sets its rows on: the grey of a card, on the page's own background (the notes' background), where the grouped
+/// list's own is white on grey.
 private enum PhoneCards {
     static let fill = Color(uiColor: .secondarySystemBackground)
-    /// The card of the row that is open beside the list (an iPad), as a list marks its selection.
-    static let marked = Color(uiColor: .systemFill)
+    static let rowInsets = EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20)
 }
 
 extension View {
     /// A list of cards: the page's own background behind them (`cardRow` sets the rows).
     func cardList() -> some View {
         scrollContentBackground(.hidden).background(Color(uiColor: .systemBackground))
+            .environment(\.defaultMinListRowHeight, 44)      // the classic row height; the card rows' own is a little taller
     }
 
-    /// A row of a `cardList`, set on a card; `isMarked` for the row that is open beside the list.
-    func cardRow(isMarked: Bool = false) -> some View {
-        listRowBackground(isMarked ? PhoneCards.marked : PhoneCards.fill)
+    /// A row of a `cardList`, set on a card, a little shorter than the system's own row (UIKit's margins make a line of text 51pt tall;
+    /// these make it 45).
+    func cardRow() -> some View {
+        listRowInsets(PhoneCards.rowInsets).listRowBackground(PhoneCards.fill)
     }
 }
 
 /// The heading of a section of a phone list: the sidebar's own heading style, flush with the title above, and at the far right a chevron
-/// that rolls the section up or opens it. Tapping the heading itself does `tap`. In a list the list sets its room (`listRowInsets`); `inList:
-/// false` is the heading in a page of its own, which sets that room itself.
+/// that rolls the section up or opens it. Tapping the heading itself does `tap`.
 struct FoldableHeader<Label: View>: View {
+    /// Where a heading stands, which says who sets the room around it.
+    enum Setting {
+        /// A list of cards (`cardList`): the room of the sidebar's own headings.
+        case cardList
+        /// A plain list, which sets the room around its headings itself, as the system does.
+        case plainList
+        /// A page of its own, with no list: the heading sets its room itself.
+        case page
+    }
+
     /// What the heading is called, for what is read out.
     let name: String
     let isCollapsed: Bool
     /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
     var canFold = true
-    var inList = true
+    var setting = Setting.cardList
     var hint = ""
     let tap: () -> Void
     let fold: () -> Void
@@ -63,8 +73,8 @@ struct FoldableHeader<Label: View>: View {
             }
         }
         .textCase(nil)
-        .listRowInsets(.sidebarHeading)
-        .padding(inList ? EdgeInsets() : .sidebarHeading)
+        .listRowInsets(setting == .cardList ? .sidebarHeading : nil)
+        .padding(setting == .page ? .sidebarHeading : EdgeInsets())
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -96,7 +106,7 @@ private struct OutlinedSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FoldableHeader(name: title, isCollapsed: isCollapsed, inList: false, tap: toggle, fold: toggle) {
+            FoldableHeader(name: title, isCollapsed: isCollapsed, setting: .page, tap: toggle, fold: toggle) {
                 Text(title).font(.sidebarHeading)
                 accessory
             }
