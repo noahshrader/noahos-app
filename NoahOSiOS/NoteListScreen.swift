@@ -98,14 +98,14 @@ private struct NoteRow: View {
     let requestDelete: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading) {
                 HStack {
                     Text(note.title).font(.headline).lineLimit(1)
                     if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
                 }
-                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let root = vault.url, let picture = vault.index.thumbnailAttachment(for: note.id) {

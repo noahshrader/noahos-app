@@ -108,9 +108,9 @@ private struct TaskRow: View {
             .accessibilityLabel(reminder.isCompleted ? "Mark as not done" : "Mark as done")
             Button(action: edit) {
                 HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading) {
                         Text(reminder.title).strikethrough(reminder.isCompleted).foregroundStyle(reminder.isCompleted ? Color.secondary : Color.primary)
-                        if !reminder.notes.isEmpty { Text(reminder.notes).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+                        if !reminder.notes.isEmpty { Text(reminder.notes).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 8)
                     HStack(spacing: 4) {
