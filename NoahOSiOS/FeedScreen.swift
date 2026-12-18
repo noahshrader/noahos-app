@@ -7,21 +7,14 @@ struct FeedScreen: View {
     @Environment(PhoneNavigation.self) private var navigation
     @AppStorage("feedTopic") private var storedTopic = ""
 
-    /// The topics as the select above the bar's icons: the overview first, as the Mac's tabs have it.
-    private var select: PhoneSelect? {
-        let topics = vault.feedTopics
-        guard let current = topics.first(where: { $0.name == storedTopic }) ?? topics.first else { return nil }
-        return PhoneSelect(options: topics.map(\.name), selection: current.name) { storedTopic = $0 }
-    }
-
     var body: some View {
+        let topics = vault.feedTopics
+        let topic = topics.first { $0.name == storedTopic } ?? topics.first      // the overview first, as the Mac's tabs have it
         NavigationStack {
             Group {
                 if vault.url == nil {
                     NeedsVault()
                 } else {
-                    let topics = vault.feedTopics
-                    let topic = topics.first { $0.name == storedTopic } ?? topics.first
                     ScrollView {
                         FeedPage(topic: topic, text: topic.flatMap { vault.index.texts[$0.noteID] }, folder: vault.state.feed.folder) { target, _ in
                             if vault.follow(target: target, fromFolder: vault.state.feed.folder) { navigation.place = .notes }
@@ -34,7 +27,7 @@ struct FeedScreen: View {
                     .navigationTitle(topic?.name ?? RightSidebarTab.feed.title)
                 }
             }
-            .phoneTabBar(select: select)
+            .phoneTabBar(select: topic.map { PhoneSelect(label: "Topic", options: topics.map(\.name), selection: $0.name) { storedTopic = $0 } })
         }
     }
 }

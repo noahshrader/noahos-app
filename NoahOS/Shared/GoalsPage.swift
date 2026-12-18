@@ -3,11 +3,12 @@ import SwiftUI
 /// What the Goals view says, section after section, on every screen it is shown on: how the year is going, how last week went, the
 /// habits and the areas of improvement, all read from the weekly check's progress note. Nothing here is written: the check is run
 /// outside the app, and the page follows its note. The host puts it in a scroll view, under a title if it has one (`title(of:)`: the
-/// phone's), and (on the Mac) tabs that lead to its sections. Its headings are set as the Feed sets those of a note, and as the editor does (`Typography.gap`).
+/// phone's), and (on the Mac) tabs that lead to its sections. Its headings are set as the Feed sets those of a note (`Typography.gap`).
 struct GoalsPage: View {
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
     let progressNote: String
+
     /// The title a host puts over the page: the year the plan is for, else just "Goals".
     static func title(of content: GoalsContent) -> String {
         if case .ready(let dashboard, _) = content, let year = dashboard.developmentPlan?.year { return "\(String(year)) Goals" }
@@ -86,7 +87,6 @@ private struct SignalLists: View {
 /// How last week went: how it stands, in a sentence or two, and what was won, what was tense and what was learned.
 private struct LastWeekSection: View {
     let dashboard: GoalsDashboard
-    @Environment(\.typography) private var typography
 
     var body: some View {
         GoalsBlock(spacing: 0) {

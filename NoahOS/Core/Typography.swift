@@ -139,3 +139,29 @@ nonisolated struct Typography: Equatable, Sendable {
 
     private static func index(of level: Int) -> Int { min(max(level, 1), 6) - 1 }
 }
+
+/// What a block of a page is, for the room between it and the one before. Every page that sets its text as a note is set (the Feed, the
+/// Goals page) spaces its blocks by `Typography.gap`, so that a heading has the same room around it on all of them.
+nonisolated enum FlowKind: Equatable, Sendable {
+    case heading(Int)
+    /// A bullet or a numbered line.
+    case item
+    case text
+    /// Anything else on the page: a chart, a bar, a card.
+    case other
+}
+
+extension Typography {
+    /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and below it
+    /// (`spaceBefore`, `spaceAfter`; both between two headings), and half a line (a blank line's worth) between the rest. The editor's own
+    /// headings take the same two numbers (`LivePreviewStyler`).
+    func gap(from previous: FlowKind, to next: FlowKind) -> CGFloat {
+        switch (previous, next) {
+        case (.item, .item): 0
+        case (.heading(let above), .heading(let below)): spaceAfter(heading: above) + spaceBefore(heading: below)
+        case (_, .heading(let level)): spaceBefore(heading: level)
+        case (.heading(let level), _): spaceAfter(heading: level)
+        default: lineHeight(.body) / 2
+        }
+    }
+}

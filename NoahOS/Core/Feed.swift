@@ -58,6 +58,15 @@ nonisolated enum FeedBlock: Equatable, Sendable {
     case bullet(indent: Int, text: String)
     case numbered(Int, indent: Int, text: String)
     case paragraph(String)
+
+    /// What the block is to the room around it (`Typography.gap`).
+    var flowKind: FlowKind {
+        switch self {
+        case .heading(let level, _): .heading(level)
+        case .bullet, .numbered: .item
+        case .paragraph: .text
+        }
+    }
 }
 
 nonisolated enum FeedMarkdown {

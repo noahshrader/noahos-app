@@ -73,6 +73,8 @@ enum PhoneSearch {
 
 /// A choice among a screen's own parts (the Feed's topics) as a Liquid Glass select above the bar's icons, in the place of the search field.
 struct PhoneSelect {
+    /// What the select is, for what is read out.
+    let label: String
     let options: [String]
     let selection: String
     let choose: (String) -> Void
@@ -200,7 +202,7 @@ private struct PhoneTabBar: View {
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: Capsule())
-            .accessibilityLabel("Topic")
+            .accessibilityLabel(select.label)
             .accessibilityValue(select.selection)
         }
     }

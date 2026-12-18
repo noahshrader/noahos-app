@@ -22,41 +22,6 @@ struct FeedPage: View {
     }
 }
 
-/// What a block of a page is, for the room between it and the one before. Every page that sets its text as the Feed does (the Feed, and
-/// the phone's Goals) spaces it by `Typography.gap`, so that a heading has the same room around it on all of them, and in the editor.
-enum FlowKind: Equatable {
-    case heading(Int)
-    /// A bullet or a numbered line.
-    case item
-    case text
-    /// Anything else on the page: a chart, a bar, a card.
-    case other
-}
-
-extension FeedBlock {
-    var flowKind: FlowKind {
-        switch self {
-        case .heading(let level, _): .heading(level)
-        case .bullet, .numbered: .item
-        case .paragraph: .text
-        }
-    }
-}
-
-extension Typography {
-    /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and below it
-    /// (`spaceBefore`, `spaceAfter`, both between two headings), and half a line (a blank line's worth) between the rest.
-    func gap(from previous: FlowKind, to next: FlowKind) -> CGFloat {
-        switch (previous, next) {
-        case (.item, .item): 0
-        case (.heading(let above), .heading(let below)): spaceAfter(heading: above) + spaceBefore(heading: below)
-        case (_, .heading(let level)): spaceBefore(heading: level)
-        case (.heading(let level), _): spaceAfter(heading: level)
-        default: lineHeight(.body) / 2
-        }
-    }
-}
-
 /// One topic's summary note, as headings, bullets and paragraphs.
 struct FeedSummary: View {
     let topic: FeedTopic

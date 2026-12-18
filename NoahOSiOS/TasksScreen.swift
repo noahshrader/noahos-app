@@ -43,7 +43,7 @@ private struct TaskList: View {
                         Spacer(minLength: 8)
                         Button("Dismiss", systemImage: "xmark") { tasks.message = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
                     }
-                    .listRowBackground(PhoneCards.fill)
+                    .cardRow()
                 }
             }
             ForEach(tasks.sections) { section in   // every day and month, as on the Mac
@@ -51,11 +51,11 @@ private struct TaskList: View {
                     if !collapsed.isCollapsed(section) {
                         ForEach(section.reminders) { reminder in
                             TaskRow(reminder: reminder, edit: { editing = reminder })
-                                .listRowBackground(PhoneCards.fill)
+                                .cardRow()
                                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id).listRowBackground(PhoneCards.fill) }
+                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id).cardRow() }
                         }
-                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id).listRowBackground(PhoneCards.fill) }
+                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id).cardRow() }
                     }
                 } header: {
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
@@ -64,8 +64,7 @@ private struct TaskList: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemBackground))      // the notes' own, and the reminders are the cards on it
+        .cardList()
         .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab

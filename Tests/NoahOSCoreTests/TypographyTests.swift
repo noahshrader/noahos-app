@@ -38,6 +38,20 @@ import CoreGraphics
         }
     }
 
+    @Test func theRoomBetweenBlocksIsTheNotesOwn() {
+        for base in [11.0, 15, 17, 24] {
+            let t = Typography(base: CGFloat(base))
+            #expect(t.gap(from: .item, to: .item) == 0)      // the items of a list are set close
+            #expect(t.gap(from: .text, to: .heading(4)) == t.spaceBefore(heading: 4))
+            #expect(t.gap(from: .item, to: .heading(5)) == t.spaceBefore(heading: 5))
+            #expect(t.gap(from: .heading(4), to: .item) == t.spaceAfter(heading: 4))
+            #expect(t.gap(from: .heading(4), to: .other) == t.spaceAfter(heading: 4))
+            #expect(t.gap(from: .heading(3), to: .heading(4)) == t.spaceAfter(heading: 3) + t.spaceBefore(heading: 4))
+            #expect(t.gap(from: .text, to: .item) == t.lineHeight(.body) / 2)      // a blank line's worth
+            #expect(t.gap(from: .other, to: .text) == t.lineHeight(.body) / 2)
+        }
+    }
+
     @Test func largerTypeGetsTighterLeading() {
         let t = Typography()
         func ratio(_ role: Typography.Role) -> CGFloat { t.lineHeight(role) / t.size(role) }

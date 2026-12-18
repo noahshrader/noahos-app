@@ -6,8 +6,8 @@ struct NoteListScreen: View {
     @State private var isNamingFolder = false
     @State private var folderName = ""
     @State private var noteToDelete: NoteRecord?
-    /// The headings rolled up, which stay so the next time: the place and the heading's name, a line each.
-    @AppStorage("collapsedNoteGroups") private var collapsedRaw = ""
+    /// The headings rolled up, which stay so the next time (`CollapsedSections`).
+    @State private var collapsed = CollapsedSections.load(.notes)
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -17,7 +17,7 @@ struct NoteListScreen: View {
                 Section {
                     ForEach(vault.searchResults) { note in
                         NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
-                            .listRowBackground(rowFill(note))
+                            .cardRow(isMarked: isOpenBeside(note))
                     }
                 }
             } else {
@@ -37,10 +37,10 @@ struct NoteListScreen: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemBackground))      // the notes' own, as Tasks has it, and the notes are the cards on it
+        .cardList()
         .navigationTitle(title)
         .refreshable { vault.rescan() }
+        .onChange(of: collapsed) { collapsed.save() }
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -70,25 +70,17 @@ struct NoteListScreen: View {
     private func rows(of group: NoteGroup) -> some View {
         ForEach(group.notes) { note in
             NoteRow(note: note, detail: vault.sort.date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
-                .listRowBackground(rowFill(note))
+                .cardRow(isMarked: isOpenBeside(note))
         }
     }
 
-    /// A note's card. Where the note list and the note are side by side (an iPad) the open one is marked, as a list marks its selection;
-    /// on a phone the note has the whole screen, and what was opened last is not marked on the way back.
-    private func rowFill(_ note: NoteRecord) -> Color {
-        sizeClass == .regular && vault.noteSelection == note.id ? Color(uiColor: .systemFill) : PhoneCards.fill
-    }
+    /// Whether the note is open beside the list, which is marked where they are side by side (an iPad). On a phone the note has the whole
+    /// screen, and the note opened last is not marked on the way back.
+    private func isOpenBeside(_ note: NoteRecord) -> Bool { sizeClass == .regular && vault.noteSelection == note.id }
 
-    private func key(_ group: NoteGroup) -> String { "\(vault.sidebarSelection.map { String(describing: $0) } ?? "")\n\(group.title)" }
-    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: "\u{1F}").map(String.init)) }
-    private func isCollapsed(_ group: NoteGroup) -> Bool { collapsed.contains(key(group)) }
-
-    private func toggle(_ group: NoteGroup) {
-        var keys = collapsed
-        if keys.remove(key(group)) == nil { keys.insert(key(group)) }
-        withAnimation { collapsedRaw = keys.sorted().joined(separator: "\u{1F}") }
-    }
+    private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: vault.sidebarSelection, heading: group.title) }
+    private func isCollapsed(_ group: NoteGroup) -> Bool { collapsed.isCollapsed(key: key(group)) }
+    private func toggle(_ group: NoteGroup) { withAnimation { collapsed.toggle(key: key(group)) } }
 
     private var title: String {
         switch vault.sidebarSelection {

@@ -2,8 +2,22 @@ import SwiftUI
 
 /// What the phone's lists (Tasks, the notes of a folder) set their rows on: the grey of a card, on the page's own background (the
 /// notes' background), where the grouped list's own is white on grey.
-enum PhoneCards {
+private enum PhoneCards {
     static let fill = Color(uiColor: .secondarySystemBackground)
+    /// The card of the row that is open beside the list (an iPad), as a list marks its selection.
+    static let marked = Color(uiColor: .systemFill)
+}
+
+extension View {
+    /// A list of cards: the page's own background behind them (`cardRow` sets the rows).
+    func cardList() -> some View {
+        scrollContentBackground(.hidden).background(Color(uiColor: .systemBackground))
+    }
+
+    /// A row of a `cardList`, set on a card; `isMarked` for the row that is open beside the list.
+    func cardRow(isMarked: Bool = false) -> some View {
+        listRowBackground(isMarked ? PhoneCards.marked : PhoneCards.fill)
+    }
 }
 
 /// The heading of a section of a phone list: the sidebar's own heading style, flush with the title above, and at the far right a chevron

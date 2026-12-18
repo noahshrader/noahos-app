@@ -50,4 +50,25 @@ import Foundation
         CollapsedSections(keys: ["today", "month-2026-12"]).save(to: defaults)
         #expect(CollapsedSections.load(from: defaults).keys == ["today", "month-2026-12"])
     }
+
+    @Test func aNoteGroupIsNamedByItsPlaceAndItsName() {
+        var collapsed = CollapsedSections(.notes)
+        let pinned = CollapsedSections.key(place: .folder("Resources"), heading: "Pinned")
+        collapsed.toggle(key: pinned)
+        #expect(collapsed.isCollapsed(key: pinned))
+        #expect(!collapsed.isCollapsed(key: CollapsedSections.key(place: .folder("Areas"), heading: "Pinned")))      // another folder's
+        #expect(!collapsed.isCollapsed(key: CollapsedSections.key(place: .folder("Resources"), heading: "Notes")))
+        #expect(!collapsed.isCollapsed(key: CollapsedSections.key(place: .tag("Resources"), heading: "Pinned")))      // a tag is not a folder
+        collapsed.toggle(key: pinned)
+        #expect(collapsed.keys.isEmpty)
+    }
+
+    @Test func theListsKeepTheirHeadingsApart() throws {
+        let suite = "collapsed-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        CollapsedSections(.notes, keys: ["folder:A\nPinned"]).save(to: defaults)
+        #expect(CollapsedSections.load(.notes, from: defaults).keys == ["folder:A\nPinned"])
+        #expect(CollapsedSections.load(from: defaults).keys.isEmpty)      // Tasks has its own
+    }
 }

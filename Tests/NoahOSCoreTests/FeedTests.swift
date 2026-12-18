@@ -60,4 +60,9 @@ import Foundation
         #expect(state.feed.folder == "Library/Resources")
         #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"feed": {"folder": 3}}"#.utf8)).feed == FeedSettings())
     }
+
+    @Test func aBlockIsWhatTheRoomAroundItIsMadeFrom() {
+        let blocks = FeedMarkdown.blocks("#### Title\n- one\n1. two\nSome text")
+        #expect(blocks.map(\.flowKind) == [.heading(4), .item, .item, .text])
+    }
 }
