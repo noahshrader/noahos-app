@@ -206,6 +206,27 @@ nonisolated enum VaultStateFile {
         return (VaultState(), true)
     }
 
+    /// The file's contents as they are on disk now, with nothing else of the caller's: for a reader that keeps its own copy and must
+    /// notice another device's or app's change to it. Nil if there is no file, or it cannot be read as settings.
+    static func onDisk(in root: URL) -> VaultState? {
+        guard FileManager.default.fileExists(atPath: url(in: root).path), let loaded = try? load(from: root, setsAsideUnreadable: false),
+              !loaded.recovered else { return nil }
+        return loaded.state
+    }
+
+    /// Changes the settings in the file as they are on disk now, not as a device last read them, so that it changes only what it means to
+    /// (the other device's changes since are kept). Throws, and writes nothing, if the file cannot be read as it is: it is never
+    /// replaced by defaults. Returns the settings as they are written.
+    @discardableResult
+    static func update(in root: URL, _ change: (inout VaultState) -> Void) throws -> VaultState {
+        let (current, recovered) = try load(from: root, setsAsideUnreadable: false)
+        guard !recovered else { throw CocoaError(.fileReadCorruptFile) }
+        var changed = current
+        change(&changed)
+        if changed != current { try save(changed, to: root) }
+        return changed
+    }
+
     static func save(_ state: VaultState, to root: URL) throws {
         let file = url(in: root)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -228,10 +249,15 @@ nonisolated final class VaultStateWriter: @unchecked Sendable {
     private let queue = DispatchQueue(label: "VaultStateWriter", qos: .utility)
     private let lock = NSLock()
     private var pending: (state: VaultState, root: URL)?
+    private var unfinished = 0
+
+    /// Whether every save asked for has been written (or has failed). A file read while one is not could be older than the app's settings.
+    var isIdle: Bool { lock.withLock { unfinished == 0 } }
 
     func save(_ state: VaultState, to root: URL, onFailure: @escaping @Sendable (Error) -> Void) {
-        lock.withLock { pending = (state, root) }
+        lock.withLock { pending = (state, root); unfinished += 1 }
         queue.async { [self] in
+            defer { lock.withLock { unfinished -= 1 } }
             guard let job = lock.withLock({ defer { pending = nil }; return pending }) else { return }   // a newer save already took it
             do { try VaultStateFile.save(job.state, to: job.root) } catch { onFailure(error) }
         }

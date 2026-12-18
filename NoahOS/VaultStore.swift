@@ -16,7 +16,14 @@ import Observation
     /// A message the user must see (for example, edits that were rescued into a copy).
     var notice: String?
     /// The app's own per-vault settings (pins, sort order per folder). Loaded with the vault, saved beside its notes.
-    private(set) var state = VaultState() { didSet { if state != oldValue { refreshList(); saveState() } } }
+    private(set) var state = VaultState() {
+        didSet {
+            guard state != oldValue else { return }
+            stateVersion += 1
+            refreshList()
+            if !isAdoptingState { saveState() }
+        }
+    }
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
     /// What the search overlay lists for `searchText`, best match first, and the text around each match by note id. Apart from
     /// `noteGroups`: searching does not change the list behind the overlay.
@@ -37,6 +44,9 @@ import Observation
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
     @ObservationIgnored private let stateWriter = VaultStateWriter()
+    /// Counts the changes made to the settings here, and whether one that was read from the file is being taken up (which is not saved back).
+    @ObservationIgnored private var stateVersion = 0
+    @ObservationIgnored private var isAdoptingState = false
     /// Set when a vault is opened, cleared by its first scan, which picks the first folder once there is a tree to pick from.
     @ObservationIgnored private var selectsFirstFolderOnLoad = false
     /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
@@ -139,9 +149,13 @@ import Observation
         reindexTask?.cancel()
         isIndexing = true
         let previous = index
+        let stateVersionAtStart = stateVersion, stateWasWritten = stateWriter.isIdle   // a file read while a save was waiting is older than the settings
         let task = Task {
+            async let settings = Task.detached { VaultStateFile.onDisk(in: root) }.value
             let result = await VaultIndexer.scan(root: root, previous: previous)
+            let onDisk = await settings
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
+            if let onDisk, stateWasWritten, stateVersion == stateVersionAtStart { adoptSettings(onDisk) }
             let filesChanged = result.attachmentPaths != index.attachmentPaths
             index = result
             isIndexing = false
@@ -274,6 +288,16 @@ import Observation
             state = VaultState()      // stateCanSave stays false: the file is there but unreadable, so never replace it with defaults
             addNotice("The app’s settings for this vault (pins and sort orders) could not be read (\(error.localizedDescription)), so they are not used or changed in this session.")
         }
+    }
+
+    /// The settings as another device (the phone) left them in the file. Only when nothing here has changed them since they were read and
+    /// nothing is waiting to be written, so that what is only in memory is never replaced by an older file; the app's own saves, which
+    /// the watcher reports too, read back as what is already held.
+    private func adoptSettings(_ onDisk: VaultState) {
+        guard stateCanSave, stateWriter.isIdle, onDisk != state else { return }
+        isAdoptingState = true
+        state = onDisk
+        isAdoptingState = false
     }
 
     private func saveState() {

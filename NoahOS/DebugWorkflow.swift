@@ -132,4 +132,41 @@ extension VaultStore {
         }
     }
 }
+
+extension VaultStore {
+    /// Debug builds only. `-devSharedState` (with `-devVault` on a disposable vault holding `Notes/A.md` and `Notes/B.md`) checks that the
+    /// settings another device wrote to `.noahos/state.json` (a pin made on the phone) are taken up, and that the app's own unwritten changes
+    /// and a file it cannot read are never replaced by them.
+    func runSharedStateScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            guard let root = vaultURL, await s.wait(20, { index.notes.count == 2 }) else { s.check("vault indexed", false); s.finish() }
+            let onDisk = { VaultStateFile.onDisk(in: root) }
+
+            try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone pins a note
+            reload()
+            s.check("a pin written by another device is shown", await s.wait(10) { state.pins == ["Notes/A.md"] })
+            flushState()
+            s.check("…and is not written back as a change of the app's own", onDisk()?.pins == ["Notes/A.md"])
+
+            updateState { $0.togglePin("Notes/B.md") }                                                   // a change here, not yet in the file
+            reload()
+            await refreshIndex()
+            s.check("a change not yet written is not replaced by the older file", state.pins == ["Notes/A.md", "Notes/B.md"])
+            flushState()
+            s.check("…and is written", await s.wait(10) { onDisk()?.pins == ["Notes/A.md", "Notes/B.md"] })
+
+            try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone unpins the first
+            reload()
+            s.check("a pin taken away by another device goes", await s.wait(10) { state.pins == ["Notes/B.md"] })
+
+            try? Data("{ not json".utf8).write(to: VaultStateFile.url(in: root))
+            reload()
+            await refreshIndex()
+            s.check("a file that cannot be read is not used, and is left as it is", state.pins == ["Notes/B.md"]
+                    && (try? Data(contentsOf: VaultStateFile.url(in: root))) == Data("{ not json".utf8))
+            s.finish()
+        }
+    }
+}
 #endif

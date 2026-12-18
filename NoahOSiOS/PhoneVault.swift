@@ -4,8 +4,9 @@ import Observation
 /// The vault folder the person picked, and what is in it: the notes, the app's settings read from the vault (pins, sort orders,
 /// folder order) and what the sidebar, the note list and the search show. The folder is chosen once with the system picker and
 /// remembered as a bookmark. Everything is re-read when the app comes to the front and whenever iCloud reports a change.
-/// What is written to the vault from here is the notes the person edits (`NoteFileSession`); the app's own settings (`.noahos/state.json`)
-/// are not written from the phone until 5.4 settles how the devices share them.
+/// What is written to the vault from here is the notes the person edits (`NoteFileSession`), and the pins in the app's settings
+/// (`.noahos/state.json`: `togglePin`, and a deleted note's pin going with it); the rest of the settings are not written from the phone
+/// until 5.4 settles how the devices share them.
 @MainActor @Observable final class PhoneVault {
     private(set) var url: URL?
     private(set) var index = VaultIndex.empty
@@ -151,6 +152,24 @@ import Observation
             if let selected = noteSelection, result.notesByID[selected] == nil { noteSelection = nil }   // it was deleted or moved
             refreshList()
             if isSearching { searchChanged() }
+        }
+    }
+
+    func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
+
+    /// Pins the note, or takes its pin away. The phone's own change to `.noahos/state.json` (apart from `delete`, which takes a deleted note's pin out): made to the file as it is on disk
+    /// now (`VaultStateFile.update`), so that nothing the Mac changed since the last scan is lost, and never to a file that cannot be read.
+    func togglePin(_ id: String) {
+        guard let root = url else { return }
+        Task {
+            do {
+                let written = try await Task.detached(priority: .userInitiated) { try VaultStateFile.update(in: root) { $0.togglePin(id) } }.value
+                guard url == root else { return }
+                state = written
+                refreshList()
+            } catch {
+                notice = "The pin could not be changed: \(error.localizedDescription)"
+            }
         }
     }
 

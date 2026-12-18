@@ -30,7 +30,7 @@ enum EditScenario {
         func backspace() {
             let selected = tv.selectedRange
             let range = selected.length > 0 ? selected : NSRange(location: max(0, selected.location - 1), length: min(1, selected.location))
-            if tv.delegate?.textView?(tv, shouldChangeTextIn: range, replacementText: "") ?? true { backspace() }
+            if tv.delegate?.textView?(tv, shouldChangeTextIn: range, replacementText: "") ?? true { tv.deleteBackward() }
         }
 
         // Return continues a list, Backspace on its empty marker takes the marker away, and undo and redo walk back and forward
@@ -156,6 +156,18 @@ enum EditScenario {
         vault.notice = nil
         vault.newFolder(named: "Fresh", inFolder: "")
         s.check("a new folder starts with a note", await s.wait(10) { exists("Fresh/Untitled.md") })
+        // a pin is written to the settings as they are on disk now, and taken away again
+        var onDisk = VaultState(); onDisk.folderOrder["Notes"] = ["Kept"]
+        try? VaultStateFile.save(onDisk, to: vaultRoot)                       // as if the Mac had written it since the last scan
+        vault.togglePin("Notes/Another.md")
+        s.check("pinning writes the pin and keeps what else the file held", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot).map { $0.pins == ["Notes/Another.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.isPinned("Notes/Another.md") })
+        vault.togglePin("Notes/Another.md")
+        s.check("pinning again takes it away", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot)?.pins == [] && !vault.isPinned("Notes/Another.md") })
+        // a delete either happens, or is refused and says so (the simulator has no Trash), and never half-happens
+        vault.delete("Notes/Another.md")
+        _ = await s.wait(10) { !exists("Notes/Another.md") || vault.notice != nil }
+        s.check("deleting a note removes it, or says why not and leaves it", !exists("Notes/Another.md") || (exists("Notes/Another.md") && vault.notice != nil))
+        vault.notice = nil
         // the title is edited in place, and leaving it renames the note
         // (the note open is the folder's new one, whose text is empty)
         _ = await s.wait(10) { vault.noteSelection == "Fresh/Untitled.md" }

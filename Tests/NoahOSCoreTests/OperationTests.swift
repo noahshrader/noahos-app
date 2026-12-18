@@ -425,6 +425,38 @@ import Foundation
         #expect(try VaultStateFile.load(from: v.root).state.pins == ["note 49.md"])
     }
 
+    @Test func isIdleOnceEverySaveIsWritten() throws {
+        let v = ScratchVault()
+        let writer = VaultStateWriter()
+        #expect(writer.isIdle)
+        for _ in 0..<10 { writer.save(VaultState(), to: v.root) { _ in } }
+        writer.flush()
+        #expect(writer.isIdle)
+    }
+
+    @Test func updateChangesTheFileAsItIsNowAndNothingElse() throws {
+        let v = ScratchVault()
+        var first = VaultState(); first.pins = ["a.md"]
+        try VaultStateFile.save(first, to: v.root)
+        var other = first; other.pins.append("b.md"); other.folderOrder["X"] = ["y"]     // another device wrote after this one read
+        try VaultStateFile.save(other, to: v.root)
+        let result = try VaultStateFile.update(in: v.root) { $0.togglePin("c.md") }
+        #expect(result.pins == ["a.md", "b.md", "c.md"] && result.folderOrder["X"] == ["y"])
+        #expect(try VaultStateFile.load(from: v.root).state == result)
+        #expect(VaultStateFile.onDisk(in: v.root) == result)
+    }
+
+    @Test func updateNeverReplacesAFileItCannotRead() throws {
+        let v = ScratchVault()
+        let file = VaultStateFile.url(in: v.root)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: file)
+        #expect(throws: (any Error).self) { try VaultStateFile.update(in: v.root) { $0.togglePin("a.md") } }
+        #expect(try Data(contentsOf: file) == Data("not json".utf8))
+        #expect(VaultStateFile.onDisk(in: v.root) == nil)
+        #expect(VaultStateFile.onDisk(in: ScratchVault().root) == nil)                  // no file
+    }
+
     @Test func aFailedSaveIsReported() throws {
         let writer = VaultStateWriter()
         let missing = URL(fileURLWithPath: "/dev/null/not-a-folder")

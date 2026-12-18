@@ -1,9 +1,9 @@
 import Foundation
 
-/// What changes the vault from the phone, as the person does it: a new note or folder, renaming a note. The file
+/// What changes the vault from the phone, as the person does it: a new note or folder, renaming or deleting a note. The file
 /// work is Core's (`VaultOperations`, `NoteRenamer`: the same tested code as the Mac); this decides what the app does around it: saving
 /// what is typed first, reading the vault again, and showing the result. The vault's settings (`.noahos/state.json`: pins, the Goals
-/// note) are not written from the phone yet (Phase 5.4), so a note that they name is not renamed here.
+/// note) are not changed by a rename from the phone yet (Phase 5.4), so a note that they name is not renamed here.
 extension PhoneVault {
     /// The folder new notes go in: the open folder, else the vault root.
     var currentFolder: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
@@ -34,6 +34,20 @@ extension PhoneVault {
     private func openToWrite(_ id: String) {
         noteToFocus = id
         open(noteID: id)
+    }
+
+    /// Deletes the note: it goes where `VaultOperations.trash` puts it (the system's Recently Deleted for a file in iCloud Drive), and its
+    /// pin goes with it. What was typed in it is saved first, so that closing it afterwards does not write it again.
+    func delete(_ id: String) {
+        Task {
+            await saveOpenNote()
+            guard await perform("The note could not be deleted", { root in
+                try VaultOperations.trash(id, root: root)
+                _ = try? VaultStateFile.update(in: root) { $0.removed(id) }     // a pin that names nothing is of no use; if it cannot be taken out, it stays
+                return Outcome(id: id)
+            }) != nil else { return }
+            if noteSelection == id { noteSelection = nil }
+        }
     }
 
     /// Whether the vault's settings name the note, so that renaming it would have to change them.

@@ -6,6 +6,7 @@ struct NoteListView: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
     @Environment(\.openWindow) private var openWindow
+    @State private var noteToDelete: NoteRecord?
 
     var body: some View {
         @Bindable var store = store
@@ -25,6 +26,7 @@ struct NoteListView: View {
         .background(PinnedTitleChrome())
         .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
+        .confirmingNoteDeletion(of: $noteToDelete) { store.trash($0.id) }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
@@ -44,6 +46,7 @@ struct NoteListView: View {
             NoteRow(note: note)
             .listRowInsets(NoteRow.insets)
             .tag(note.id)
+            .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
             .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
             .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between notes stay
             .simultaneousGesture(TapGesture(count: 2).onEnded { openInWindow(note.id) })   // the click's own selection still happens

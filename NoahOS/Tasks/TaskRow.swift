@@ -89,6 +89,8 @@ struct TaskRow: View {
     static let handleWidth: CGFloat = 16
 
     private var isSaving: Bool { tasks.savingIDs.contains(reminder.id) }
+    /// The row's first line with its padding, which the handle and the buttons at the row's sides are centred on.
+    private var firstLineHeight: CGFloat { typography.lineHeight(.taskTitle) + 2 * typography.taskRowPadding }
 
     var body: some View {
         TaskLine(isCompleted: reminder.isCompleted, toggle: { tasks.toggle(reminder.id) }) {
@@ -104,13 +106,16 @@ struct TaskRow: View {
             .foregroundStyle(.secondary)
             .fixedSize()
         }
-        .overlay(alignment: .trailing) {
-            if isHovered || showsDetails { RowActions(edit: { showsDetails = true }, delete: { tasks.delete(reminder.id) }) }
+        .overlay(alignment: .topTrailing) {      // on the first line, as the handle is, however many lines the title wraps to
+            if isHovered || showsDetails {
+                RowActions(edit: { showsDetails = true }, delete: { tasks.delete(reminder.id) })
+                    .frame(height: firstLineHeight)
+            }
         }
         .padding(.leading, Self.handleWidth)   // the row's own room for its handle, so that the pointer stays over the row on its way there
-        .overlay(alignment: .leading) {
+        .overlay(alignment: .topLeading) {      // beside the first line, with the checkbox, however many lines the title wraps to
             Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 11)).foregroundStyle(.secondary)
-                .frame(width: Self.handleWidth, height: typography.lineHeight(.taskTitle) + 2 * typography.taskRowPadding)
+                .frame(width: Self.handleWidth, height: firstLineHeight)
                 .contentShape(Rectangle())
                 .draggable(reminder.id)
                 .help("Drag to another day")

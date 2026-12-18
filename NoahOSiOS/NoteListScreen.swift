@@ -6,6 +6,7 @@ struct NoteListScreen: View {
     @Environment(PhoneNavigation.self) private var navigation
     @State private var isNamingFolder = false
     @State private var folderName = ""
+    @State private var noteToDelete: NoteRecord?
 
     var body: some View {
         @Bindable var navigation = navigation
@@ -13,13 +14,13 @@ struct NoteListScreen: View {
         List(selection: $vault.noteSelection) {
             if vault.isSearching {
                 ForEach(vault.searchResults) { note in
-                    NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder).tag(note.id)
+                    NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
                 }
             } else {
                 ForEach(vault.noteGroups) { group in
                     Section(group.title) {
                         ForEach(group.notes) { note in
-                            NoteRow(note: note, detail: note.modified.formatted(date: .abbreviated, time: .shortened)).tag(note.id)
+                            NoteRow(note: note, detail: note.modified.formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
                         }
                     }
                 }
@@ -30,6 +31,7 @@ struct NoteListScreen: View {
         .modifier(ShownSearch(text: $vault.searchText, isShown: $navigation.searchShown))
         .onChange(of: navigation.searchShown) { _, shown in if !shown { vault.searchText = "" } }   // closing the field clears what was typed
         .refreshable { vault.rescan() }
+        .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("New", systemImage: "plus") {
@@ -79,6 +81,7 @@ private struct NoteRow: View {
     @Environment(PhoneVault.self) private var vault
     let note: NoteRecord
     let detail: String
+    let requestDelete: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -94,5 +97,6 @@ private struct NoteRow: View {
                 NoteThumbnail(url: root.appendingPathComponent(picture))
             }
         }
+        .noteRowSwipeActions(isPinned: vault.isPinned(note.id), togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
     }
 }
