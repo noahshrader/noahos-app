@@ -3,8 +3,10 @@ import SwiftUI
 /// The notes of the place the sidebar shows, in its sort order with the pinned notes first; or, while there is a search, what it finds.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneNavigation.self) private var navigation
 
     var body: some View {
+        @Bindable var navigation = navigation
         @Bindable var vault = vault
         List(selection: $vault.noteSelection) {
             if vault.isSearching {
@@ -23,7 +25,8 @@ struct NoteListScreen: View {
         }
         .listStyle(.plain)
         .navigationTitle(title)
-        .searchable(text: $vault.searchText, prompt: "Search all notes")
+        .modifier(ShownSearch(text: $vault.searchText, isShown: $navigation.searchShown))
+        .onChange(of: navigation.searchShown) { _, shown in if !shown { vault.searchText = "" } }   // closing the field clears what was typed
         .refreshable { vault.rescan() }
         .overlay {
             if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
@@ -36,6 +39,21 @@ struct NoteListScreen: View {
         case .allNotes, nil: "All Notes"
         case .folder(let path): FolderPath.name(of: path)
         case .tag(let tag): "#" + tag
+        }
+    }
+}
+
+/// The search field, there only while the search icon in the bar has asked for it (with the keyboard up); its own close button
+/// puts it away. Searching everything, wherever the list is.
+private struct ShownSearch: ViewModifier {
+    @Binding var text: String
+    @Binding var isShown: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isShown {
+            content.searchable(text: $text, isPresented: $isShown, prompt: "Search all notes")
+        } else {
+            content
         }
     }
 }

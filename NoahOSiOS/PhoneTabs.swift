@@ -9,6 +9,17 @@ import SwiftUI
     }
 
     var place = Place.notes
+    /// Whether the notes' search field is showing: it is not there until the search icon at the end of the bar asks for it, and
+    /// the field's own close button puts it away again.
+    var searchShown = false
+    /// How many times the search icon was tapped, so that a screen can bring the notes list forward each time, not only the first.
+    private(set) var searchRequests = 0
+
+    func showSearch() {
+        place = .notes
+        searchShown = true
+        searchRequests += 1
+    }
 
     init() {
         // Debug builds: `-devTab tasks|goals|feed` starts on that tab, for the simulator.
@@ -38,9 +49,11 @@ struct PhoneTabs: View {
     }
 }
 
-/// The icons at the bottom, one for each screen, with a rounded shape behind the one shown: no labels, no bar of its own.
+/// The icons at the bottom, one for each screen, with a rounded shape behind the one shown: no labels, no bar of its own. After
+/// them, the search icon, which is not a screen: it brings up the notes' search field.
 private struct PhoneTabBar: View {
     @Environment(PhoneNavigation.self) private var navigation
+    @Environment(PhoneVault.self) private var vault
 
     private let items: [(place: PhoneNavigation.Place, name: String, symbol: String)] = [
         (.notes, "Notes", "note.text"),
@@ -49,23 +62,29 @@ private struct PhoneTabBar: View {
         (.side(.feed), RightSidebarTab.feed.title, RightSidebarTab.feed.symbol),
     ]
 
+    private func icon(_ symbol: String, isSelected: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.title2)
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .frame(width: 64, height: 44)
+            .background { if isSelected { Capsule().fill(Color.primary.opacity(0.1)) } }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items, id: \.place) { item in
                 let isSelected = navigation.place == item.place
-                Button { navigation.place = item.place } label: {
-                    Image(systemName: item.symbol)
-                        .font(.title2)
-                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                        .frame(width: 64, height: 44)
-                        .background { if isSelected { Capsule().fill(Color.primary.opacity(0.1)) } }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.name)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                Button { navigation.place = item.place } label: { icon(item.symbol, isSelected: isSelected) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.name)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+            Button { navigation.showSearch() } label: { icon("magnifyingglass", isSelected: false) }
+                .buttonStyle(.plain)
+                .disabled(vault.url == nil)   // there are no notes to search until a vault is chosen
+                .accessibilityLabel("Search")
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 6)

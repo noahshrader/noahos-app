@@ -3,6 +3,7 @@ import SwiftUI
 /// Folders, then the notes of the folder, then the note: three columns on an iPad, a stack of three screens on an iPhone.
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneNavigation.self) private var navigation
     let choosesFolder: () -> Void
     @State private var column = NavigationSplitViewColumn.sidebar
 
@@ -21,6 +22,7 @@ struct VaultSplitView: View {
             }
         }
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
+        .onChange(of: navigation.searchRequests) { column = .content }   // the search icon: the search field is on the notes list
     }
 }
 
