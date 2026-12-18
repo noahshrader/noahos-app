@@ -97,6 +97,23 @@ nonisolated extension VaultIndex {
     }
 }
 
+nonisolated extension VaultIndex {
+    /// This index with the conflict flags `VaultIndexer.conflictFlags` found, or nil if they change nothing. A note the index no longer has is skipped.
+    func applying(conflictFlags flags: [String: Bool]) -> VaultIndex? {
+        let changed = flags.filter { id, flag in notesByID[id].map { $0.hasConflictingVersions != flag } ?? false }
+        guard !changed.isEmpty else { return nil }
+        var index = self
+        for (id, flag) in changed { index.notesByID[id]?.hasConflictingVersions = flag }
+        index.notes = notes.map { note in
+            guard let flag = changed[note.id] else { return note }
+            var note = note
+            note.hasConflictingVersions = flag
+            return note
+        }
+        return index
+    }
+}
+
 nonisolated struct VaultIndex: Sendable {
     var notes: [NoteRecord] = []
     var notesByID: [String: NoteRecord] = [:]
@@ -152,16 +169,25 @@ nonisolated enum VaultIndexer {
 
     /// The scan on a background thread: cancelling the calling task cancels the walk, and the partial result is then discarded
     /// by the caller (check `Task.isCancelled` after awaiting).
-    static func scan(root: URL, previous: VaultIndex? = nil) async -> VaultIndex {
-        let walk = Task.detached(priority: .userInitiated) { build(root: root, previous: previous, isCancelled: { Task.isCancelled }) }
+    static func scan(root: URL, previous: VaultIndex? = nil, conflicts: ConflictCheck = .all) async -> VaultIndex {
+        let walk = Task.detached(priority: .userInitiated) { build(root: root, previous: previous, conflicts: conflicts, isCancelled: { Task.isCancelled }) }
         return await withTaskCancellationHandler { await walk.value } onCancel: { walk.cancel() }
+    }
+
+    /// Whether a scan asks iCloud if each note has conflicting versions. That is the one expensive thing a scan does (about 0.8 ms a note,
+    /// where everything else it reads about a note takes 0.02 ms): with 1,500 notes it is the whole of a scan whose notes have not changed.
+    enum ConflictCheck: Sendable {
+        /// Every note, every scan.
+        case all
+        /// Only the notes that are new or have changed since `previous`; the rest keep the flag `previous` has. `conflictFlags` checks them all.
+        case changedOnly
     }
 
     /// Read-only scan. Skips dot-directories and dot-files. `previous` lets unchanged notes (same size and modified date)
     /// reuse their tags instead of being read again. If `isCancelled` turns true the partial result must be discarded.
-    static func build(root: URL, previous: VaultIndex? = nil, isCancelled: () -> Bool = { false }) -> VaultIndex {
+    static func build(root: URL, previous: VaultIndex? = nil, conflicts: ConflictCheck = .all, isCancelled: () -> Bool = { false }) -> VaultIndex {
         let start = Date()
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey, .ubiquitousItemHasUnresolvedConflictsKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
         var index = VaultIndex()
         var tally = Tally()
 
@@ -188,6 +214,10 @@ nonisolated enum VaultIndexer {
                 let modified = values.contentModificationDate ?? .distantPast
                 let byteCount = isStub ? 0 : (values.fileSize ?? 0)   // a stub's own size says nothing about the note
                 var tags: [String] = []
+                let unchanged = previous?.notesByID[rel].flatMap { $0.modified == modified && $0.byteCount == byteCount && $0.contentSkipped == skipped ? $0 : nil }
+                let hasConflicts: Bool
+                if conflicts == .changedOnly, let unchanged { hasConflicts = unchanged.hasConflictingVersions }
+                else { hasConflicts = hasConflictingVersions(isStub ? root.appendingPathComponent(found) : url) }
                 if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount,
                    previous?.texts[rel] != nil {          // a note whose first read failed is read again
                     tags = old.tags
@@ -209,7 +239,7 @@ nonisolated enum VaultIndexer {
                     id: rel, title: String(name.dropLast(3)), folder: parts.dropLast().joined(separator: "/"),
                     modified: modified, created: values.creationDate ?? modified,
                     byteCount: byteCount, tags: tags, contentSkipped: skipped,
-                    hasConflictingVersions: values.ubiquitousItemHasUnresolvedConflicts ?? false)
+                    hasConflictingVersions: hasConflicts)
                 index.add(record, to: &tally)
             } else {
                 index.attachmentPaths[PathKey.normalize(rel)] = rel
@@ -220,6 +250,27 @@ nonisolated enum VaultIndexer {
         index.finishListing(tally)
         index.indexSeconds = Date().timeIntervalSince(start)
         return index
+    }
+
+    /// Whether iCloud holds another version of the file that it could not choose between (a change made on two devices at once).
+    private static func hasConflictingVersions(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.ubiquitousItemHasUnresolvedConflictsKey]))?.ubiquitousItemHasUnresolvedConflicts ?? false
+    }
+
+    /// Whether each of `notes` has conflicting versions now, by id: what a scan that checks `.changedOnly` leaves to be asked, off the main
+    /// thread and without hurry (`VaultIndex.applying(conflictFlags:)` puts it in the index). Cancelling the calling task cancels it.
+    static func conflictFlags(root: URL, notes: [NoteRecord], priority: TaskPriority = .utility) async -> [String: Bool] {
+        let check = Task.detached(priority: priority) { () -> [String: Bool] in
+            var flags: [String: Bool] = [:]
+            for note in notes {
+                if Task.isCancelled { return flags }
+                let file = root.appendingPathComponent(note.id)
+                let url = FileManager.default.fileExists(atPath: file.path) ? file : file.deletingLastPathComponent().appendingPathComponent(ICloudFile.stubName(for: file.lastPathComponent))
+                flags[note.id] = hasConflictingVersions(url)
+            }
+            return flags
+        }
+        return await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
     }
 
     /// The index of notes known only by their records: what the lists show (the notes, the folders with their counts, the tags), and

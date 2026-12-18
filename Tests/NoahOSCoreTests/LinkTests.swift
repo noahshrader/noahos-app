@@ -85,6 +85,59 @@ import Foundation
     }
 }
 
+@Suite struct ConflictFlagTests {
+    private func marked() -> (ScratchVault, VaultIndex) {
+        let v = ScratchVault()
+        v.write("A.md", "one"); v.write("B.md", "two")
+        // a scratch vault is not in iCloud, so nothing in it has conflicting versions: this note is marked as if it had
+        let first = VaultIndexer.build(root: v.root)
+        return (v, first.applying(conflictFlags: ["A.md": true])!)
+    }
+
+    @Test func aScanThatChecksOnlyWhatChangedKeepsTheFlagOfANoteThatDidNot() {
+        let (v, previous) = marked()
+        let scan = VaultIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly)
+        #expect(scan.notesByID["A.md"]?.hasConflictingVersions == true && scan.notesByID["B.md"]?.hasConflictingVersions == false)
+        #expect(scan.notes.first { $0.id == "A.md" }?.hasConflictingVersions == true)
+    }
+
+    @Test func aScanThatChecksEverythingAsksAgain() {
+        let (v, previous) = marked()
+        #expect(VaultIndexer.build(root: v.root, previous: previous).notesByID["A.md"]?.hasConflictingVersions == false)
+    }
+
+    @Test func aNoteThatChangedIsAskedAboutAgain() {
+        let (v, previous) = marked()
+        v.write("A.md", "one, and more")
+        #expect(VaultIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly).notesByID["A.md"]?.hasConflictingVersions == false)
+    }
+
+    @Test func aNewNoteIsAskedAbout() {
+        let (v, previous) = marked()
+        v.write("C.md", "new")
+        let scan = VaultIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly)
+        #expect(scan.notesByID["C.md"]?.hasConflictingVersions == false && scan.notesByID["A.md"]?.hasConflictingVersions == true)
+    }
+
+    @Test func theFlagsAreFoundForEveryNoteAndPutInTheIndex() async {
+        let (v, previous) = marked()
+        let flags = await VaultIndexer.conflictFlags(root: v.root, notes: previous.notes)
+        #expect(flags == ["A.md": false, "B.md": false])
+        let cleared = previous.applying(conflictFlags: flags)
+        #expect(cleared?.notesByID["A.md"]?.hasConflictingVersions == false && cleared?.notes.allSatisfy { !$0.hasConflictingVersions } == true)
+        #expect(cleared?.applying(conflictFlags: flags) == nil)       // nothing left to change
+        #expect(previous.applying(conflictFlags: ["Gone.md": true]) == nil)       // a note the index no longer has
+    }
+
+    @Test func aSnapshotKeepsTheFlagsSoALaunchDoesNotAskAgain() {
+        let (v, previous) = marked()
+        let directory = v.root.appendingPathComponent("snapshots")
+        VaultSnapshot.save(previous, for: v.root, in: directory); VaultSnapshot.flush()
+        let launched = VaultSnapshot.load(for: v.root, in: directory)!
+        #expect(VaultIndexer.build(root: v.root, previous: launched, conflicts: .changedOnly).notesByID["A.md"]?.hasConflictingVersions == true)
+    }
+}
+
 @Suite struct SearchTests {
     func index() -> VaultIndex {
         let v = ScratchVault()

@@ -38,6 +38,11 @@ import Observation
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var conflictTask: Task<Void, Never>?
+    @ObservationIgnored private var conflictsCheckedAt: Date?
+    /// How long the notes' conflict flags are trusted: a scan asks iCloud about the notes that changed, and the rest are asked again no
+    /// sooner than this (`checkConflictsIfDue`).
+    private static let conflictCheckInterval: TimeInterval = 60
     private let bookmarkKey = "vaultBookmark"
     /// Whether where the person is is kept for the next launch: not for the disposable vaults of the debug scenarios, which start the same every time.
     @ObservationIgnored private var remembersPlace = true
@@ -116,6 +121,7 @@ import Observation
         let remembered = remembering ? LastPlace.load(for: folder) : nil
         index = remembering ? VaultSnapshot.load(for: folder) ?? .empty : .empty    // what it had when it was last scanned, until it is scanned again
         state = VaultState()
+        conflictTask?.cancel(); conflictsCheckedAt = nil        // the first scan of a vault asks about every note
         sidebarSelection = remembered?.sidebar
         noteSelection = remembered?.note
         if !index.notes.isEmpty { leaveWhatIsGone(from: index) }
@@ -135,6 +141,7 @@ import Observation
     private func stopWatching() {
         watcher?.stop(); watcher = nil
         scanTask?.cancel()
+        conflictTask?.cancel()
         if scopeStarted { url?.stopAccessingSecurityScopedResource(); scopeStarted = false }
     }
 
@@ -148,7 +155,7 @@ import Observation
         let previous = index
         scanTask = Task {
             async let settings = Task.detached { try? VaultStateFile.load(from: root, setsAsideUnreadable: false).state }.value
-            let result = await VaultIndexer.scan(root: root, previous: previous)
+            let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly)
             let loaded = await settings
             guard !Task.isCancelled, url == root else { return }
             if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
@@ -157,6 +164,27 @@ import Observation
             if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
             isScanning = false
             leaveWhatIsGone(from: result)
+            refreshList()
+            if isSearching { searchChanged() }
+            checkConflictsIfDue(in: root)
+        }
+    }
+
+    /// Asks iCloud which notes have conflicting versions, which is slower than everything else a scan does together, so a scan asks only
+    /// about the notes that changed. Here every note is asked about, in the background, at most once in `conflictCheckInterval`; what is
+    /// found goes into the list when it is known.
+    private func checkConflictsIfDue(in root: URL) {
+        if let last = conflictsCheckedAt, Date().timeIntervalSince(last) < Self.conflictCheckInterval { return }
+        conflictsCheckedAt = Date()
+        conflictTask?.cancel()
+        let notes = index.notes
+        conflictTask = Task {
+            let flags = await VaultIndexer.conflictFlags(root: root, notes: notes)
+            guard !Task.isCancelled, url == root else { return }
+            guard let patched = index.applying(conflictFlags: flags) else { return }
+            let shown = index
+            index = patched
+            if remembersPlace { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
             refreshList()
             if isSearching { searchChanged() }
         }
