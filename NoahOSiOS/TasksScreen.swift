@@ -194,6 +194,9 @@ private struct ReminderSheets: ViewModifier {
     enum Step: Identifiable { case details, calendar; var id: Self { self } }
 
     @Binding var reminder: Reminder?
+    /// What is being changed. Set when the details come up and left as it is when they go down, never cleared: a sheet's content stays on
+    /// screen while it rolls down and keeps reading the binding made from this (`Binding($edit)` unwraps it each time), so a nil here
+    /// would be read by a view that is still there and stop the app.
     @State private var edit: ReminderDetailsEdit?
     /// The sheet that is up. Changing it takes the one that is up down and brings the other up as soon as it is down.
     @State private var shown: Step?
@@ -201,7 +204,7 @@ private struct ReminderSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: reminder?.id) { _, id in
-                guard let reminder, id != nil, edit == nil else { return }
+                guard let reminder, id != nil, shown == nil else { return }       // not while a sheet is up
                 edit = ReminderDetailsEdit(reminder)
                 shown = .details
             }
@@ -231,10 +234,9 @@ private struct ReminderSheets: ViewModifier {
         shown = .details
     }
 
-    /// Once the details have gone down for good, there is nothing being edited.
+    /// Once the details have gone down for good, no reminder is chosen: the next tap, even on the same one, opens them again.
     private func dismissed() {
         guard shown == nil else { return }
-        edit = nil
         reminder = nil
     }
 }
