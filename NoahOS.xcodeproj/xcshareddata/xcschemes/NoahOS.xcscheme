@@ -43,12 +43,12 @@
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
          <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "000000000000000100000000"
-               BuildableName = "NoahOS.app"
-               BlueprintName = "NoahOS"
-               ReferencedContainer = "container:NoahOS.xcodeproj">
-            </BuildableReference>
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "000000000000000100000000"
+            BuildableName = "NoahOS.app"
+            BlueprintName = "NoahOS"
+            ReferencedContainer = "container:NoahOS.xcodeproj">
+         </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
    <ProfileAction
@@ -60,12 +60,12 @@
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
          <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "000000000000000100000000"
-               BuildableName = "NoahOS.app"
-               BlueprintName = "NoahOS"
-               ReferencedContainer = "container:NoahOS.xcodeproj">
-            </BuildableReference>
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "000000000000000100000000"
+            BuildableName = "NoahOS.app"
+            BlueprintName = "NoahOS"
+            ReferencedContainer = "container:NoahOS.xcodeproj">
+         </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
    <AnalyzeAction
