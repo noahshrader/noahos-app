@@ -68,11 +68,13 @@ private struct OverviewSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let year = dashboard.developmentPlan?.year {
-                    Text("\(String(year)) Goals").font(typography.font(.listDetail)).foregroundStyle(.secondary)
+            if !focused {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let year = dashboard.developmentPlan?.year {
+                        Text("\(String(year)) Goals").font(typography.font(.listDetail)).foregroundStyle(.secondary)
+                    }
+                    SidebarHeading(title: "Overview")
                 }
-                if !focused { SidebarHeading(title: "Overview") }
             }
             GoalsParagraph(text: dashboard.yearRead?.summary, empty: "No summary of the year yet.")
             SignalLists(signals: dashboard.yearRead?.signals ?? [], focused: focused)
@@ -89,7 +91,7 @@ private struct SignalLists: View {
     var body: some View {
         let groups = GoalsSignals.groups(signals)
         ForEach(groups) { group in
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: focused ? 0 : 6) {
                 if let label = group.label { GoalsSubheading(title: label, focused: focused) }
                 GoalsBullets(items: group.items)
             }
@@ -116,7 +118,7 @@ private struct LastWeekSection: View {
             GoalsParagraph(text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.")
             ForEach([("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)], id: \.0) { title, items in
                 if !items.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: focused ? 0 : 6) {
                         GoalsSubheading(title: title, focused: focused)
                         GoalsBullets(items: items)
                     }
@@ -275,10 +277,13 @@ private struct GoalsSubheading: View {
     let title: String
     let focused: Bool
     @Environment(\.typography) private var typography
+    /// The level of the Feed's own headings ("Main Themes" and the rest are `####` in a summary note).
+    private static let feedLevel = 4
 
     var body: some View {
         if focused {
-            Text(title).font(typography.font(.heading(2))).padding(.top, typography.spaceBefore(heading: 2)).accessibilityAddTraits(.isHeader)
+            Text(title).font(typography.font(.heading(Self.feedLevel))).padding(.top, typography.spaceBefore(heading: Self.feedLevel))
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         } else {
             Text(title).font(typography.font(.listTitle)).foregroundStyle(.secondary)
         }

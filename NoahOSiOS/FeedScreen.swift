@@ -31,7 +31,6 @@ struct FeedScreen: View {
                 }
             }
             .phoneTabBar()
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

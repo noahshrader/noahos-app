@@ -29,7 +29,6 @@ struct GoalsScreen: View {
                 }
             }
             .phoneTabBar()
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
