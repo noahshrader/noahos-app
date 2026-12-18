@@ -48,7 +48,7 @@ final class EmbedLook {
         case .ambiguous: return notice("More than one file has this name")
         case .found(let path):
             let url = root.appendingPathComponent(path), shown = (path as NSString).lastPathComponent
-            if EmbedPictures.isPlaceholder(url) { return notice("Not downloaded from iCloud yet", url: url) }
+            if ICloudFile.isDataless(url) { return notice("Not downloaded from iCloud yet", url: url) }
             guard EmbedFinder.isImage(path) else {
                 let kind = UTType(filenameExtension: url.pathExtension)?.localizedDescription ?? "File"
                 let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }

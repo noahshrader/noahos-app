@@ -1,0 +1,25 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Asks for the vault folder until there is one, then shows its notes.
+struct VaultRootView: View {
+    @Environment(PhoneVault.self) private var vault
+    @State private var isPicking = false
+
+    var body: some View {
+        Group {
+            if vault.url == nil {
+                ContentUnavailableView {
+                    Label("Choose your vault", systemImage: "folder")
+                } description: {
+                    Text(vault.errorMessage ?? "Pick the folder in iCloud Drive that holds your notes. NoahOS remembers it.")
+                } actions: {
+                    Button("Choose Folder") { isPicking = true }.buttonStyle(.borderedProminent)
+                }
+            } else {
+                NoteListScreen(choosesFolder: { isPicking = true })
+            }
+        }
+        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { vault.choose($0) }
+    }
+}

@@ -1,14 +1,15 @@
 # NoahOS
 
-A personal, native macOS notes app over a plain folder of Markdown files. The files are the source of truth; the app never needs a server or a proprietary format. Design rule: standard system components only (Liquid Glass comes from the OS, nothing custom unless no system component can do the job).
+A personal, native macOS notes app (with an iPhone and iPad app in progress, see below) over a plain folder of Markdown files. The files are the source of truth; the app never needs a server or a proprietary format. Design rule: standard system components only (Liquid Glass comes from the OS, nothing custom unless no system component can do the job).
 
 ## Layout
 
 - `NoahOS/` — the app target (folder reference: new files are picked up automatically).
-  - `Core/` — Foundation-only logic: vault index, tag and embed parsing, Markdown block scanner, note decoding, safe saving (`NoteWriter`), text edits and formatting (`TextEdits`), wiki links and resolution (`WikiLinks`), the live-preview model (`LivePreview`: line kinds, inline elements, caret rules), search (`Search`), list grouping (`NoteListing`), app-owned vault state (`VaultState`), file operations (`VaultOperations`) and link-safe rename (`NoteRenamer`), FSEvents watcher, and the Granola sync (`Granola*.swift`: payload, transcript, note and screenshot parsing and building, ownership, the sync engine and its files). Nothing here touches the UI.
+  - `Core/` — Foundation-only logic: vault index, tag and embed parsing, Markdown block scanner, note decoding, safe saving (`NoteWriter`), text edits and formatting (`TextEdits`), wiki links and resolution (`WikiLinks`), the live-preview model (`LivePreview`: line kinds, inline elements, caret rules), search (`Search`), list grouping (`NoteListing`), app-owned vault state (`VaultState`), file operations (`VaultOperations`) and link-safe rename (`NoteRenamer`), change watching (`VaultWatcher`: FSEvents on the Mac, file presentation on iOS), iCloud files (`ICloudFile`: stubs, availability, downloads), the saved vault-folder bookmark (`VaultBookmark`), and the Granola sync (`Granola*.swift`: payload, transcript, note and screenshot parsing and building, ownership, the sync engine and its files). Nothing here touches the UI.
   - `Granola/` — Granola in the app: the sign-in (`GranolaService`, Keychain store), the MCP client, `GranolaModel` and the Settings window.
   - `*.swift` — SwiftUI views, `VaultStore` (vault and selection) and `NoteEditor` (one open note: buffer, autosave, conflicts).
-- `Package.swift`, `Tests/` — a command-line test harness that compiles `NoahOS/Core` only.
+- `NoahOSiOS/` — the iPhone and iPad app (its own target, `NoahOSiOS`): picks the vault folder and lists its notes. It compiles `NoahOS/Core` and nothing else from `NoahOS/`, which is the Mac target's.
+- `Package.swift`, `Tests/` — a command-line test harness that compiles `NoahOS/Core` only, for macOS and the iOS simulator.
 
 ## Build and test
 
@@ -17,7 +18,19 @@ xcodebuild -project NoahOS.xcodeproj -scheme NoahOS -destination 'platform=macOS
 swift test        # unit tests, plus integration tests against a copy of a real vault
 ```
 
+iPhone and iPad app (simulator, or a phone from Xcode with the `NoahOSiOS` scheme):
+
+```
+xcodebuild -project NoahOS.xcodeproj -scheme NoahOSiOS -destination 'platform=iOS Simulator,name=iPhone 17' build
+```
+
+Core's tests also run on the simulator: from a folder holding only `Package.swift`, `NoahOS/Core` and `Tests` (Xcode will not list the package's scheme beside the project), `xcodebuild -scheme NoahOSCore-Package -destination 'platform=iOS Simulator,name=iPhone 17' test`.
+
 Integration tests read `~/Documents/NoahOS-TestVault` (override with `NOAHOS_TEST_VAULT`) and are skipped if it is missing.
+
+## iPhone and iPad (Phase 5.1)
+
+The app opens the same plain iCloud Drive folder as the Mac. The folder is chosen once with the system picker and kept as a bookmark; the first screen asks only when there is none, or when the folder can no longer be opened. The list shows every note, newest edit first, and marks notes that are still only in iCloud (listed either under their name or as a hidden `.Name.md.icloud` stub, which the index treats as the note it stands for, without reading it). Opening one downloads it first. The list is re-scanned when the app comes to the front and when iCloud reports a change through file presentation (writers that skip file coordination are not announced, hence the rescan). Nothing is written from the phone yet. In the simulator, `-devVault <folder>` opens a folder without the picker (Debug builds). Not yet tried on a device: see the Phase 5.1 checklist in the plan.
 
 ## Debug launch options (Debug builds only)
 

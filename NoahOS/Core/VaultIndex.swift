@@ -115,12 +115,20 @@ nonisolated enum PathKey {
 }
 
 nonisolated enum VaultIndexer {
-    private static let datalessFlag: UInt32 = 0x4000_0000 // SF_DATALESS
+    /// Whether a change at this path (its components below the vault root) concerns the index: nothing inside a dot-folder
+    /// (`.obsidian`, `.git`, `.trash`, `.noahos`), no dot-file (`.DS_Store`), except an iCloud stub, which stands for a note.
+    /// The scan below applies the same rule name by name.
+    static func isListed(_ components: [String]) -> Bool {
+        guard let last = components.last else { return true }
+        if components.dropLast().contains(where: { $0.hasPrefix(".") }) { return false }
+        return !last.hasPrefix(".") || ICloudFile.realName(ofStub: last) != nil
+    }
 
-    static func isDataless(_ url: URL) -> Bool {
-        var st = stat()
-        guard lstat(url.path, &st) == 0 else { return false }
-        return st.st_flags & datalessFlag != 0
+    /// The scan on a background thread: cancelling the calling task cancels the walk, and the partial result is then discarded
+    /// by the caller (check `Task.isCancelled` after awaiting).
+    static func scan(root: URL, previous: VaultIndex? = nil) async -> VaultIndex {
+        let walk = Task.detached(priority: .userInitiated) { build(root: root, previous: previous, isCancelled: { Task.isCancelled }) }
+        return await withTaskCancellationHandler { await walk.value } onCancel: { walk.cancel() }
     }
 
     /// Read-only scan. Skips dot-directories and dot-files. `previous` lets unchanged notes (same size and modified date)
@@ -135,17 +143,25 @@ nonisolated enum VaultIndexer {
         // `enumerator(atPath:)` yields paths relative to the root exactly as stored on disk, so no prefix arithmetic on URLs
         // (which breaks when the root is reached through a symlink such as /var -> /private/var).
         guard let walker = FileManager.default.enumerator(atPath: root.path) else { return index }
-        while let rel = walker.nextObject() as? String {
+        while let found = walker.nextObject() as? String {
             if isCancelled() { return index }
-            let name = (rel as NSString).lastPathComponent
-            if name.hasPrefix(".") { walker.skipDescendants(); continue }   // .obsidian, .git, .trash, .DS_Store
+            var rel = found
+            var name = (rel as NSString).lastPathComponent
+            // A note that is not on this device may be listed as a hidden stub, ".Note.md.icloud": it is still the note "Note.md".
+            var isStub = false
+            if name.hasPrefix("."), let real = ICloudFile.realName(ofStub: name), real.lowercased().hasSuffix(".md") {
+                rel = ((rel as NSString).deletingLastPathComponent as NSString).appendingPathComponent(real)
+                name = real
+                isStub = true
+                if FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { continue }   // downloaded since: listed under its own name
+            } else if name.hasPrefix(".") { walker.skipDescendants(); continue }   // .obsidian, .git, .trash, .DS_Store
             let url = root.appendingPathComponent(rel)
-            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            guard let values = try? (isStub ? root.appendingPathComponent(found) : url).resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
             let parts = rel.split(separator: "/").map(String.init)
             if url.pathExtension.lowercased() == "md" {
-                let skipped = isDataless(url)
+                let skipped = isStub || ICloudFile.isDataless(url)
                 let modified = values.contentModificationDate ?? .distantPast
-                let byteCount = values.fileSize ?? 0
+                let byteCount = isStub ? 0 : (values.fileSize ?? 0)   // a stub's own size says nothing about the note
                 var tags: [String] = []
                 if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount,
                    previous?.texts[rel] != nil {          // a note whose first read failed is read again

@@ -1,4 +1,6 @@
 import Foundation
+
+#if os(macOS)
 import CoreServices
 
 /// Reports that *something* under the vault changed, after a quiet period. Read-only (FSEvents).
@@ -13,7 +15,7 @@ nonisolated final class VaultWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?
     private let queue = DispatchQueue(label: "VaultWatcher")
 
-    /// Changes inside dot-folders (`.obsidian`, `.git`, `.trash`) never reach `onChange`: the indexer ignores them too.
+    /// Only changes the index would list reach `onChange` (`VaultIndexer.isListed`): the indexer ignores the rest too.
     init(root: URL, latency: TimeInterval = 1.0, onChange: @escaping @Sendable () -> Void) {
         let root = root.standardizedFileURL
         let box = Box(rootComponents: root.pathComponents.count, handler: onChange)
@@ -25,7 +27,7 @@ nonisolated final class VaultWatcher: @unchecked Sendable {
             let box = Unmanaged<Box>.fromOpaque(info!).takeUnretainedValue()
             let changed = unsafeBitCast(paths, to: NSArray.self) as! [String]
             let visible = changed.prefix(count).contains { path in
-                !URL(fileURLWithPath: path).pathComponents.dropFirst(box.rootComponents).contains { $0.hasPrefix(".") }
+                VaultIndexer.isListed(Array(URL(fileURLWithPath: path).pathComponents.dropFirst(box.rootComponents)))
             }
             if visible { box.handler() }
         }
@@ -42,3 +44,7 @@ nonisolated final class VaultWatcher: @unchecked Sendable {
     }
     deinit { stop() }
 }
+#else
+/// There is no FSEvents on iOS: changes arrive through file presentation instead.
+typealias VaultWatcher = FilePresenterWatcher
+#endif

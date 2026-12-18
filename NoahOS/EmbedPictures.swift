@@ -18,13 +18,11 @@ import ImageIO
         return "\(url.path)|\(modified)"
     }
 
-    static func isPlaceholder(_ url: URL) -> Bool { VaultIndexer.isDataless(url) }
-
     /// The picture's size in pixels, as it is meant to be seen (turned if the camera was). `nil` if it cannot be read.
     func pixelSize(of url: URL) -> CGSize? {
         let key = stamp(url)
         if let known = sizes[key] { return known }
-        guard !Self.isPlaceholder(url), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard !ICloudFile.isDataless(url), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Double, let height = properties[kCGImagePropertyPixelHeight] as? Double,
               width > 0, height > 0 else { return nil }

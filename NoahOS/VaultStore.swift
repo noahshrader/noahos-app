@@ -80,8 +80,7 @@ enum SidebarItem: Hashable {
         if url == scopedURL { url.stopAccessingSecurityScopedResource() }   // same folder again: keep exactly one outstanding start
         var rememberError: String?
         do {
-            let data = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-            UserDefaults.standard.set(data, forKey: bookmarkKey)
+            UserDefaults.standard.set(try VaultBookmark.make(for: url), forKey: bookmarkKey)
         } catch { rememberError = "Could not remember the folder: \(error.localizedDescription)" }
         open(url)
         errorMessage = rememberError   // after open(), which clears stale errors
@@ -96,13 +95,12 @@ enum SidebarItem: Hashable {
             }
         }
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
-        var stale = false
-        guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else {
+        guard let (url, stale) = try? VaultBookmark.resolve(data) else {
             errorMessage = "The saved vault folder can no longer be opened. Choose it again."
             return
         }
         guard url.startAccessingSecurityScopedResource() else { errorMessage = "macOS did not grant access to the saved vault folder."; return }
-        if stale, let fresh = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
+        if stale, let fresh = try? VaultBookmark.make(for: url) {
             UserDefaults.standard.set(fresh, forKey: bookmarkKey)
         }
         open(url)
@@ -148,10 +146,7 @@ enum SidebarItem: Hashable {
         isIndexing = true
         let previous = index
         let task = Task {
-            let scan = Task.detached(priority: .userInitiated) {
-                VaultIndexer.build(root: root, previous: previous, isCancelled: { Task.isCancelled })
-            }
-            let result = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+            let result = await VaultIndexer.scan(root: root, previous: previous)
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
             let filesChanged = result.attachmentPaths != index.attachmentPaths
             index = result

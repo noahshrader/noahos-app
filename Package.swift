@@ -5,7 +5,7 @@ import PackageDescription
 // through the Xcode project's NoahOS folder; this package only exists so `swift test` can run them.
 let package = Package(
     name: "NoahOSCore",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     targets: [
         .target(name: "NoahOSCore", path: "NoahOS/Core"),
         .testTarget(name: "NoahOSCoreTests", dependencies: ["NoahOSCore"], path: "Tests/NoahOSCoreTests"),

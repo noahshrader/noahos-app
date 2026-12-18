@@ -10,7 +10,7 @@ actor ThumbnailLoader {
     private let cache: NSCache<NSString, Box> = { let c = NSCache<NSString, Box>(); c.countLimit = 600; return c }()
 
     func thumbnail(at url: URL, pixels: Int) -> CGImage? {
-        guard !VaultIndexer.isDataless(url) else { return nil }
+        guard !ICloudFile.isDataless(url) else { return nil }
         // the file's date is part of the key, so a picture that was replaced is read again
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
         let key = "\(url.path)|\(modified)|\(pixels)" as NSString
