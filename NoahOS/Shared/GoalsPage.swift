@@ -17,8 +17,10 @@ struct GoalsPage: View {
         return RightSidebarTab.goals.title
     }
 
+    @Environment(\.typography) private var typography
+
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 28) {
+        LazyVStack(alignment: .leading, spacing: feedStyle ? 0 : 28) {
             switch content {
             case .missing:
                 SidebarNotice(title: "No goals check yet", text: "The weekly goals check writes its results to “\(progressNote)”. They show here once it has run.")
@@ -26,14 +28,18 @@ struct GoalsPage: View {
                 SidebarNotice(title: "The goals check cannot be read", text: "\(problem) It is in “\(progressNote)”.")
             case .ready(let dashboard, let areas):
                 OverviewSection(dashboard: dashboard, feedStyle: feedStyle).id(GoalsSection.overview)
-                LastWeekSection(dashboard: dashboard, feedStyle: feedStyle).id(GoalsSection.lastWeek)
-                HabitsSection(dashboard: dashboard, feedStyle: feedStyle).id(GoalsSection.habits)
-                if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas, feedStyle: feedStyle).id(GoalsSection.areas) }
-                SourceDetails(dashboard: dashboard)
+                LastWeekSection(dashboard: dashboard, feedStyle: feedStyle).padding(.top, sectionRoom).id(GoalsSection.lastWeek)
+                HabitsSection(dashboard: dashboard, feedStyle: feedStyle).padding(.top, sectionRoom).id(GoalsSection.habits)
+                if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas, feedStyle: feedStyle).padding(.top, sectionRoom).id(GoalsSection.areas) }
+                SourceDetails(dashboard: dashboard).padding(.top, feedStyle ? typography.gap(from: .text, to: .other) : 28)
             }
         }
         .scrollTargetLayout()
     }
+
+    /// The room above a section but the first, where a heading has the room above it that the Feed gives its own (the sidebar's
+    /// sections are spaced by the stack).
+    private var sectionRoom: CGFloat { feedStyle ? typography.gap(from: .other, to: .heading(feedSectionLevel)) : 0 }
 }
 
 /// The sections of the Goals view, which its tabs lead to and follow as it scrolls.
@@ -57,13 +63,14 @@ private struct OverviewSection: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        GoalsBlock(feedStyle: feedStyle, spacing: 10, feedSpacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 if !feedStyle, let year = dashboard.developmentPlan?.year {   // the phone's title says it
                     Text("\(String(year)) Goals").font(typography.font(.listDetail)).foregroundStyle(.secondary)
                 }
                 GoalsHeading(title: "Overview", feedStyle: feedStyle)
             }
+        } content: {
             GoalsParagraph(text: dashboard.yearRead?.summary, empty: "No summary of the year yet.")
             SignalLists(signals: dashboard.yearRead?.signals ?? [], feedStyle: feedStyle)
         }
@@ -83,6 +90,7 @@ private struct SignalLists: View {
                 if let label = group.label { GoalsSubheading(title: label, feedStyle: feedStyle) }
                 GoalsBullets(items: group.items)
             }
+            .padding(.top, feedStyle && group.label == nil ? typography.gap(from: .item, to: .text) : 0)   // a list of its own
         }
     }
 }
@@ -94,11 +102,12 @@ private struct LastWeekSection: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        GoalsBlock(feedStyle: feedStyle, spacing: 10, feedSpacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 GoalsHeading(title: "Last Week", feedStyle: feedStyle)
                 if let status = dashboard.weekStatus { StatusPill(status: status) }
             }
+        } content: {
             GoalsParagraph(text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.")
             ForEach([("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)], id: \.0) { title, items in
                 if !items.isEmpty {
@@ -120,8 +129,9 @@ private struct HabitsSection: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        GoalsBlock(feedStyle: feedStyle, spacing: 10, feedSpacing: 10) {
             GoalsHeading(title: "Habits", feedStyle: feedStyle)
+        } content: {
             let windows = dashboard.habitWindows
             if windows.allSatisfy({ $0.possible == 0 }) {
                 GoalsParagraph(text: nil, empty: "No habit data yet.")
@@ -195,8 +205,9 @@ struct AreasSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        GoalsBlock(feedStyle: feedStyle, spacing: 12, feedSpacing: 12) {
             GoalsHeading(title: "Areas of Improvement", feedStyle: feedStyle)
+        } content: {
             if areas.count >= PriorityChart.minimumAreas {
                 PriorityChart(areas: areas).frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 4) {
@@ -255,9 +266,32 @@ private struct SourceDetails: View {
 
 // MARK: Pieces
 
-/// The level of the Feed's own headings ("Main Themes" and the rest are `####` in a summary note), which every heading of the phone's
-/// Goals page is set at, so that the two screens' headings are one size.
-private let feedHeadingLevel = 4
+/// The levels of the Feed's own headings: "Main Themes" and the rest are `####` in a summary note, and what is under one of them (a
+/// framework in "Frameworks and Models") is `#####`. The phone's Goals page sets its sections and its labels at the same two.
+private let feedSectionLevel = 4
+private let feedLabelLevel = 5
+
+/// A section: its heading over what it holds. The sidebar spaces them with the rest of its lines, but in the Feed's style no room
+/// separates a heading from what follows it (`Typography.gap`), so the heading is set apart and the body is spaced on its own.
+private struct GoalsBlock<Heading: View, Content: View>: View {
+    let feedStyle: Bool
+    /// The room between the lines of a section in the sidebar, and between the parts of a body in the Feed's style.
+    let spacing: CGFloat
+    let feedSpacing: CGFloat
+    @ViewBuilder let heading: Heading
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: feedStyle ? 0 : spacing) {
+            heading
+            if feedStyle {
+                VStack(alignment: .leading, spacing: feedSpacing) { content }
+            } else {
+                content
+            }
+        }
+    }
+}
 
 /// A section's heading: the sidebar's, with a rule running out to its right, or one set as the Feed sets the headings of a note.
 private struct GoalsHeading: View {
@@ -267,7 +301,7 @@ private struct GoalsHeading: View {
 
     var body: some View {
         if feedStyle {
-            Text(title).font(typography.font(.heading(feedHeadingLevel))).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(title).font(typography.font(.heading(feedSectionLevel))).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         } else {
             SidebarHeading(title: title)
         }
@@ -282,7 +316,7 @@ private struct GoalsSubheading: View {
 
     var body: some View {
         if feedStyle {
-            Text(title).font(typography.font(.heading(feedHeadingLevel))).padding(.top, typography.spaceBefore(heading: feedHeadingLevel))
+            Text(title).font(typography.font(.heading(feedLabelLevel))).padding(.top, typography.gap(from: .item, to: .heading(feedLabelLevel)))
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         } else {
             Text(title).font(typography.font(.listTitle)).foregroundStyle(.secondary)

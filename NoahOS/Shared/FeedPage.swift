@@ -22,6 +22,40 @@ struct FeedPage: View {
     }
 }
 
+/// What a block of a page is, for the room between it and the one before. Every page that sets its text as the Feed does (the Feed, and
+/// the phone's Goals) spaces it by `Typography.gap`, so that a heading has the same room around it on all of them, and in the editor.
+enum FlowKind: Equatable {
+    case heading(Int)
+    /// A bullet or a numbered line.
+    case item
+    case text
+    /// Anything else on the page: a chart, a bar, a card.
+    case other
+}
+
+extension FeedBlock {
+    var flowKind: FlowKind {
+        switch self {
+        case .heading(let level, _): .heading(level)
+        case .bullet, .numbered: .item
+        case .paragraph: .text
+        }
+    }
+}
+
+extension Typography {
+    /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and none below,
+    /// and half a line (a blank line's worth) between the rest.
+    func gap(from previous: FlowKind, to next: FlowKind) -> CGFloat {
+        switch (previous, next) {
+        case (.item, .item): 0
+        case (_, .heading(let level)): spaceBefore(heading: level)
+        case (.heading, _): 0
+        default: lineHeight(.body) / 2
+        }
+    }
+}
+
 /// One topic's summary note, as headings, bullets and paragraphs.
 struct FeedSummary: View {
     let topic: FeedTopic
@@ -48,15 +82,9 @@ struct FeedSummary: View {
         }
     }
 
-    /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it, and the room of
-    /// a blank line between the rest.
+    /// The room between two blocks (`Typography.gap`).
     private func gap(from previous: FeedBlock, to block: FeedBlock) -> CGFloat {
-        switch (previous, block) {
-        case (.bullet, .bullet), (.bullet, .numbered), (.numbered, .bullet), (.numbered, .numbered): 0
-        case (_, .heading(let level, _)): typography.spaceBefore(heading: level)
-        case (.heading, _): 0
-        default: typography.lineHeight(.body) / 2
-        }
+        typography.gap(from: previous.flowKind, to: block.flowKind)
     }
 
     @ViewBuilder private func view(of block: FeedBlock) -> some View {
