@@ -7,34 +7,17 @@ struct NoteConflictSheet: View {
     let session: NoteFileSession
     let onDisk: Data
 
-    private enum Review { case loading, regions([TextMerge.Region]), notComparable }
     @State private var review = Review.loading
 
-    private var name: String { session.url.deletingPathExtension().lastPathComponent }
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("This Note Changed on Disk").font(.title3.weight(.semibold))
-                    Text(summary).foregroundStyle(.secondary)
-                }
-                switch review {
-                case .loading: ProgressView().frame(maxWidth: .infinity)
-                case .notComparable: EmptyView()
-                case .regions(let regions): RegionList(regions: regions)
-                }
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        ComparisonSheet(title: "This Note Changed on Disk", summary: summary, review: review, labels: .init(mine: "Yours", theirs: "On disk")) {
+            ChoiceNote("Keep My Version makes the file your text. Use Version on Disk drops your changes. Save Mine as a Copy puts your text in “\(session.name) (my edits)” and shows the file.")
+            ChoiceButton("Keep My Version") { await session.keepMine(overwriting: onDisk) }
+            ChoiceButton("Use Version on Disk", role: .destructive) { await session.useDiskVersion() }
+            ChoiceButton("Save Mine as a Copy") { await session.saveMineAsCopy() }
+            Button("Cancel", role: .cancel) { session.conflict = nil }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { choices }
-        .task { await compare() }
-        #if os(macOS)
-        .frame(width: 540, height: 600)
-        #else
-        .presentationDetents([.large])
-        #endif
+        .task { review = await Review(base: session.baseText, mine: session.liveText(), theirs: onDisk) }
     }
 
     private var summary: String {
@@ -46,33 +29,116 @@ struct NoteConflictSheet: View {
         default: return "\(places) places were changed in both versions, so they cannot be combined. \(ending)"
         }
     }
+}
 
-    private var choices: some View {
-        VStack(spacing: 8) {
-            Text("Keep My Version makes the file your text. Use Version on Disk drops your changes. Save Mine as a Copy puts your text in “\(name) (my edits)” and shows the file.")
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            choice("Keep My Version") { await session.keepMine(overwriting: onDisk) }
-            choice("Use Version on Disk", role: .destructive) { await session.useDiskVersion() }
-            choice("Save Mine as a Copy") { await session.saveMineAsCopy() }
-            Button("Cancel", role: .cancel) { session.conflict = nil }
+/// What the person is asked when iCloud kept another version of a note, from a change made on two devices at once: how it differs
+/// from the note, and which to keep (or both). Nothing is lost whichever is chosen, as the other can be kept as a note of its own.
+struct NoteVersionSheet: View {
+    let session: NoteFileSession
+    let other: ConflictingVersion
+
+    @State private var review = Review.loading
+
+    var body: some View {
+        ComparisonSheet(title: "Two Versions of This Note", summary: summary, review: review, labels: .init(mine: "This version", theirs: "Other version", oneSided: "Where they differ")) {
+            ChoiceNote("Keep This Version drops the other. Use Other Version replaces the note with it. Keep Both saves the other as “\(session.name) (conflicted copy)”.")
+            ChoiceButton("Keep This Version") { await session.keepThisVersion(over: other) }
+            ChoiceButton("Use Other Version", role: .destructive) { await session.useOtherVersion(other) }
+            ChoiceButton("Keep Both") { await session.keepBoth(with: other) }
+            Button("Decide Later", role: .cancel) { session.conflict = nil }
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
+        .task { review = await Review(base: session.baseText, mine: session.baseText, theirs: other.data) }
     }
 
-    private func choice(_ title: String, role: ButtonRole? = nil, action: @escaping () async -> Void) -> some View {
-        Button(role: role) { Task { await action() } } label: { Text(title).fontWeight(.medium).frame(maxWidth: .infinity) }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
+    private var summary: String {
+        var saved = "iCloud kept another version of this note, from a change made on two devices at once."
+        if let device = other.device, let date = other.modified { saved += " It was saved on \(device), \(date.formatted(date: .abbreviated, time: .shortened))." }
+        else if let date = other.modified { saved += " It was saved \(date.formatted(date: .abbreviated, time: .shortened))." }
+        return saved + " Nothing has been overwritten."
     }
+}
+
+/// A small mark for a note that has another version waiting for a choice, in its row of a list.
+struct ConflictingVersionsBadge: View {
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Has two versions to choose between")
+    }
+}
+
+/// What is known of how two versions of a text differ, once it has been worked out.
+private enum Review {
+    case loading, regions([TextMerge.Region]), notComparable
 
     /// The places where each side changed the note, from the text as it was, as the person has it, and as the file has it.
-    private func compare() async {
-        guard case .editable(let theirs) = NoteContent.decode(onDisk), let mine = session.liveText() else { review = .notComparable; return }
-        let base = session.baseText
+    init(base: String, mine: String?, theirs: Data) async {
+        guard case .editable(let theirs) = NoteContent.decode(theirs), let mine else { self = .notComparable; return }
         let regions = await Task.detached(priority: .userInitiated) { TextMerge.regions(base: base, mine: mine, theirs: theirs) }.value
-        review = regions.map { .regions($0.filter { $0.kind != .same }) } ?? .notComparable
+        self = regions.map { .regions($0.filter { $0.kind != .same }) } ?? .notComparable
+    }
+}
+
+private struct Labels {
+    let mine: String
+    let theirs: String
+    var oneSided = "Changed in one version only"    // the heading of the places where only one version differs from the original
+}
+
+/// The layout of both sheets: what happened, the places that differ, and the choices, which are kept in view at the bottom.
+private struct ComparisonSheet<Choices: View>: View {
+    let title: String
+    let summary: String
+    let review: Review
+    let labels: Labels
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.title3.weight(.semibold))
+                    Text(summary).foregroundStyle(.secondary)
+                }
+                switch review {
+                case .loading: ProgressView().frame(maxWidth: .infinity)
+                case .notComparable: EmptyView()
+                case .regions(let regions): RegionList(regions: regions, labels: labels)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) { choices }
+                .padding(.horizontal, 20).padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
+        }
+        #if os(macOS)
+        .frame(width: 540, height: 600)
+        #else
+        .presentationDetents([.large])
+        #endif
+    }
+}
+
+/// What the choices below it do.
+private struct ChoiceNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+}
+
+private struct ChoiceButton: View {
+    let title: String
+    let role: ButtonRole?
+    let action: () async -> Void
+
+    init(_ title: String, role: ButtonRole? = nil, action: @escaping () async -> Void) { self.title = title; self.role = role; self.action = action }
+
+    var body: some View {
+        Button(role: role) { Task { await action() } } label: { Text(title).font(.body.weight(.medium)).frame(maxWidth: .infinity) }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
     }
 }
 
@@ -80,12 +146,13 @@ struct NoteConflictSheet: View {
 /// also take along.
 private struct RegionList: View {
     let regions: [TextMerge.Region]
+    let labels: Labels
 
     var body: some View {
         let both = regions.filter { $0.kind == .conflict }, one = regions.filter { $0.kind != .conflict }
         VStack(alignment: .leading, spacing: 24) {
             if !both.isEmpty { group("Changed in both", both) }
-            if !one.isEmpty { group("Changed in one version only", one, note: "Whichever version you keep, the other one's changes here are not kept.") }
+            if !one.isEmpty { group(labels.oneSided, one, note: "Whichever version you keep, the other one's changes here are not kept.") }
         }
     }
 
@@ -95,19 +162,20 @@ private struct RegionList: View {
                 Text(title).font(.headline)
                 if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
             }
-            ForEach(regions) { RegionView(region: $0) }
+            ForEach(regions) { RegionView(region: $0, labels: labels) }
         }
     }
 }
 
 private struct RegionView: View {
     let region: TextMerge.Region
+    let labels: Labels
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Line \(region.line)").font(.subheadline).foregroundStyle(.secondary)
-            Lines(title: "Yours", lines: region.mine, unchanged: region.kind == .theirs)
-            Lines(title: "On disk", lines: region.theirs, unchanged: region.kind == .mine)
+            Lines(title: labels.mine, lines: region.mine, unchanged: region.kind == .theirs)
+            Lines(title: labels.theirs, lines: region.theirs, unchanged: region.kind == .mine)
         }
     }
 }

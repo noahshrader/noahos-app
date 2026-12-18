@@ -69,6 +69,9 @@ struct NoteEditorScreen: View {
             }
             let opened = NoteFileSession(url: file, permissionMessage:
                 "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
+            #if DEBUG
+            opened.useLaunchVersions()
+            #endif
             session = opened
             vault.saveOpenNote = { [weak opened] in await opened?.save() }
             if vault.noteToFocus == note.id { vault.noteToFocus = nil; focusOnLoad = true }

@@ -65,12 +65,13 @@ nonisolated enum NoteWriter {
         return try result.get()
     }
 
-    /// Writes `data` as a new note next to `url` ("Name (my edits).md", then "(my edits 2)", ...). Never overwrites anything.
-    static func saveCopy(_ data: Data, besideNoteAt url: URL) throws -> URL {
+    /// Writes `data` as a new note next to `url` ("Name (my edits).md", then "(my edits 2)", ...; `label` is what is in the brackets).
+    /// Never overwrites anything.
+    static func saveCopy(_ data: Data, besideNoteAt url: URL, label: String = "my edits") throws -> URL {
         let dir = url.deletingLastPathComponent()
         let stem = url.deletingPathExtension().lastPathComponent
         for n in 1...50 {
-            let name = n == 1 ? "\(stem) (my edits).md" : "\(stem) (my edits \(n)).md"
+            let name = n == 1 ? "\(stem) (\(label)).md" : "\(stem) (\(label) \(n)).md"
             let candidate = dir.appendingPathComponent(name)
             do { try data.write(to: candidate, options: .withoutOverwriting); return candidate }
             catch let e as CocoaError where e.code == .fileWriteFileExists { continue }

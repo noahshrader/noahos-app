@@ -12,6 +12,7 @@ nonisolated struct NoteRecord: Identifiable, Hashable, Sendable {
     let byteCount: Int
     let tags: [String]
     let contentSkipped: Bool // iCloud placeholder: not read while indexing so nothing gets downloaded in bulk
+    var hasConflictingVersions = false   // iCloud kept another version of it, from a change made on two devices at once (`NoteVersions`)
 }
 
 nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
@@ -135,7 +136,7 @@ nonisolated enum VaultIndexer {
     /// reuse their tags instead of being read again. If `isCancelled` turns true the partial result must be discarded.
     static func build(root: URL, previous: VaultIndex? = nil, isCancelled: () -> Bool = { false }) -> VaultIndex {
         let start = Date()
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey, .ubiquitousItemHasUnresolvedConflictsKey]
         var index = VaultIndex()
         var folderCounts: [String: Int] = [:], ownCounts: [String: Int] = [:]
         var tagCounts: [String: Int] = [:]
@@ -183,7 +184,8 @@ nonisolated enum VaultIndexer {
                 let record = NoteRecord(
                     id: rel, title: String(name.dropLast(3)), folder: parts.dropLast().joined(separator: "/"),
                     modified: modified, created: values.creationDate ?? modified,
-                    byteCount: byteCount, tags: tags, contentSkipped: skipped)
+                    byteCount: byteCount, tags: tags, contentSkipped: skipped,
+                    hasConflictingVersions: values.ubiquitousItemHasUnresolvedConflicts ?? false)
                 index.notes.append(record)
                 index.notesByID[rel] = record
                 index.foldedTitles[rel] = Array(NoteSearch.fold(record.title).utf8)

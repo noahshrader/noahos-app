@@ -58,6 +58,9 @@ import AppKit
         file = NoteFileSession(url: url, permissionMessage:
             "NoahOS does not have permission to change files in this folder. Choose the vault folder again (File > Open Vault Folder) to allow it.",
                                notify: notify)
+        #if DEBUG
+        file.useLaunchVersions()
+        #endif
         file.liveText = { [weak self] in self?.textView?.string }
         formatting.text = { [weak self] in self?.textView }
         formatting.cell = { [weak self] in self?.cell }

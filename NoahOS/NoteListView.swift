@@ -84,7 +84,10 @@ private struct NoteRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(note.title).lineLimit(1).font(typography.font(.listTitle))
+                HStack(spacing: 6) {
+                    Text(note.title).lineLimit(1).font(typography.font(.listTitle))
+                    if note.hasConflictingVersions { ConflictingVersionsBadge() }
+                }
                 HStack(spacing: 6) {
                     Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
                     if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }

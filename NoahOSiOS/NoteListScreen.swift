@@ -92,6 +92,7 @@ private struct NoteRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(note.title).font(.headline).lineLimit(1)
+                    if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
                 }
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }

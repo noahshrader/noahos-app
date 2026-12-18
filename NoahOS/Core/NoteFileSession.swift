@@ -5,12 +5,15 @@ import Foundation
 /// string, reached through `liveText`; this class never keeps a second copy of it. Nothing is written that the person has not
 /// seen the file's current bytes for (`NoteWriter`), and unsaved edits are never dropped: if the file changed under them, the
 /// changes are merged by lines (`TextMerge`) when they are to different lines, and when they are not the person chooses; if they
-/// cannot go in the note at all they go to a "(my edits)" copy beside it.
+/// cannot go in the note at all they go to a "(my edits)" copy beside it. When iCloud kept another version of the note, from a change
+/// made on two devices at once, the person is asked which to keep (`NoteVersionStore`).
 @MainActor @Observable final class NoteFileSession {
     enum Status: Equatable { case loading, ready, readOnly(String), failed }
-    enum Conflict: Equatable { case changedOnDisk(Data), deletedOnDisk }
+    enum Conflict: Equatable { case changedOnDisk(Data), deletedOnDisk, otherVersion(ConflictingVersion) }
 
     let url: URL
+    /// What the note is called: its file's name without the extension.
+    var name: String { Self.name(of: url) }
     private(set) var status: Status = .loading
     /// The text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
     private(set) var text = ""
@@ -32,6 +35,8 @@ import Foundation
     /// The text `base` stands for: what the note was when it was last loaded or saved, which is what a merge of the person's edits
     /// with a change made to the file elsewhere starts from (`TextMerge`). Only an editable note has one.
     @ObservationIgnored private(set) var baseText = ""
+    /// Where the other versions iCloud kept of the note are found and let go; a fake in tests.
+    @ObservationIgnored var versions: any NoteVersionStore = ICloudVersions()
     @ObservationIgnored private var autosave: Task<Void, Never>?
     @ObservationIgnored private var saveChain: Task<Void, Never>?     // saves run one at a time, in order
     @ObservationIgnored private var isSaving = false
@@ -67,6 +72,7 @@ import Foundation
         keepsPositionOnLoad = keepingPosition
         positionMap = nil
         loadCount += 1
+        await checkForOtherVersions()
     }
 
     // MARK: Saving
@@ -121,9 +127,14 @@ import Foundation
 
     // MARK: Changes made by something else
 
-    /// Call when the index reports the file changed, and when the app becomes active.
-    func diskMayHaveChanged() async {
+    /// Call when the index reports the file changed, and when the app becomes active. Calls and saves take their turns, so that two
+    /// reports of the same change do not both reload the note.
+    func diskMayHaveChanged() async { await inSaveOrder { await self.checkDisk() } }
+
+    private func checkDisk() async {
         guard status == .ready, !isSaving, conflict == nil, let base else { return }
+        await checkForOtherVersions()
+        guard conflict == nil else { return }
         let url = url
         guard let (_, state) = await Task.detached(priority: .userInitiated) { NoteWriter.read(url) }.value else {
             if isDirty { conflict = .deletedOnDisk }
@@ -132,7 +143,7 @@ import Foundation
         if state.sha256 == base.sha256 { self.base = state; return }      // our own save, or a touch: nothing to do
         if isDirty {
             // never replace text the user has not saved: take in what changed on other lines, and otherwise say so
-            switch await inSaveOrder({ await self.mergeWithDisk() }) {
+            switch await mergeWithDisk() {
             case .conflict: changedOnDisk = true
             case .retry: scheduleAutosave()
             case .unchanged, .merged: break
@@ -188,6 +199,66 @@ import Foundation
         let task = Task { await previous?.value; return await work() }
         saveChain = Task { _ = await task.value }
         return await task.value
+    }
+
+    // MARK: Versions iCloud kept
+
+    /// If iCloud kept another version of the note, asks which to keep, one version at a time. Only when nothing is unsaved: a note
+    /// being edited is dealt with once it is saved. A version with the very same bytes as the note is nothing to choose between.
+    private func checkForOtherVersions() async {
+        guard status == .ready, !isDirty, conflict == nil, let base else { return }
+        let url = url, store = versions
+        let other = await Task.detached(priority: .userInitiated) { () -> ConflictingVersion? in
+            let waiting = store.conflictingVersions(of: url)
+            for version in waiting where DiskState(data: version.data) == base { store.resolve(version, of: url) }
+            return waiting.first { DiskState(data: $0.data) != base }
+        }.value
+        guard let other, status == .ready, !isDirty, conflict == nil, self.base == base else { return }
+        conflict = .otherVersion(other)
+    }
+
+    /// Keeps the note as it is and lets the version go.
+    func keepThisVersion(over other: ConflictingVersion) async { await settle(other) }
+
+    /// Replaces the note with the other version, as a save that is refused if the note changed since it was shown.
+    func useOtherVersion(_ other: ConflictingVersion) async {
+        guard let expected = base?.sha256 else { return }
+        let url = url, data = other.data
+        switch await Task.detached(priority: .userInitiated, operation: { Result { try NoteWriter.save(data, to: url, expecting: expected) } }).value {
+        case .success:                      // the version is now the note itself, so loading it again settles it
+            conflict = nil
+            await reload(keepingPosition: false)
+        case .failure(SaveError.conflict), .failure(SaveError.missing):
+            conflict = nil
+            errorMessage = "The note changed meanwhile, so it was left as it was."
+            await reload(keepingPosition: true)
+        case .failure(let error): errorMessage = "The note could not be replaced: \(error.localizedDescription)"
+        }
+    }
+
+    /// Keeps the note and saves the other version beside it as a note of its own.
+    func keepBoth(with other: ConflictingVersion) async {
+        let url = url, data = other.data
+        do {
+            let copy = try await Task.detached { try NoteWriter.saveCopy(data, besideNoteAt: url, label: "conflicted copy") }.value
+            notify("The other version was saved as “\(copy.lastPathComponent)”.")
+            await settle(other)
+        } catch { errorMessage = "The other version could not be saved as a copy: \(error.localizedDescription)" }
+    }
+
+    private func settle(_ other: ConflictingVersion) async {
+        conflict = nil
+        if await resolve(other) { await checkForOtherVersions() }
+        else { errorMessage = "iCloud still lists the other version, so it will be offered again later." }
+    }
+
+    /// Whether iCloud no longer reports the version.
+    private func resolve(_ other: ConflictingVersion) async -> Bool {
+        let url = url, store = versions
+        return await Task.detached(priority: .userInitiated) {
+            store.resolve(other, of: url)
+            return !store.conflictingVersions(of: url).contains(other)
+        }.value
     }
 
     // MARK: Resolving a conflict (each is the user's explicit choice)
@@ -259,9 +330,9 @@ import Foundation
         return merged
     }
 
-    nonisolated private static func mergedNotice(_ url: URL) -> String {
-        "Changes made elsewhere to “\(url.deletingPathExtension().lastPathComponent)” were merged with yours."
-    }
+    nonisolated private static func name(of url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+
+    nonisolated private static func mergedNotice(_ url: URL) -> String { "Changes made elsewhere to “\(name(of: url))” were merged with yours." }
 
     /// Nil when the note was written (as the edits were, or merged with what changed in the file meanwhile, which is said); otherwise
     /// what happened to the edits.
