@@ -31,6 +31,7 @@ struct GoalsPage: View {
                 HabitsSection(dashboard: dashboard).padding(.top, sectionRoom).id(GoalsSection.habits)
                 if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom).id(GoalsSection.areas) }
                 SourceDetails(dashboard: dashboard).padding(.top, typography.gap(from: .text, to: .other))
+                    .padding(.horizontal, sectionStyle?.inset ?? 0)       // in line with what is in the sections
             }
         }
         .scrollTargetLayout()

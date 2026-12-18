@@ -75,13 +75,16 @@ extension PageSectionStyle {
     /// The sections of Goals and of the Feed as the phone's lists have theirs: the heading of a list (`FoldableHeader`), rolled up or open, over
     /// a card with an outline and no fill. `page` is what the page's sections are remembered under (`CollapsedSections`).
     static func outlinedCards(page: String, collapsed: Binding<CollapsedSections>) -> PageSectionStyle {
-        PageSectionStyle { title, accessory, content in
+        PageSectionStyle(inset: OutlinedSection.inset) { title, accessory, content in
             AnyView(OutlinedSection(title: title, key: CollapsedSections.key(page: page, heading: title), collapsed: collapsed, accessory: accessory, content: content))
         }
     }
 }
 
 private struct OutlinedSection: View {
+    /// The room between the outline and what is inside it.
+    static let inset: CGFloat = 16
+
     let title: String
     let key: String
     @Binding var collapsed: CollapsedSections
@@ -99,7 +102,7 @@ private struct OutlinedSection: View {
             }
             if !isCollapsed {
                 content
-                    .padding(16)
+                    .padding(Self.inset)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(uiColor: .separator)))
             }
