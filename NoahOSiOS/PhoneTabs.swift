@@ -71,6 +71,13 @@ enum PhoneSearch {
     case field
 }
 
+/// A choice among a screen's own parts (the Feed's topics) as a Liquid Glass select above the bar's icons, in the place of the search field.
+struct PhoneSelect {
+    let options: [String]
+    let selection: String
+    let choose: (String) -> Void
+}
+
 /// The bar at the bottom: the search field when the screen has one (Liquid Glass, as the system's own), and under it the icons, one for
 /// each screen, with a rounded shape behind the one shown: no labels, no bar of its own. While the field has the keyboard the icons give
 /// way to its close button, a glass circle with an X that clears the search and puts the keyboard away.
@@ -79,6 +86,7 @@ private struct PhoneTabBar: View {
     @Environment(PhoneVault.self) private var vault
     @FocusState private var isTyping: Bool
     let search: PhoneSearch
+    let select: PhoneSelect?
     /// Whether this screen's field is the one to type in (not the folders', which only opens the list).
     private var types: Bool { search == .field }
 
@@ -102,6 +110,7 @@ private struct PhoneTabBar: View {
     var body: some View {
         VStack(spacing: 0) {
             if search != .none { searchRow.padding(.bottom, isTyping ? 0 : 10) }
+            if let select { selectRow(select).padding(.bottom, 10) }
             if !isTyping { icons }
         }
         .padding(.horizontal, 24)
@@ -171,6 +180,31 @@ private struct PhoneTabBar: View {
         }
     }
 
+    private func selectRow(_ select: PhoneSelect) -> some View {
+        GlassEffectContainer(spacing: 12) {
+            Menu {
+                ForEach(select.options, id: \.self) { name in
+                    Button { select.choose(name) } label: {
+                        if name == select.selection { Label(name, systemImage: "checkmark") } else { Text(name) }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(select.selection).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .accessibilityLabel("Topic")
+            .accessibilityValue(select.selection)
+        }
+    }
+
     /// The folders' field asked for the keyboard, and the notes list, which has the field to type in, has come forward.
     private func takeKeyboardIfAsked() {
         guard types, navigation.takeSearchFocusRequest() else { return }
@@ -180,8 +214,8 @@ private struct PhoneTabBar: View {
 
 extension View {
     /// Puts the bar of icons at the bottom of a top-level screen, with what scrolls running under it (and clear of it at the end), and
-    /// above them the search field if the screen has one. A note being read has the whole screen, so it does not have the bar.
-    func phoneTabBar(search: PhoneSearch = .none) -> some View {
-        safeAreaBar(edge: .bottom, spacing: 0) { PhoneTabBar(search: search) }
+    /// above them the search field, or a select, if the screen has one. A note being read has the whole screen, so it does not have the bar.
+    func phoneTabBar(search: PhoneSearch = .none, select: PhoneSelect? = nil) -> some View {
+        safeAreaBar(edge: .bottom, spacing: 0) { PhoneTabBar(search: search, select: select) }
     }
 }
