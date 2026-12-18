@@ -39,6 +39,8 @@ import Observation
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var conflictTask: Task<Void, Never>?
+    /// The priority of the scan in flight, which a quieter request for another does not lower.
+    @ObservationIgnored private var scanPriority: TaskPriority?
     @ObservationIgnored private var conflictsCheckedAt: Date?
     /// How long the notes' conflict flags are trusted: a scan asks iCloud about the notes that changed, and the rest are asked again no
     /// sooner than this (`checkConflictsIfDue`).
@@ -54,7 +56,7 @@ import Observation
             if let note = Self.launchValue("-devNote") { noteSelection = note }
         } else { restore() }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rescan() }   // changes made by a writer that skips file coordination are not announced
+            MainActor.assumeIsolated { self?.rescan(priority: .utility) }   // changes made by a writer that skips file coordination are not announced
         }
     }
 
@@ -135,7 +137,7 @@ import Observation
             return
         }
         rescan()
-        watcher = VaultWatcher(root: folder) { [weak self] in Task { @MainActor [weak self] in self?.rescan() } }
+        watcher = VaultWatcher(root: folder) { [weak self] in Task { @MainActor [weak self] in self?.rescan(priority: .utility) } }
     }
 
     private func stopWatching() {
@@ -147,17 +149,22 @@ import Observation
 
     // MARK: Reading the vault
 
-    /// Off-main re-scan of the notes and the settings; a newer one replaces the one in flight. Unchanged notes are not read again.
-    func rescan() {
+    /// Off-main re-scan of the notes and the settings; a newer one replaces the one in flight. Unchanged notes are not read again. What the
+    /// person asked for (the default: opening a vault, pulling to refresh, a change they made) is scanned at once; what the system reports
+    /// (a file changed, the app came forward) at `.utility`, which the phone spends less energy on, unless a scan asked for sooner is in flight.
+    func rescan(priority: TaskPriority = .userInitiated) {
         guard let root = url else { return }
         scanTask?.cancel()
         isScanning = true
         let previous = index
+        let priority = max(priority, scanPriority ?? .background)
+        scanPriority = priority
         scanTask = Task {
             async let settings = Task.detached { try? VaultStateFile.load(from: root, setsAsideUnreadable: false).state }.value
-            let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly)
+            let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly, priority: priority)
             let loaded = await settings
             guard !Task.isCancelled, url == root else { return }
+            scanPriority = nil
             if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             index = result
             if let loaded { state = loaded }

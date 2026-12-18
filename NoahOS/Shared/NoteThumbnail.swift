@@ -7,7 +7,8 @@ actor ThumbnailLoader {
     static let shared = ThumbnailLoader()
 
     private final class Box { let image: CGImage; init(_ image: CGImage) { self.image = image } }
-    private let cache: NSCache<NSString, Box> = { let c = NSCache<NSString, Box>(); c.countLimit = 600; return c }()
+    /// Held by what they take in memory, not by how many: a row's picture is about 120 KB decoded, and a list shows a few dozen at most.
+    private let cache: NSCache<NSString, Box> = { let c = NSCache<NSString, Box>(); c.totalCostLimit = 16 * 1024 * 1024; return c }()
 
     private init() { Task.detached(priority: .background) { ThumbnailCache.prune() } }
 
@@ -16,11 +17,15 @@ actor ThumbnailLoader {
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
         let key = ThumbnailCache.key(path: url.path, modified: modified, pixels: pixels)
         if let hit = cache.object(forKey: key as NSString) { return hit.image }
-        if let kept = ThumbnailCache.image(forKey: key) { cache.setObject(Box(kept), forKey: key as NSString); return kept }
+        if let kept = ThumbnailCache.image(forKey: key) { remember(kept, forKey: key); return kept }
         guard !ICloudFile.isDataless(url), let image = PictureDecoder.decode(url, pixels: pixels) else { return nil }
-        cache.setObject(Box(image), forKey: key as NSString)
+        remember(image, forKey: key)
         ThumbnailCache.store(image, forKey: key)
         return image
+    }
+
+    private func remember(_ image: CGImage, forKey key: String) {
+        cache.setObject(Box(image), forKey: key as NSString, cost: image.bytesPerRow * image.height)
     }
 }
 

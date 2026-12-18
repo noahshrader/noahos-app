@@ -169,8 +169,8 @@ nonisolated enum VaultIndexer {
 
     /// The scan on a background thread: cancelling the calling task cancels the walk, and the partial result is then discarded
     /// by the caller (check `Task.isCancelled` after awaiting).
-    static func scan(root: URL, previous: VaultIndex? = nil, conflicts: ConflictCheck = .all) async -> VaultIndex {
-        let walk = Task.detached(priority: .userInitiated) { build(root: root, previous: previous, conflicts: conflicts, isCancelled: { Task.isCancelled }) }
+    static func scan(root: URL, previous: VaultIndex? = nil, conflicts: ConflictCheck = .all, priority: TaskPriority = .userInitiated) async -> VaultIndex {
+        let walk = Task.detached(priority: priority) { build(root: root, previous: previous, conflicts: conflicts, isCancelled: { Task.isCancelled }) }
         return await withTaskCancellationHandler { await walk.value } onCancel: { walk.cancel() }
     }
 
