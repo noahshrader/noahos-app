@@ -10,7 +10,7 @@ The app does **not** run on top of the Obsidian vault. It has its **own vault fo
 
 What this changes:
 - Everything below about the existing vault (section 2, section 3 patterns) is **reference and test material**: it tells us what real notes contain, and the duplicate vault remains the fixture and import corpus.
-- Obsidian Sync, Obsidian's iCloud container, and shared-container access from iOS are **no longer risks**. iOS uses the app's own ubiquity container instead of a folder picker (needs iCloud capability, so a paid developer account; verify).
+- Obsidian Sync, Obsidian's iCloud container, and shared-container access from iOS are **no longer risks**. iOS opens the same iCloud Drive folder through the system folder picker (free account; see Phase 5), with the app's own iCloud container as an optional later move.
 - Obsidian, NoahOS and Notebook Navigator are no longer concurrent writers to the live vault. Remaining writers are the app itself on several devices, iCloud, and anything the user points at the new folder (for example Granola, undecided).
 - Moving existing notes in is a **separate, explicit, one-time import** from a copy, never a live link. Do not modify or move the Obsidian vault.
 - App-owned state (pins, sort, folder order) is the app's own, not Notebook Navigator's format.
@@ -183,8 +183,8 @@ Each phase should result in working software and a concise record of decisions a
 - Prototype a safe atomic save against test files, including a conflict path that blocks overwriting newer external content.
 - **Exit:** a minimal, validated read/edit/write/conflict strategy.
 
-**0D. iOS access feasibility** *(re-scoped, deferred to Phase 5)*
-- Original plan was a document-picker into Obsidian's container; that is no longer the design. Not needed before Phase 1 (macOS only). Before Phase 5, test on a device either a picked plain iCloud Drive folder (the existing prototype) or the app's own iCloud container (paid account): create files, enumerate about 2,000 notes, eviction and download, change observation, and conflict behavior across two devices. The existing picker prototype is kept only as a fallback if a user-chosen folder is ever needed.
+**0D. iOS access feasibility** *(re-scoped, deferred to Phase 5.1)*
+- Original plan was a document-picker into Obsidian's container; that is no longer the design. Not needed before Phase 1 (macOS only). Decided (2026-12-17): the picked plain iCloud Drive folder (the existing prototype) is the access path; the app's own iCloud container (paid account) is an optional later move. The device test (create files, enumerate about 2,000 notes, eviction and download, change observation) runs in Phase 5.1 and conflict behavior across two devices in Phase 5.4.
 - **Exit:** confirmed viable access path or a documented alternative; do not require full iOS UI work yet.
 
 **Phase 0 gate:** deliver a short decision note containing editor choice, sync findings, file-safety approach, iOS feasibility, known tradeoffs and go/no-go for write-enabled Phase 2. Do not spend days polishing prototypes that will be discarded.
@@ -260,13 +260,51 @@ Review actual usage first; candidates include today's auto-pin, heading-fold per
 
 ### Phase 5 — iPhone/iPad adaptation and device sync
 
-**Goal:** Extend the established experience across devices without introducing a proprietary data layer.
+**Goal:** Extend the established experience across devices without introducing a proprietary data layer. **Status (2026-12-17): planned, split into 5.1 to 5.5 below; nothing built yet.**
 
-- Implement adaptive navigation and native mobile editing based on proven shared code.
-- Decide the sync path: keep the plain iCloud Drive folder reached through the folder picker (free, but free-account builds expire after 7 days) or move to the app's own iCloud container (paid developer account). Verify iCloud downloads, offline access, edits from different devices and conflict handling under realistic conditions.
-- Validate performance with long notes and image-heavy content on devices.
+**Decisions**
+- **Access path: the same plain iCloud Drive folder the Mac app uses, chosen on the phone with the system folder picker** and kept as a security-scoped bookmark. No iCloud entitlement and no paid account needed; the app's own iCloud container stays an optional later move. Free Personal Team builds expire after 7 days (reinstall from Xcode weekly); the $99 developer account removes that and enables TestFlight. Either way the access path is the same.
+- **Conflict rule:** when two devices edited the same note, keep both. The other copy is saved beside the original as `Note (conflict).md`; nothing is merged or overwritten silently.
+- **Shared state:** `.noahos/state.json` (pins, sorts, folder order, Dailies state) will be written by both devices through iCloud. Settle the merge rule in 5.4 (merge per key, keep device-specific settings out of the file); until then the iPhone treats it as read-only.
+- **First iPhone scope:** notes, folders, search, pins, sorting, the live-preview editor. Tasks/Reminders, Granola, Goals, Feed, table editing and multiple windows stay Mac-only for now.
+- **What is shared:** everything in `NoahOS/Core` (parsing, indexing, sorting, safe writes). `VaultWatcher` (FSEvents) is the only Mac-only file in Core. About 6,500 of the roughly 10,600 lines outside Core use AppKit (editor, live-preview styling, tables, property box, sidebars); those get a UIKit counterpart rather than a rewrite of the logic behind them.
 
-**Acceptance:** the same vault is accessible, edits remain portable, offline/online transitions are understandable and simultaneous edits do not silently destroy content.
+Each step ends with something that runs, and each is committed on its own.
+
+#### Phase 5.1 — Core and vault access on iOS
+**Status (2026-12-17): built and checked in the simulator; the device test below is still to do.** Done: `NoahOS/Core` builds and its 417 tests pass on macOS and the iOS simulator; `VaultWatcher` is FSEvents on the Mac and file presentation (`FilePresenterWatcher`) on iOS; the index lists `.Name.md.icloud` stubs as notes that are not downloaded; `ICloudFile` (availability, download) and `VaultBookmark` (shared by both apps) are in Core; a separate iOS target `NoahOSiOS` picks the folder, remembers it, lists the notes and opens one (downloading it first). The Mac target is macOS-only now and the iOS deployment target is 27.0, below the phone's OS. Device checklist: install on the phone; pick the vault in iCloud Drive; kill and relaunch (no second prompt); note the scan time and note count for the real vault; evict a few notes on the Mac or phone and confirm they show as not downloaded and open after downloading; edit a note on the Mac with the app open and confirm the list updates; turn on airplane mode and confirm downloaded notes still open. What to look at: whether evicted notes appear as ordinary names or as `.icloud` stubs on iOS, and whether iCloud's changes reach the presenter (otherwise the foreground rescan carries it).
+- Add iOS to the Core package and the Xcode project so `NoahOS/Core` builds and its tests run for the iOS simulator as well as macOS.
+- Replace `VaultWatcher` on iOS with `NSFilePresenter` plus a rescan whenever the app returns to the foreground; keep FSEvents on macOS behind one `VaultWatcher` interface.
+- iOS vault access: folder picker, bookmark saved and re-resolved after relaunch, access scoped to the session, a clear message when the folder is gone.
+- Coordinated reads and writes (`NSFileCoordinator`) through the existing safe-write code; evicted iCloud files are downloaded on demand (`startDownloadingUbiquitousItem`) and shown as downloading, not hidden or skipped (Phase 0 prototype skipped `.name.icloud` entries).
+- A minimal iOS app target that picks the folder and lists its notes; AppKit-only files are excluded from the iOS target (or fenced with `#if os(macOS)`), with no behavior change on the Mac.
+- **Acceptance:** `swift test` and the iOS simulator tests pass; the Mac app is unchanged; the minimal app lists a real vault's notes on the phone, relaunches without asking again, and shows evicted notes as downloading. This is the Phase 0D device test, run for real: create files, enumerate about 2,000 notes, eviction and download, change observation.
+
+#### Phase 5.2 — Read-only iPhone app
+- Adaptive navigation: folders to note list to note, with search, pins and the sort menu; the same list and sort logic as the Mac.
+- A `UITextView` note view showing the live-preview styling read-only (headings, lists, checkboxes, links, inline and fenced code, quotes, embedded images, a collapsed Properties block), sharing the styling rules with the Mac editor wherever they can be separated from AppKit.
+- No writes of any kind from the phone in this step, including `state.json`.
+- **Acceptance:** the real vault is browsable and searchable on the phone, offline notes open, evicted notes download when opened, and an edit made on the Mac appears on the phone without relaunching.
+
+#### Phase 5.3 — Editing on iPhone
+- A UIKit live-preview editor over the same exact-Markdown buffer: typing triggers, return continuing lists, backspace removing block formatting, tappable checkboxes, links and wikilinks, undo and redo, IME, VoiceOver. Same safety rules as Phase 3.5: opening or scrolling never changes a byte, and an action changes only the characters it adds or removes.
+- Formatting bar above the keyboard (bold, italic, strikethrough, code, link, block styles) sharing its actions with the Mac Format menu.
+- New notes and folders, rename and move through the existing tested operations, saves through the coordinated safe-write path, with the Phase 2 regression suite run for the new editor's trigger and toolbar cases.
+- **Acceptance:** everyday writing on the phone never requires seeing raw Markdown; unedited notes round-trip byte-identically; edits made on the phone are portable and open cleanly on the Mac.
+
+#### Phase 5.4 — Sync behavior: external changes, conflicts, offline, shared state
+- Detect a note changing on disk (another device or iCloud) while it is open: update it if there are no local edits, otherwise keep the local edits and offer the other version, never overwrite silently.
+- Conflict handling per the rule above: write `Note (conflict).md`, plus resolution of iCloud's own file versions (`NSFileVersion`) when they appear; a visible, dismissible conflict indicator.
+- Offline and online transitions stay understandable: per-note downloading, waiting-to-upload and offline states, and a retry that does not lose edits.
+- Define the `state.json` merge rule and enable state writes from the phone; device-specific settings move out of the shared file.
+- Two-device tests on real devices: simultaneous edits to one note, rename on one device while the other edits, delete versus edit, offline edit then reconnect, Dailies creating the same day's note on both devices.
+- **Acceptance:** simultaneous edits never silently destroy content; every conflict is visible and recoverable; offline edits survive reconnecting.
+
+#### Phase 5.5 — iPad layout, performance and install
+- iPad layout (sidebar, list and editor columns, keyboard shortcuts for the shared Format actions).
+- Performance on devices with long notes (300K characters) and image-heavy notes; thumbnails and embeds load lazily.
+- Install and update routine: weekly re-sign with the free team, or move to the paid team and TestFlight if the weekly reinstall is not worth it; decide then whether the app's own iCloud container is wanted.
+- **Acceptance:** the same vault is accessible on Mac, iPhone and iPad, edits remain portable, offline/online transitions are understandable, simultaneous edits do not silently destroy content, and long and image-heavy notes stay responsive on devices.
 
 ## 7. Explicitly out of scope for the first release
 
