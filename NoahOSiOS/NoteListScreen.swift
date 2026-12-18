@@ -6,25 +6,39 @@ struct NoteListScreen: View {
     @State private var isNamingFolder = false
     @State private var folderName = ""
     @State private var noteToDelete: NoteRecord?
+    /// The headings rolled up, which stay so the next time: the place and the heading's name, a line each.
+    @AppStorage("collapsedNoteGroups") private var collapsedRaw = ""
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         @Bindable var vault = vault
         List(selection: $vault.noteSelection) {
             if vault.isSearching {
-                ForEach(vault.searchResults) { note in
-                    NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
+                Section {
+                    ForEach(vault.searchResults) { note in
+                        NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
+                            .listRowBackground(rowFill(note))
+                    }
                 }
             } else {
                 ForEach(vault.noteGroups) { group in
-                    Section(group.title) {
-                        ForEach(group.notes) { note in
-                            NoteRow(note: note, detail: vault.sort.date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
+                    if group.title.isEmpty {      // a list with no sections
+                        Section { rows(of: group) }
+                    } else {
+                        Section {
+                            if !isCollapsed(group) { rows(of: group) }
+                        } header: {
+                            FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), tap: { toggle(group) }, fold: { toggle(group) }) {
+                                Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
+                            }
                         }
                     }
                 }
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: .systemBackground))      // the notes' own, as Tasks has it, and the notes are the cards on it
         .navigationTitle(title)
         .refreshable { vault.rescan() }
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
@@ -51,6 +65,29 @@ struct NoteListScreen: View {
             if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
             else if !vault.isSearching && vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
+    }
+
+    private func rows(of group: NoteGroup) -> some View {
+        ForEach(group.notes) { note in
+            NoteRow(note: note, detail: vault.sort.date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
+                .listRowBackground(rowFill(note))
+        }
+    }
+
+    /// A note's card. Where the note list and the note are side by side (an iPad) the open one is marked, as a list marks its selection;
+    /// on a phone the note has the whole screen, and what was opened last is not marked on the way back.
+    private func rowFill(_ note: NoteRecord) -> Color {
+        sizeClass == .regular && vault.noteSelection == note.id ? Color(uiColor: .systemFill) : PhoneCards.fill
+    }
+
+    private func key(_ group: NoteGroup) -> String { "\(vault.sidebarSelection.map { String(describing: $0) } ?? "")\n\(group.title)" }
+    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: "\u{1F}").map(String.init)) }
+    private func isCollapsed(_ group: NoteGroup) -> Bool { collapsed.contains(key(group)) }
+
+    private func toggle(_ group: NoteGroup) {
+        var keys = collapsed
+        if keys.remove(key(group)) == nil { keys.insert(key(group)) }
+        withAnimation { collapsedRaw = keys.sorted().joined(separator: "\u{1F}") }
     }
 
     private var title: String {

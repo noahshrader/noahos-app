@@ -1,0 +1,52 @@
+import SwiftUI
+
+/// What the phone's lists (Tasks, the notes of a folder) set their rows on: the grey of a card, on the page's own background (the
+/// notes' background), where the grouped list's own is white on grey.
+enum PhoneCards {
+    static let fill = Color(uiColor: .secondarySystemBackground)
+}
+
+/// The heading of a section of a phone list: the sidebar's own heading style, flush with the title above, and at the far right a chevron
+/// that rolls the section up or opens it. Tapping the heading itself does `tap`.
+struct FoldableHeader<Label: View>: View {
+    /// What the heading is called, for what is read out.
+    let name: String
+    let isCollapsed: Bool
+    /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
+    var canFold = true
+    var hint = ""
+    let tap: () -> Void
+    let fold: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 0) {
+            Button(action: tap) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    label
+                    Spacer(minLength: 8)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(hint)
+            if canFold {
+                Button(action: fold) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .semibold))     // the size of the sidebar's own chevron (UIKit's outline disclosure)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                        .offset(x: isCollapsed ? 1 : 0)       // where the sidebar's own chevron rests when it points right
+                        .frame(width: 44, alignment: .trailing)
+                        .frame(maxHeight: .infinity)      // as tall as the heading, never taller: the row is the heading's own height
+                        .padding(.trailing, -1)       // measured against the sidebar's own: the same size, weight, colour and distance from the edge
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isCollapsed ? "Show \(name)" : "Hide \(name)")
+            }
+        }
+        .textCase(nil)
+        .listRowInsets(.sidebarHeading)
+    }
+}

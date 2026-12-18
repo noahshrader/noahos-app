@@ -28,12 +28,6 @@ struct TasksScreen: View {
     }
 }
 
-/// What the reminders of a day are set on: the grey of a card, on the page's own background (the notes' background), where the grouped
-/// list's own is white on grey.
-private enum TaskCards {
-    static let fill = Color(uiColor: .secondarySystemBackground)
-}
-
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
     @State private var editing: Reminder?
@@ -49,7 +43,7 @@ private struct TaskList: View {
                         Spacer(minLength: 8)
                         Button("Dismiss", systemImage: "xmark") { tasks.message = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
                     }
-                    .listRowBackground(TaskCards.fill)
+                    .listRowBackground(PhoneCards.fill)
                 }
             }
             ForEach(tasks.sections) { section in   // every day and month, as on the Mac
@@ -57,11 +51,11 @@ private struct TaskList: View {
                     if !collapsed.isCollapsed(section) {
                         ForEach(section.reminders) { reminder in
                             TaskRow(reminder: reminder, edit: { editing = reminder })
-                                .listRowBackground(TaskCards.fill)
+                                .listRowBackground(PhoneCards.fill)
                                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id).listRowBackground(TaskCards.fill) }
+                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id).listRowBackground(PhoneCards.fill) }
                         }
-                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id).listRowBackground(TaskCards.fill) }
+                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id).listRowBackground(PhoneCards.fill) }
                     }
                 } header: {
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
@@ -80,8 +74,7 @@ private struct TaskList: View {
 
 }
 
-/// A day's (or month's) heading: the sidebar's own heading style, flush with the title above, its date a little way after it, and at the
-/// far right a chevron that rolls the section up or opens it. Tapping the heading starts a new reminder in that day.
+/// A day's (or month's) heading (`FoldableHeader`), its date a little way after it. Tapping the heading starts a new reminder in that day.
 private struct SectionHeader: View {
     let section: ReminderSection
     let isCollapsed: Bool
@@ -89,35 +82,11 @@ private struct SectionHeader: View {
     let addReminder: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 0) {
-            Button(action: addReminder) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
-                    if let date = section.dateLabel { Text(date).font(.subheadline) }      // the heading's own colour
-                    Spacer(minLength: 8)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Adds a reminder to this day")
-            if !section.reminders.isEmpty {      // there is nothing to roll up in an empty day
-                Button(action: toggle) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))     // the size of the sidebar's own chevron (UIKit's outline disclosure)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                        .rotationEffect(.degrees(isCollapsed ? -90 : 0))
-                        .offset(x: isCollapsed ? 1 : 0)       // where the sidebar's own chevron rests when it points right
-                        .frame(width: 44, alignment: .trailing)
-                        .frame(maxHeight: .infinity)      // as tall as the heading, never taller: the row is the heading's own height
-                        .padding(.trailing, -1)       // measured against the sidebar's own: the same size, weight, colour and distance from the edge
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isCollapsed ? "Show \(section.title)" : "Hide \(section.title)")
-            }
+        FoldableHeader(name: section.title, isCollapsed: isCollapsed, canFold: !section.reminders.isEmpty,      // there is nothing to roll up in an empty day
+                       hint: "Adds a reminder to this day", tap: addReminder, fold: toggle) {
+            Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
+            if let date = section.dateLabel { Text(date).font(.subheadline) }      // the heading's own colour
         }
-        .textCase(nil)
-        .listRowInsets(.sidebarHeading)
     }
 }
 
