@@ -64,7 +64,8 @@ struct RightSidebarHeader: View {
 /// The days, one under another, each with its reminders; the first day's heading starts below the top strip and what scrolls
 /// up passes under it. A plain stack, not a lazy one: the rows' heights (their titles wrap) are known only once they are laid
 /// out, so a lazy stack's estimate of the whole is corrected as the person scrolls, and the scroll view jumps by the difference,
-/// which shows as a jitter when the list is pulled past its top.
+/// which shows as a jitter when the list is pulled past its top. The days and months are few (a week and a set number of months), so
+/// there is nothing to gain from laziness.
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
 
