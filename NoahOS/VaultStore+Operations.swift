@@ -85,19 +85,12 @@ extension VaultStore {
     // MARK: Feed
 
     /// The Feed's topics: a tab for each summary note in the feed's folder.
-    var feedTopics: [FeedTopic] { Feed.topics(in: index.notes, folder: state.feed.folder) }
+    var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
 
     // MARK: Goals
 
     /// What the Goals view shows now: the progress note and the development plan as the index last read them.
-    var goalsContent: GoalsContent {
-        GoalsContent.make(progress: index.texts[state.goals.progressNote]) { year in
-            let plans = index.notes.filter { $0.folder == state.goals.plannerFolder }
-            return GoalsPlan.note(among: plans.map(\.title), year: year)
-                .flatMap { title in plans.first { $0.title == title } }
-                .flatMap { index.texts[$0.id] }
-        }
-    }
+    var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state) }
 
     /// A `[[link]]` was followed from the note in `fromFolder`.
     func follow(target: String, heading: String?, fromFolder folder: String, noteID source: String) {

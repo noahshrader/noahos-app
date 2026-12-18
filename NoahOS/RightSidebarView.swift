@@ -26,14 +26,6 @@ struct RightSidebarView: View {
     }
 }
 
-/// What the column shows, one at a time, chosen by the icons at the left of its header.
-enum RightSidebarTab: String, CaseIterable {
-    case tasks, goals, feed
-
-    var title: String { switch self { case .tasks: "Tasks"; case .goals: "Goals"; case .feed: "Feed" } }
-    var symbol: String { switch self { case .tasks: "checkmark.circle"; case .goals: "target"; case .feed: "dot.radiowaves.up.forward" } }
-}
-
 /// The column's header, in the window's top strip: a tab for each thing it shows, and to the left of the button that closes the
 /// column, one that brings the reminders up to date (they also update by themselves). Laid over the panel by `NotePanel`, above
 /// the blur that the strip puts over what scrolls under it.

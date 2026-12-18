@@ -85,4 +85,14 @@ nonisolated enum GoalsContent: Equatable, Sendable {
             return .ready(dashboard, areas: areas.sorted { $0.placement < $1.placement })
         }
     }
+
+    /// What the Goals view shows for a vault: the progress note and the development plan as the index last read them.
+    static func make(index: VaultIndex, state: VaultState) -> GoalsContent {
+        make(progress: index.texts[state.goals.progressNote]) { year in
+            let plans = index.notes.filter { $0.folder == state.goals.plannerFolder }
+            return GoalsPlan.note(among: plans.map(\.title), year: year)
+                .flatMap { title in plans.first { $0.title == title } }
+                .flatMap { index.texts[$0.id] }
+        }
+    }
 }

@@ -8,12 +8,24 @@ struct SidebarList: UIViewControllerRepresentable {
     let tags: [TagCount]
     let open: (SidebarItem) -> Void
     let refresh: () -> Void
+    /// The room at the bottom that the screen's own bar takes: the list runs under it, and its end stops clear of it.
+    let bottomInset: CGFloat
+    /// The lines that were open when the person last left them, if they have chosen any; otherwise the list opens as it starts.
+    let expanded: Set<String>?
+    /// Called with the lines that are open, whenever the person opens or closes one.
+    let expansionChanged: (Set<String>) -> Void
 
-    func makeUIViewController(context: Context) -> SidebarController { SidebarController() }
+    func makeUIViewController(context: Context) -> SidebarController {
+        let controller = SidebarController()
+        if let expanded { controller.expanded = expanded }
+        return controller
+    }
 
     func updateUIViewController(_ controller: SidebarController, context: Context) {
         controller.onOpen = open
         controller.onRefresh = refresh
+        controller.bottomInset = bottomInset
+        controller.onExpansionChange = expansionChanged
         controller.show(folders: folders, tags: tags)
     }
 }
@@ -39,10 +51,12 @@ final class SidebarController: UICollectionViewController {
 
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onRefresh: () -> Void = {}
+    var onExpansionChange: (Set<String>) -> Void = { _ in }
+    var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
     /// The lines that are open: the folders' heading to begin with, as on the Mac; tags are folded.
-    private var expanded: Set<String> = [Entry.heading("Folders").id]
+    var expanded: Set<String> = [Entry.heading("Folders").id]
 
     init() {
         var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
@@ -50,6 +64,15 @@ final class SidebarController: UICollectionViewController {
         super.init(collectionViewLayout: UICollectionViewCompositionalLayout.list(using: configuration))
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let extra = max(0, bottomInset - view.safeAreaInsets.bottom)   // what the system's own insets leave out
+        if collectionView.contentInset.bottom != extra {
+            collectionView.contentInset.bottom = extra
+            collectionView.verticalScrollIndicatorInsets.bottom = extra
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -59,6 +82,9 @@ final class SidebarController: UICollectionViewController {
             case .heading:
                 content = .prominentInsetGroupedHeader()
                 content.text = entry.title
+                // flush with the title above, not indented like a row (the cell's margin and the text's own)
+                cell.directionalLayoutMargins.leading = 0
+                content.directionalLayoutMargins.leading = 0
                 cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
             case .folder, .tag:
                 content = .cell()
@@ -74,8 +100,8 @@ final class SidebarController: UICollectionViewController {
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, entry in
             view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)
         }
-        dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.expanded.insert($0.id) }
-        dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.expanded.remove($0.id) }
+        dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.setExpanded($0, true) }
+        dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.setExpanded($0, false) }
 
         collectionView.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
             self?.onRefresh()
@@ -106,6 +132,11 @@ final class SidebarController: UICollectionViewController {
         }
         apply(folderLines, to: .folders)
         apply(tagLines, to: .tags)
+    }
+
+    private func setExpanded(_ entry: Entry, _ isOpen: Bool) {
+        if isOpen { expanded.insert(entry.id) } else { expanded.remove(entry.id) }
+        onExpansionChange(expanded)
     }
 
     /// Opens the lines that were open, and shows the list: rolling, if it is on screen.

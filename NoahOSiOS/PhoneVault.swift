@@ -37,7 +37,7 @@ import Observation
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
         } else { restore() }
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rescan() }   // changes made by a writer that skips file coordination are not announced
         }
     }
@@ -49,6 +49,22 @@ import Observation
             self.flatMap { EmbedResolver.locate(ref, noteFolder: folder, index: $0.index) }
         }
     }
+
+    /// What the Goals and the Feed show of this vault: read from its notes, as on the Mac.
+    var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state) }
+    var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
+
+    /// Which lines of the sidebar (its headings and folders, by the sidebar's own names for them) the person left open, if they have opened
+    /// or closed one. Kept on this device for this vault, since the phone writes nothing to the vault.
+    var savedSidebarExpansion: Set<String>? {
+        url.flatMap { UserDefaults.standard.stringArray(forKey: Self.expansionKey($0)) }.map(Set.init)
+    }
+
+    func saveSidebarExpansion(_ lines: Set<String>) {
+        if let url { UserDefaults.standard.set(lines.sorted(), forKey: Self.expansionKey(url)) }
+    }
+
+    private static func expansionKey(_ vault: URL) -> String { "sidebarExpansion:\(vault.path)" }
 
     /// The sidebar's folders, in the order the vault's settings give them.
     var folderTree: [FolderNode] { state.ordered(index.folders) }
@@ -160,13 +176,20 @@ import Observation
 
     /// Follows a link in a note: to the note it names, when there is exactly one. Other links (web, mail) are the system's to open.
     func follow(_ link: URL, from note: NoteRecord) {
-        guard let target = WikiLinkURL.parse(link), case .found(let id) = index.resolveNote(target.target, from: note.folder) else { return }
+        guard let target = WikiLinkURL.parse(link) else { return }
+        follow(target: target.target, fromFolder: note.folder)
+    }
+
+    /// Opens the note a link names, from a note in `folder`, when there is exactly one; `true` if it opened.
+    @discardableResult func follow(target: String, fromFolder folder: String) -> Bool {
+        guard case .found(let id) = index.resolveNote(target, from: folder) else { return false }
         open(noteID: id)
+        return true
     }
 
     /// `-devVault <folder>`, `-devFolder <path>` and `-devNote <path>` (Debug builds): open a folder, and a place in it, without the
     /// picker and the taps, for the simulator.
-    private static func launchValue(_ flag: String) -> String? {
+    static func launchValue(_ flag: String) -> String? {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: flag), args.indices.contains(i + 1) else { return nil }

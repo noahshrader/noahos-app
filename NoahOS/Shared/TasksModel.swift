@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Observation
 
 /// The Tasks view's state: the person's reminders, grouped by day (`ReminderSchedule`), kept in step with Apple Reminders.
@@ -100,7 +100,7 @@ import Observation
     /// The day moving on, the app coming forward and the clock or zone changing all bring the view up to date.
     private func watchSystem() {
         let center = NotificationCenter.default
-        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange, NSApplication.didBecomeActiveNotification] {
+        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange, PlatformApp.didBecomeActive] {
             Task { [weak self] in
                 for await _ in center.notifications(named: name) { self?.scheduleRefresh() }
             }
@@ -275,7 +275,6 @@ extension TasksModel {
     static func makeDefault() -> TasksModel {
         #if DEBUG
         if CommandLine.arguments.contains("-devReminders") { return TasksModel(backend: FakeReminders()) }
-        if CommandLine.arguments.contains("-devTasks") { return makeScenarioModel() }
         #endif
         return TasksModel(backend: EventKitReminders())
     }

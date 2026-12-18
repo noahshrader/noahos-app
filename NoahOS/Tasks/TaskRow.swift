@@ -199,13 +199,6 @@ struct DraftRow: View {
     }
 }
 
-extension TimeOfDay {
-    /// "9:30 AM", or as the person's region writes a time.
-    var formatted: String {
-        (Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()).formatted(date: .omitted, time: .shortened)
-    }
-}
-
 /// The line that shows where a dragged reminder will land: above a row, or under the last one of a section. It starts where the
 /// titles' checkboxes end, measured from the left of the column's text.
 struct TaskDropLine: View {

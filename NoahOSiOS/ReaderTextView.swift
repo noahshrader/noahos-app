@@ -40,7 +40,7 @@ struct ReaderTextView: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
         var openLink: (URL) -> Void = { _ in }
         /// The size of the text follows the reader's chosen text size (as at the time the note is shown).
-        private let styler = LivePreviewStyler(typography: Typography(base: UIFontMetrics.default.scaledValue(for: 17)))
+        private let styler = LivePreviewStyler(typography: .phone)
         var typography: Typography { styler.typography }
         private var shown: String?
         var embeds: EmbedSource?

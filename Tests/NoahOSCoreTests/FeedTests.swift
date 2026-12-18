@@ -16,6 +16,19 @@ import Foundation
         #expect(topics[2].noteID == "Resources/Design Summary.md")
     }
 
+    @Test func aVaultsTopicsAndGoalsComeFromItsOwnSettings() {
+        var index = VaultIndex()
+        index.notes = [note("Design Summary"), note("Design Summary", in: "Elsewhere")]
+        index.texts = ["Areas/NoahOS/Tasks/Goals Progress.md": "nope"]
+        var state = VaultState()
+        #expect(Feed.topics(in: index, state: state).map(\.name) == ["Design"])
+        state.feed.folder = "Elsewhere"
+        #expect(Feed.topics(in: index, state: state).map(\.noteID) == ["Elsewhere/Design Summary.md"])
+        #expect(GoalsContent.make(index: index, state: state) == .unreadable("The note is not valid JSON."))
+        state.goals.progressNote = "Somewhere else.md"
+        #expect(GoalsContent.make(index: index, state: state) == .missing)
+    }
+
     @Test func aSummaryIsShownWithoutItsFrontmatterAndTitle() {
         #expect(Feed.body(of: "---\nupdated: today\n---\n# Design\n\n#### Themes\n- One\n") == "#### Themes\n- One")
         #expect(Feed.body(of: "#### Themes\n- One\n") == "#### Themes\n- One")

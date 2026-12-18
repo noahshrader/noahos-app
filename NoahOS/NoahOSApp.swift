@@ -2,11 +2,19 @@ import SwiftUI
 
 @main struct NoahOSApp: App {
     @State private var store: VaultStore
-    @State private var tasks = TasksModel.makeDefault()
+    @State private var tasks = NoahOSApp.makeTasks()
     @State private var granola: GranolaModel
     @State private var dailies: DailiesModel
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
+
+    /// `-devTasks` (Debug builds) runs the Tasks scenario; otherwise the model every build uses.
+    private static func makeTasks() -> TasksModel {
+        #if DEBUG
+        if CommandLine.arguments.contains("-devTasks") { return TasksModel.makeScenarioModel() }
+        #endif
+        return TasksModel.makeDefault()
+    }
 
     init() {
         let store = VaultStore()

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 // What the styling and drawing code shares between the Mac (AppKit) and the iPhone and iPad (UIKit): one name for each kind of
 // object, and the few things that are spelled differently. Nothing here is a layer of its own: each is a thin function.
@@ -16,6 +17,17 @@ typealias PlatformColor = UIColor
 typealias PlatformImage = UIImage
 typealias PlatformPath = UIBezierPath
 #endif
+
+enum PlatformApp {
+    /// Posted when the app comes to the front, which is when what other apps and devices changed is looked at again.
+    static var didBecomeActive: Notification.Name {
+        #if canImport(AppKit)
+        NSApplication.didBecomeActiveNotification
+        #else
+        UIApplication.didBecomeActiveNotification
+        #endif
+    }
+}
 
 /// The system colors the text uses, by role.
 enum Palette {

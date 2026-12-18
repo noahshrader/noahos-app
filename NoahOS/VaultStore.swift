@@ -58,7 +58,7 @@ import Observation
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let store = self { Task { await store.saveOpenEditors() } } }   // leaving for another app: persist now
         }
-        center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        center.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.openEditors.forEach { editor in Task { await editor.diskMayHaveChanged() } } }
         }
         #if DEBUG

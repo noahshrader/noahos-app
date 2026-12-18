@@ -16,10 +16,18 @@ struct VaultRootView: View {
                 } actions: {
                     Button("Choose Folder") { isPicking = true }.buttonStyle(.borderedProminent)
                 }
+                .phoneTabBar()
             } else {
                 VaultSplitView(choosesFolder: { isPicking = true })
             }
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { vault.choose($0) }
+    }
+}
+
+/// What Goals and the Feed say until the vault has been chosen (in Notes).
+struct NeedsVault: View {
+    var body: some View {
+        ContentUnavailableView("Choose your vault", systemImage: "folder", description: Text("Pick the folder that holds your notes in Notes first."))
     }
 }

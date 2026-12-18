@@ -16,7 +16,7 @@ import Observation
     init(store: VaultStore) {
         self.store = store
         let center = NotificationCenter.default
-        for name in [Notification.Name.NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
+        for name in [Notification.Name.NSCalendarDayChanged, PlatformApp.didBecomeActive] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.rollSoon() }
             }

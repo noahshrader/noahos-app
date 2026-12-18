@@ -1,13 +1,17 @@
 import SwiftUI
 
-/// Phase 5.1: the iPhone and iPad app opens the vault folder in iCloud Drive and lists its notes. Reading and editing come next.
+/// The iPhone and iPad app: the notes of the vault folder in iCloud Drive, and the Mac's right sidebar views (Tasks, Goals, the Feed)
+/// as tabs beside them.
 @main struct NoahOSiOSApp: App {
     @State private var vault = PhoneVault()
+    @State private var tasks = TasksModel.makeDefault()
 
     var body: some Scene {
         WindowGroup {
-            VaultRootView()
+            PhoneTabs()
                 .environment(vault)
+                .environment(tasks)
+                .environment(\.typography, .phone)
         }
     }
 }

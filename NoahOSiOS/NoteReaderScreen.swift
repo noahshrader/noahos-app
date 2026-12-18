@@ -17,6 +17,7 @@ struct NoteReaderScreen: View {
                 ProgressView(downloading ? "Downloading from iCloud…" : "Opening…")
             case .text(let text):
                 ReaderTextView(title: note.title, text: text, embeds: vault.embedSource(forNoteIn: note.folder)) { vault.follow($0, from: note) }
+                    .ignoresSafeArea()   // the text scrolls under the bars and the home indicator, as in Apple Notes
             case .failed(let message):
                 ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.icloud", description: Text(message))
             }
