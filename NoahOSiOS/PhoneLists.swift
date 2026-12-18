@@ -21,13 +21,15 @@ extension View {
 }
 
 /// The heading of a section of a phone list: the sidebar's own heading style, flush with the title above, and at the far right a chevron
-/// that rolls the section up or opens it. Tapping the heading itself does `tap`.
+/// that rolls the section up or opens it. Tapping the heading itself does `tap`. In a list the list sets its room (`listRowInsets`); `inList:
+/// false` is the heading in a page of its own, which sets that room itself.
 struct FoldableHeader<Label: View>: View {
     /// What the heading is called, for what is read out.
     let name: String
     let isCollapsed: Bool
     /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
     var canFold = true
+    var inList = true
     var hint = ""
     let tap: () -> Void
     let fold: () -> Void
@@ -62,5 +64,45 @@ struct FoldableHeader<Label: View>: View {
         }
         .textCase(nil)
         .listRowInsets(.sidebarHeading)
+        .padding(inList ? EdgeInsets() : .sidebarHeading)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: Sections of a page
+
+extension PageSectionStyle {
+    /// The sections of Goals and of the Feed as the phone's lists have theirs: the heading of a list (`FoldableHeader`), rolled up or open, over
+    /// a card with an outline and no fill. `page` is what the page's sections are remembered under (`CollapsedSections`).
+    static func outlinedCards(page: String, collapsed: Binding<CollapsedSections>) -> PageSectionStyle {
+        PageSectionStyle { title, accessory, content in
+            AnyView(OutlinedSection(title: title, key: CollapsedSections.key(page: page, heading: title), collapsed: collapsed, accessory: accessory, content: content))
+        }
+    }
+}
+
+private struct OutlinedSection: View {
+    let title: String
+    let key: String
+    @Binding var collapsed: CollapsedSections
+    let accessory: AnyView
+    let content: AnyView
+
+    private var isCollapsed: Bool { collapsed.isCollapsed(key: key) }
+    private func toggle() { withAnimation { collapsed.toggle(key: key) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FoldableHeader(name: title, isCollapsed: isCollapsed, inList: false, tap: toggle, fold: toggle) {
+                Text(title).font(.sidebarHeading)
+                accessory
+            }
+            if !isCollapsed {
+                content
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(uiColor: .separator)))
+            }
+        }
     }
 }

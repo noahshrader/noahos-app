@@ -29,15 +29,21 @@ struct FeedSummary: View {
     /// What a `[[link]]` in the summary does when it is followed.
     let follow: (_ target: String, _ heading: String?) -> Void
     @Environment(\.typography) private var typography
+    @Environment(\.pageSectionStyle) private var sectionStyle
+
+    /// The level of a summary's own section headings ("Main Themes" and the rest).
+    private static let sectionLevel = 4
 
     var body: some View {
         let blocks = FeedMarkdown.blocks(Feed.body(of: text ?? ""))
         if blocks.isEmpty {
             SidebarNotice(title: "Nothing to show", text: "“\(topic.noteID)” has no summary in it yet.")
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                    view(of: block).padding(.top, index == 0 ? 0 : gap(from: blocks[index - 1], to: block))
+            Group {
+                if let sectionStyle {
+                    sections(of: blocks, style: sectionStyle)
+                } else {
+                    flow(blocks)
                 }
             }
             .environment(\.openURL, OpenURLAction { url in
@@ -45,6 +51,31 @@ struct FeedSummary: View {
                 follow(link.target, link.heading)
                 return .handled
             })
+        }
+    }
+
+    /// The blocks in a flow, each the room from the one before it (`Typography.gap`) below it.
+    private func flow(_ blocks: [FeedBlock]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(of: block).padding(.top, index == 0 ? 0 : gap(from: blocks[index - 1], to: block))
+            }
+        }
+    }
+
+    /// The summary as its host sets its sections (`PageSectionStyle`): each under its heading, and what is between them in a flow. A
+    /// section brings its own room above it, which is its heading's.
+    private func sections(of blocks: [FeedBlock], style: PageSectionStyle) -> some View {
+        let segments = FeedMarkdown.segments(blocks, sectionLevel: Self.sectionLevel)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                switch segment {
+                case .loose(let blocks):
+                    flow(blocks).padding(.top, index == 0 ? 0 : typography.gap(from: .other, to: blocks[0].flowKind))
+                case .section(let title, let blocks):
+                    style.section(title, AnyView(EmptyView()), AnyView(flow(blocks)))
+                }
+            }
         }
     }
 

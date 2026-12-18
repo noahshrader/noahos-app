@@ -65,4 +65,17 @@ import Foundation
         let blocks = FeedMarkdown.blocks("#### Title\n- one\n1. two\nSome text")
         #expect(blocks.map(\.flowKind) == [.heading(4), .item, .item, .text])
     }
+
+    @Test func aSummaryIsCutIntoSectionsAtItsFourthLevelHeadings() {
+        let blocks = FeedMarkdown.blocks("Intro\n\n#### Main Themes\n- one\n##### Sub\n- two\n#### Current Thinking\ntext\n### Outside\nmore\n#### Last\n- end")
+        #expect(FeedMarkdown.segments(blocks, sectionLevel: 4) == [
+            .loose([.paragraph("Intro")]),
+            .section(title: "Main Themes", blocks: [.bullet(indent: 0, text: "one"), .heading(level: 5, text: "Sub"), .bullet(indent: 0, text: "two")]),
+            .section(title: "Current Thinking", blocks: [.paragraph("text")]),
+            .loose([.heading(level: 3, text: "Outside"), .paragraph("more")]),
+            .section(title: "Last", blocks: [.bullet(indent: 0, text: "end")]),
+        ])
+        #expect(FeedMarkdown.segments([], sectionLevel: 4).isEmpty)
+        #expect(FeedMarkdown.segments(FeedMarkdown.blocks("#### Empty"), sectionLevel: 4) == [.section(title: "Empty", blocks: [])])
+    }
 }

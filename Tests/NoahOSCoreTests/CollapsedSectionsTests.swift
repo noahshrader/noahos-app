@@ -71,4 +71,12 @@ import Foundation
         #expect(CollapsedSections.load(.notes, from: defaults).keys == ["folder:A\nPinned"])
         #expect(CollapsedSections.load(from: defaults).keys.isEmpty)      // Tasks has its own
     }
+
+    @Test func aSectionOfGoalsOrOfATopicIsKeptByItsPageAndName() {
+        var goals = CollapsedSections(.goals)
+        goals.toggle(key: CollapsedSections.key(page: "Goals", heading: "Habits"))
+        #expect(goals.isCollapsed(key: CollapsedSections.key(page: "Goals", heading: "Habits")))
+        #expect(!goals.isCollapsed(key: CollapsedSections.key(page: "Design", heading: "Habits")))       // the same name under another topic is its own
+        #expect(CollapsedSections.Store.goals != .feed && CollapsedSections.Store.feed != .notes)      // each page keeps its own, so one never undoes the other
+    }
 }

@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// The weekly goals check's results, read from its note in the vault: the Mac's own `GoalsPage`, all of it in one scroll, under the
-/// year's name. Nothing is written.
+/// year's name, each section a heading that rolls up over a card (`PageSectionStyle`). Nothing is written.
 struct GoalsScreen: View {
     @Environment(PhoneVault.self) private var vault
+    @State private var collapsed = CollapsedSections.load(.goals)
 
     var body: some View {
         NavigationStack {
@@ -14,9 +15,11 @@ struct GoalsScreen: View {
                     let content = vault.goalsContent
                     ScrollView {
                         GoalsPage(content: content, progressNote: vault.state.goals.progressNote)
+                            .environment(\.pageSectionStyle, .outlinedCards(page: "Goals", collapsed: $collapsed))
                             .padding(.horizontal)
                             .padding(.bottom, 24)
                     }
+                    .onChange(of: collapsed) { collapsed.save() }
                     .refreshable { vault.rescan() }
                     .navigationTitle(GoalsPage.title(of: content))
                 }

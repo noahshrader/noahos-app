@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which headings of a phone list the person has rolled up (the Tasks view's days, a folder's note groups), kept on the device they did it on
+/// Which headings of a phone list the person has rolled up (the Tasks view's days, a folder's note groups, the sections of Goals and of the Feed), kept on the device they did it on
 /// (the phone writes nothing to the vault for it, and the Mac's views do not roll up). Each list keeps its own (`Store`).
 ///
 /// In Tasks, Today, Tomorrow, Past Due and Later keep their state from day to day; a weekday or a month is named by its date, and is
@@ -11,6 +11,8 @@ nonisolated struct CollapsedSections: Equatable, Sendable {
     enum Store: String, Sendable {
         case tasks = "collapsedTaskSections"
         case notes = "collapsedNoteGroups"
+        case goals = "collapsedGoalSections"
+        case feed = "collapsedFeedSections"
     }
 
     let store: Store
@@ -62,6 +64,11 @@ nonisolated struct CollapsedSections: Equatable, Sendable {
         }
         return name + "\n" + heading
     }
+
+    // MARK: Goals and the Feed
+
+    /// What a section of Goals (`page` is "Goals") or of a Feed topic's summary (`page` is the topic) is remembered by.
+    static func key(page: String, heading: String) -> String { page + "\n" + heading }
 
     // MARK: Kept
 

@@ -16,6 +16,7 @@ struct GoalsPage: View {
     }
 
     @Environment(\.typography) private var typography
+    @Environment(\.pageSectionStyle) private var sectionStyle
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -35,8 +36,9 @@ struct GoalsPage: View {
         .scrollTargetLayout()
     }
 
-    /// The room above a section but the first: the room above a heading that the Feed gives its own.
-    private var sectionRoom: CGFloat { typography.gap(from: .other, to: .heading(feedSectionLevel)) }
+    /// The room above a section but the first: the room above a heading that the Feed gives its own (a host that sets the sections its own
+    /// way gives them theirs).
+    private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(feedSectionLevel)) : 0 }
 }
 
 /// The sections of the Goals view, which its tabs lead to and follow as it scrolls.
@@ -58,9 +60,7 @@ private struct OverviewSection: View {
     let dashboard: GoalsDashboard
 
     var body: some View {
-        GoalsBlock(spacing: 0) {
-            GoalsHeading(title: "Overview")
-        } content: {
+        GoalsBlock(title: "Overview", spacing: 0) {
             GoalsParagraph(text: dashboard.yearRead?.summary, empty: "No summary of the year yet.")
             SignalLists(signals: dashboard.yearRead?.signals ?? [])
         }
@@ -89,12 +89,7 @@ private struct LastWeekSection: View {
     let dashboard: GoalsDashboard
 
     var body: some View {
-        GoalsBlock(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                GoalsHeading(title: "Last Week")
-                if let status = dashboard.weekStatus { StatusPill(status: status) }
-            }
-        } content: {
+        GoalsBlock(title: "Last Week", spacing: 0, accessory: { if let status = dashboard.weekStatus { StatusPill(status: status) } }) {
             GoalsParagraph(text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.")
             ForEach([("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)], id: \.0) { title, items in
                 if !items.isEmpty {
@@ -114,9 +109,7 @@ private struct HabitsSection: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        GoalsBlock(spacing: 10) {
-            GoalsHeading(title: "Habits")
-        } content: {
+        GoalsBlock(title: "Habits", spacing: 10) {
             let windows = dashboard.habitWindows
             if windows.allSatisfy({ $0.possible == 0 }) {
                 GoalsParagraph(text: nil, empty: "No habit data yet.")
@@ -189,9 +182,7 @@ struct AreasSection: View {
     }
 
     var body: some View {
-        GoalsBlock(spacing: 12) {
-            GoalsHeading(title: "Areas of Improvement")
-        } content: {
+        GoalsBlock(title: "Areas of Improvement", spacing: 12) {
             if areas.count >= PriorityChart.minimumAreas {
                 PriorityChart(areas: areas).frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 4) {
@@ -256,17 +247,35 @@ private let feedSectionLevel = 4
 private let feedLabelLevel = 5
 
 /// A section: its heading over what it holds. No room separates a heading from what follows it but its own room below
-/// (`Typography.gap`), which the heading carries, so the body is spaced on its own.
-private struct GoalsBlock<Heading: View, Content: View>: View {
+/// (`Typography.gap`), which the heading carries, so the body is spaced on its own. A host that sets sections its own way
+/// (`PageSectionStyle`) sets this one: its title, what stands beside it, and its body.
+private struct GoalsBlock<Accessory: View, Content: View>: View {
+    let title: String
     /// The room between the parts of the body.
     let spacing: CGFloat
-    @ViewBuilder let heading: Heading
+    @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
+    @Environment(\.pageSectionStyle) private var style
+
+    init(title: String, spacing: CGFloat, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.spacing = spacing
+        self.accessory = accessory()
+        self.content = content()
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading
-            VStack(alignment: .leading, spacing: spacing) { content }
+        let inner = VStack(alignment: .leading, spacing: spacing) { content }
+        if let style {
+            style.section(title, AnyView(accessory), AnyView(inner))
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    GoalsHeading(title: title)
+                    accessory
+                }
+                inner
+            }
         }
     }
 }

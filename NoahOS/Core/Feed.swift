@@ -69,6 +69,13 @@ nonisolated enum FeedBlock: Equatable, Sendable {
     }
 }
 
+/// A summary cut at its section headings: what comes before the first (and what stands between sections, under a heading of a higher
+/// level), and each section with the blocks under its heading.
+nonisolated enum FeedSegment: Equatable, Sendable {
+    case loose([FeedBlock])
+    case section(title: String, blocks: [FeedBlock])
+}
+
 nonisolated enum FeedMarkdown {
     private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$"#)
     private static let bullet = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+]\s+(.*)$"#)
@@ -114,5 +121,33 @@ nonisolated enum FeedMarkdown {
         let ns = line as NSString
         guard let m = pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
         return (1..<m.numberOfRanges).map { ns.substring(with: m.range(at: $0)) }
+    }
+}
+
+extension FeedMarkdown {
+    /// The blocks cut into sections at each heading of `level` (the summaries' own `####`). A section runs to the next heading of its level or a
+    /// higher one (a `###`, which is not in a section); the headings of a lower level (`#####`) are part of it.
+    static func segments(_ blocks: [FeedBlock], sectionLevel level: Int) -> [FeedSegment] {
+        var segments: [FeedSegment] = []
+        var loose: [FeedBlock] = []
+        var title: String?
+        var body: [FeedBlock] = []
+        func end() {
+            if let name = title { segments.append(.section(title: name, blocks: body)) }
+            else if !loose.isEmpty { segments.append(.loose(loose)) }
+            title = nil; body = []; loose = []
+        }
+        for block in blocks {
+            if case .heading(let headingLevel, let text) = block, headingLevel <= level {
+                end()
+                if headingLevel == level { title = text } else { loose = [block] }
+            } else if title != nil {
+                body.append(block)
+            } else {
+                loose.append(block)
+            }
+        }
+        end()
+        return segments
     }
 }
