@@ -60,6 +60,9 @@ struct NoteEditorScreen: View {
         return "This Note Changed on Disk"
     }
 
+    /// The room above the title, and under it, before the gap the text has below the header.
+    private static let titleTop: CGFloat = 26, titleBottom: CGFloat = 16
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             TitleField(editor: editor, name: title, typography: typography, commit: { store.rename(editor.noteID, to: $0) })
@@ -73,7 +76,7 @@ struct NoteEditorScreen: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 25)   // in line with the text, which is inset by the text view and its line padding
-        .padding(.top, 8)
+        .padding(.top, Self.titleTop).padding(.bottom, Self.titleBottom)
         .environment(\.typography, typography)   // the text view hosts this on its own, outside the window's environment
         .textSelection(.enabled)
     }
