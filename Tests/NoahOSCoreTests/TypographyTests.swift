@@ -25,6 +25,19 @@ import CoreGraphics
         }
     }
 
+    @Test func aHeadingHasRoomAboveAndALittleBelowThatGrowWithTheTypeAndStayInOrder() {
+        for base in [11.0, 15, 17, 24] {
+            let t = Typography(base: CGFloat(base))
+            for level in 1...6 {
+                #expect(t.spaceAfter(heading: level) > 0)
+                #expect(t.spaceAfter(heading: level) < t.spaceBefore(heading: level))   // it still belongs to what follows
+            }
+            let before = (1...6).map { t.spaceBefore(heading: $0) }
+            #expect(before == before.sorted(by: >))
+            #expect(t.spaceBefore(heading: 1) > t.spaceBefore(heading: 6))
+        }
+    }
+
     @Test func largerTypeGetsTighterLeading() {
         let t = Typography()
         func ratio(_ role: Typography.Role) -> CGFloat { t.lineHeight(role) / t.size(role) }

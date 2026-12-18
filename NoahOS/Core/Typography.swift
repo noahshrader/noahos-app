@@ -44,8 +44,12 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The height of a line of `role`, whole points so lines sit on the pixel grid.
     func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }
 
-    /// The room above a heading, so that it belongs to what follows it.
-    func spaceBefore(heading level: Int) -> CGFloat { (base * [0.9, 0.75, 0.55, 0.4, 0.4, 0.4][Self.index(of: level)]).rounded() }
+    /// The room above a heading: enough to set it apart from what came before, and more than is below it, so that it belongs to what
+    /// follows. The editor, the Feed and the phone's Goals all take their headings' room from here and `spaceAfter`.
+    func spaceBefore(heading level: Int) -> CGFloat { (base * [1.05, 0.9, 0.7, 0.55, 0.55, 0.55][Self.index(of: level)]).rounded() }
+
+    /// The room below a heading, a little, so that the text under it is not set hard against it.
+    func spaceAfter(heading level: Int) -> CGFloat { (base * [0.3, 0.25, 0.2, 0.2, 0.2, 0.2][Self.index(of: level)]).rounded() }
 
     enum Weight: Sendable { case regular, semibold, bold }
 

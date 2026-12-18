@@ -44,13 +44,14 @@ extension FeedBlock {
 }
 
 extension Typography {
-    /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and none below,
-    /// and half a line (a blank line's worth) between the rest.
+    /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and below it
+    /// (`spaceBefore`, `spaceAfter`, both between two headings), and half a line (a blank line's worth) between the rest.
     func gap(from previous: FlowKind, to next: FlowKind) -> CGFloat {
         switch (previous, next) {
         case (.item, .item): 0
+        case (.heading(let above), .heading(let below)): spaceAfter(heading: above) + spaceBefore(heading: below)
         case (_, .heading(let level)): spaceBefore(heading: level)
-        case (.heading, _): 0
+        case (.heading(let level), _): spaceAfter(heading: level)
         default: lineHeight(.body) / 2
         }
     }

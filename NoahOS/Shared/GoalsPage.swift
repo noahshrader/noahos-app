@@ -272,7 +272,8 @@ private let feedSectionLevel = 4
 private let feedLabelLevel = 5
 
 /// A section: its heading over what it holds. The sidebar spaces them with the rest of its lines, but in the Feed's style no room
-/// separates a heading from what follows it (`Typography.gap`), so the heading is set apart and the body is spaced on its own.
+/// separates a heading from what follows it but its own room below (`Typography.gap`), which the heading carries, so the body is spaced
+/// on its own.
 private struct GoalsBlock<Heading: View, Content: View>: View {
     let feedStyle: Bool
     /// The room between the lines of a section in the sidebar, and between the parts of a body in the Feed's style.
@@ -301,7 +302,8 @@ private struct GoalsHeading: View {
 
     var body: some View {
         if feedStyle {
-            Text(title).font(typography.font(.heading(feedSectionLevel))).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(title).font(typography.font(.heading(feedSectionLevel))).fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, typography.spaceAfter(heading: feedSectionLevel)).accessibilityAddTraits(.isHeader)
         } else {
             SidebarHeading(title: title)
         }
@@ -316,8 +318,9 @@ private struct GoalsSubheading: View {
 
     var body: some View {
         if feedStyle {
-            Text(title).font(typography.font(.heading(feedLabelLevel))).padding(.top, typography.gap(from: .item, to: .heading(feedLabelLevel)))
-                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(title).font(typography.font(.heading(feedLabelLevel))).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, typography.gap(from: .item, to: .heading(feedLabelLevel))).padding(.bottom, typography.spaceAfter(heading: feedLabelLevel))
+                .accessibilityAddTraits(.isHeader)
         } else {
             Text(title).font(typography.font(.listTitle)).foregroundStyle(.secondary)
         }
