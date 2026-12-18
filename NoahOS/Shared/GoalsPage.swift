@@ -7,6 +7,15 @@ struct GoalsPage: View {
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
     let progressNote: String
+    /// The one section to show, as the phone does, with the host's title standing for its heading and its labels set as the Feed's
+    /// headings are. Without one, every section is shown, each under its own heading, as the Mac does.
+    var only: GoalsSection?
+
+    /// The sections there is something to show in, in order.
+    static func sections(of content: GoalsContent) -> [GoalsSection] {
+        guard case .ready(let dashboard, let areas) = content else { return [] }
+        return GoalsSection.allCases.filter { $0 != .areas || AreasSection.hasContent(dashboard, areas) }
+    }
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 28) {
@@ -16,11 +25,21 @@ struct GoalsPage: View {
             case .unreadable(let problem):
                 SidebarNotice(title: "The goals check cannot be read", text: "\(problem) It is in “\(progressNote)”.")
             case .ready(let dashboard, let areas):
+                if let only {
+                    switch only {
+                    case .overview: OverviewSection(dashboard: dashboard, focused: true)
+                    case .lastWeek: LastWeekSection(dashboard: dashboard, focused: true)
+                    case .habits: HabitsSection(dashboard: dashboard, focused: true)
+                    case .areas: AreasSection(dashboard: dashboard, areas: areas, focused: true)
+                    }
+                    SourceDetails(dashboard: dashboard)
+                } else {
                 OverviewSection(dashboard: dashboard).id(GoalsSection.overview)
                 LastWeekSection(dashboard: dashboard).id(GoalsSection.lastWeek)
                 HabitsSection(dashboard: dashboard).id(GoalsSection.habits)
                 if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).id(GoalsSection.areas) }
                 SourceDetails(dashboard: dashboard)
+                }
             }
         }
         .scrollTargetLayout()
@@ -44,6 +63,7 @@ enum GoalsSection: CaseIterable {
 /// How the year is going against the plan: its summary, and what is aligned with it and what is drifting.
 private struct OverviewSection: View {
     let dashboard: GoalsDashboard
+    var focused = false
     @Environment(\.typography) private var typography
 
     var body: some View {
@@ -52,10 +72,10 @@ private struct OverviewSection: View {
                 if let year = dashboard.developmentPlan?.year {
                     Text("\(String(year)) Goals").font(typography.font(.listDetail)).foregroundStyle(.secondary)
                 }
-                SidebarHeading(title: "Overview")
+                if !focused { SidebarHeading(title: "Overview") }
             }
             GoalsParagraph(text: dashboard.yearRead?.summary, empty: "No summary of the year yet.")
-            SignalLists(signals: dashboard.yearRead?.signals ?? [])
+            SignalLists(signals: dashboard.yearRead?.signals ?? [], focused: focused)
         }
     }
 }
@@ -63,13 +83,14 @@ private struct OverviewSection: View {
 /// The year's signals under the two words they start with, in the order they are written.
 private struct SignalLists: View {
     let signals: [String]
+    let focused: Bool
     @Environment(\.typography) private var typography
 
     var body: some View {
         let groups = GoalsSignals.groups(signals)
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: 6) {
-                if let label = group.label { Text(label).font(typography.font(.listTitle)).foregroundStyle(.secondary) }
+                if let label = group.label { GoalsSubheading(title: label, focused: focused) }
                 GoalsBullets(items: group.items)
             }
         }
@@ -79,22 +100,27 @@ private struct SignalLists: View {
 /// How last week went: how it stands, in a sentence or two, and what was won, what was tense and what was learned.
 private struct LastWeekSection: View {
     let dashboard: GoalsDashboard
+    var focused = false
     @Environment(\.typography) private var typography
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                SidebarHeading(title: "Last Week")
+            if focused {
                 if let status = dashboard.weekStatus { StatusPill(status: status) }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    SidebarHeading(title: "Last Week")
+                    if let status = dashboard.weekStatus { StatusPill(status: status) }
+                }
             }
             GoalsParagraph(text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.")
             ForEach([("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)], id: \.0) { title, items in
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(title).font(typography.font(.listTitle)).foregroundStyle(.secondary)
+                        GoalsSubheading(title: title, focused: focused)
                         GoalsBullets(items: items)
                     }
-                    .sidebarCard()
+                    .card(if: !focused)
                 }
             }
         }
@@ -104,11 +130,12 @@ private struct LastWeekSection: View {
 /// The four habits as bars: the past week, the month and the year, each one bar of what was done of what could be, split by habit.
 private struct HabitsSection: View {
     let dashboard: GoalsDashboard
+    var focused = false
     @Environment(\.typography) private var typography
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SidebarHeading(title: "Habits")
+            if !focused { SidebarHeading(title: "Habits") }
             let windows = dashboard.habitWindows
             if windows.allSatisfy({ $0.possible == 0 }) {
                 GoalsParagraph(text: nil, empty: "No habit data yet.")
@@ -173,6 +200,7 @@ private enum HabitColor {
 struct AreasSection: View {
     let dashboard: GoalsDashboard
     let areas: [GoalsDashboard.Area]
+    var focused = false
     @Environment(\.typography) private var typography
 
     /// Whether there is a chart or a card to show.
@@ -182,7 +210,7 @@ struct AreasSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SidebarHeading(title: "Areas of Improvement")
+            if !focused { SidebarHeading(title: "Areas of Improvement") }
             if areas.count >= PriorityChart.minimumAreas {
                 PriorityChart(areas: areas).frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 4) {
@@ -240,6 +268,28 @@ private struct SourceDetails: View {
 }
 
 // MARK: Pieces
+
+/// A label inside a section: a heading as the Feed has its headings when the host's title stands for the section's own, else the
+/// small grey line of the Mac's sidebar.
+private struct GoalsSubheading: View {
+    let title: String
+    let focused: Bool
+    @Environment(\.typography) private var typography
+
+    var body: some View {
+        if focused {
+            Text(title).font(typography.font(.heading(2))).padding(.top, typography.spaceBefore(heading: 2)).accessibilityAddTraits(.isHeader)
+        } else {
+            Text(title).font(typography.font(.listTitle)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder func card(if on: Bool) -> some View {
+        if on { sidebarCard() } else { self }
+    }
+}
 
 private struct GoalsParagraph: View {
     let text: String?
