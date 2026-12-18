@@ -707,20 +707,15 @@ struct EditorTextView: NSViewRepresentable {
         /// The chevron beside a heading was clicked.
         func toggleFold(_ key: String, in tv: NSTextView) {
             guard !modelIsStale else { return }
-            var next = styler.folded
-            if next.remove(key) == nil { next.insert(key) }
-            setFolds(next, in: tv)
+            setFolds(styler.foldsToggling(key), in: tv)
             // a caret left inside what is now folded away goes to the end of its heading
-            let caret = tv.selectedRange().location
-            if let fold = styler.fold(hidingOffset: caret) { tv.setSelectedRange(NSRange(location: NSMaxRange(styler.model.lines[fold.line].range), length: 0)) }
+            if let caret = styler.caretOutOfFold(tv.selectedRange().location) { tv.setSelectedRange(NSRange(location: caret, length: 0)) }
         }
 
         /// Folds exactly these headings, and saves them with the note. Keys of headings that are gone are dropped.
         private func setFolds(_ folds: Set<String>, in tv: NSTextView) {
             guard let storage = tv.textStorage else { return }
-            let kept = styler.model.foldKeys(in: folds)
-            styler.setFolded(kept, in: storage)
-            editor.setFolds(kept)
+            editor.setFolds(styler.setFolds(folds, in: storage))
         }
 
         /// Files are LF-only (CR files open read-only), so pasted CR/CRLF is converted rather than letting it mix line endings in.

@@ -181,6 +181,11 @@ import Observation
     /// How the notes of the place shown are sorted.
     var sort: NoteSort { state.sort(for: sidebarSelection) }
 
+    /// The headings folded in a note, which stay folded the next time it is opened (here, on the Mac, and on another device).
+    func setFolds(_ keys: Set<String>, in id: String) {
+        changeSettings("The folded headings could not be saved") { $0.setFoldedHeadings(keys, in: id) }
+    }
+
     func setSort(_ new: NoteSort) {
         let place = sidebarSelection
         changeSettings("The sort could not be changed") { $0.setSort(new, for: place) }

@@ -216,4 +216,34 @@ extension VaultStore {
         }
     }
 }
+
+extension VaultStore {
+    /// Debug builds only. `-devFolds` (with `-devVault` and `-devNote Notes/H.md` on a disposable vault whose `Notes/H.md` is `## One`, two
+    /// lines of text, a blank line, `## Two` and two more lines) checks that a chevron's click folds a heading and saves it with the
+    /// vault's settings, that a second click opens it, that a caret left in what is folded goes to the end of its heading, and that a
+    /// caret that arrives in what is folded opens it.
+    func runFoldScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            guard await s.wait(15, { editor?.status == .ready && editor?.textView?.string.isEmpty == false }),
+                  let editor, let tv = editor.textView as? EditorNSTextView, let note = noteSelection else { s.check("editor became ready", false); s.finish() }
+            let key = "2|One|0", text = tv.string as NSString
+            let inFold = text.range(of: "line a").location, headingEnd = NSMaxRange(text.range(of: "## One"))
+
+            tv.onToggleFold?(key)
+            s.check("a click on the chevron folds the heading", editor.folds == [key])
+            s.check("…and the vault's settings have it", state.foldedHeadings(in: note) == [key])
+            tv.onToggleFold?(key)
+            s.check("a second click opens it", editor.folds.isEmpty && state.foldedHeadings(in: note).isEmpty)
+
+            tv.setSelectedRange(NSRange(location: inFold, length: 0))
+            tv.onToggleFold?(key)
+            s.check("a caret left in what is folded goes to the end of its heading", tv.selectedRange() == NSRange(location: headingEnd, length: 0))
+
+            tv.setSelectedRange(NSRange(location: inFold, length: 0))
+            s.check("a caret that arrives in what is folded opens it", await s.wait(3) { editor.folds.isEmpty } && state.foldedHeadings(in: note).isEmpty)
+            s.finish()
+        }
+    }
+}
 #endif

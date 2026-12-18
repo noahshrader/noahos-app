@@ -42,6 +42,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         if CommandLine.arguments.contains("-devSharedState") { runSharedStateScenario(); return }
         if CommandLine.arguments.contains("-devRemember") { runRememberScenario(); return }
+        if CommandLine.arguments.contains("-devFolds") { runFoldScenario(); return }
         if CommandLine.arguments.contains("-devPreview") { runPreviewScenario(); return }
         if CommandLine.arguments.contains("-devSidebar") { runSidebarScenario(); return }
         if CommandLine.arguments.contains("-devMarkers") { runMarkerScenario(); return }

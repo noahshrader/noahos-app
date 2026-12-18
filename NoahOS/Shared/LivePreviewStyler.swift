@@ -133,6 +133,26 @@ import UIKit
         apply(to: dirty, in: storage)
     }
 
+    /// The folds as they would be with heading `key` folded if it is open, or opened if it is folded.
+    func foldsToggling(_ key: String) -> Set<String> {
+        var next = folded
+        if next.remove(key) == nil { next.insert(key) }
+        return next
+    }
+
+    /// Folds exactly these headings (keys of headings that are gone are dropped), and returns what is folded now.
+    @discardableResult
+    func setFolds(_ folds: Set<String>, in storage: NSTextStorage) -> Set<String> {
+        let kept = model.foldKeys(in: folds)
+        setFolded(kept, in: storage)
+        return kept
+    }
+
+    /// Where a caret that is in what is folded away goes instead: the end of the folded heading. Nil if it is in sight.
+    func caretOutOfFold(_ caret: Int) -> Int? {
+        fold(hidingOffset: caret).map { NSMaxRange(model.lines[$0.line].range) }
+    }
+
     /// Styles the headings named by `keys` again, to draw them anew.
     func restyleHeadings(_ keys: [String], in storage: NSTextStorage) {
         apply(to: Set(model.headings.filter { keys.contains($0.key) }.map(\.line)), in: storage)

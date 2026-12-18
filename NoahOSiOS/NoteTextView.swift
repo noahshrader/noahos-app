@@ -13,6 +13,10 @@ struct NoteTextView: UIViewRepresentable {
     let embeds: EmbedSource?
     /// The caret goes in the text once it is shown (a note just made).
     let focusOnLoad: Bool
+    /// The headings folded in the note, as the vault has them (they may arrive after the note is shown), and what to tell it when the
+    /// person folds or opens one. A heading is folded by a tap in the room to the left of it.
+    let folds: Set<String>
+    let foldsChanged: (Set<String>) -> Void
     let openLink: (URL) -> Void
     /// The title was changed and left: the note is to be renamed.
     let rename: (String) -> Void
@@ -41,7 +45,10 @@ struct NoteTextView: UIViewRepresentable {
         coordinator.rename = rename
         coordinator.focusOnLoad = focusOnLoad
         coordinator.embeds = embeds
+        coordinator.foldsChanged = foldsChanged
+        coordinator.vaultFolds = folds
         coordinator.showIfLoaded(in: view)
+        coordinator.adoptVaultFolds(in: view)
         view.isEditable = session.status == .ready
     }
 
@@ -50,6 +57,12 @@ struct NoteTextView: UIViewRepresentable {
         var rename: (String) -> Void = { _ in }
         var focusOnLoad = false
         var embeds: EmbedSource?
+        var foldsChanged: (Set<String>) -> Void = { _ in }
+        /// The folds the vault has for the note. They are shown when the note is, and again if they arrive later, until the person folds
+        /// something: after that the person's choices are the ones on the screen (and are on their way to the vault).
+        var vaultFolds: Set<String> = []
+        private var shownVaultFolds: Set<String>?
+        private var personHasFolded = false
         /// What the title field's delegate is told, which is the text view's: Return and leaving it.
         private(set) lazy var titleDelegate = TitleDelegate(
             commit: { [weak self] in self?.commitTitle($0) },
@@ -130,7 +143,8 @@ struct NoteTextView: UIViewRepresentable {
             storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: session.text)
             let caret = NSRange(location: min(keptCaret.location, storage.length), length: 0)
             view.selectedRange = caret
-            styler.restyleAll(storage, selection: caret)
+            styler.restyleAll(storage, selection: caret, folded: personHasFolded ? nil : vaultFolds)   // nil: as they are
+            if !personHasFolded { shownVaultFolds = vaultFolds }
             pending = .none; handledVersion = changeVersion
             lastCaret = caret.location
             view.undoManager?.removeAllActions()
@@ -141,6 +155,28 @@ struct NoteTextView: UIViewRepresentable {
                 focusOnLoad = false
                 DispatchQueue.main.async { view.becomeFirstResponder() }
             }
+        }
+
+        // MARK: Folds
+
+        /// The vault's folds for the note arrived after the note was shown (the vault's settings are read with its scan): they are shown now.
+        func adoptVaultFolds(in view: NoteUITextView) {
+            guard appliedLoad != 0, !personHasFolded, vaultFolds != shownVaultFolds, !modelIsStale else { return }
+            shownVaultFolds = vaultFolds
+            styler.setFolds(vaultFolds, in: view.textStorage)
+        }
+
+        /// Folds exactly these headings, and tells the vault.
+        private func setFolds(_ folds: Set<String>, in view: NoteUITextView) {
+            personHasFolded = true
+            foldsChanged(styler.setFolds(folds, in: view.textStorage))
+        }
+
+        private func toggleFold(_ key: String) {
+            guard let view, !modelIsStale, !view.isComposing else { return }
+            setFolds(styler.foldsToggling(key), in: view)
+            // a caret left inside what is now folded away goes to the end of its heading
+            if let caret = styler.caretOutOfFold(view.selectedRange.location) { view.selectedRange = NSRange(location: caret, length: 0) }
         }
 
         // MARK: The title
@@ -259,6 +295,8 @@ struct NoteTextView: UIViewRepresentable {
         private func selectionDidChange(_ tv: NoteUITextView) {
             let selection = tv.selectedRange
             guard !modelIsStale else { return }
+            // a caret that ends up in what is folded away (typing after a folded heading, a jump from a search) opens it
+            if let fold = styler.fold(hidingOffset: selection.location) { setFolds(styler.folded.subtracting([fold.key]), in: tv) }
             if selection.length == 0 {
                 var caret = styler.model.restingCaret(selection.location, from: lastCaret)
                 if styler.model.isInProperties(caret) { caret = styler.model.restingCaret(caret, from: caret) }
@@ -322,21 +360,30 @@ struct NoteTextView: UIViewRepresentable {
 
         // MARK: Taps
 
-        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, or a link.
-        enum TapTarget { case checkbox(lineStart: Int), link(URL) }
+        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, a link, or the room beside a heading, which
+        /// folds it.
+        enum TapTarget { case checkbox(lineStart: Int), link(URL), fold(key: String) }
 
         private func tapTarget(at point: CGPoint) -> TapTarget? {
             guard let view, !modelIsStale else { return nil }
             if let lineStart = checkboxLineStart(at: point, in: view) { return .checkbox(lineStart: lineStart) }
+            if let key = foldKey(at: point, in: view) { return .fold(key: key) }
             return linkURL(at: point, in: view).map { .link($0) }
         }
 
         private func tapped(_ target: TapTarget) {
             switch target {
             case .checkbox(let lineStart): formatting.toggleChecked(atLineStart: lineStart)
+            case .fold(let key): toggleFold(key)
             case .link(let url):
                 if url.scheme == "noahos-link" { openLink(url) } else { UIApplication.shared.open(url) }
             }
+        }
+
+        /// The heading that can be folded whose line is at the point, when the point is in the room to the left of its text.
+        private func foldKey(at point: CGPoint, in view: NoteUITextView) -> String? {
+            guard point.x < view.textContainerInset.left + view.textContainer.lineFragmentPadding else { return nil }
+            return view.previewFragment(at: point)?.foldKey
         }
 
         /// The start of the task line whose checkbox is under the point.

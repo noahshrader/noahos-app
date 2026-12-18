@@ -25,7 +25,7 @@ struct NoteEditorScreen: View {
                     ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.triangle", description: Text("The file could not be read."))
                 } else {
                     NoteTextView(title: note.title, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
-                                 focusOnLoad: focusOnLoad,
+                                 focusOnLoad: focusOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
                                  openLink: { vault.follow($0, from: note) }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea(.container)   // the text scrolls under the bars and the home indicator, as in Apple Notes
                         .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
