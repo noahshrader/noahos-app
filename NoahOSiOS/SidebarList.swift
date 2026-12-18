@@ -59,7 +59,7 @@ final class SidebarController: UICollectionViewController {
     var expanded: Set<String> = [Entry.heading("Folders").id]
 
     init() {
-        var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
         configuration.headerMode = .firstItemInSection
         super.init(collectionViewLayout: UICollectionViewCompositionalLayout.list(using: configuration))
     }
@@ -82,9 +82,6 @@ final class SidebarController: UICollectionViewController {
             case .heading:
                 content = .prominentInsetGroupedHeader()
                 content.text = entry.title
-                // flush with the title above, not indented like a row (the cell's margin and the text's own)
-                cell.directionalLayoutMargins.leading = 0
-                content.directionalLayoutMargins.leading = 0
                 cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
             case .folder, .tag:
                 content = .cell()
