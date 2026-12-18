@@ -99,3 +99,11 @@ struct SidebarListItem<Content: View>: View {
         }
     }
 }
+
+extension TasksModel {
+    /// The text of a new reminder, for the field that edits it. It is the draft's own (`Draft.title`), not the line's, so that
+    /// whichever way the line ends (Return, a click elsewhere, another line opening, the view going away) the model has it.
+    func titleBinding(for draft: Draft) -> Binding<String> {
+        Binding(get: { self.draftTitle(draft.id) }, set: { self.setDraftTitle($0, of: draft.id) })
+    }
+}

@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import AppKit
 
 extension TasksModel {
     /// Debug builds only. `-devTasks` runs the Tasks model against in-memory reminders (the same seed `-devReminders` shows)
@@ -13,11 +13,72 @@ extension TasksModel {
         return model
     }
 
+    /// Debug builds only. `-devTaskClicks` (with `-devVault` on a disposable vault, `-rightSidebarVisible YES -rightSidebarTab tasks`
+    /// and the app activated) opens a new reminder in the real window and clicks with made events: inside its text (it stays open),
+    /// then on the sidebar's empty room (it is kept, with what was typed), and, for one with nothing typed, on the sidebar's
+    /// background (it is dropped). It prints PASS/FAIL lines to stderr and exits.
+    static func makeClickScenarioModel() -> TasksModel {
+        let model = TasksModel(backend: FakeReminders())
+        Task { @MainActor in await model.runClickAwayScenario() }
+        return model
+    }
+
+    private func runClickAwayScenario() async {
+        let s = Scenario()
+        let check = s.check
+        await start()
+        NSApp.activate()
+        guard await s.wait(20, { !sections.isEmpty && NSApp.windows.contains { $0.isVisible && $0.canBecomeKey } }), let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeKey }) else {
+            check("the window is up", false); s.finish()
+        }
+        window.makeKeyAndOrderFront(nil)
+        check("the window is key", await s.wait(5) { window.isKeyWindow })
+        let today = sections.first { $0.kind == .today }!
+        var field: NSTextView? { window.firstResponder as? NSTextView }
+        func frame(of view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
+        /// A click as the window receives it: the release is queued first, since a click on a text field waits for it.
+        func click(at point: NSPoint) {
+            func event(_ type: NSEvent.EventType) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            NSApp.postEvent(event(.leftMouseUp), atStart: false)
+            NSApp.sendEvent(event(.leftMouseDown))
+        }
+        func openDraft() async -> Bool {
+            beginDraft(in: today)
+            return await s.wait(5) { field?.isFieldEditor == true }
+        }
+        func settle() async { try? await Task.sleep(for: .milliseconds(300)) }
+
+        check("a new reminder takes the keyboard", await openDraft())
+        guard let typed = field else { s.finish() }
+        typed.insertText("Pay rent", replacementRange: typed.selectedRange())
+        let box = frame(of: typed)
+        click(at: NSPoint(x: box.midX, y: box.midY))
+        await settle()
+        check("a click in its text leaves it open", draft != nil && field === typed)
+
+        click(at: NSPoint(x: box.minX - 2, y: box.midY))   // beside the checkbox's room: the sidebar's own space, under no control
+        await settle()
+        check("a click on the sidebar's empty space ends it", draft == nil && field == nil)
+        check("…keeping what was typed", sections.flatMap(\.reminders).contains { $0.title == "Pay rent" })
+
+        check("another one opens", await openDraft())
+        guard let second = field else { s.finish() }
+        let secondBox = frame(of: second)
+        click(at: NSPoint(x: secondBox.midX, y: secondBox.maxY + 1))
+        await settle()
+        check("with nothing typed, a click outside drops it", draft == nil && field == nil)
+        check("…and makes no reminder", !sections.flatMap(\.reminders).contains { $0.title.isEmpty })
+        s.finish()
+    }
+
     private func runScenario(_ fake: FakeReminders) async {
         let s = Scenario()
         let check = s.check
         func titles(_ id: String) -> [String] { sections.first { $0.id == id }?.reminders.map(\.title) ?? ["<no section>"] }
         func shown(_ id: String) -> Reminder? { sections.flatMap(\.reminders).first { $0.id == id } }
+        var shownTitles: [String] { sections.flatMap(\.reminders).map(\.title) }
         func stored(_ id: String) -> Reminder? { fake.items.first { $0.id == id } }
         let today = CalendarDay(Date()), todayID = "today-\(today.key)"
 
@@ -64,13 +125,31 @@ extension TasksModel {
 
         beginDraft(in: sections.first { $0.id == todayID }!)
         check("a new reminder opens a draft in that section", draft?.sectionID == todayID && draft?.day == today)
-        commitDraft(title: "  Pay rent ")
+        draft?.title = "  Pay rent "
+        commitDraft(draft!.id)
         check("committing shows it at once and clears the draft", draft == nil && sections.flatMap(\.reminders).contains { $0.title == "Pay rent" })
         check("it is created due that day in the default list", await s.wait(3) { fake.items.contains { $0.title == "Pay rent" && $0.day == today && $0.list?.name == "Personal" } && !savingIDs.contains { $0.hasPrefix("new-") } })
         check("only one was created", fake.items.filter { $0.title == "Pay rent" }.count == 1 && sections.flatMap(\.reminders).filter { $0.title == "Pay rent" }.count == 1)
         beginDraft(in: sections.first { $0.id == todayID }!)
-        commitDraft(title: "   ")
+        draft?.title = "   "
+        commitDraft(draft!.id)
         check("an empty draft is dropped", draft == nil && fake.items.filter { $0.title.isEmpty }.isEmpty)
+        beginDraft(in: sections.first { $0.id == todayID }!)
+        let first = draft!
+        setDraftTitle("Walk the dog", of: first.id)
+        beginDraft(in: sections.first { $0.id == todayID }!)
+        check("opening another keeps what was typed in the one before", draft != nil && draft?.id != first.id && shownTitles.contains("Walk the dog"))
+        commitDraft(first.id)
+        check("a line that lets go late leaves the new draft alone", draft != nil && shownTitles.filter { $0 == "Walk the dog" }.count == 1)
+        setDraftTitle("Late", of: first.id)
+        check("…and cannot change it", draft?.title == "")
+        setDraftTitle("Fetch the post", of: draft!.id)
+        finishDraft()
+        check("leaving the view keeps what was typed", draft == nil && shownTitles.contains("Fetch the post"))
+        beginDraft(in: sections.first { $0.id == todayID }!)
+        finishDraft()
+        check("…and an empty line is dropped", draft == nil)
+        check("the ones kept are created once", await s.wait(3) { fake.items.filter { $0.title == "Walk the dog" || $0.title == "Fetch the post" }.count == 2 && !savingIDs.contains { $0.hasPrefix("new-") } })
 
         fake.failNext = true
         toggle("5")

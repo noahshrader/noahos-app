@@ -243,8 +243,8 @@ import Observation
     // MARK: Sorting, pins and search
 
     var sort: NoteSort {
-        get { state.sort(forFolder: (sidebarSelection ?? .allNotes).sortKey) }
-        set { state.setSort(newValue, forFolder: (sidebarSelection ?? .allNotes).sortKey) }
+        get { state.sort(for: sidebarSelection) }
+        set { state.setSort(newValue, for: sidebarSelection) }
     }
 
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }

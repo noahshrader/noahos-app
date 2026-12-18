@@ -56,6 +56,7 @@ private struct TaskTitleField: View {
             }
             .lineLimit(1...10)
             .focused(focus)
+            .endsEditingOnClickOutside(focus.wrappedValue)
             .onSubmit(onSubmit)
             .onChange(of: text) { _, new in
                 guard new.contains(where: \.isNewline) else { return }
@@ -180,27 +181,26 @@ private struct RowActions: View {
     }
 }
 
-/// The line a new reminder is typed on. Return or clicking away keeps it (an empty one is dropped), Escape or Delete on an
-/// empty line drops it.
+/// The line a new reminder is typed on. Return or clicking anywhere else keeps it (an empty one is dropped), Escape or Delete on an
+/// empty line drops it. Each draft has a line of its own (`.id(draft.id)`): one that lets go late must not act for the next.
 struct DraftRow: View {
     let draft: TasksModel.Draft
 
     @Environment(TasksModel.self) private var tasks
-    @State private var title = ""
     @FocusState private var isEditing: Bool
 
     var body: some View {
         TaskLine {
-            TaskTitleField(placeholder: "New task…", text: $title, focus: $isEditing, onSubmit: { tasks.commitDraft(title: title) })
+            TaskTitleField(placeholder: "New task…", text: tasks.titleBinding(for: draft), focus: $isEditing, onSubmit: { tasks.commitDraft(draft.id) })
                 .onKeyPress(.escape) { tasks.cancelDraft(); return .handled }
                 .onKeyPress(.delete) {
-                    guard title.isEmpty else { return .ignored }
+                    guard tasks.draftTitle(draft.id).isEmpty else { return .ignored }
                     tasks.cancelDraft()
                     return .handled
                 }
         } trailing: { EmptyView() }
         .onAppear { isEditing = true }
-        .onChange(of: isEditing) { _, editing in if !editing { tasks.commitDraft(title: title) } }
+        .onChange(of: isEditing) { _, editing in if !editing { tasks.commitDraft(draft.id) } }
     }
 }
 

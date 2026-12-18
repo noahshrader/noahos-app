@@ -20,7 +20,7 @@ struct NoteListScreen: View {
                 ForEach(vault.noteGroups) { group in
                     Section(group.title) {
                         ForEach(group.notes) { note in
-                            NoteRow(note: note, detail: note.modified.formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
+                            NoteRow(note: note, detail: vault.sort.date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
                         }
                     }
                 }
@@ -33,6 +33,10 @@ struct NoteListScreen: View {
         .refreshable { vault.rescan() }
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
+                    .disabled(vault.isSearching)       // what a search finds is in the order of the match
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("New", systemImage: "plus") {
                     Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }

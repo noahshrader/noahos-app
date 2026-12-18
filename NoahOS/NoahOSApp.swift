@@ -12,6 +12,7 @@ import SwiftUI
     private static func makeTasks() -> TasksModel {
         #if DEBUG
         if CommandLine.arguments.contains("-devTasks") { return TasksModel.makeScenarioModel() }
+        if CommandLine.arguments.contains("-devTaskClicks") { return TasksModel.makeClickScenarioModel() }
         #endif
         return TasksModel.makeDefault()
     }

@@ -120,18 +120,7 @@ struct ListHeader: View {
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote() }
                 Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
                 Divider()
-                Menu("Sort By", systemImage: "arrow.up.arrow.down") {
-                    Picker("Sort By", selection: $store.sort.field) {
-                        ForEach(NoteSortField.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    Divider()
-                    Picker("Order", selection: $store.sort.direction) {
-                        ForEach(NoteSortDirection.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
+                Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: $store.sort) }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: store.sidebarSymbol).fontWeight(.regular)   // the name is semibold, its icon is not

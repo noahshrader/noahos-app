@@ -79,6 +79,7 @@ private struct TaskList: View {
             .padding(.bottom, 24)
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)
+        .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
     }
 }
 
@@ -102,9 +103,9 @@ private struct TaskSectionView: View {
             let draft = tasks.draft?.sectionID == section.id ? tasks.draft : nil
             ForEach(section.reminders) { reminder in
                 TaskRow(reminder: reminder, section: section)
-                if let draft, draft.afterID == reminder.id { DraftRow(draft: draft) }
+                if let draft, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id) }
             }
-            if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft) }
+            if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id) }
 
             Color.clear
                 .frame(height: typography.taskSectionSpacing)

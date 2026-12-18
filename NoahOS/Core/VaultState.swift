@@ -98,6 +98,10 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
 
     mutating func setSort(_ sort: NoteSort, forFolder path: String) { sortByFolder[path] = sort }
 
+    /// The sort of the place the sidebar shows (All Notes when there is none).
+    func sort(for place: SidebarItem?) -> NoteSort { sort(forFolder: (place ?? .allNotes).sortKey) }
+    mutating func setSort(_ sort: NoteSort, for place: SidebarItem?) { setSort(sort, forFolder: (place ?? .allNotes).sortKey) }
+
     /// `folders` (the scan's natural order) with every level in the order the person dragged it into.
     func ordered(_ folders: [FolderNode], parent: String = "") -> [FolderNode] {
         let saved = folderOrder[parent] ?? []

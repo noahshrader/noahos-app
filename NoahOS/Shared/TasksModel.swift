@@ -17,6 +17,9 @@ import Observation
         /// The reminder it goes under; `nil` puts it at the end of the section.
         var afterID: String?
         var day: CalendarDay
+        /// What has been typed so far. It is kept here, not in the line, so that a draft is never lost to the order in which a
+        /// click away and the click's own action reach the model.
+        var title = ""
     }
 
     private let backend: ReminderBackend
@@ -197,19 +200,33 @@ import Observation
 
     // MARK: New reminders
 
-    /// Opens a place to type a new reminder: at the end of a section, or under one of its reminders.
+    /// Opens a place to type a new reminder: at the end of a section, or under one of its reminders. One that was being typed is
+    /// kept first, as leaving it is.
     func beginDraft(in section: ReminderSection, after id: String? = nil) {
+        finishDraft()
         let day = id.flatMap(reminder)?.day ?? section.defaultDay ?? today
         draft = Draft(sectionID: section.id, afterID: id, day: max(day, today))
     }
 
     func cancelDraft() { draft = nil }
 
-    /// Creates the reminder being typed; nothing if it has no title.
-    func commitDraft(title: String) {
-        guard let current = draft else { return }
+    /// Keeps what is being typed (an empty line is dropped): when the person leaves it for something else.
+    func finishDraft() {
+        if let open = draft { commitDraft(open.id) }
+    }
+
+    func draftTitle(_ id: Draft.ID) -> String { draft?.id == id ? draft?.title ?? "" : "" }
+
+    func setDraftTitle(_ title: String, of id: Draft.ID) {
+        if draft?.id == id { draft?.title = title }
+    }
+
+    /// Creates the reminder being typed; nothing if it has no title. A line that lets go late, after its draft was kept or
+    /// another was opened, finds it gone and does nothing.
+    func commitDraft(_ id: Draft.ID) {
+        guard let current = draft, current.id == id else { return }
         draft = nil
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = current.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         create(NewReminder(title: title, due: ReminderDue(day: current.day, time: nil)))
     }

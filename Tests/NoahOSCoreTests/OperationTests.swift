@@ -425,6 +425,14 @@ import Foundation
         #expect(try VaultStateFile.load(from: v.root).state.pins == ["note 49.md"])
     }
 
+    @Test func theSortOfAPlaceIsItsFoldersAndAllNotesAndTagsShareTheDefault() {
+        var s = VaultState()
+        s.setSort(.title, for: .folder("A"))
+        s.setSort(.created, for: .tag("x"))
+        #expect(s.sort(for: .folder("A")) == .title && s.sort(for: .folder("B")) == .created)
+        #expect(s.sort(for: nil) == .created && s.sort(for: .allNotes) == .created && s.defaultSort == .created)
+    }
+
     @Test func isIdleOnceEverySaveIsWritten() throws {
         let v = ScratchVault()
         let writer = VaultStateWriter()

@@ -4,8 +4,8 @@ import Observation
 /// The vault folder the person picked, and what is in it: the notes, the app's settings read from the vault (pins, sort orders,
 /// folder order) and what the sidebar, the note list and the search show. The folder is chosen once with the system picker and
 /// remembered as a bookmark. Everything is re-read when the app comes to the front and whenever iCloud reports a change.
-/// What is written to the vault from here is the notes the person edits (`NoteFileSession`), and the pins in the app's settings
-/// (`.noahos/state.json`: `togglePin`, and a deleted note's pin going with it); the rest of the settings are not written from the phone
+/// What is written to the vault from here is the notes the person edits (`NoteFileSession`), and the pins and sort orders in the app's settings
+/// (`.noahos/state.json`: pins and sort orders, `changeSettings`, and a deleted note's pin going with it); the rest of the settings are not written from the phone
 /// until 5.4 settles how the devices share them.
 @MainActor @Observable final class PhoneVault {
     private(set) var url: URL?
@@ -157,18 +157,30 @@ import Observation
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
 
-    /// Pins the note, or takes its pin away. The phone's own change to `.noahos/state.json` (apart from `delete`, which takes a deleted note's pin out): made to the file as it is on disk
-    /// now (`VaultStateFile.update`), so that nothing the Mac changed since the last scan is lost, and never to a file that cannot be read.
-    func togglePin(_ id: String) {
+    /// Pins the note, or takes its pin away.
+    func togglePin(_ id: String) { changeSettings("The pin could not be changed") { $0.togglePin(id) } }
+
+    /// How the notes of the place shown are sorted.
+    var sort: NoteSort { state.sort(for: sidebarSelection) }
+
+    func setSort(_ new: NoteSort) {
+        let place = sidebarSelection
+        changeSettings("The sort could not be changed") { $0.setSort(new, for: place) }
+    }
+
+    /// The phone's changes to `.noahos/state.json` (pins and sort orders; apart from `delete`, which takes a deleted note's pin out) are made
+    /// to the file as it is on disk now (`VaultStateFile.update`), so that nothing the Mac changed since the last scan is lost, and never
+    /// to a file that cannot be read. The list is made again from what was written.
+    private func changeSettings(_ failure: String, _ change: @escaping @Sendable (inout VaultState) -> Void) {
         guard let root = url else { return }
         Task {
             do {
-                let written = try await Task.detached(priority: .userInitiated) { try VaultStateFile.update(in: root) { $0.togglePin(id) } }.value
+                let written = try await Task.detached(priority: .userInitiated) { try VaultStateFile.update(in: root, change) }.value
                 guard url == root else { return }
                 state = written
                 refreshList()
             } catch {
-                notice = "The pin could not be changed: \(error.localizedDescription)"
+                notice = "\(failure): \(error.localizedDescription)"
             }
         }
     }

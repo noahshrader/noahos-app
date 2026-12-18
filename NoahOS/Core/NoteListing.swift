@@ -101,7 +101,7 @@ nonisolated enum NoteListing {
     /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first.
     static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
         let item = place ?? .allNotes
-        return groups(index.notes(in: item), sort: state.sort(forFolder: item.sortKey), pinned: state.pins)
+        return groups(index.notes(in: item), sort: state.sort(for: item), pinned: state.pins)
     }
 
     /// With no pinned notes, Apple Notes style date sections, the newest or the oldest first (or one plain section when sorted by title).

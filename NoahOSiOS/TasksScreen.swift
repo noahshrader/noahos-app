@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The person's Apple Reminders by day (`TasksModel`, the Mac's own model): check one off, change its title, date, repeat or notes,
-/// add one, delete one. Days with nothing due are left out, except today.
+/// add one (by tapping the day's heading), delete one. Days with nothing due are left out, except today.
 struct TasksScreen: View {
     @Environment(TasksModel.self) private var tasks
 
@@ -21,16 +21,11 @@ struct TasksScreen: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         if tasks.isSyncing { ProgressView() } else { Button("Sync with Reminders", systemImage: "arrow.clockwise") { Task { await tasks.refresh() } } }
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("New Reminder", systemImage: "plus") { if let today { tasks.beginDraft(in: today) } }
-                    }
                 }
             }
         }
         .task { await tasks.start() }
     }
-
-    private var today: ReminderSection? { tasks.sections.first { $0.kind == .today } }
 }
 
 private struct TaskList: View {
@@ -48,35 +43,43 @@ private struct TaskList: View {
                     }
                 }
             }
-            ForEach(tasks.sections) { section in   // every day and month, as on the Mac   // every day and month, as on the Mac
+            ForEach(tasks.sections) { section in   // every day and month, as on the Mac
                 Section {
                     ForEach(section.reminders) { reminder in
                         TaskRow(reminder: reminder, edit: { editing = reminder })
                             .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                        if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft) }
+                        if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id) }
                     }
-                    if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft) }
+                    if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id) }
                 } header: {
                     SectionHeader(section: section)
                 }
             }
         }
         .refreshable { await tasks.refresh() }
+        .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
         .sheet(item: $editing) { ReminderSheet(reminder: $0) }
     }
 
 }
 
-/// A day's (or month's) heading: the sidebar's own heading style, flush with the title above, and its date at the far right.
+/// A day's (or month's) heading: the sidebar's own heading style, flush with the title above, and its date, muted, at the far right.
+/// Tapping it starts a new reminder in that day.
 private struct SectionHeader: View {
     let section: ReminderSection
+    @Environment(TasksModel.self) private var tasks
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
-            Spacer(minLength: 8)
-            if let date = section.dateLabel { Text(date).font(.subheadline).foregroundStyle(Color.primary) }
+        Button { tasks.beginDraft(in: section) } label: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
+                Spacer(minLength: 8)
+                if let date = section.dateLabel { Text(date).font(.subheadline).foregroundStyle(.secondary) }
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Adds a reminder to this day")
         .textCase(nil)
         .listRowInsets(.sidebarHeading)
     }
@@ -121,23 +124,24 @@ private struct TaskRow: View {
     }
 }
 
-/// The line a new reminder is typed on. Return or leaving it keeps it (an empty one is dropped).
+/// The line a new reminder is typed on. Return or leaving it (touching anything else, which does nothing more) keeps it; an empty
+/// one is dropped. Each draft has a line of its own (`.id(draft.id)`): one that lets go late must not act for the next.
 private struct DraftRow: View {
     let draft: TasksModel.Draft
     @Environment(TasksModel.self) private var tasks
-    @State private var title = ""
     @FocusState private var isEditing: Bool
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "circle").font(.title3).foregroundStyle(.secondary)
-            TextField("New reminder", text: $title)
+            TextField("New reminder", text: tasks.titleBinding(for: draft))
                 .focused($isEditing)
+                .endsEditingOnTouchOutside(isEditing)
                 .submitLabel(.done)
-                .onSubmit { tasks.commitDraft(title: title) }
+                .onSubmit { tasks.commitDraft(draft.id) }
         }
         .onAppear { isEditing = true }
-        .onChange(of: isEditing) { _, editing in if !editing { tasks.commitDraft(title: title) } }
+        .onChange(of: isEditing) { _, editing in if !editing { tasks.commitDraft(draft.id) } }
     }
 }
 
