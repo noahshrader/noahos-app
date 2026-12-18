@@ -13,7 +13,7 @@ import SwiftUI
                 .environment(tasks)
                 .environment(\.typography, .phone)
                 #if DEBUG
-                .task { if let path = PhoneVault.launchValue("-devVault"), ProcessInfo.processInfo.arguments.contains("-devEdit") { await EditScenario.run(vaultRoot: URL(fileURLWithPath: path)) } }
+                .task { if let path = PhoneVault.launchValue("-devVault"), ProcessInfo.processInfo.arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) } }
                 #endif
         }
     }

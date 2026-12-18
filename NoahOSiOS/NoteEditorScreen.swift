@@ -13,6 +13,8 @@ struct NoteEditorScreen: View {
     @State private var formatting = FormattingSession()
     @State private var downloading = false
     @State private var failure: String?
+    /// The note was just made: the caret goes in it once it is shown.
+    @State private var focusOnLoad = false
 
     var body: some View {
         Group {
@@ -22,7 +24,9 @@ struct NoteEditorScreen: View {
                 if session.status == .failed {
                     ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.triangle", description: Text("The file could not be read."))
                 } else {
-                    NoteTextView(title: note.title, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder)) { vault.follow($0, from: note) }
+                    NoteTextView(title: note.title, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
+                                 focusOnLoad: focusOnLoad,
+                                 openLink: { vault.follow($0, from: note) }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea(.container)   // the text scrolls under the bars and the home indicator, as in Apple Notes
                         .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
                         .noteSessionAlerts(session)
@@ -66,6 +70,8 @@ struct NoteEditorScreen: View {
             let opened = NoteFileSession(url: file, permissionMessage:
                 "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
             session = opened
+            vault.saveOpenNote = { [weak opened] in await opened?.save() }
+            if vault.noteToFocus == note.id { vault.noteToFocus = nil; focusOnLoad = true }
             opened.load()
         } catch is CancellationError {
         } catch {

@@ -28,6 +28,11 @@ import Observation
     private(set) var snippets: [String: String] = [:]
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// The note just made, which the editor puts the caret in when it opens.
+    var noteToFocus: String?
+    /// Saves what is typed in the open note; set by its screen. A rename saves first, as on the Mac.
+    @ObservationIgnored var saveOpenNote: () async -> Void = {}
+
     @ObservationIgnored private var scopeStarted = false
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
@@ -147,6 +152,12 @@ import Observation
             refreshList()
             if isSearching { searchChanged() }
         }
+    }
+
+    /// `rescan`, which returns once the index has seen the vault as it is now.
+    func refreshIndex() async {
+        rescan()
+        await scanTask?.value
     }
 
     private func refreshList() {

@@ -11,7 +11,11 @@ struct NoteTextView: UIViewRepresentable {
     let formatting: FormattingSession
     /// Where the note's embedded files are; without it they are shown as written.
     let embeds: EmbedSource?
+    /// The caret goes in the text once it is shown (a note just made).
+    let focusOnLoad: Bool
     let openLink: (URL) -> Void
+    /// The title was changed and left: the note is to be renamed.
+    let rename: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session, formatting: formatting) }
 
@@ -23,16 +27,19 @@ struct NoteTextView: UIViewRepresentable {
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
         view.textContainerInset = UIEdgeInsets(top: 8, left: PreviewFragment.gutter, bottom: 32, right: PreviewFragment.gutter)
-        view.noteTitleLabel.font = coordinator.typography.platformFont(.noteTitle)
+        view.noteTitleView.font = coordinator.typography.platformFont(.noteTitle)
+        view.noteTitleView.delegate = coordinator.titleDelegate
         view.configureForMarkdown()
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
         guard let view = view as? NoteUITextView else { return }
-        view.noteTitleLabel.text = title
+        if !view.noteTitleView.isFirstResponder, view.noteTitleView.text != title { view.noteTitleView.text = title }   // renamed elsewhere
         let coordinator = context.coordinator
         coordinator.openLink = openLink
+        coordinator.rename = rename
+        coordinator.focusOnLoad = focusOnLoad
         coordinator.embeds = embeds
         coordinator.showIfLoaded(in: view)
         view.isEditable = session.status == .ready
@@ -40,7 +47,13 @@ struct NoteTextView: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
         var openLink: (URL) -> Void = { _ in }
+        var rename: (String) -> Void = { _ in }
+        var focusOnLoad = false
         var embeds: EmbedSource?
+        /// What the title field's delegate is told, which is the text view's: Return and leaving it.
+        private(set) lazy var titleDelegate = TitleDelegate(
+            commit: { [weak self] in self?.commitTitle($0) },
+            returned: { [weak self] in self?.titleReturned() })
         private let session: NoteFileSession
         private let formatting: FormattingSession
         /// The size of the text follows the reader's chosen text size (as at the time the note is shown).
@@ -123,6 +136,31 @@ struct NoteTextView: UIViewRepresentable {
             isLoading = false
             refreshTypingAttributes(of: view)
             showFormat()
+            if focusOnLoad {
+                focusOnLoad = false
+                DispatchQueue.main.async { view.becomeFirstResponder() }
+            }
+        }
+
+        // MARK: The title
+
+        /// The title was left: if it was changed, and is a name, the note is renamed; otherwise the name it has comes back.
+        private func commitTitle(_ edited: String) {
+            let title = edited.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+            if !title.isEmpty, title != view?.titleBeforeEditing {
+                view?.noteTitleView.text = title      // until the note has its new name
+                rename(title)
+            } else {
+                view?.noteTitleView.text = view?.titleBeforeEditing
+            }
+        }
+
+        /// Return in the title: a new line at the top of the text, with the caret on it.
+        private func titleReturned() {
+            guard let view else { return }
+            view.noteTitleView.resignFirstResponder()
+            if session.status == .ready, let edit = Formatting.lineBelowTitle(in: view.text) { view.apply(edit, selection: nil) }
+            view.becomeFirstResponder()
         }
 
         /// Tables and the properties box are made again for the new width, once the layout pass that found it is over.
@@ -333,15 +371,23 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 
     lazy var formatBar = FormatBar()
 
+    /// The note's title, which is its file's name: edited here, and the note renamed when it is left.
     /// Lazy, because `UITextView(usingTextLayoutManager:)` does not run this class's own initializers.
-    lazy var noteTitleLabel: UILabel = {
-        let label = UILabel()
-        label.numberOfLines = 0
-        label.textColor = Palette.label
-        label.accessibilityTraits = .header
-        addSubview(label)
-        return label
+    lazy var noteTitleView: UITextView = {
+        let field = UITextView()
+        field.isScrollEnabled = false
+        field.backgroundColor = .clear
+        field.textColor = Palette.label
+        field.textContainerInset = .zero
+        field.textContainer.lineFragmentPadding = 0
+        field.autocapitalizationType = .sentences
+        field.returnKeyType = .next
+        field.accessibilityTraits = .header
+        addSubview(field)
+        return field
     }()
+    /// The title as the note has it, while it is being edited.
+    var titleBeforeEditing: String?
 
     private lazy var tap: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
@@ -381,8 +427,8 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         let left = textContainerInset.left + textContainer.lineFragmentPadding
         let width = (bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding).rounded(.down)
         if width > 0 {
-            let height = noteTitleLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-            noteTitleLabel.frame = CGRect(x: left, y: NoteTitleSpacing.top, width: width, height: height)
+            let height = noteTitleView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+            noteTitleView.frame = CGRect(x: left, y: NoteTitleSpacing.top, width: width, height: height)
             let top = NoteTitleSpacing.top + height + NoteTitleSpacing.bottom + Self.textTop
             if textContainerInset.top != top { textContainerInset.top = top }
         }
@@ -428,4 +474,27 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 private extension UIViewController {
     /// The view controller in front, which is where an alert is put.
     var topPresented: UIViewController { presentedViewController?.topPresented ?? self }
+}
+
+/// The title field's delegate: Return goes on into the text, and leaving the field hands what is in it over.
+final class TitleDelegate: NSObject, UITextViewDelegate {
+    private let commit: (String) -> Void
+    private let returned: () -> Void
+
+    init(commit: @escaping (String) -> Void, returned: @escaping () -> Void) {
+        self.commit = commit
+        self.returned = returned
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        (textView.superview as? NoteUITextView)?.titleBeforeEditing = textView.text
+    }
+
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard text == "\n" else { return true }
+        returned()
+        return false
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) { commit(textView.text) }
 }

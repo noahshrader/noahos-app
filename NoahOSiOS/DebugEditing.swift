@@ -6,11 +6,11 @@ import UIKit
 /// drives the note's real text view through what typing, the bar above the keyboard and a tap do (the simulator cannot be tapped or typed
 /// in), checks the text and the file after each, prints PASS/FAIL lines to stderr, and exits. It overwrites that note.
 enum EditScenario {
-    @MainActor static func run(vaultRoot: URL) async {
+    @MainActor static func run(vault: PhoneVault, vaultRoot: URL) async {
         let s = Scenario()
         let file = vaultRoot.appendingPathComponent("Notes/E.md")
         func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
-        guard let tv = await find(s), s.checkNow("the note opened as editable text", tv.isEditable) else { s.finish() }
+        guard let tv = await find(s, where: { $0.contains("see text now") }), s.checkNow("the note opened as editable text", tv.isEditable) else { s.finish() }
         _ = tv.becomeFirstResponder()      // as when the person taps into the note: typing goes through the delegate
         let original = tv.text ?? ""
         s.check("the text is the file, byte for byte", original == disk())
@@ -124,17 +124,44 @@ enum EditScenario {
         try? Data("# Plan\n\ntheirs\n".utf8).write(to: file)
         try? await Task.sleep(for: .seconds(5))
         s.check("unsaved typing is kept, and the file that changed is not overwritten", tv.text.hasSuffix("mine") && disk() == "# Plan\n\ntheirs\n")
+        // the note's own typing is saved when it is left, so what follows starts from a note that is saved
+        try? Data("# Plan\n\nsee [[Other]] here\n".utf8).write(to: file)
+        _ = await s.wait(10) { tv.text == "# Plan\n\nsee [[Other]] here\n" }
+
+        // new notes and folders, rename (with the links to it) and a refused name
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: vaultRoot.appendingPathComponent(path).path) }
+        vault.newNote(inFolder: "Notes")
+        s.check("a new note is made in the folder and opened", await s.wait(10) { exists("Notes/Untitled.md") && vault.noteSelection == "Notes/Untitled.md" })
+        vault.rename("Notes/Other.md", to: "Another")
+        s.check("renaming a note renames its file", await s.wait(10) { exists("Notes/Another.md") && !exists("Notes/Other.md") })
+        s.check("…and the links to it follow", await s.wait(10) { disk().contains("[[Another]]") && !disk().contains("[[Other]]") })
+        vault.rename("Notes/Another.md", to: "Bad/Name")
+        try? await Task.sleep(for: .seconds(1))
+        s.check("a name that is not one is refused, and the note stays", exists("Notes/Another.md") && vault.notice != nil)
+        vault.notice = nil
+        vault.newFolder(named: "Fresh", inFolder: "")
+        s.check("a new folder starts with a note", await s.wait(10) { exists("Fresh/Untitled.md") })
+        // the title is edited in place, and leaving it renames the note
+        // (the note open is the folder's new one, whose text is empty)
+        _ = await s.wait(10) { vault.noteSelection == "Fresh/Untitled.md" }
+        try? await Task.sleep(for: .milliseconds(800))
+        guard let open = await find(s, where: { $0.isEmpty }) else { s.check("a note is open", false); s.finish() }
+        open.noteTitleView.becomeFirstResponder()
+        open.noteTitleView.text = "Retitled"
+        open.noteTitleView.resignFirstResponder()
+        s.check("leaving a changed title renames the note", await s.wait(10) { exists("Fresh/Retitled.md") && !exists("Fresh/Untitled.md") })
         s.finish()
     }
 
-    @MainActor private static func find(_ s: Scenario) async -> NoteUITextView? {
+    /// The text view in the window whose text satisfies `matches`, once there is one.
+    @MainActor private static func find(_ s: Scenario, where matches: (String) -> Bool) async -> NoteUITextView? {
         func search(_ view: UIView) -> NoteUITextView? {
             (view as? NoteUITextView) ?? view.subviews.lazy.compactMap(search).first
         }
         var found: NoteUITextView?
         _ = await s.wait(20) {
             found = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows }.flatMap { $0 }.lazy.compactMap(search).first
-            return found?.text.contains("see text now") == true
+            return found.map { matches($0.text) } == true
         }
         return found
     }

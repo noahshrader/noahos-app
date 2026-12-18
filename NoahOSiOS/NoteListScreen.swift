@@ -4,6 +4,8 @@ import SwiftUI
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
     @Environment(PhoneNavigation.self) private var navigation
+    @State private var isNamingFolder = false
+    @State private var folderName = ""
 
     var body: some View {
         @Bindable var navigation = navigation
@@ -28,6 +30,21 @@ struct NoteListScreen: View {
         .modifier(ShownSearch(text: $vault.searchText, isShown: $navigation.searchShown))
         .onChange(of: navigation.searchShown) { _, shown in if !shown { vault.searchText = "" } }   // closing the field clears what was typed
         .refreshable { vault.rescan() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("New", systemImage: "plus") {
+                    Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
+                    Button("New Folder…", systemImage: "folder.badge.plus") { folderName = ""; isNamingFolder = true }
+                }
+            }
+        }
+        .alert("New Folder", isPresented: $isNamingFolder) {
+            TextField("Name", text: $folderName)
+            Button("Create") { vault.newFolder(named: folderName, inFolder: vault.currentFolder) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(vault.currentFolder.isEmpty ? "In the vault." : "In “\(FolderPath.name(of: vault.currentFolder))”.")
+        }
         .overlay {
             if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
             else if !vault.isSearching && vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
