@@ -137,8 +137,13 @@ enum EditScenario {
         type("mine")
         await tick()
         try? Data("# Plan\n\ntheirs\n".utf8).write(to: file)
+        s.check("a change to another line under unsaved typing is merged and saved", await s.wait(10) { tv.text == "# Plan\n\ntheirs\nmine" && disk() == tv.text })
+        put((tv.text as NSString).length)
+        type("!")
+        await tick()
+        try? Data("# Plan\n\ntheirs\nmine?".utf8).write(to: file)
         try? await Task.sleep(for: .seconds(5))
-        s.check("unsaved typing is kept, and the file that changed is not overwritten", tv.text.hasSuffix("mine") && disk() == "# Plan\n\ntheirs\n")
+        s.check("a change to the same line is not merged: the typing stays, and the file is not overwritten", tv.text.hasSuffix("mine!") && disk() == "# Plan\n\ntheirs\nmine?")
         // the note's own typing is saved when it is left, so what follows starts from a note that is saved
         try? Data("# Plan\n\nsee [[Other]] here\n".utf8).write(to: file)
         _ = await s.wait(10) { tv.text == "# Plan\n\nsee [[Other]] here\n" }

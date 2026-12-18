@@ -124,7 +124,7 @@ struct NoteTextView: UIViewRepresentable {
                 guard let manager = view?.textLayoutManager else { return }
                 manager.invalidateLayout(for: manager.documentRange)       // a picture has been decoded: it is drawn again
             }
-            let keptCaret = session.keepsPositionOnLoad ? view.selectedRange : NSRange(location: 0, length: 0)
+            let keptCaret = session.keepsPositionOnLoad ? NSRange(location: session.position(afterLoad: view.selectedRange.location), length: 0) : NSRange(location: 0, length: 0)
             isLoading = true
             let storage = view.textStorage
             storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: session.text)

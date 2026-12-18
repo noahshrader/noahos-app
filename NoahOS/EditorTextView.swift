@@ -592,7 +592,7 @@ struct EditorTextView: NSViewRepresentable {
             (tv as? EditorNSTextView)?.properties.close(undoable: false)
             isLoading = true
             tv.string = text
-            let caret = keepingPosition ? NSRange(location: min(selected.location, (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
+            let caret = keepingPosition ? NSRange(location: min(editor.position(afterLoad: selected.location), (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
             tv.setSelectedRange(caret)
             if let storage = tv.textStorage { styler.restyleAll(storage, selection: tv.selectedRange(), folded: editor.folds) }
             pending = .none; handledVersion = changeVersion

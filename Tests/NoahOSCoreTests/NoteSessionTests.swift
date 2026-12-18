@@ -39,7 +39,25 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
             box.buffer = session.text
         }
         func type(_ text: String) { box.buffer = text; session.textDidChange() }
+        /// What the text view does when the session loads text again.
+        func show() { box.buffer = session.text }
         func changeOnDisk(_ text: String) throws { try Data(text.utf8).write(to: url) }
+    }
+
+    @Test func theBaseTextIsWhatTheNoteWasWhenLastLoadedSavedOrOverwritten() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        #expect(f.session.baseText == "Hello\n")
+        f.type("Hello there\n")
+        #expect(f.session.baseText == "Hello\n")                // typing does not move it
+        await f.session.save()
+        #expect(f.session.baseText == "Hello there\n")
+        f.type("Mine\n")
+        try f.changeOnDisk("Theirs\n")
+        await f.session.save()
+        #expect(f.session.baseText == "Hello there\n")          // a refused save does not either
+        await f.session.keepMine(overwriting: Data("Theirs\n".utf8))
+        #expect(f.session.baseText == "Mine\n")                 // the save that follows is of the text typed
     }
 
     @Test func aNoteIsLoadedAndNotDirty() async throws {
@@ -92,6 +110,72 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         #expect(f.session.changedOnDisk && f.session.loadCount == 1)
     }
 
+    @Test func aChangeToOtherLinesUnderUnsavedEditsIsMergedAndSaved() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A\nB mine\nC\n")
+        try f.changeOnDisk("A\nB\nC\nD\n")
+        await f.session.diskMayHaveChanged()
+        #expect(!f.session.changedOnDisk && f.session.conflict == nil)
+        #expect(f.session.loadCount == 2 && f.session.keepsPositionOnLoad && f.session.text == "A\nB mine\nC\nD\n")
+        #expect(f.disk == "A\nB mine\nC\nD\n" && !f.session.isDirty && f.session.baseText == f.disk)      // both sides' changes, saved
+        #expect(f.messages.count == 1)
+        f.show()
+        f.type("A\nB mine\nC\nD\nmore\n")                     // and the note goes on from there
+        await f.session.save()
+        #expect(f.disk == "A\nB mine\nC\nD\nmore\n" && f.session.conflict == nil)
+    }
+
+    @Test func theCaretFollowsTheLinesThatMovedAboveIt() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A\nB\nC mine\n")
+        try f.changeOnDisk("Z\nA\nB\nC\n")
+        await f.session.diskMayHaveChanged()
+        #expect(f.session.text == "Z\nA\nB\nC mine\n")
+        #expect(f.session.position(afterLoad: 4) == 6 && f.session.position(afterLoad: 0) == 2)      // the start of "C", of "A"
+    }
+
+    @Test func aSaveRefusedBecauseTheFileChangedElsewhereMergesAndSaves() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A!\nB\nC\n")
+        try f.changeOnDisk("A\nB\nC!\n")                 // nobody told the session
+        await f.session.save()
+        #expect(f.session.conflict == nil && f.disk == "A!\nB\nC!\n" && !f.session.isDirty && f.messages.count == 1)
+        #expect(f.session.text == "A!\nB\nC!\n")
+    }
+
+    @Test func changesToTheSameLinesAreStillTheirOwnConflict() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A!\nB\nC\n")
+        try f.changeOnDisk("A?\nB\nC\n")
+        await f.session.diskMayHaveChanged()
+        #expect(f.session.changedOnDisk && f.session.loadCount == 1 && f.messages.isEmpty)
+        await f.session.save()
+        #expect(f.session.conflict == .changedOnDisk(Data("A?\nB\nC\n".utf8)) && f.disk == "A?\nB\nC\n")
+    }
+
+    @Test func aFileThatIsNoLongerPlainTextIsNotMerged() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A!\nB\nC\n")
+        try f.changeOnDisk("A\r\nB\r\nC!\r\n")        // line endings the app does not edit
+        await f.session.save()
+        #expect(f.session.conflict != nil && f.messages.isEmpty)
+    }
+
+    @Test func whatWasTypedJustBeforeTheMergeIsInIt() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A!\nB\nC\n")
+        try f.changeOnDisk("A\nB\nC!\n")
+        f.type("A!!\nB\nC\n")
+        await f.session.diskMayHaveChanged()
+        #expect(f.disk == "A!!\nB\nC!\n" && f.session.text == "A!!\nB\nC!\n")
+    }
+
     @Test func aDeletedNoteKeepsTheEditsAndOffersACopy() async throws {
         let f = try Fixture("Hello\n")
         await f.open()
@@ -114,6 +198,16 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         f.session.flush()
         #expect(f.disk == "Theirs\n" && f.messages.count == 1)
         #expect(FileManager.default.fileExists(atPath: f.folder.appendingPathComponent("Note (my edits).md").path))
+    }
+
+    @Test func leavingMergesWhatChangedElsewhereInsteadOfMakingACopy() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A!\nB\nC\n")
+        try f.changeOnDisk("A\nB\nC!\n")
+        f.session.flush()
+        #expect(f.disk == "A!\nB\nC!\n" && f.messages.count == 1 && f.messages[0].contains("merged"))
+        #expect(!FileManager.default.fileExists(atPath: f.folder.appendingPathComponent("Note (my edits).md").path))
     }
 
     @Test func aClosedSessionCannotReadOrWriteTheBuffer() async throws {

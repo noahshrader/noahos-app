@@ -24,6 +24,7 @@ import AppKit
     var text: String { file.text }                // the text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
     var loadCount: Int { file.loadCount }
     var keepsPositionOnLoad: Bool { file.keepsPositionOnLoad }
+    func position(afterLoad old: Int) -> Int { file.position(afterLoad: old) }   // a position from before the last load, where it is after it
     var isDirty: Bool { file.isDirty }
     var changedOnDisk: Bool { file.changedOnDisk }  // unsaved edits, and the file was modified underneath them
     @ObservationIgnored let formatting = FormattingSession()

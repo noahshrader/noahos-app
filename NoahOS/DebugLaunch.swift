@@ -127,6 +127,20 @@ extension VaultStore {
             await editor.useDiskVersion()
             check("use disk version discards edits", tv.string == "changed again\n" || editor.text == "changed again\n")
 
+            // external change to other lines while dirty: merged, saved, and shown, with the caret kept on its line
+            try? await Task.sleep(for: .milliseconds(300))
+            try? Data("alpha\nbeta\ngamma\n".utf8).write(to: url)
+            await editor.diskMayHaveChanged()
+            _ = await wait(5) { tv.string == "alpha\nbeta\ngamma\n" }
+            insert("mine ", at: 0)
+            tv.setSelectedRange(NSRange(location: 16, length: 0))      // the start of "gamma"
+            try? Data("zero\nalpha\nbeta\ngamma\n".utf8).write(to: url)
+            await editor.diskMayHaveChanged()
+            check("a change to other lines is merged and saved", !editor.changedOnDisk && editor.conflict == nil && !editor.isDirty && disk() == "zero\nmine alpha\nbeta\ngamma\n")
+            check("…and shown, with the caret still at the start of \"gamma\"", await wait(5) { tv.string == disk() } && tv.selectedRange() == NSRange(location: 21, length: 0))
+            insert("more ", at: (tv.string as NSString).length)
+            check("…and the note goes on from there", await wait(5) { !editor.isDirty && disk().hasSuffix("gamma\nmore ") })
+
             // the note is deleted while edited: edits become a copy, nothing is recreated in place
             try? await Task.sleep(for: .milliseconds(300))
             insert("rescued ", at: 0)

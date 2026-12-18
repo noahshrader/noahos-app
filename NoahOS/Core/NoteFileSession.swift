@@ -3,8 +3,9 @@ import Foundation
 /// A note's life on disk while it is open, on either platform: loads it, tracks whether the buffer has unsaved edits, saves safely
 /// (autosave, on demand, on leaving), and detects changes made to the file by anything else. The live text is the text view's own
 /// string, reached through `liveText`; this class never keeps a second copy of it. Nothing is written that the person has not
-/// seen the file's current bytes for (`NoteWriter`), and unsaved edits are never dropped: if they cannot go in the note they go to
-/// a "(my edits)" copy beside it.
+/// seen the file's current bytes for (`NoteWriter`), and unsaved edits are never dropped: if the file changed under them, the
+/// changes are merged by lines (`TextMerge`) when they are to different lines, and when they are not the person chooses; if they
+/// cannot go in the note at all they go to a "(my edits)" copy beside it.
 @MainActor @Observable final class NoteFileSession {
     enum Status: Equatable { case loading, ready, readOnly(String), failed }
     enum Conflict: Equatable { case changedOnDisk(Data), deletedOnDisk }
@@ -15,6 +16,8 @@ import Foundation
     private(set) var text = ""
     private(set) var loadCount = 0
     private(set) var keepsPositionOnLoad = false
+    /// Where a position in the buffer is after the last load, when the load was a merge that moved lines: the view puts the caret there.
+    @ObservationIgnored private var positionMap: ((Int) -> Int)?
     private(set) var isDirty = false
     /// Unsaved edits, and the file was modified underneath them.
     private(set) var changedOnDisk = false
@@ -26,6 +29,9 @@ import Foundation
     /// Called when a load put a note's text in `text`: with the text if it can be edited, nil if it is shown read-only.
     @ObservationIgnored var didLoad: (String?) -> Void = { _ in }
     @ObservationIgnored private var base: DiskState?
+    /// The text `base` stands for: what the note was when it was last loaded or saved, which is what a merge of the person's edits
+    /// with a change made to the file elsewhere starts from (`TextMerge`). Only an editable note has one.
+    @ObservationIgnored private(set) var baseText = ""
     @ObservationIgnored private var autosave: Task<Void, Never>?
     @ObservationIgnored private var saveChain: Task<Void, Never>?     // saves run one at a time, in order
     @ObservationIgnored private var isSaving = false
@@ -53,12 +59,13 @@ import Foundation
         }
         if !force && isDirty { changedOnDisk = true; return }
         switch NoteContent.decode(data) {
-        case .editable(let t): text = t; status = .ready; didLoad(t)
-        case .readOnly(let t, let reason): text = t; status = .readOnly(reason.message); didLoad(nil)
+        case .editable(let t): text = t; baseText = t; status = .ready; didLoad(t)
+        case .readOnly(let t, let reason): text = t; baseText = ""; status = .readOnly(reason.message); didLoad(nil)
         }
         base = state
         isDirty = false; changedOnDisk = false; conflict = nil
         keepsPositionOnLoad = keepingPosition
+        positionMap = nil
         loadCount += 1
     }
 
@@ -83,10 +90,7 @@ import Foundation
 
     func save() async {
         autosave?.cancel()
-        let previous = saveChain
-        let task = Task { await previous?.value; await performSave() }
-        saveChain = task
-        await task.value
+        await inSaveOrder { await self.performSave() }
     }
 
     private func performSave() async {
@@ -98,9 +102,16 @@ import Foundation
         switch result {
         case .success(.saved(let state)), .success(.unchanged(let state)):
             self.base = state
+            baseText = snapshot
             changedOnDisk = false
             if liveText() == snapshot { isDirty = false } else { scheduleAutosave() }   // typed more while saving
-        case .failure(SaveError.conflict(let onDisk)): conflict = .changedOnDisk(onDisk)
+        case .failure(SaveError.conflict(let onDisk)):
+            // the file changed under the edits: changes to other lines are merged in and saved with them
+            switch await mergeWithDisk() {
+            case .conflict: conflict = .changedOnDisk(onDisk)
+            case .unchanged, .retry: scheduleAutosave()      // the file is as it was, or kept changing: save again shortly
+            case .merged: break
+            }
         case .failure(SaveError.missing): conflict = .deletedOnDisk
         case .failure(SaveError.verifyFailed): errorMessage = "The note could not be saved safely, so it was left as it was."
         case .failure(let error as CocoaError) where error.code == .fileWriteNoPermission: errorMessage = permissionMessage
@@ -119,14 +130,71 @@ import Foundation
             return
         }
         if state.sha256 == base.sha256 { self.base = state; return }      // our own save, or a touch: nothing to do
-        if isDirty { changedOnDisk = true }                                // never replace text the user has not saved
-        else { await reload(keepingPosition: true) }
+        if isDirty {
+            // never replace text the user has not saved: take in what changed on other lines, and otherwise say so
+            switch await inSaveOrder({ await self.mergeWithDisk() }) {
+            case .conflict: changedOnDisk = true
+            case .retry: scheduleAutosave()
+            case .unchanged, .merged: break
+            }
+        } else { await reload(keepingPosition: true) }
+    }
+
+    /// Where a position in the buffer, from before the last load, is after it.
+    func position(afterLoad old: Int) -> Int { positionMap?(old) ?? old }
+
+    // MARK: Taking in changes made elsewhere
+
+    /// `retry`: the buffer or the file changed again while merging, so nothing was settled either way.
+    private enum Merge { case unchanged, merged, conflict, retry }
+
+    /// The file changed under unsaved edits. If the changes are to other lines, the edits and the file are merged, the merge is written
+    /// over exactly the file that was merged (`NoteWriter`'s check, as for any save), and the note shows it: it is then saved, with
+    /// both sides' changes, and the person is told. Nothing is done unless the buffer is still what was merged: more typing starts
+    /// again from the file.
+    private func mergeWithDisk() async -> Merge {
+        for _ in 0..<3 {
+            guard status == .ready, let base, let mine = liveText() else { return .conflict }
+            let url = url, original = baseText
+            guard let (data, state) = await Task.detached(priority: .userInitiated, operation: { NoteWriter.read(url) }).value else { return .conflict }
+            if state == base { return .unchanged }
+            guard let merged = await Task.detached(priority: .userInitiated, operation: { Self.merged(mine, from: original, with: data) }).value else { return .conflict }
+            guard let now = liveText(), TextMerge.same(now, mine), self.base == base else { continue }       // typed, or saved, meanwhile
+            let bytes = Data(merged.utf8), expected = state.sha256
+            switch await Task.detached(priority: .userInitiated, operation: { Result { try NoteWriter.save(bytes, to: url, expecting: expected) } }).value {
+            case .success(.saved(let written)), .success(.unchanged(let written)): self.base = written
+            case .failure(SaveError.conflict): continue                                                    // it changed again
+            case .failure: return .conflict
+            }
+            baseText = merged
+            isDirty = false
+            changedOnDisk = false
+            if !TextMerge.same(merged, mine) {
+                text = merged
+                didLoad(merged)
+                positionMap = { TextMerge.offset($0, from: mine, to: merged) }
+                keepsPositionOnLoad = true
+                loadCount += 1
+            }
+            notify(Self.mergedNotice(url))
+            return .merged
+        }
+        return .retry
+    }
+
+    /// Runs after the saves already started, and before any that follow, so that two do not change the base at once.
+    private func inSaveOrder<T>(_ work: @escaping () async -> T) async -> T {
+        let previous = saveChain
+        let task = Task { await previous?.value; return await work() }
+        saveChain = Task { _ = await task.value }
+        return await task.value
     }
 
     // MARK: Resolving a conflict (each is the user's explicit choice)
 
     func keepMine(overwriting onDisk: Data) async {
         base = DiskState(data: onDisk)   // the user has now seen the disk version and chose to replace it
+        if case .editable(let text) = NoteContent.decode(onDisk) { baseText = text }
         conflict = nil
         await save()
     }
@@ -154,8 +222,8 @@ import Foundation
 
     /// Writes unsaved edits now, before returning. For quitting and for switching vaults, when nothing else can run.
     func flush() {
-        guard let (data, expected) = takePendingEdits() else { return }
-        if let message = Self.writeOrKeepCopy(data, to: url, expecting: expected) { notify(message) }
+        guard let (data, expected, baseText) = takePendingEdits() else { return }
+        if let message = Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) { notify(message) }
     }
 
     /// Saves unsaved edits and lets go of the buffer, which the next note's editor takes over. The save waits for one already in
@@ -165,29 +233,50 @@ import Foundation
         let pending = saveChain
         let edits = takePendingEdits()
         liveText = { nil }
-        guard let (data, _) = edits else { return }
+        guard let (data, _, _) = edits else { return }
         let url = url, notify = notify
         Task {
             await pending?.value
             guard let expected = base?.sha256 else { return }   // the in-flight save may have moved the baseline
-            if let message = await Task.detached(operation: { Self.writeOrKeepCopy(data, to: url, expecting: expected) }).value { notify(message) }
+            let baseText = self.baseText
+            if let message = await Task.detached(operation: { Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) }).value { notify(message) }
         }
     }
 
-    /// The buffer and the baseline it must still match on disk, if there is anything to save. Marks the session clean.
-    private func takePendingEdits() -> (data: Data, expected: String)? {
+    /// The buffer, the baseline it must still match on disk, and the text that baseline stands for, if there is anything to save. Marks
+    /// the session clean.
+    private func takePendingEdits() -> (data: Data, expected: String, baseText: String)? {
         autosave?.cancel()
         guard status == .ready, isDirty, let base, let text = liveText() else { return nil }
         isDirty = false
-        return (Data(text.utf8), base.sha256)
+        return (Data(text.utf8), base.sha256, baseText)
     }
 
-    /// Nil when the note was written; otherwise what happened to the edits.
-    nonisolated private static func writeOrKeepCopy(_ data: Data, to url: URL, expecting expected: String) -> String? {
+    /// The edits and the file's text, merged by lines, when the file can be read as text and the changes are to different lines.
+    nonisolated private static func merged(_ mine: String, from baseText: String, with onDisk: Data) -> String? {
+        guard case .editable(let theirs) = NoteContent.decode(onDisk),
+              case .merged(let merged) = TextMerge.merge(base: baseText, mine: mine, theirs: theirs) else { return nil }
+        return merged
+    }
+
+    nonisolated private static func mergedNotice(_ url: URL) -> String {
+        "Changes made elsewhere to “\(url.deletingPathExtension().lastPathComponent)” were merged with yours."
+    }
+
+    /// Nil when the note was written (as the edits were, or merged with what changed in the file meanwhile, which is said); otherwise
+    /// what happened to the edits.
+    nonisolated private static func writeOrKeepCopy(_ data: Data, to url: URL, expecting expected: String, from baseText: String) -> String? {
         let name = url.lastPathComponent
         let reason: String
         do { _ = try NoteWriter.save(data, to: url, expecting: expected); return nil }
-        catch SaveError.conflict, SaveError.missing { reason = "“\(name)” changed on disk" }
+        catch SaveError.conflict(let onDisk) {
+            if let merged = merged(String(decoding: data, as: UTF8.self), from: baseText, with: onDisk),
+               (try? NoteWriter.save(Data(merged.utf8), to: url, expecting: DiskState.hash(onDisk))) != nil {
+                return mergedNotice(url)
+            }
+            reason = "“\(name)” changed on disk"
+        }
+        catch SaveError.missing { reason = "“\(name)” changed on disk" }
         catch { reason = "“\(name)” could not be saved (\(error.localizedDescription))" }
         do {
             let copy = try NoteWriter.saveCopy(data, besideNoteAt: url)
