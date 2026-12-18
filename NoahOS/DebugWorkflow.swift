@@ -179,4 +179,41 @@ extension VaultStore {
         }
     }
 }
+
+extension VaultStore {
+    /// Debug builds only. `-devRemember` (with `-devVault` on a disposable vault holding `Notes/A.md`, `Notes/B.md` and `Other/C.md`) checks
+    /// that a vault opens where it was left (the folder, and the note open in it), that it shows what it had when it was last scanned
+    /// before it is scanned again, and that a place that is gone falls back to the first folder.
+    func runRememberScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            guard let root = vaultURL, await s.wait(20, { index.notes.count == 3 }) else { s.check("vault indexed", false); s.finish() }
+            let scanned = index
+            VaultSnapshot.save(scanned, for: root)
+            VaultSnapshot.flush()
+
+            LastPlace(sidebar: .folder("Other"), note: "Other/C.md").save(for: root)
+            open(root)
+            s.check("a vault shows what it had when it was last scanned, before it is scanned again", index.notes.count == 3 && isIndexing)
+            s.check("…and is where it was left, with the note open", sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
+            s.check("…and stays there when the scan comes", await s.wait(10) { !isIndexing } && sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
+
+            noteSelection = "Other/C.md"
+            sidebarSelection = .folder("Notes")
+            noteSelection = "Notes/B.md"
+            open(root)
+            s.check("where the person went since is where it opens", sidebarSelection == .folder("Notes") && noteSelection == "Notes/B.md")
+
+            LastPlace(sidebar: .folder("Gone"), note: "Gone/X.md").save(for: root)
+            open(root)
+            s.check("a folder that is gone falls back to the first folder and its first note", await s.wait(10) { !isIndexing }
+                    && sidebarSelection == .folder(firstFolderItem.map { if case .folder(let p) = $0 { p } else { "" } } ?? "") && noteSelection != nil && noteSelection != "Gone/X.md")
+
+            LastPlace(sidebar: .folder("Other"), note: "Other/Missing.md").save(for: root)
+            open(root)
+            s.check("a note that is gone is replaced by the folder's first", await s.wait(10) { !isIndexing } && sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
+            s.finish()
+        }
+    }
+}
 #endif

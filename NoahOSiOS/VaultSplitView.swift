@@ -6,6 +6,7 @@ struct VaultSplitView: View {
     @Environment(PhoneNavigation.self) private var navigation
     let choosesFolder: () -> Void
     @State private var column = NavigationSplitViewColumn.sidebar
+    @State private var showedWhereItWas = false
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
@@ -21,8 +22,20 @@ struct VaultSplitView: View {
                 ContentUnavailableView("No note selected", systemImage: "doc.text")
             }
         }
+        .onAppear { showWhereItWas() }
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
         .onChange(of: navigation.searchRequests) { column = .content }   // the search icon: the search field is on the notes list
+    }
+}
+
+extension VaultSplitView {
+    /// The first time the vault is shown: the screen the person left it on, as Apple Notes opens (the note, or the folder's notes). Only then,
+    /// since a selection already made does not move the screens by itself, and later the person may have gone back on purpose.
+    private func showWhereItWas() {
+        guard !showedWhereItWas else { return }
+        showedWhereItWas = true
+        if let id = vault.noteSelection, vault.index.notesByID[id] != nil { column = .detail }
+        else if vault.sidebarSelection != nil { column = .content }
     }
 }
 

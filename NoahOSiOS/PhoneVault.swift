@@ -19,8 +19,8 @@ import Observation
 
     /// Where the person is: the sidebar's choice, and the note open in the reader. Both are paths relative to the vault, so they
     /// survive a re-scan.
-    var sidebarSelection: SidebarItem? { didSet { refreshList() } }
-    var noteSelection: String?
+    var sidebarSelection: SidebarItem? { didSet { refreshList(); rememberPlace() } }
+    var noteSelection: String? { didSet { rememberPlace() } }
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
 
@@ -39,10 +39,12 @@ import Observation
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     private let bookmarkKey = "vaultBookmark"
+    /// Whether where the person is is kept for the next launch: not for the disposable vaults of the debug scenarios, which start the same every time.
+    @ObservationIgnored private var remembersPlace = true
 
     init() {
         if let path = Self.launchValue("-devVault") {
-            open(URL(fileURLWithPath: path), scopeStarted: false)
+            open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
         } else { restore() }
@@ -106,14 +108,18 @@ import Observation
         open(saved, scopeStarted: started)
     }
 
-    private func open(_ folder: URL, scopeStarted started: Bool) {
+    private func open(_ folder: URL, scopeStarted started: Bool, remembering: Bool = true) {
         stopWatching()
         url = folder
         scopeStarted = started
-        index = .empty
+        remembersPlace = false                            // the places chosen while it is set up are not where the person was
+        let remembered = remembering ? LastPlace.load(for: folder) : nil
+        index = remembering ? VaultSnapshot.load(for: folder) ?? .empty : .empty    // what it had when it was last scanned, until it is scanned again
         state = VaultState()
-        sidebarSelection = nil
-        noteSelection = nil
+        sidebarSelection = remembered?.sidebar
+        noteSelection = remembered?.note
+        if !index.notes.isEmpty { leaveWhatIsGone(from: index) }
+        remembersPlace = remembering
         searchText = ""
         errorMessage = nil
         guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else {
@@ -145,14 +151,26 @@ import Observation
             let result = await VaultIndexer.scan(root: root, previous: previous)
             let loaded = await settings
             guard !Task.isCancelled, url == root else { return }
+            if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             index = result
             if let loaded { state = loaded }
             if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
             isScanning = false
-            if let selected = noteSelection, result.notesByID[selected] == nil { noteSelection = nil }   // it was deleted or moved
+            leaveWhatIsGone(from: result)
             refreshList()
             if isSearching { searchChanged() }
         }
+    }
+
+    /// Back out of a folder, tag or note that is not in the vault as `index` has it: it was deleted or moved, here or on another device.
+    private func leaveWhatIsGone(from index: VaultIndex) {
+        if let place = sidebarSelection, !place.isAvailable(in: index) { sidebarSelection = nil }
+        if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
+    }
+
+    private func rememberPlace() {
+        guard remembersPlace, let root = url else { return }
+        LastPlace(sidebar: sidebarSelection, note: noteSelection).save(for: root)
     }
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }

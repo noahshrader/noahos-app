@@ -74,10 +74,20 @@ nonisolated struct NoteGroup: Identifiable, Sendable {
 }
 
 /// What the note list shows: every note, one folder's own notes, or the notes with a tag.
-nonisolated enum SidebarItem: Hashable, Sendable {
+nonisolated enum SidebarItem: Hashable, Sendable, Codable {
     case allNotes
     case folder(String)
     case tag(String)
+
+    /// Whether the place is in the vault as `index` has it: a folder or tag that exists, or All Notes, which a vault with folders does not
+    /// offer (it shows only when there are none).
+    func isAvailable(in index: VaultIndex) -> Bool {
+        switch self {
+        case .allNotes: index.folders.isEmpty
+        case .folder(let path): index.folders.paths.contains(path)
+        case .tag(let name): index.tags.contains { $0.name == name }
+        }
+    }
 
     /// The folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
     var sortKey: String { if case .folder(let path) = self { path } else { "" } }

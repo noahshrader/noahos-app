@@ -7,8 +7,8 @@ import Observation
     private(set) var isIndexing = false
     var errorMessage: String?
     var isPickingFolder = false
-    var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList() } }
-    var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() } } }
+    var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList(); rememberPlace() } }
+    var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() }; rememberPlace() } }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
@@ -47,8 +47,13 @@ import Observation
     /// Counts the changes made to the settings here, and whether one that was read from the file is being taken up (which is not saved back).
     @ObservationIgnored private var stateVersion = 0
     @ObservationIgnored private var isAdoptingState = false
-    /// Set when a vault is opened, cleared by its first scan, which picks the first folder once there is a tree to pick from.
+    /// Set when a vault is opened, cleared when it is first shown (from its snapshot or its first scan), which picks where the person was,
+    /// or else the first folder, once there is a tree to pick from.
     @ObservationIgnored private var selectsFirstFolderOnLoad = false
+    /// Where the person was when they last left this vault, until it has been shown; and whether where they are is kept for next time
+    /// (not for the disposable vaults of the debug scenarios, which must start the same every time).
+    @ObservationIgnored private var restoredPlace: LastPlace?
+    @ObservationIgnored private var remembersPlace = true
     /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
     var pendingFolderMove: PendingFolderMove?
     /// Set just before selecting a note: what its editor should do once the text is shown.
@@ -110,20 +115,23 @@ import Observation
         open(url)
     }
 
-    func open(_ url: URL) {
+    func open(_ url: URL, remembering: Bool = true) {
         watcher?.stop(); watcher = nil
         openEditors.forEach { $0.flush() }               // while the old vault is still accessible
         closeAllWindows()
         if let old = scopedURL, old != url { old.stopAccessingSecurityScopedResource() }
         scopedURL = url
         vaultURL = url
+        remembersPlace = remembering
+        restoredPlace = remembering ? LastPlace.load(for: url) : nil
+        selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
         index = .empty
         loadState(from: url)
         dismissSearch()
         sidebarSelection = .allNotes
-        selectsFirstFolderOnLoad = true
         noteSelection = nil
         errorMessage = nil
+        if remembering, let snapshot = VaultSnapshot.load(for: url) { show(snapshot) }   // what it had when it was last scanned, until it is scanned again
         reload()
         watcher = VaultWatcher(root: url) { [weak self] in
             Task { @MainActor [weak self] in self?.reload() }
@@ -157,38 +165,50 @@ import Observation
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
             if let onDisk, stateWasWritten, stateVersion == stateVersionAtStart { adoptSettings(onDisk) }
             let filesChanged = result.attachmentPaths != index.attachmentPaths
-            index = result
+            if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
+            show(result)
             isIndexing = false
             if filesChanged { openEditors.forEach { $0.embedsChanged() } }
-            // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
-            if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
-            let shown = selectionAfterScan(result)
-            if shown != sidebarSelection {
-                sidebarSelection = shown
-                if noteSelection == nil { openFirstNote() }    // a vault just opened shows its first folder with its first note open, as a click on it would
-            } else { refreshList() }
             if isSearching { searchChanged() }
         }
         reindexTask = task
         return task
     }
 
-    /// Where the sidebar should be once `result` is in: the first folder for a vault that was just opened, the first folder
-    /// again when the folder or tag being shown no longer exists, and otherwise where it is.
+    /// Makes `result` what the lists show, and, the first time a vault is shown, puts the person where they were (the folder, and the note
+    /// open in it), or in the first folder with its first note open, as a click on it would.
+    private func show(_ result: VaultIndex) {
+        index = result
+        // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
+        if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
+        let firstShown = selectsFirstFolderOnLoad
+        let shown = selectionAfterScan(result)
+        let moved = shown != sidebarSelection
+        if moved { sidebarSelection = shown } else { refreshList() }
+        if noteSelection == nil {
+            if firstShown, let note = restoredPlace?.note, result.notes(in: shown ?? .allNotes).contains(where: { $0.id == note }) { noteSelection = note }
+            else if moved { openFirstNote() }
+        }
+        if firstShown { restoredPlace = nil; rememberPlace() }
+    }
+
+    /// Where the sidebar should be once `result` is in: where the person was, or else the first folder, for a vault that was just
+    /// opened; the first folder when the folder or tag being shown no longer exists; and otherwise where it is.
     private func selectionAfterScan(_ result: VaultIndex) -> SidebarItem? {
         if selectsFirstFolderOnLoad {
             selectsFirstFolderOnLoad = false
+            if let place = restoredPlace?.sidebar, place.isAvailable(in: result) { return place }
             if let first = firstFolderItem { return first }
         }
         switch sidebarSelection {
-        case .folder(let path)? where !Self.containsFolder(result.folders, path): return firstFolderItem ?? .allNotes
-        case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): return firstFolderItem ?? .allNotes
+        case let place? where place != .allNotes: return place.isAvailable(in: result) ? place : firstFolderItem ?? .allNotes
         default: return sidebarSelection
         }
     }
 
-    private static func containsFolder(_ nodes: [FolderNode], _ path: String) -> Bool {
-        nodes.contains { $0.id == path || ($0.children.map { containsFolder($0, path) } ?? false) }
+    private func rememberPlace() {
+        guard remembersPlace, !selectsFirstFolderOnLoad, let root = vaultURL else { return }
+        LastPlace(sidebar: sidebarSelection, note: noteSelection).save(for: root)
     }
 
     // MARK: What the lists show

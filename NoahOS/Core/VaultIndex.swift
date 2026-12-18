@@ -3,7 +3,7 @@ import Foundation
 // Everything in Core is plain Foundation, never writes to the vault, and is `nonisolated` so it can run
 // off the main actor (the app target defaults to MainActor isolation).
 
-nonisolated struct NoteRecord: Identifiable, Hashable, Sendable {
+nonisolated struct NoteRecord: Identifiable, Hashable, Sendable, Codable {
     let id: String          // path relative to the vault root, exactly as on disk
     let title: String       // file name without ".md"
     let folder: String      // relative directory, "" for the vault root
@@ -75,6 +75,28 @@ nonisolated struct TagCount: Identifiable, Hashable, Sendable {
     let count: Int
 }
 
+nonisolated extension VaultIndex {
+    /// Lists a note: in the index by its id, its path and its name, and in the counts of its folders and tags.
+    fileprivate mutating func add(_ record: NoteRecord, to tally: inout VaultIndexer.Tally) {
+        notes.append(record)
+        notesByID[record.id] = record
+        foldedTitles[record.id] = Array(NoteSearch.fold(record.title).utf8)
+        noteIDsByPathKey[PathKey.normalize(String(record.id.dropLast(3)))] = record.id
+        noteIDsByName[PathKey.normalize(record.title), default: []].append(record.id)
+        var path = ""
+        for dir in record.id.split(separator: "/").dropLast() { path = path.isEmpty ? String(dir) : path + "/" + dir; tally.folders[path, default: 0] += 1 }
+        if !record.folder.isEmpty { tally.ownFolders[record.folder, default: 0] += 1 }
+        for tag in record.tags { tally.tags[tag, default: 0] += 1 }
+    }
+
+    /// Once every note is added: what is made from all of them.
+    fileprivate mutating func finishListing(_ tally: VaultIndexer.Tally) {
+        backlinks = VaultIndexer.backlinks(in: self)
+        folders = VaultIndexer.folderTree(counts: tally.folders, ownCounts: tally.ownFolders)
+        tags = tally.tags.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
+    }
+}
+
 nonisolated struct VaultIndex: Sendable {
     var notes: [NoteRecord] = []
     var notesByID: [String: NoteRecord] = [:]
@@ -90,6 +112,9 @@ nonisolated struct VaultIndex: Sendable {
     var links: [String: [String]] = [:]
     /// note id -> its first few picture embeds, as written (`thumbnailAttachment(for:)` picks the one that exists)
     var imageRefs: [String: [EmbedRef]] = [:]
+    /// note id -> the picture its thumbnail showed when the vault was last scanned, for an index made from a `VaultSnapshot`, which
+    /// has no embeds to look in. A scan does not set it.
+    var keptThumbnails: [String: String] = [:]
     /// note id -> the note's source text (for snippets) and the same text folded for matching (see `NoteSearch.fold`).
     /// Notes that are iCloud placeholders have neither.
     var texts: [String: String] = [:]
@@ -138,8 +163,7 @@ nonisolated enum VaultIndexer {
         let start = Date()
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey, .ubiquitousItemHasUnresolvedConflictsKey]
         var index = VaultIndex()
-        var folderCounts: [String: Int] = [:], ownCounts: [String: Int] = [:]
-        var tagCounts: [String: Int] = [:]
+        var tally = Tally()
 
         // `enumerator(atPath:)` yields paths relative to the root exactly as stored on disk, so no prefix arithmetic on URLs
         // (which breaks when the root is reached through a symlink such as /var -> /private/var).
@@ -186,27 +210,31 @@ nonisolated enum VaultIndexer {
                     modified: modified, created: values.creationDate ?? modified,
                     byteCount: byteCount, tags: tags, contentSkipped: skipped,
                     hasConflictingVersions: values.ubiquitousItemHasUnresolvedConflicts ?? false)
-                index.notes.append(record)
-                index.notesByID[rel] = record
-                index.foldedTitles[rel] = Array(NoteSearch.fold(record.title).utf8)
-                let pathKey = PathKey.normalize(String(rel.dropLast(3)))
-                index.noteIDsByPathKey[pathKey] = rel
-                index.noteIDsByName[PathKey.normalize(record.title), default: []].append(rel)
-                var path = ""
-                for dir in parts.dropLast() { path = path.isEmpty ? dir : path + "/" + dir; folderCounts[path, default: 0] += 1 }
-                if !record.folder.isEmpty { ownCounts[record.folder, default: 0] += 1 }
-                for t in tags { tagCounts[t, default: 0] += 1 }
+                index.add(record, to: &tally)
             } else {
                 index.attachmentPaths[PathKey.normalize(rel)] = rel
                 index.attachmentsByName[PathKey.normalize(name), default: []].append(rel)
                 index.attachmentExtensions.insert(url.pathExtension.lowercased())
             }
         }
-        index.backlinks = backlinks(in: index)
-        index.folders = folderTree(counts: folderCounts, ownCounts: ownCounts)
-        index.tags = tagCounts.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
+        index.finishListing(tally)
         index.indexSeconds = Date().timeIntervalSince(start)
         return index
+    }
+
+    /// The index of notes known only by their records: what the lists show (the notes, the folders with their counts, the tags), and
+    /// nothing read from the notes' text. For showing a vault's last state at once, until a scan has read it again (`VaultSnapshot`).
+    static func listing(of notes: [NoteRecord], thumbnails: [String: String] = [:]) -> VaultIndex {
+        var index = VaultIndex(), tally = Tally()
+        index.keptThumbnails = thumbnails
+        for note in notes { index.add(note, to: &tally) }
+        index.finishListing(tally)
+        return index
+    }
+
+    /// The counts a listing is made of, as notes are added to it.
+    struct Tally {
+        var folders: [String: Int] = [:], ownFolders: [String: Int] = [:], tags: [String: Int] = [:]
     }
 
     /// Who links to whom, from the links each note holds. A note's own links to itself do not count.

@@ -103,8 +103,16 @@ nonisolated enum EmbedResolver {
 }
 
 nonisolated extension VaultIndex {
+    /// The picture each note's thumbnail shows (relative path), for the notes that have one.
+    var thumbnails: [String: String] {
+        var result: [String: String] = [:]
+        for note in notes { if let picture = thumbnailAttachment(for: note.id) { result[note.id] = picture } }
+        return result
+    }
+
     /// The picture a note's thumbnail shows: the first picture it embeds that is a file in the vault (relative path), or nil.
     func thumbnailAttachment(for id: String) -> String? {
+        if let kept = keptThumbnails[id] { return kept }
         let folder = notesByID[id]?.folder ?? ""
         for ref in imageRefs[id] ?? [] {
             if case .found(let path) = EmbedResolver.resolve(ref, noteFolder: folder, index: self) { return path }

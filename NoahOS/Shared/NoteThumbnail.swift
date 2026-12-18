@@ -1,21 +1,25 @@
 import SwiftUI
 
-/// Decodes small previews of a note's picture off the main thread and keeps the recent ones. A picture that is an iCloud
-/// placeholder is not read (that would download it): its note simply has no thumbnail until the file is on this device.
+/// Decodes small previews of a note's picture off the main thread and keeps them, the recent ones in memory and all of them on disk
+/// (`ThumbnailCache`), so a launch does not decode the pictures again. A picture that is an iCloud placeholder is not read (that would
+/// download it): its note shows the preview kept from when it was on this device, or none.
 actor ThumbnailLoader {
     static let shared = ThumbnailLoader()
 
     private final class Box { let image: CGImage; init(_ image: CGImage) { self.image = image } }
     private let cache: NSCache<NSString, Box> = { let c = NSCache<NSString, Box>(); c.countLimit = 600; return c }()
 
+    private init() { Task.detached(priority: .background) { ThumbnailCache.prune() } }
+
     func thumbnail(at url: URL, pixels: Int) -> CGImage? {
-        guard !ICloudFile.isDataless(url) else { return nil }
         // the file's date is part of the key, so a picture that was replaced is read again
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let key = "\(url.path)|\(modified)|\(pixels)" as NSString
-        if let hit = cache.object(forKey: key) { return hit.image }
-        guard let image = PictureDecoder.decode(url, pixels: pixels) else { return nil }
-        cache.setObject(Box(image), forKey: key)
+        let key = ThumbnailCache.key(path: url.path, modified: modified, pixels: pixels)
+        if let hit = cache.object(forKey: key as NSString) { return hit.image }
+        if let kept = ThumbnailCache.image(forKey: key) { cache.setObject(Box(kept), forKey: key as NSString); return kept }
+        guard !ICloudFile.isDataless(url), let image = PictureDecoder.decode(url, pixels: pixels) else { return nil }
+        cache.setObject(Box(image), forKey: key as NSString)
+        ThumbnailCache.store(image, forKey: key)
         return image
     }
 }

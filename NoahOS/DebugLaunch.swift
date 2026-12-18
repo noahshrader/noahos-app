@@ -11,7 +11,7 @@ extension VaultStore {
             return args[i + 1]
         }
         guard let path = value("-devVault") else { return false }
-        open(URL(fileURLWithPath: path))
+        open(URL(fileURLWithPath: path), remembering: false)
         noteSelection = value("-devNote")
         if let query = value("-devSearch") { searchText = query; presentSearch() }
         if let points = value("-devScroll").flatMap(Double.init) { scrollDebugScrollViews(by: points) }
@@ -41,6 +41,7 @@ extension VaultStore {
     func runDebugScenarioIfRequested() {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         if CommandLine.arguments.contains("-devSharedState") { runSharedStateScenario(); return }
+        if CommandLine.arguments.contains("-devRemember") { runRememberScenario(); return }
         if CommandLine.arguments.contains("-devPreview") { runPreviewScenario(); return }
         if CommandLine.arguments.contains("-devSidebar") { runSidebarScenario(); return }
         if CommandLine.arguments.contains("-devMarkers") { runMarkerScenario(); return }
