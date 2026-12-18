@@ -24,6 +24,7 @@ struct VaultSplitView: View {
         }
         .onAppear { showWhereItWas() }
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
+        .onChange(of: navigation.foldersRequests) { column = .sidebar }   // the Notes icon, tapped while the notes show
         .onChange(of: navigation.searchRequests) { column = .content }   // the folders' search field: the one to type in is on the notes list
     }
 }

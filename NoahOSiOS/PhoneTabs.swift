@@ -12,6 +12,8 @@ import SwiftUI
     /// How many times the search field was tapped on a screen that cannot take the typing itself (the folders), so that the notes list
     /// is brought forward each time, not only the first.
     private(set) var searchRequests = 0
+    /// How many times the Notes icon was tapped while the notes were already showing, so that they go back to the folders each time.
+    private(set) var foldersRequests = 0
     /// Set by such a tap until the notes list's own field has taken the keyboard.
     private(set) var wantsSearchFocus = false
 
@@ -19,6 +21,11 @@ import SwiftUI
         place = .notes
         wantsSearchFocus = true
         searchRequests += 1
+    }
+
+    /// The Notes icon: the notes if something else is showing, and the folders if the notes already are, as in Apple Notes.
+    func chooseNotes() {
+        if place == .notes { foldersRequests += 1 } else { place = .notes }
     }
 
     /// The field that types has been asked for the keyboard: the request is answered, once.
@@ -115,7 +122,7 @@ private struct PhoneTabBar: View {
         HStack(spacing: 0) {
             ForEach(items, id: \.place) { item in
                 let isSelected = navigation.place == item.place
-                Button { navigation.place = item.place } label: { icon(item.symbol, isSelected: isSelected) }
+                Button { if item.place == .notes { navigation.chooseNotes() } else { navigation.place = item.place } } label: { icon(item.symbol, isSelected: isSelected) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.name)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])

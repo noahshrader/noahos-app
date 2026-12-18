@@ -9,6 +9,10 @@ struct TaskDetailsForm: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var form: ReminderForm
+    @State private var dateChoice = ReminderDateChoice()
+
+    /// The days and months the date can be chosen from by name: those the Tasks view is made of.
+    private var destinations: [ReminderDestination] { ReminderSchedule.destinations(today: tasks.today) }
 
     init(reminder: Reminder) {
         self.reminder = reminder
@@ -30,7 +34,11 @@ struct TaskDetailsForm: View {
                 }
                 GridRow {
                     label("Date")
-                    DatePicker("Date", selection: $form.date, displayedComponents: .date).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ReminderDateMenu(choice: $dateChoice, date: $form.date, destinations: destinations).labelsHidden()
+                        if dateChoice.isCustom(form.date, among: destinations) { DatePicker("Date", selection: $form.date, displayedComponents: .date).labelsHidden() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 GridRow {
                     label("Time")

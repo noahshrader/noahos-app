@@ -141,6 +141,56 @@ import Foundation
         ])
         #expect(sorted.map(\.id) == ["early-time", "late-time", "high", "low", "a-plain", "b-plain", "done"])
     }
+
+    // MARK: Destinations
+
+    static func destinations(today: CalendarDay) -> [ReminderDestination] {
+        ReminderSchedule.destinations(today: today, calendar: calendar, locale: locale)
+    }
+
+    @Test func destinationsAreTheWeekAndTheMonthsAheadAndMatchTheViewsSections() {
+        let today = Self.day(2026, 12, 17)      // a Thursday: the week ends on the 23rd, so December still has its own entry
+        let all = Self.destinations(today: today)
+        #expect(all.count == ReminderSchedule.weekLength + ReminderSchedule.monthCount)
+        #expect(all.prefix(3).map(\.title) == ["Today", "Tomorrow", "Saturday"])
+        #expect(all[ReminderSchedule.weekLength].title == "December 2026" && all[ReminderSchedule.weekLength].day == Self.day(2026, 12, 31))
+        #expect(all.last?.title == "December 2027")
+        // the sections are these, in this order, with the same ids and days (and Past Due before, Later after)
+        let sections = Self.sections([], today: today)
+        #expect(sections.dropFirst().map(\.id) == all.map(\.id) && sections.dropFirst().map(\.defaultDay) == all.map(\.day))
+    }
+
+    @Test func aWeekThatEndsAMonthLeavesThatMonthOut() {
+        let all = Self.destinations(today: Self.day(2026, 12, 28))      // the week reaches the 3rd of January
+        #expect(all[ReminderSchedule.weekLength].title == "January 2027")
+        let endOfWeekMonth = Self.destinations(today: Self.day(2026, 12, 25))      // the week ends on the 31st: its days cover December
+        #expect(endOfWeekMonth[ReminderSchedule.weekLength].title == "January 2027")
+    }
+
+    @Test func theDateChoiceIsADestinationOrCustom() {
+        let all = Self.destinations(today: Self.day(2026, 12, 17))
+        var date = Self.day(2026, 12, 18).date()
+        var choice = ReminderDateChoice()
+        #expect(choice.selection(for: date, among: all) == all[1].id && !choice.isCustom(date, among: all))
+        choice.select(ReminderDateChoice.customID, date: &date, among: all)      // Custom on a day that is a destination stays Custom, on that day
+        #expect(choice.selection(for: date, among: all) == ReminderDateChoice.customID && choice.isCustom(date, among: all))
+        #expect(CalendarDay(date) == all[1].day)
+        choice.revertCustom()      // a calendar that is cancelled
+        #expect(!choice.isCustom(date, among: all))
+        choice.chooseCustom()
+        choice.select(all[0].id, date: &date, among: all)
+        #expect(CalendarDay(date) == all[0].day && !choice.isCustom(date, among: all))
+        date = Self.day(2026, 12, 29).date()      // a day that is on no destination is Custom
+        #expect(ReminderDestination.matching(CalendarDay(date), in: all) == nil)
+        #expect(ReminderDateChoice().isCustom(date, among: all))
+    }
+
+    @Test func aDayIsMatchedByItsDayOrByTheMonthItEnds() {
+        let all = Self.destinations(today: Self.day(2026, 12, 17))
+        #expect(ReminderDestination.matching(Self.day(2026, 12, 18), in: all)?.title == "Tomorrow")
+        #expect(ReminderDestination.matching(Self.day(2026, 12, 31), in: all)?.title == "December 2026")
+        #expect(ReminderDestination.matching(Self.day(2026, 12, 29), in: all) == nil)      // some other day of the month: a date of its own
+    }
 }
 
 @Suite struct ReminderOrderTests {
