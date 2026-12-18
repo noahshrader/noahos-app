@@ -9,16 +9,22 @@ import SwiftUI
     }
 
     var place = Place.notes
-    /// Whether the notes' search field is showing: it is not there until the search icon at the end of the bar asks for it, and
-    /// the field's own close button puts it away again.
-    var searchShown = false
-    /// How many times the search icon was tapped, so that a screen can bring the notes list forward each time, not only the first.
+    /// How many times the search field was tapped on a screen that cannot take the typing itself (the folders), so that the notes list
+    /// is brought forward each time, not only the first.
     private(set) var searchRequests = 0
+    /// Set by such a tap until the notes list's own field has taken the keyboard.
+    private(set) var wantsSearchFocus = false
 
     func showSearch() {
         place = .notes
-        searchShown = true
+        wantsSearchFocus = true
         searchRequests += 1
+    }
+
+    /// The field that types has been asked for the keyboard: the request is answered, once.
+    func takeSearchFocusRequest() -> Bool {
+        defer { wantsSearchFocus = false }
+        return wantsSearchFocus
     }
 
     init() {
@@ -49,11 +55,25 @@ struct PhoneTabs: View {
     }
 }
 
-/// The icons at the bottom, one for each screen, with a rounded shape behind the one shown: no labels, no bar of its own. After
-/// them, the search icon, which is not a screen: it brings up the notes' search field.
+/// What the bar shows above its icons on a screen of the notes.
+enum PhoneSearch {
+    case none
+    /// A field that, tapped, brings the notes list forward with the keyboard up (the folders).
+    case opensList
+    /// The field itself (the notes list). What is typed searches every note, wherever the list is.
+    case field
+}
+
+/// The bar at the bottom: the search field when the screen has one (Liquid Glass, as the system's own), and under it the icons, one for
+/// each screen, with a rounded shape behind the one shown: no labels, no bar of its own. While the field has the keyboard the icons give
+/// way to its close button, a glass circle with an X that clears the search and puts the keyboard away.
 private struct PhoneTabBar: View {
     @Environment(PhoneNavigation.self) private var navigation
     @Environment(PhoneVault.self) private var vault
+    @FocusState private var isTyping: Bool
+    let search: PhoneSearch
+    /// Whether this screen's field is the one to type in (not the folders', which only opens the list).
+    private var types: Bool { search == .field }
 
     private let items: [(place: PhoneNavigation.Place, name: String, symbol: String)] = [
         (.notes, "Notes", "note.text"),
@@ -68,11 +88,30 @@ private struct PhoneTabBar: View {
             .foregroundStyle(isSelected ? Color.primary : Color.secondary)
             .frame(width: 64, height: 44)
             .background { if isSelected { Capsule().fill(Color.primary.opacity(0.1)) } }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity)       // spread evenly across the bar
             .contentShape(Rectangle())
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if search != .none { searchRow.padding(.bottom, isTyping ? 0 : 10) }
+            if !isTyping { icons }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 6)
+        .padding(.bottom, isTyping ? 6 : -8)      // lower, closer to the home indicator, as there is room there
+        .animation(.default, value: isTyping)
+        .background {
+            // The app's own background, as a scrim over what scrolls under the bar (which the system blurs): light at the bar's top edge
+            // so that it shows, heavy behind the icons so the bar reads as the app's black. It runs on under the home indicator.
+            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.2), Color(uiColor: .systemBackground).opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .onAppear { takeKeyboardIfAsked() }
+        .onChange(of: navigation.wantsSearchFocus) { takeKeyboardIfAsked() }
+    }
+
+    private var icons: some View {
         HStack(spacing: 0) {
             ForEach(items, id: \.place) { item in
                 let isSelected = navigation.place == item.place
@@ -81,26 +120,61 @@ private struct PhoneTabBar: View {
                     .accessibilityLabel(item.name)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
-            Button { navigation.showSearch() } label: { icon("magnifyingglass", isSelected: false) }
-                .buttonStyle(.plain)
-                .disabled(vault.url == nil)   // there are no notes to search until a vault is chosen
+        }
+    }
+
+    @ViewBuilder private var searchRow: some View {
+        @Bindable var vault = vault
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    if types {
+                        TextField("Search", text: $vault.searchText)
+                            .focused($isTyping)
+                            .submitLabel(.search)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onSubmit { isTyping = false }        // the keyboard goes, the results stay
+                    } else {
+                        Text(vault.searchText.isEmpty ? "Search" : vault.searchText)
+                            .foregroundStyle(vault.searchText.isEmpty ? .secondary : .primary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .contentShape(Capsule())
+                .onTapGesture { if types { isTyping = true } else { navigation.showSearch() } }
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .accessibilityElement(children: types ? .contain : .ignore)
                 .accessibilityLabel("Search")
+                .accessibilityAddTraits(types ? [] : .isButton)
+                if isTyping {
+                    Button { vault.searchText = ""; isTyping = false } label: {
+                        Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Circle())
+                    .glassEffect(.regular.interactive(), in: Circle())
+                    .accessibilityLabel("Close Search")
+                }
+            }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 6)
-        .background {
-            // The app's own background, as a scrim over what scrolls under the bar (which the system blurs): light at the bar's top edge
-            // so that it shows, heavy behind the icons so the bar reads as the app's black. It runs on under the home indicator.
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.2), Color(uiColor: .systemBackground).opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
-        }
+    }
+
+    /// The folders' field asked for the keyboard, and the notes list, which has the field to type in, has come forward.
+    private func takeKeyboardIfAsked() {
+        guard types, navigation.takeSearchFocusRequest() else { return }
+        isTyping = true
     }
 }
 
 extension View {
-    /// Puts the bar of icons at the bottom of a top-level screen, with what scrolls running under it (and clear of it at the end). A
-    /// note being read has the whole screen, so it does not have it.
-    func phoneTabBar() -> some View {
-        safeAreaBar(edge: .bottom, spacing: 0) { PhoneTabBar() }
+    /// Puts the bar of icons at the bottom of a top-level screen, with what scrolls running under it (and clear of it at the end), and
+    /// above them the search field if the screen has one. A note being read has the whole screen, so it does not have the bar.
+    func phoneTabBar(search: PhoneSearch = .none) -> some View {
+        safeAreaBar(edge: .bottom, spacing: 0) { PhoneTabBar(search: search) }
     }
 }

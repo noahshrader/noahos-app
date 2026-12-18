@@ -17,7 +17,7 @@ struct FeedScreen: View {
                     let topic = topics.first { $0.name == storedTopic } ?? topics.first
                     ScrollView {
                         FeedPage(topic: topic, text: topic.flatMap { vault.index.texts[$0.noteID] }, folder: vault.state.feed.folder) { target, _ in
-                            if vault.follow(target: target, fromFolder: vault.state.feed.folder) { navigation.place = .notes; navigation.searchShown = false }
+                            if vault.follow(target: target, fromFolder: vault.state.feed.folder) { navigation.place = .notes }
                         }
                         .padding(.horizontal)
                         .padding(.bottom, 24)

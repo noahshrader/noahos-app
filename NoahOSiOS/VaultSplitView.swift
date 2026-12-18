@@ -11,10 +11,10 @@ struct VaultSplitView: View {
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
             FolderSidebar(choosesFolder: choosesFolder, open: { column = .content })
-                .phoneTabBar()
+                .phoneTabBar(search: .opensList)
         } content: {
             NoteListScreen()
-                .phoneTabBar()
+                .phoneTabBar(search: .field)
         } detail: {
             if let id = vault.noteSelection, let note = vault.index.notesByID[id] {
                 NoteEditorScreen(note: note).id(note.id)   // a note of its own for each note: its text, its undo, its session
@@ -24,7 +24,7 @@ struct VaultSplitView: View {
         }
         .onAppear { showWhereItWas() }
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
-        .onChange(of: navigation.searchRequests) { column = .content }   // the search icon: the search field is on the notes list
+        .onChange(of: navigation.searchRequests) { column = .content }   // the folders' search field: the one to type in is on the notes list
     }
 }
 
