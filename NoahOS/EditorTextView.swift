@@ -219,8 +219,36 @@ final class EditorNSTextView: NSTextView {
         if isEditable, event.clickCount == 1, let hit = tableCell(at: event) { cells.edit(hit.cell, ofTableAt: hit.table, caret: .point(event.locationInWindow)); return }
         if isEditable, isBelowText(event) { window?.makeFirstResponder(self); onClickBelowText?(); return }
         let onEmbed = event.clickCount == 1 && embedFragment(at: event) != nil
+        let shown = shownTop()
         super.mouseDown(with: event)
+        keep(shown)
         if onEmbed { onClickEmbed?() }
+    }
+
+    /// The first line that is shown, and how far below the top of what is shown it starts. TextKit 2 only knows how tall the text above
+    /// what is shown is by estimate until it has laid it out, and a click that restyles the lines the caret leaves and enters makes it
+    /// measure that text again, which moves what is shown under a note that was not scrolled.
+    private func shownTop() -> (location: any NSTextLocation, y: CGFloat)? {
+        guard let layout = textLayoutManager, let top = shownTopEdge,
+              let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: top - textContainerOrigin.y)) else { return nil }
+        return (fragment.rangeInElement.location, fragment.layoutFragmentFrame.minY + textContainerOrigin.y - top)
+    }
+
+    /// The top of what is shown, in this view's coordinates (below the strip the note runs up under).
+    private var shownTopEdge: CGFloat? {
+        enclosingScrollView.map { $0.contentView.bounds.origin.y + $0.contentInsets.top }
+    }
+
+    /// Scrolls so that the line is where it was below the top of what is shown, if measuring again moved it.
+    private func keep(_ shown: (location: any NSTextLocation, y: CGFloat)?) {
+        guard let shown, let layout = textLayoutManager, let scroll = enclosingScrollView, let top = shownTopEdge else { return }
+        // where the line is now is only known once the text above it has been laid out again
+        if let above = NSTextRange(location: layout.documentRange.location, end: shown.location) { layout.ensureLayout(for: above) }
+        guard let fragment = layout.textLayoutFragment(for: shown.location) else { return }
+        let moved = fragment.layoutFragmentFrame.minY + textContainerOrigin.y - top - shown.y
+        guard abs(moved) >= 0.5 else { return }
+        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: scroll.contentView.bounds.origin.y + moved))
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {

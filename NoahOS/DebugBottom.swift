@@ -3,7 +3,7 @@ import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devBottom` (with `-devVault` and `-devNote` on a disposable vault: `Notes/Long.md`, a note several
-    /// screens long that ends with a bulleted list, a blank line, a picture on a line of its own and a line break, with the picture
+    /// screens long with properties and many headings, that ends with a bulleted list, a blank line, a picture on a line of its own and a line break, with the picture
     /// in `_attachments`, and `Notes/Other.md`, a short note) checks the end of a long note: however it was reached (a jump, scrolling,
     /// a window made wider or narrower, another note and back), there is only the bottom margin under the last line, and the empty
     /// last line, which has no text of its own, is a plain line of text wherever the caret is (TextKit lays it out from the
@@ -39,6 +39,29 @@ extension VaultStore {
                 await settle()
             }
             await settle()
+
+            // a click in the middle of a note that has just been opened and scrolled there puts the caret there and does not move the note
+            var reached: CGFloat = 0           // scrolled a page at a time to the middle, as a person does
+            while reached < 0.5 * tv.frame.height { reached += 400; scrollTo(reached); try? await Task.sleep(for: .milliseconds(40)) }
+            await settle()
+            let viewed = scroll.contentView.bounds.origin.y
+            let spot = tv.convert(NSPoint(x: tv.bounds.midX, y: scroll.contentView.bounds.midY), to: nil)
+            /// Where on the screen the text under the click is: what the person sees move, if the text moves under them.
+            let anchor = tv.characterIndexForInsertion(at: tv.convert(spot, from: nil))
+            func screenY() -> CGFloat {
+                guard let content = tv.textContentStorage, let location = content.location(content.documentRange.location, offsetBy: anchor),
+                      let fragment = layout.textLayoutFragment(for: location) else { return -1 }
+                return fragment.layoutFragmentFrame.minY - scroll.contentView.bounds.origin.y
+            }
+            let seenAt = screenY(), heightBefore = tv.frame.height
+            // a click is a press and a release: the release is queued first, so that the text view's tracking of the press ends at once
+            window.postEvent(NSEvent.mouseEvent(with: .leftMouseUp, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!, atStart: true)
+            window.makeFirstResponder(nil)                  // as when the note was just opened: the focus is in the list, and the click brings it into the text
+            window.sendEvent(NSEvent.mouseEvent(with: .leftMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            await settle()
+            s.check("a click in the middle of a note leaves the caret there, not at the end (\(tv.selectedRange().location) of \(tv.string.utf16.count))", tv.selectedRange().location < tv.string.utf16.count - 200)
+            s.check("…and the note does not scroll (\(viewed) → \(scroll.contentView.bounds.origin.y))", abs(scroll.contentView.bounds.origin.y - viewed) < 40)
+            s.check("…and the text under the click stays where it was on the screen (\(seenAt) → \(screenY()); the text view was \(heightBefore) high, and is \(tv.frame.height))", abs(screenY() - seenAt) < 2)
 
             tv.scrollToEndOfDocument(nil); await settle()   // a jump, which lays out nothing in between
             s.check("jumping straight to the end, there is only the bottom margin under the last line (\(underLastLine()))", hasOnlyTheMargin())
