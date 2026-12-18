@@ -58,6 +58,50 @@ import Foundation
     }
 }
 
+@Suite struct DailiesTests {
+    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date { Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+
+    @Test func aYearFolderIsPastWhenAnEarlierYearNamesIt() {
+        let folders = ["2025", "2026", "2027", "Planner", "Planner/2024", "Notes/2020", "20", "1999x"]
+        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(), on: date(2027, 1, 1)) == ["2025", "2026"])
+        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(), on: date(2026, 12, 31)) == ["2025"])   // only the folders next to the year's
+        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(folder: "Notes/{yyyy}"), on: date(2027, 1, 1)) == ["Notes/2020"])
+    }
+
+    @Test func aFolderSettingThatIsNotAYearHasNoPastYears() {
+        #expect(DailyNote.pastYearFolders(among: ["2025", "Daily"], settings: DailyNoteSettings(folder: "Daily"), on: date(2027, 1, 1)).isEmpty)
+    }
+
+    @Test func aDaysNoteIsPinnedAtTheTopAndTheLastOnesUnpinned() {
+        var s = VaultState()
+        s.pins = ["Notes/Keep.md", "2026/2026-01-01.md"]   // a daily note the person pinned for themselves
+        s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
+        #expect(s.pins == ["2026/2026-12-16.md", "Notes/Keep.md", "2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-16")
+        s.pins.removeAll { $0 == "2026/2026-12-16.md" }          // the person unpins it: asking again for the same day leaves it so
+        s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
+        #expect(!s.pins.contains("2026/2026-12-16.md"))
+        s.pins.insert("2026/2026-12-16.md", at: 0)
+        s.movedFolder(from: "2026", to: "Planner/2026")           // the year ended: the pin follows its folder, and is still found
+        s.pinDay("2026-12-17", note: "2027/2026-12-17.md")
+        #expect(s.pins == ["2027/2026-12-17.md", "Notes/Keep.md", "Planner/2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-17")
+    }
+
+    @Test func theSettingsDefaultToOffAndSurviveAFileThatLacksThem() throws {
+        #expect(DailyNoteSettings().enabled == false && DailyNoteSettings().pinnedDay == nil)
+        let loaded = try JSONDecoder().decode(DailyNoteSettings.self, from: Data(#"{"folder":"Days"}"#.utf8))
+        #expect(loaded.folder == "Days" && !loaded.enabled && loaded.pinnedDay == nil)
+        let saved = DailyNoteSettings(folder: "Days", template: nil, enabled: true, pinnedDay: "2026-12-16")
+        #expect(try JSONDecoder().decode(DailyNoteSettings.self, from: JSONEncoder().encode(saved)) == saved)
+    }
+
+    @Test func theTreeFindsTheFoldersInAFolder() {
+        let tree = [FolderNode(id: "A", name: "A", children: [FolderNode(id: "A/B", name: "B", children: [FolderNode(id: "A/B/C", name: "C", children: nil, count: 1)], count: 1)], count: 1),
+                    FolderNode(id: "Z", name: "Z", children: nil, count: 1)]
+        #expect(tree.folders(in: "").map(\.name) == ["A", "Z"] && tree.folders(in: "A").map(\.name) == ["B"] && tree.folders(in: "A/B").map(\.name) == ["C"])
+        #expect(tree.folders(in: "Z").isEmpty && tree.folders(in: "Nope").isEmpty && tree.paths == ["A", "A/B", "A/B/C", "Z"])
+    }
+}
+
 @Suite struct StateTests {
     @Test func roundTripAndDefaults() throws {
         let v = ScratchVault()

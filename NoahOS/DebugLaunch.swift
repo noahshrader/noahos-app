@@ -50,6 +50,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devProperties") { runPropertiesScenario(); return }
         if CommandLine.arguments.contains("-devGoals") { runGoalsScenario(); return }
         if CommandLine.arguments.contains("-devFeed") { runFeedScenario(); return }
+        if CommandLine.arguments.contains("-devDailies") { runDailiesScenario(); return }
         if CommandLine.arguments.contains("-devLinks") { runLinkScenario(); return }
         if CommandLine.arguments.contains("-devInline") { runInlineScenario(); return }
         if CommandLine.arguments.contains("-devCleanup") { runCleanupScenario(); return }

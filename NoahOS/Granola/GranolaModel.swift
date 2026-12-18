@@ -66,15 +66,8 @@ import os
 
     private func change(_ edit: (inout GranolaSettings) -> Void) { store.updateState { edit(&$0.granola) } }
 
-    /// The folders a meetings folder can be: every folder in the vault, and the one chosen even if it has no notes yet (a
-    /// folder shows in the vault only once it holds a note, and the sync makes it when it writes the first).
-    var folderChoices: [String] {
-        func paths(_ nodes: [FolderNode]) -> [String] { nodes.flatMap { [$0.id] + paths($0.children ?? []) } }
-        var all = paths(store.folderTree)
-        let chosen = settings.folderPath
-        if !all.contains(where: { $0.caseInsensitiveCompare(chosen) == .orderedSame }) { all.append(chosen) }
-        return all.sorted { naturalOrder($0, $1) }
-    }
+    /// The folders a meetings folder can be (the one chosen even if it has no notes yet: the sync makes it when it writes the first).
+    var folderChoices: [String] { store.folderChoices(including: settings.folderPath) }
 
     /// The folder to show as chosen: the vault's own spelling of it.
     var chosenFolder: String { folderChoices.first { $0.caseInsensitiveCompare(settings.folderPath) == .orderedSame } ?? settings.folderPath }

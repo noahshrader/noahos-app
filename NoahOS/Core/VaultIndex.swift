@@ -30,6 +30,16 @@ nonisolated extension FolderNode {
 }
 
 nonisolated extension Array where Element == FolderNode {
+    /// The path of every folder here and below them.
+    var paths: [String] { flatMap { [$0.id] + ($0.children ?? []).paths } }
+
+    /// The folders directly in `path` (`""` for the top level), in the order they are in here.
+    func folders(in path: String) -> [FolderNode] {
+        if path.isEmpty { return self }
+        guard let ancestor = first(where: { FolderPath.isWithin(path, folder: $0.id) }) else { return [] }
+        return ancestor.id == path ? ancestor.children ?? [] : (ancestor.children ?? []).folders(in: path)
+    }
+
     /// The tree as it will be once `folder` has moved into `parent` (`""` is the top level): used to show a move at once,
     /// before the disk and the index have caught up. Note counts follow, and the folder keeps the identity it will have.
     func moving(_ folder: String, into parent: String) -> [FolderNode] {

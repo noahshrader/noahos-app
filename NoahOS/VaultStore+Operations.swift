@@ -147,22 +147,28 @@ extension VaultStore {
     }
 
     func openDailyNote() {
-        guard let root = vaultURL else { return }
+        Task { if let note = await ensureDailyNote() { open(noteID: note.path, focus: note.isNew) } }
+    }
+
+    /// The daily note of `date`: made from the template if it is not there yet (a template that is missing or leads out of the vault
+    /// means a blank note). Nil if it could not be made, which the person has been told.
+    func ensureDailyNote(for date: Date = Date()) async -> (path: String, isNew: Bool)? {
+        guard let root = vaultURL else { return nil }
         let settings = state.dailyNote
-        let today = Date()
-        let path = DailyNote.path(for: today, settings: settings)
+        let path = DailyNote.path(for: date, settings: settings)
         if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
-            if index.notesByID[path] != nil { open(noteID: path) } else { Task { await refreshIndex(); open(noteID: path) } }
-            return
+            if index.notesByID[path] == nil { await refreshIndex() }
+            return (path, false)
         }
-        let template = settings.template.flatMap { path in      // the template cannot lead out of the vault
+        let template = settings.template.flatMap { path in
             path.split(separator: "/").contains("..") ? nil : try? Data(contentsOf: root.appendingPathComponent(path))
         } ?? Data()
-        let folder = (path as NSString).deletingLastPathComponent, name = DailyNote.name(for: today)
-        perform("Today’s note could not be created") { root in
+        let folder = (path as NSString).deletingLastPathComponent, name = DailyNote.name(for: date)
+        let made = await perform("Today’s note could not be created") { root in
             do { return Outcome(id: try VaultOperations.createNote(titled: name, inFolder: folder, root: root, contents: template, uniquely: false)) }
-            catch OperationError.alreadyExists { return Outcome(id: path) }    // made by someone else a moment ago: open that one
-        } then: { self.open(noteID: $0, focus: true) }
+            catch OperationError.alreadyExists { return Outcome(id: path) }    // made by someone else a moment ago: that one
+        }
+        return made.map { ($0, true) }
     }
 
     // MARK: Changing
@@ -227,38 +233,53 @@ extension VaultStore {
     /// go inside itself, or another move is still being made.
     @discardableResult
     func moveFolder(_ folder: String, into parent: String, placement: (names: [String], index: Int)? = nil) -> Bool {
+        guard beginFolderMove(folder, into: parent, placement: placement) else { return false }
+        Task { await finishFolderMove(folder, into: parent, placement: placement) }
+        return true
+    }
+
+    /// `moveFolder`, which returns once the folder is where it is going (or the person has been told why it is not). False if it was not taken up.
+    func movingFolder(_ folder: String, into parent: String) async -> Bool {
+        guard beginFolderMove(folder, into: parent, placement: nil) else { return false }
+        await finishFolderMove(folder, into: parent, placement: nil)
+        return true
+    }
+
+    private func beginFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) -> Bool {
         guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil else { return false }
+        pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
+        return true
+    }
+
+    private func finishFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) async {
         let name = FolderPath.name(of: folder)
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
-        pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
-        Task {
-            await saveOpenEditors()          // the open notes, which may move or have their links rewritten
-            await refreshIndex()
-            let before = index
-            perform("The folder could not be moved") { root in
-                let result = try FolderMover.move(folder, into: parent, root: root, index: before)
-                var notices: [String] = []
-                if !result.skipped.isEmpty {
-                    notices.append("Moved, but links in these notes could not be updated: "
-                        + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
-                }
-                if before.skippedContentCount > 0 {
-                    notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
-                }
-                return Outcome(id: result.newPath, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
-            } then: { newPath in
-                self.updateState {
-                    $0.movedFolder(from: folder, to: newPath)
-                    if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
-                }
-                self.moveWindows { FolderPath.afterMoving($0, from: folder, to: newPath) }
-                if case .folder(let path)? = selectedFolder { self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
-                if let note = selectedNote, self.noteSelection == nil || self.noteSelection == note {
-                    self.open(noteID: FolderPath.afterMoving(note, from: folder, to: newPath))
-                }
-            } finally: { self.pendingFolderMove = nil }
+        defer { pendingFolderMove = nil }
+        await saveOpenEditors()          // the open notes, which may move or have their links rewritten
+        await refreshIndex()
+        let before = index
+        let newPath = await perform("The folder could not be moved") { root in
+            let result = try FolderMover.move(folder, into: parent, root: root, index: before)
+            var notices: [String] = []
+            if !result.skipped.isEmpty {
+                notices.append("Moved, but links in these notes could not be updated: "
+                    + result.skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
+            }
+            if before.skippedContentCount > 0 {
+                notices.append("\(before.skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
+            }
+            return Outcome(id: result.newPath, notice: notices.isEmpty ? nil : notices.joined(separator: "\n\n"))
         }
-        return true
+        guard let newPath else { return }
+        updateState {
+            $0.movedFolder(from: folder, to: newPath)
+            if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
+        }
+        moveWindows { FolderPath.afterMoving($0, from: folder, to: newPath) }
+        if case .folder(let path)? = selectedFolder { sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
+        if let note = selectedNote, noteSelection == nil || noteSelection == note {
+            open(noteID: FolderPath.afterMoving(note, from: folder, to: newPath))
+        }
     }
 
     // MARK: Prompts
@@ -279,22 +300,24 @@ extension VaultStore {
     /// What a piece of file work produced: the note it concerns, and anything the person should be told.
     struct Outcome: Sendable { var id: String; var notice: String? = nil }
 
-    /// Runs file work off the main actor, waits for the index to see it, then continues with the result. A failure is
-    /// shown to the person, with the reason.
-    private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome, then next: @escaping (String) -> Void,
-                         finally done: @escaping () -> Void = {}) {
-        guard let root = vaultURL else { done(); return }
-        Task {
-            defer { done() }
-            do {
-                let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
-                await refreshIndex()
-                if let notice = outcome.notice { addNotice(notice) }
-                next(outcome.id)
-            } catch {
-                errorMessage = "\(failure). \(error.localizedDescription)"
-            }
+    /// Runs file work off the main actor and waits for the index to see it. Returns the note or folder it made, or nil after telling the
+    /// person why it could not.
+    private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome) async -> String? {
+        guard let root = vaultURL else { return nil }
+        do {
+            let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
+            await refreshIndex()
+            if let notice = outcome.notice { addNotice(notice) }
+            return outcome.id
+        } catch {
+            errorMessage = "\(failure). \(error.localizedDescription)"
+            return nil
         }
+    }
+
+    /// `perform`, continuing with the result in the background.
+    private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome, then next: @escaping (String) -> Void) {
+        Task { if let id = await perform(failure, work) { next(id) } }
     }
 }
 

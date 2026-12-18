@@ -1,15 +1,5 @@
 import SwiftUI
 
-/// The Settings window (⌘,). Granola is its only section so far.
-struct SettingsView: View {
-    var body: some View {
-        Form { GranolaSettingsSection() }
-            .formStyle(.grouped)
-            .frame(width: 520)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 /// Granola: turn the sync on, connect the account, sync by hand, and choose how often, how far back, and where the notes go.
 struct GranolaSettingsSection: View {
     @Environment(GranolaModel.self) private var model

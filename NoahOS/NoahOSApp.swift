@@ -4,6 +4,7 @@ import SwiftUI
     @State private var store: VaultStore
     @State private var tasks = TasksModel.makeDefault()
     @State private var granola: GranolaModel
+    @State private var dailies: DailiesModel
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
 
@@ -11,6 +12,7 @@ import SwiftUI
         let store = VaultStore()
         _store = State(initialValue: store)
         _granola = State(initialValue: GranolaModel.makeDefault(store: store))
+        _dailies = State(initialValue: DailiesModel(store: store))
     }
 
     /// The note of the focused window: the main window's open note, or a note window's. The Note and Format menus act on it.
@@ -23,8 +25,8 @@ import SwiftUI
                 .environment(store)
                 .environment(tasks)
                 .environment(granola)
-                .task { granola.vaultOpened() }
-                .onChange(of: store.vaultURL) { granola.vaultOpened() }
+                .task { granola.vaultOpened(); dailies.rollSoon() }
+                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon() }
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
@@ -98,6 +100,7 @@ import SwiftUI
             SettingsView()
                 .environment(store)
                 .environment(granola)
+                .environment(dailies)
         }
     }
 }

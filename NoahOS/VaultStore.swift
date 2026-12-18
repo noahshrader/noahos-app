@@ -323,6 +323,14 @@ enum SidebarItem: Hashable {
         return shown.ordered(index.folders.moving(move.folder, into: move.parent))
     }
 
+    /// The folders a setting can name: every folder in the vault, and `chosen` even if it has no notes yet (a folder shows in the vault
+    /// only once it holds a note), in natural order.
+    func folderChoices(including chosen: String) -> [String] {
+        var all = folderTree.paths
+        if !all.contains(where: { $0.caseInsensitiveCompare(chosen) == .orderedSame }) { all.append(chosen) }
+        return all.sorted { naturalOrder($0, $1) }
+    }
+
     /// Whether a folder is open in the sidebar. A folder being moved keeps its openness at its new path at once, as the tree does.
     func isFolderExpanded(_ path: String) -> Bool {
         guard let move = pendingFolderMove else { return state.isExpanded(path) }
