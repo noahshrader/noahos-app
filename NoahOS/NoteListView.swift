@@ -116,18 +116,16 @@ struct ListHeader: View {
                 Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
                 Divider()
                 Menu("Sort By", systemImage: "arrow.up.arrow.down") {
-                    Picker("Sort By", selection: Binding(get: { store.sort.kind }, set: { store.sort = $0 })) {   // choosing Title again keeps its direction
-                        ForEach(NoteSort.kinds) { Text($0.label).tag($0) }
+                    Picker("Sort By", selection: $store.sort.field) {
+                        ForEach(NoteSortField.allCases) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.inline)
-                    if store.sort.isByTitle {
-                        Divider()
-                        Picker("Order", selection: $store.sort) {
-                            ForEach(NoteSort.titleDirections) { Text($0.directionLabel).tag($0) }
-                        }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
+                    Divider()
+                    Picker("Order", selection: $store.sort.direction) {
+                        ForEach(NoteSortDirection.allCases) { Text($0.label).tag($0) }
                     }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
             } label: {
                 HStack(spacing: 8) {

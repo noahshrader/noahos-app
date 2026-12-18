@@ -58,6 +58,51 @@ import Foundation
     }
 }
 
+@Suite struct DefaultSortTests {
+    @Test func theDefaultIsEveryFoldersSortUnlessItHasItsOwn() throws {
+        var s = VaultState()
+        #expect(s.defaultSort == .modified && s.sort(forFolder: "A") == .modified)
+        s.setSort(.created, forFolder: "Mine")
+        s.defaultSort = .titleDescending
+        #expect(s.sort(forFolder: "A") == .titleDescending && s.sort(forFolder: "") == .titleDescending)
+        #expect(s.sort(forFolder: "Mine") == .created)                     // one the person chose stays
+        let v = ScratchVault()
+        try VaultStateFile.save(s, to: v.root)
+        let loaded = try VaultStateFile.load(from: v.root).state
+        #expect(loaded.defaultSort == .titleDescending && loaded.sort(forFolder: "Mine") == .created)
+    }
+
+    @Test func aSortIsAFieldAndADirectionAndEveryPairIsOne() {
+        var seen = Set<NoteSort>()
+        for field in NoteSortField.allCases { for direction in NoteSortDirection.allCases {
+            let sort = NoteSort(field, direction)
+            #expect(sort.field == field && sort.direction == direction)
+            seen.insert(sort)
+        } }
+        #expect(seen.count == 6)
+        #expect(NoteSort.modified.direction == .descending && NoteSort.created.direction == .descending && NoteSort.title.direction == .ascending)   // as they were saved
+    }
+
+    @Test func choosingAnotherFieldGivesItsUsualDirectionAndTheSameKeepsTheDirection() {
+        #expect(NoteSort.modifiedAscending.ordered(by: .modified) == .modifiedAscending && NoteSort.titleDescending.ordered(by: .title) == .titleDescending)
+        #expect(NoteSort.modifiedAscending.ordered(by: .title) == .title && NoteSort.titleDescending.ordered(by: .created) == .created)
+        #expect(NoteSort.created.running(.ascending) == .createdAscending && NoteSort.title.running(.descending) == .titleDescending)
+    }
+
+    @Test func datesRunBothWaysAndSectionsFollowThem() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func note(_ id: String, daysAgo: Double) -> NoteRecord {
+            NoteRecord(id: id, title: id, folder: "", modified: now.addingTimeInterval(-daysAgo * 86400), created: now.addingTimeInterval(-(60 - daysAgo) * 86400), byteCount: 1, tags: [], contentSkipped: false)
+        }
+        let notes = [note("mid", daysAgo: 3), note("new", daysAgo: 0), note("old", daysAgo: 60)]
+        func ids(_ sort: NoteSort) -> [String] { NoteListing.groups(notes, sort: sort, pinned: [], now: now).flatMap { $0.notes.map(\.id) } }
+        #expect(ids(.modified) == ["new", "mid", "old"] && ids(.modifiedAscending) == ["old", "mid", "new"])
+        #expect(ids(.created) == ["old", "mid", "new"] && ids(.createdAscending) == ["new", "mid", "old"])    // created runs the other way in this fixture
+        let titles = NoteListing.groups(notes, sort: .modifiedAscending, pinned: [], now: now).map(\.title)
+        #expect(titles.count == 3 && Set(titles).count == 3 && titles.last == NoteListing.groups(notes, sort: .modified, pinned: [], now: now).first?.title)
+    }
+}
+
 @Suite struct DailiesTests {
     private func date(_ year: Int, _ month: Int, _ day: Int) -> Date { Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
 
@@ -187,7 +232,7 @@ import Foundation
         let groups = NoteListing.groups(notes, sort: .titleDescending, pinned: [])
         #expect(groups.count == 1 && groups[0].title.isEmpty && groups[0].notes.map(\.id) == ["b 10.md", "b 2.md", "a.md"])
         #expect(NoteListing.groups(notes, sort: .titleDescending, pinned: ["a.md"]).map { $0.notes.map(\.id) } == [["a.md"], ["b 10.md", "b 2.md"]])
-        #expect(NoteSort.titleDescending.isByTitle && NoteSort.title.isByTitle && !NoteSort.modified.isByTitle && NoteSort.titleDescending.kind == .title)
+        #expect(NoteSort.titleDescending.isByTitle && NoteSort.title.isByTitle && !NoteSort.modified.isByTitle && NoteSort.titleDescending.field == .title)
 
         var state = VaultState()
         state.setSort(.titleDescending, forFolder: "Projects")

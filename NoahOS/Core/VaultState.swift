@@ -44,7 +44,8 @@ nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
 nonisolated struct VaultState: Codable, Equatable, Sendable {
     var version = 1
     var pins: [String] = []
-    /// Sort order per folder path. The empty path holds the order used everywhere else (All Notes, tags).
+    /// Sort order per folder path. The empty path holds the default (`defaultSort`): the order of every folder without one of its own, and of
+    /// All Notes and the tags, which have no folder to give it.
     var sortByFolder: [String: NoteSort] = [:]
     /// The order folders were dragged into in the sidebar: for each parent folder path (the empty path is the top level),
     /// its subfolders' names in order. A folder that is not listed follows the listed ones, in natural order.
@@ -87,7 +88,13 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         expandedFolders = set.sorted()
     }
 
-    func sort(forFolder path: String) -> NoteSort { sortByFolder[path] ?? sortByFolder[""] ?? .modified }
+    func sort(forFolder path: String) -> NoteSort { sortByFolder[path] ?? defaultSort }
+
+    /// The sort of every folder the person has not sorted themselves: Settings chooses it, and sorting All Notes or a tag changes it too.
+    var defaultSort: NoteSort {
+        get { sortByFolder[""] ?? .modified }
+        set { sortByFolder[""] = newValue }
+    }
 
     mutating func setSort(_ sort: NoteSort, forFolder path: String) { sortByFolder[path] = sort }
 
