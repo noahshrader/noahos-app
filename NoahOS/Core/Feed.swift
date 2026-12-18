@@ -1,0 +1,109 @@
+import Foundation
+
+/// Where the Feed view finds its notes: the topic summaries (`<Topic> Summary.md`) an agent keeps up to date in one folder.
+nonisolated struct FeedSettings: Codable, Equatable, Sendable {
+    var folder = "Resources"
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        folder = try c.decodeIfPresent(String.self, forKey: .folder) ?? folder
+    }
+}
+
+/// One tab of the Feed: a topic and the note that summarises it.
+nonisolated struct FeedTopic: Equatable, Sendable, Identifiable {
+    let name: String
+    let noteID: String
+    var id: String { name }
+}
+
+/// The Feed: a summary note for each topic of the person's resources, one topic at a time.
+nonisolated enum Feed {
+    private static let overview = "Overview"
+    private static let suffix = try! NSRegularExpression(pattern: #"\s+summary$"#, options: .caseInsensitive)
+
+    /// The topics, one for each summary note in `folder` (a note named `<Topic> Summary`), the overview first and then by name.
+    static func topics(in notes: [NoteRecord], folder: String) -> [FeedTopic] {
+        notes.compactMap { note -> FeedTopic? in
+            guard note.folder == folder, let range = suffix.firstMatch(in: note.title, range: NSRange(location: 0, length: (note.title as NSString).length))?.range else { return nil }
+            let name = (note.title as NSString).replacingCharacters(in: range, with: "").trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : FeedTopic(name: name, noteID: note.id)
+        }
+        .sorted { left, right in
+            if (left.name == overview) != (right.name == overview) { return left.name == overview }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+    }
+
+    /// The topics of a vault, by the folder its settings name.
+    static func topics(in index: VaultIndex, state: VaultState) -> [FeedTopic] { topics(in: index.notes, folder: state.feed.folder) }
+
+    /// A summary as it is shown: without its frontmatter and the title heading it may open with (the tab says the topic).
+    static func body(of text: String) -> String {
+        var ns = text as NSString
+        if let front = MarkdownBlocks.scan(text).frontmatter { ns = ns.replacingCharacters(in: front, with: "") as NSString }
+        let trimmed = (ns as String).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first,
+              first.hasPrefix("# ") else { return trimmed }
+        return String(trimmed.dropFirst(first.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// A summary's blocks. `text` is Markdown for one line of inline formatting: `[[links]]` are already links.
+nonisolated enum FeedBlock: Equatable, Sendable {
+    case heading(level: Int, text: String)
+    /// `indent` is the leading whitespace in columns (a tab counts 4), as the editor measures a list item's.
+    case bullet(indent: Int, text: String)
+    case numbered(Int, indent: Int, text: String)
+    case paragraph(String)
+}
+
+nonisolated enum FeedMarkdown {
+    private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$"#)
+    private static let bullet = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+]\s+(.*)$"#)
+    private static let numbered = try! NSRegularExpression(pattern: #"^([ \t]*)(\d+)[.)]\s+(.*)$"#)
+
+    static func blocks(_ markdown: String) -> [FeedBlock] {
+        var blocks: [FeedBlock] = []
+        var paragraph: [String] = []
+        func endParagraph() {
+            if !paragraph.isEmpty { blocks.append(.paragraph(inline(paragraph.joined(separator: " ")))) }
+            paragraph = []
+        }
+        for line in markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { endParagraph(); continue }
+            if let m = match(heading, line) {
+                endParagraph(); blocks.append(.heading(level: m[0].count, text: inline(m[1])))
+            } else if let m = match(bullet, line) {
+                endParagraph(); blocks.append(.bullet(indent: columns(m[0]), text: inline(m[1])))
+            } else if let m = match(numbered, line) {
+                endParagraph(); blocks.append(.numbered(Int(m[1]) ?? 1, indent: columns(m[0]), text: inline(m[2])))
+            } else {
+                paragraph.append(line.trimmingCharacters(in: .whitespaces))
+            }
+        }
+        endParagraph()
+        return blocks
+    }
+
+    /// `[[Target#Heading|Alias]]` as a link the view can follow (`WikiLinkURL`), shown as its alias, else its target; embeds as their name.
+    static func inline(_ text: String) -> String {
+        var result = text as NSString
+        for link in WikiLinkFinder.find(in: text).reversed() {
+            let label = (link.alias ?? link.target).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+            let replacement = link.isEmbed ? label : WikiLinkURL.make(target: link.target, heading: link.heading).map { "[\(label)](\($0.absoluteString))" } ?? label
+            result = result.replacingCharacters(in: link.range, with: replacement) as NSString
+        }
+        return result as String
+    }
+
+    private static func columns(_ indent: String) -> Int { indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } }
+
+    private static func match(_ pattern: NSRegularExpression, _ line: String) -> [String]? {
+        let ns = line as NSString
+        guard let m = pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return (1..<m.numberOfRanges).map { ns.substring(with: m.range(at: $0)) }
+    }
+}

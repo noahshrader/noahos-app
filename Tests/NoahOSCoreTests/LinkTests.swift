@@ -1,0 +1,156 @@
+import Testing
+import Foundation
+@testable import NoahOSCore
+
+@Suite struct WikiLinkTests {
+    @Test func partsAreSplit() {
+        let links = WikiLinkFinder.find(in: "a [[Note]] b [[Folder/Other#Head|shown]] c ![[Embedded]] d [[#Local]]")
+        #expect(links.map(\.target) == ["Note", "Folder/Other", "Embedded", ""])
+        #expect(links[1].heading == "Head" && links[1].alias == "shown")
+        #expect(links[2].isEmbed && !links[0].isEmbed)
+        #expect(links[3].target.isEmpty && links[3].heading == "Local")
+    }
+
+    @Test func targetRangeCoversOnlyTheTarget() {
+        let text = "x [[Folder/Other#Head|shown]] y"
+        let link = WikiLinkFinder.find(in: text).first!
+        #expect((text as NSString).substring(with: link.targetRange) == "Folder/Other")
+    }
+
+    @Test func codeIsNotLinksButFrontmatterPropertiesAre() {
+        let text = "---\nrelated: \"[[InFront]]\"\n---\n```\n[[InCode]]\n```\n`[[Span]]` [[Real]]"
+        #expect(WikiLinkFinder.find(in: text).map(\.target) == ["InFront", "Real"])
+    }
+
+    @Test func anEscapedBarInATableIsNotPartOfTheTarget() {
+        let text = "| [[Foo\\|Alias]] |"
+        let link = WikiLinkFinder.find(in: text).first!
+        #expect(link.target == "Foo" && link.alias == "Alias")
+        #expect((text as NSString).substring(with: link.targetRange) == "Foo")
+    }
+
+    @Test func linkAtCaret() {
+        let text = "ab [[Note]] cd"
+        #expect(WikiLinkFinder.link(at: 6, in: text)?.target == "Note")
+        #expect(WikiLinkFinder.link(at: 1, in: text) == nil)
+    }
+
+    @Test func headingJump() {
+        let text = "intro\n## Plan: Q1\ntext\n```\n## Plan: Q2\n```\n### Résumé\n"
+        #expect(WikiLinkFinder.headingRange("plan: q1", in: text) == NSRange(location: 6, length: 11))
+        #expect(WikiLinkFinder.headingRange("Plan: Q2", in: text) == nil)          // inside code
+        #expect(WikiLinkFinder.headingRange("resume", in: text) != nil)           // diacritics ignored
+    }
+}
+
+@Suite struct LinkIndexTests {
+    func index(_ files: [String: String]) -> VaultIndex {
+        let v = ScratchVault()
+        for (p, t) in files { v.write(p, t) }
+        return VaultIndexer.build(root: v.root)
+    }
+
+    @Test func resolutionRules() {
+        let i = index(["Alpha.md": "", "Sub/Beta.md": "", "A/Same.md": "", "B/Deep/Same.md": "", "A/Other.md": "", "C/Other.md": "", "Plan v1.2.md": ""])
+        #expect(i.resolveNote("alpha", from: "") == .found("Alpha.md"))
+        #expect(i.resolveNote("Alpha.md", from: "Sub") == .found("Alpha.md"))
+        #expect(i.resolveNote("Sub/Beta", from: "") == .found("Sub/Beta.md"))
+        #expect(i.resolveNote("Beta", from: "") == .found("Sub/Beta.md"))
+        #expect(i.resolveNote("Plan v1.2", from: "") == .found("Plan v1.2.md"))
+        #expect(i.resolveNote("Same", from: "B/Deep") == .found("B/Deep/Same.md"))     // beside the linking note
+        #expect(i.resolveNote("Same", from: "") == .found("A/Same.md"))                // else nearest the root
+        #expect(i.resolveNote("Other", from: "") == .ambiguous(["A/Other.md", "C/Other.md"]))   // a tie is never guessed
+        #expect(i.resolveNote("Nope", from: "") == .missing)
+        #expect(i.resolveNote("", from: "") == .missing)
+    }
+
+    @Test func backlinks() {
+        let i = index(["A.md": "see [[B]] and [[B#h]] and [[b|again]]", "B.md": "self [[B]] and [[C]]", "C.md": "```\n[[B]]\n```", "pic.png": ""])
+        #expect(i.backlinks["B.md"] == ["A.md"])        // once, however many links; a note's link to itself does not count
+        #expect(i.backlinks["C.md"] == ["B.md"])        // a link inside code is not a link
+        #expect(i.backlinks["A.md"] == nil)
+    }
+
+    @Test func unicodeNames() {
+        let i = index(["Café Notes.md": "", "Link.md": "[[Cafe\u{301} Notes]]"])     // typed decomposed, stored composed
+        #expect(i.backlinks["Café Notes.md"] == ["Link.md"])
+    }
+
+    @Test func unchangedNotesKeepTheirLinksAndText() {
+        let v = ScratchVault()
+        v.write("A.md", "[[B]]"); v.write("B.md", "text")
+        let first = VaultIndexer.build(root: v.root)
+        let second = VaultIndexer.build(root: v.root, previous: first)
+        #expect(second.links["A.md"] == ["B"] && second.texts["B.md"] == "text" && second.backlinks == first.backlinks)
+    }
+}
+
+@Suite struct SearchTests {
+    func index() -> VaultIndex {
+        let v = ScratchVault()
+        v.write("Roadmap.md", "Quarterly plan\nShip the Café redesign")
+        v.write("Notes/Cafe menu.md", "espresso")
+        v.write("Meeting.md", "talked about the roadmap and the redesign")
+        v.write("Other.md", "unrelated")
+        return VaultIndexer.build(root: v.root)
+    }
+
+    @Test func titleMatchesComeFirstAndEveryWordMustMatch() {
+        let i = index()
+        #expect(NoteSearch.search("roadmap", in: i).map(\.id) == ["Roadmap.md", "Meeting.md"])
+        #expect(Set(NoteSearch.search("roadmap redesign", in: i).map(\.id)) == ["Roadmap.md", "Meeting.md"])
+        #expect(NoteSearch.search("roadmap espresso", in: i).isEmpty)
+        #expect(NoteSearch.search("   ", in: i).isEmpty)
+    }
+
+    @Test func caseAccentsAndSnippets() {
+        let i = index()
+        #expect(Set(NoteSearch.search("CAFE", in: i).map(\.id)) == ["Notes/Cafe menu.md", "Roadmap.md"])    // Café matches cafe
+        let hit = NoteSearch.search("redesign", in: i).first { $0.id == "Roadmap.md" }!
+        #expect(hit.snippet == "Ship the Café redesign" && !hit.inTitle)
+    }
+
+    @Test func snippetsAreTrimmedAroundTheMatch() {
+        let text = String(repeating: "word ", count: 60) + "needle " + String(repeating: "tail ", count: 60)
+        let s = NoteSearch.snippet(in: text, at: text.range(of: "needle")!.lowerBound)
+        #expect(s.hasPrefix("…") && s.hasSuffix("…") && s.contains("needle") && s.count < 200)
+    }
+}
+
+/// Against the duplicate vault; skipped when it is not there.
+@Suite(.enabled(if: VaultIntegration.present)) struct LinkAndSearchIntegration {
+    @Test func realVaultLinksAndSearchAreFast() {
+        let t0 = Date()
+        let index = VaultIndexer.build(root: VaultIntegration.vault)
+        let indexSeconds = Date().timeIntervalSince(t0)
+
+        let resolved = index.links.values.joined().filter { target in
+            if case .found = index.resolveNote(target, from: "") { return true } else { return false }
+        }.count
+        let total = index.links.values.joined().count
+        let withBacklinks = index.backlinks.count
+
+        var worst = 0.0
+        for query in ["design", "roadmap review", "granola", "zzzz-not-there", "the"] {
+            let s = Date()
+            let hits = NoteSearch.search(query, in: index)
+            let elapsed = Date().timeIntervalSince(s)
+            worst = max(worst, elapsed)
+            print("SEARCH \(query): \(hits.count) hits in \(Int(elapsed * 1000)) ms")
+        }
+        print("INDEX \(index.notes.count) notes in \(String(format: "%.2f", indexSeconds)) s; links \(total) (\(resolved) resolve to a note); \(withBacklinks) notes have backlinks")
+        #expect(index.notes.count > 1000 && total > 0)
+        #expect(worst < 1.0, "search must stay interactive")
+    }
+}
+
+@Suite struct LinkURLTests {
+    @Test func targetsSurviveTheRoundTrip() {
+        for (t, h) in [("Plain", nil), ("Café & Co/Plan v1.2", "Q1 #goals?"), ("日本語", "見出し"), ("a b", nil)] as [(String, String?)] {
+            let url = WikiLinkURL.make(target: t, heading: h)!
+            let parsed = WikiLinkURL.parse(url)!
+            #expect(parsed.target == t && parsed.heading == h)
+        }
+        #expect(WikiLinkURL.parse(URL(string: "https://example.com")!) == nil)
+    }
+}

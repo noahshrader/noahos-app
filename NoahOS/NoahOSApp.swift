@@ -1,0 +1,114 @@
+import SwiftUI
+
+@main struct NoahOSApp: App {
+    @State private var store: VaultStore
+    @State private var tasks = NoahOSApp.makeTasks()
+    @State private var granola: GranolaModel
+    @State private var dailies: DailiesModel
+    @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
+    @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
+
+    /// `-devTasks` (Debug builds) runs the Tasks scenario; otherwise the model every build uses.
+    private static func makeTasks() -> TasksModel {
+        #if DEBUG
+        if CommandLine.arguments.contains("-devTasks") { return TasksModel.makeScenarioModel() }
+        #endif
+        return TasksModel.makeDefault()
+    }
+
+    init() {
+        let store = VaultStore()
+        _store = State(initialValue: store)
+        _granola = State(initialValue: GranolaModel.makeDefault(store: store))
+        _dailies = State(initialValue: DailiesModel(store: store))
+    }
+
+    /// The note of the focused window: the main window's open note, or a note window's. The Note and Format menus act on it.
+    @FocusedValue(\.noteEditor) private var focusedEditor
+    private var canEdit: Bool { focusedEditor?.status == .ready }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environment(store)
+                .environment(tasks)
+                .environment(granola)
+                .task { granola.vaultOpened(); dailies.rollSoon() }
+                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon() }
+        }
+        .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
+        .defaultSize(width: 1180, height: 740)
+
+        // A note in a window of its own (double-click it in the list), named by the token `VaultStore.windowToken(for:)` made for it.
+        WindowGroup("Note", id: NoteWindow.id, for: UUID.self) { $token in
+            if let token {
+                NoteWindow(token: token)
+                    .environment(store)
+            }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 760, height: 680)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Note") { store.newNote() }
+                    .keyboardShortcut("n")
+                    .disabled(store.vaultURL == nil)
+                Button("New Folder…") { store.beginNewFolder(in: store.currentFolder) }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(store.vaultURL == nil)
+                Button("Open Daily Note") { store.openDailyNote() }
+                    .keyboardShortcut("d")
+                    .disabled(store.vaultURL == nil)
+                Divider()
+                Button("Open Vault Folder…") { store.isPickingFolder = true }
+                    .keyboardShortcut("o")
+                Button("Reload Vault") { store.reload() }
+                    .keyboardShortcut("r")
+                    .disabled(store.vaultURL == nil)
+            }
+            CommandGroup(replacing: .sidebar) {
+                Button(sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { sidebarVisible.toggle() }
+                    .keyboardShortcut("s", modifiers: [.command, .control])
+                    .disabled(store.vaultURL == nil)
+                Button(rightSidebarVisible ? "Hide Right Sidebar" : "Show Right Sidebar") { rightSidebarVisible.toggle() }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
+                    .disabled(store.vaultURL == nil)
+            }
+            CommandGroup(replacing: .saveItem) {
+                Button("Save") { Task { await focusedEditor?.save() } }
+                    .keyboardShortcut("s")
+                    .disabled(!canEdit)
+            }
+            CommandMenu("Note") {
+                Button(focusedEditor.map { store.isPinned($0.noteID) } == true ? "Unpin Note" : "Pin Note") { if let id = focusedEditor?.noteID { store.togglePin(id) } }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(focusedEditor == nil)
+                Button("Rename…") { if let id = focusedEditor?.noteID { store.beginRename(id) } }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
+                    .disabled(focusedEditor == nil)
+                Button("Clean Up Formatting") { if let id = focusedEditor?.noteID { store.cleanUpFormatting(id) } }
+                    .disabled(focusedEditor == nil)
+                Button("Move to Trash") { if let id = focusedEditor?.noteID { store.trash(id) } }
+                    .disabled(focusedEditor == nil)
+                Divider()
+                Button("Open Link") { focusedEditor?.followLinkAtCaret() }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!canEdit)
+                Button("Search Notes") { store.presentSearch() }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(store.vaultURL == nil)
+            }
+            CommandMenu("Format") {
+                FormatMenu(editor: focusedEditor, shortcuts: true)
+                    .disabled(!canEdit)
+            }
+        }
+
+        Settings {
+            SettingsView()
+                .environment(store)
+                .environment(granola)
+                .environment(dailies)
+        }
+    }
+}

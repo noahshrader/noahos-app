@@ -1,0 +1,237 @@
+import Foundation
+
+// Everything in Core is plain Foundation, never writes to the vault, and is `nonisolated` so it can run
+// off the main actor (the app target defaults to MainActor isolation).
+
+nonisolated struct NoteRecord: Identifiable, Hashable, Sendable {
+    let id: String          // path relative to the vault root, exactly as on disk
+    let title: String       // file name without ".md"
+    let folder: String      // relative directory, "" for the vault root
+    let modified: Date
+    let created: Date
+    let byteCount: Int
+    let tags: [String]
+    let contentSkipped: Bool // iCloud placeholder: not read while indexing so nothing gets downloaded in bulk
+}
+
+nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
+    let id: String          // relative path
+    let name: String
+    var children: [FolderNode]?   // nil for a leaf, which is what OutlineGroup wants
+    var count: Int                // notes in this folder and below
+    var ownCount = 0              // notes in this folder itself: what its list shows
+}
+
+nonisolated extension FolderNode {
+    /// This folder and everything below it, at `path`.
+    func relocated(to path: String) -> FolderNode {
+        FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: FolderPath.join(path, $0.name)) }, count: count, ownCount: ownCount)
+    }
+}
+
+nonisolated extension Array where Element == FolderNode {
+    /// The path of every folder here and below them.
+    var paths: [String] { flatMap { [$0.id] + ($0.children ?? []).paths } }
+
+    /// The folders directly in `path` (`""` for the top level), in the order they are in here.
+    func folders(in path: String) -> [FolderNode] {
+        if path.isEmpty { return self }
+        guard let ancestor = first(where: { FolderPath.isWithin(path, folder: $0.id) }) else { return [] }
+        return ancestor.id == path ? ancestor.children ?? [] : (ancestor.children ?? []).folders(in: path)
+    }
+
+    /// The tree as it will be once `folder` has moved into `parent` (`""` is the top level): used to show a move at once,
+    /// before the disk and the index have caught up. Note counts follow, and the folder keeps the identity it will have.
+    func moving(_ folder: String, into parent: String) -> [FolderNode] {
+        func find(_ nodes: [FolderNode]) -> FolderNode? {
+            for node in nodes { if node.id == folder { return node }; if let found = node.children.flatMap(find) { return found } }
+            return nil
+        }
+        guard let node = find(self) else { return self }
+        guard FolderPath.canMove(folder, into: parent) else { return self }   // not a move, or into itself
+        let newPath = FolderPath.join(parent, node.name)
+        let moved = node.relocated(to: newPath)
+        func rebuild(_ nodes: [FolderNode], level: String) -> [FolderNode] {
+            var result: [FolderNode] = nodes.compactMap { original in
+                guard original.id != folder else { return nil }
+                var n = original
+                if FolderPath.isWithin(folder, folder: n.id) { n.count -= moved.count }   // an ancestor loses the notes (`folder` itself was dropped above)
+                if FolderPath.isWithin(parent, folder: n.id) { n.count += moved.count }                  // the new parent and its ancestors gain them
+                let kids = rebuild(n.children ?? [], level: n.id)
+                n.children = kids.isEmpty ? nil : kids
+                return n.count > 0 ? n : nil
+            }
+            if level == parent { result.append(moved) }
+            return result
+        }
+        return rebuild(self, level: "")
+    }
+}
+
+nonisolated struct TagCount: Identifiable, Hashable, Sendable {
+    var id: String { name }
+    let name: String
+    let count: Int
+}
+
+nonisolated struct VaultIndex: Sendable {
+    var notes: [NoteRecord] = []
+    var notesByID: [String: NoteRecord] = [:]
+    var folders: [FolderNode] = []
+    var tags: [TagCount] = []
+    /// normalized relative path -> actual relative path, for every non-Markdown file
+    var attachmentPaths: [String: String] = [:]
+    /// normalized file name -> actual relative paths
+    var attachmentsByName: [String: [String]] = [:]
+    /// lowercased extensions of every non-Markdown file in the vault (used to tell `![[photo.png]]` from `![[Plan v1.2]]`)
+    var attachmentExtensions: Set<String> = []
+    /// note id -> targets of the wiki links in it, as written (notes and attachments alike; resolution tells them apart)
+    var links: [String: [String]] = [:]
+    /// note id -> its first few picture embeds, as written (`thumbnailAttachment(for:)` picks the one that exists)
+    var imageRefs: [String: [EmbedRef]] = [:]
+    /// note id -> the note's source text (for snippets) and the same text folded for matching (see `NoteSearch.fold`).
+    /// Notes that are iCloud placeholders have neither.
+    var texts: [String: String] = [:]
+    var foldedTexts: [String: [UInt8]] = [:]
+    /// Titles in the same folded form, so a query does not fold every title again.
+    var foldedTitles: [String: [UInt8]] = [:]
+    /// note id -> ids of the notes that link to it
+    var backlinks: [String: [String]] = [:]
+    /// normalized path without ".md" -> id, and normalized file name without ".md" -> ids (for link resolution)
+    var noteIDsByPathKey: [String: String] = [:]
+    var noteIDsByName: [String: [String]] = [:]
+    var skippedContentCount = 0
+    var indexSeconds: Double = 0
+
+    static let empty = VaultIndex()
+}
+
+/// The one ordering used for folder names, tags and titles: Finder-style natural order ("Note 2" before "Note 10").
+nonisolated func naturalOrder(_ a: String, _ b: String) -> Bool { a.localizedStandardCompare(b) == .orderedAscending }
+
+nonisolated enum PathKey {
+    /// Case-insensitive, Unicode-normalized key. File names on disk can be decomposed (NFD) while links are typed composed (NFC).
+    static func normalize(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+}
+
+nonisolated enum VaultIndexer {
+    /// Whether a change at this path (its components below the vault root) concerns the index: nothing inside a dot-folder
+    /// (`.obsidian`, `.git`, `.trash`, `.noahos`), no dot-file (`.DS_Store`), except an iCloud stub, which stands for the file it replaces.
+    /// The scan below applies the same rule name by name.
+    static func isListed(_ components: [String]) -> Bool {
+        guard let last = components.last else { return true }
+        if components.dropLast().contains(where: { $0.hasPrefix(".") }) { return false }
+        return !last.hasPrefix(".") || ICloudFile.realName(ofStub: last) != nil
+    }
+
+    /// The scan on a background thread: cancelling the calling task cancels the walk, and the partial result is then discarded
+    /// by the caller (check `Task.isCancelled` after awaiting).
+    static func scan(root: URL, previous: VaultIndex? = nil) async -> VaultIndex {
+        let walk = Task.detached(priority: .userInitiated) { build(root: root, previous: previous, isCancelled: { Task.isCancelled }) }
+        return await withTaskCancellationHandler { await walk.value } onCancel: { walk.cancel() }
+    }
+
+    /// Read-only scan. Skips dot-directories and dot-files. `previous` lets unchanged notes (same size and modified date)
+    /// reuse their tags instead of being read again. If `isCancelled` turns true the partial result must be discarded.
+    static func build(root: URL, previous: VaultIndex? = nil, isCancelled: () -> Bool = { false }) -> VaultIndex {
+        let start = Date()
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
+        var index = VaultIndex()
+        var folderCounts: [String: Int] = [:], ownCounts: [String: Int] = [:]
+        var tagCounts: [String: Int] = [:]
+
+        // `enumerator(atPath:)` yields paths relative to the root exactly as stored on disk, so no prefix arithmetic on URLs
+        // (which breaks when the root is reached through a symlink such as /var -> /private/var).
+        guard let walker = FileManager.default.enumerator(atPath: root.path) else { return index }
+        while let found = walker.nextObject() as? String {
+            if isCancelled() { return index }
+            var rel = found
+            var name = (rel as NSString).lastPathComponent
+            // A file that is not on this device may be listed as a hidden stub, ".Note.md.icloud": it is still the file "Note.md".
+            var isStub = false
+            if name.hasPrefix("."), let real = ICloudFile.realName(ofStub: name), !real.hasPrefix(".") {
+                rel = ((rel as NSString).deletingLastPathComponent as NSString).appendingPathComponent(real)
+                name = real
+                isStub = true
+                if FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { continue }   // downloaded since: listed under its own name
+            } else if name.hasPrefix(".") { walker.skipDescendants(); continue }   // .obsidian, .git, .trash, .DS_Store
+            let url = root.appendingPathComponent(rel)
+            guard let values = try? (isStub ? root.appendingPathComponent(found) : url).resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            let parts = rel.split(separator: "/").map(String.init)
+            if url.pathExtension.lowercased() == "md" {
+                let skipped = isStub || ICloudFile.isDataless(url)
+                let modified = values.contentModificationDate ?? .distantPast
+                let byteCount = isStub ? 0 : (values.fileSize ?? 0)   // a stub's own size says nothing about the note
+                var tags: [String] = []
+                if let old = previous?.notesByID[rel], !old.contentSkipped, old.modified == modified, old.byteCount == byteCount,
+                   previous?.texts[rel] != nil {          // a note whose first read failed is read again
+                    tags = old.tags
+                    index.links[rel] = previous?.links[rel]
+                    index.imageRefs[rel] = previous?.imageRefs[rel]
+                    index.texts[rel] = previous?.texts[rel]
+                    index.foldedTexts[rel] = previous?.foldedTexts[rel]
+                } else if !skipped, let data = try? Data(contentsOf: url) {
+                    let text = String(decoding: data, as: UTF8.self)
+                    tags = TagParser.tags(in: text)
+                    let wikiLinks = WikiLinkFinder.find(in: text)
+                    index.links[rel] = wikiLinks.map(\.target)
+                    index.imageRefs[rel] = EmbedFinder.images(in: text, wikiLinks: wikiLinks)
+                    index.texts[rel] = text
+                    index.foldedTexts[rel] = Array(NoteSearch.fold(text).utf8)
+                }
+                if skipped { index.skippedContentCount += 1 }
+                let record = NoteRecord(
+                    id: rel, title: String(name.dropLast(3)), folder: parts.dropLast().joined(separator: "/"),
+                    modified: modified, created: values.creationDate ?? modified,
+                    byteCount: byteCount, tags: tags, contentSkipped: skipped)
+                index.notes.append(record)
+                index.notesByID[rel] = record
+                index.foldedTitles[rel] = Array(NoteSearch.fold(record.title).utf8)
+                let pathKey = PathKey.normalize(String(rel.dropLast(3)))
+                index.noteIDsByPathKey[pathKey] = rel
+                index.noteIDsByName[PathKey.normalize(record.title), default: []].append(rel)
+                var path = ""
+                for dir in parts.dropLast() { path = path.isEmpty ? dir : path + "/" + dir; folderCounts[path, default: 0] += 1 }
+                if !record.folder.isEmpty { ownCounts[record.folder, default: 0] += 1 }
+                for t in tags { tagCounts[t, default: 0] += 1 }
+            } else {
+                index.attachmentPaths[PathKey.normalize(rel)] = rel
+                index.attachmentsByName[PathKey.normalize(name), default: []].append(rel)
+                index.attachmentExtensions.insert(url.pathExtension.lowercased())
+            }
+        }
+        index.backlinks = backlinks(in: index)
+        index.folders = folderTree(counts: folderCounts, ownCounts: ownCounts)
+        index.tags = tagCounts.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
+        index.indexSeconds = Date().timeIntervalSince(start)
+        return index
+    }
+
+    /// Who links to whom, from the links each note holds. A note's own links to itself do not count.
+    static func backlinks(in index: VaultIndex) -> [String: [String]] {
+        var result: [String: Set<String>] = [:]
+        for (source, targets) in index.links {
+            let folder = index.notesByID[source]?.folder ?? ""
+            for target in Set(targets) {
+                if case .found(let id) = index.resolveNote(target, from: folder), id != source { result[id, default: []].insert(source) }
+            }
+        }
+        return result.mapValues { $0.sorted { naturalOrder($0, $1) } }
+    }
+
+    /// Folder tree from per-folder recursive note counts (`ownCounts` are the notes in the folder itself). Folders with no notes
+    /// below them do not appear.
+    static func folderTree(counts: [String: Int], ownCounts: [String: Int] = [:]) -> [FolderNode] {
+        var childrenOf: [String: [String]] = [:]
+        for path in counts.keys {
+            let parent = path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : ""
+            childrenOf[parent, default: []].append(path)
+        }
+        func node(_ path: String) -> FolderNode {
+            let kids = (childrenOf[path] ?? []).map(node).sorted { naturalOrder($0.name, $1.name) }
+            return FolderNode(id: path, name: path.split(separator: "/").last.map(String.init) ?? path,
+                              children: kids.isEmpty ? nil : kids, count: counts[path] ?? 0, ownCount: ownCounts[path] ?? 0)
+        }
+        return (childrenOf[""] ?? []).map(node).sorted { naturalOrder($0.name, $1.name) }
+    }
+}

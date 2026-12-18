@@ -1,0 +1,162 @@
+import SwiftUI
+import UIKit
+
+/// The sidebar's folders and tags, as the system's own collapsible list (the one Apple Notes' sidebar is): the sections' headings
+/// and folders with folders in them have a chevron that rolls their rows open and closed, and a tap anywhere else on a row opens it.
+struct SidebarList: UIViewControllerRepresentable {
+    let folders: [FolderNode]
+    let tags: [TagCount]
+    let open: (SidebarItem) -> Void
+    let refresh: () -> Void
+    /// The room at the bottom that the screen's own bar takes: the list runs under it, and its end stops clear of it.
+    let bottomInset: CGFloat
+    /// The lines that were open when the person last left them, if they have chosen any; otherwise the list opens as it starts.
+    let expanded: Set<String>?
+    /// Called with the lines that are open, whenever the person opens or closes one.
+    let expansionChanged: (Set<String>) -> Void
+
+    func makeUIViewController(context: Context) -> SidebarController {
+        let controller = SidebarController()
+        if let expanded { controller.expanded = expanded }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SidebarController, context: Context) {
+        controller.onOpen = open
+        controller.onRefresh = refresh
+        controller.bottomInset = bottomInset
+        controller.onExpansionChange = expansionChanged
+        controller.show(folders: folders, tags: tags)
+    }
+}
+
+/// One line of the list: a heading, a folder or a tag.
+private nonisolated struct Entry: Hashable, Sendable {
+    enum Kind { case heading, folder, tag }
+    let kind: Kind
+    /// The folder's path or the tag's name; the heading's title.
+    let value: String
+    let title: String
+    let count: Int
+    let hasChildren: Bool
+
+    /// What stays the same when the numbers change, so that a folder is as open as it was.
+    var id: String { "\(kind):\(value)" }
+
+    static func heading(_ title: String) -> Entry { Entry(kind: .heading, value: title, title: title, count: 0, hasChildren: true) }
+}
+
+final class SidebarController: UICollectionViewController {
+    private nonisolated enum Section: Hashable, Sendable { case folders, tags }
+
+    var onOpen: (SidebarItem) -> Void = { _ in }
+    var onRefresh: () -> Void = {}
+    var onExpansionChange: (Set<String>) -> Void = { _ in }
+    var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
+    private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
+    private var shown: (folders: [FolderNode], tags: [TagCount])?
+    /// The lines that are open: the folders' heading to begin with, as on the Mac; tags are folded.
+    var expanded: Set<String> = [Entry.heading("Folders").id]
+
+    init() {
+        var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+        configuration.headerMode = .firstItemInSection
+        super.init(collectionViewLayout: UICollectionViewCompositionalLayout.list(using: configuration))
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let extra = max(0, bottomInset - view.safeAreaInsets.bottom)   // what the system's own insets leave out
+        if collectionView.contentInset.bottom != extra {
+            collectionView.contentInset.bottom = extra
+            collectionView.verticalScrollIndicatorInsets.bottom = extra
+        }
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { cell, _, entry in
+            var content: UIListContentConfiguration
+            switch entry.kind {
+            case .heading:
+                content = .prominentInsetGroupedHeader()
+                content.text = entry.title
+                // flush with the title above, not indented like a row (the cell's margin and the text's own)
+                cell.directionalLayoutMargins.leading = 0
+                content.directionalLayoutMargins.leading = 0
+                cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
+            case .folder, .tag:
+                content = .cell()
+                content.text = entry.title
+                content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
+                var accessories: [UICellAccessory] = []
+                if entry.count > 0 { accessories.append(.label(text: entry.count.formatted())) }
+                accessories.append(entry.hasChildren ? .outlineDisclosure() : .disclosureIndicator())
+                cell.accessories = accessories
+            }
+            cell.contentConfiguration = content
+        }
+        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, entry in
+            view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)
+        }
+        dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.setExpanded($0, true) }
+        dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.setExpanded($0, false) }
+
+        collectionView.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
+            self?.onRefresh()
+            self?.collectionView.refreshControl?.endRefreshing()
+        })
+    }
+
+    func show(folders: [FolderNode], tags: [TagCount]) {
+        loadViewIfNeeded()
+        guard shown?.folders != folders || shown?.tags != tags else { return }      // the app's state changed, not the sidebar's
+        shown = (folders, tags)
+        var folderLines = NSDiffableDataSourceSectionSnapshot<Entry>()
+        if !folders.isEmpty {
+            let heading = Entry.heading("Folders")
+            folderLines.append([heading])
+            func add(_ nodes: [FolderNode], to parent: Entry) {
+                let entries = nodes.map { Entry(kind: .folder, value: $0.id, title: $0.name, count: $0.ownCount, hasChildren: $0.children?.isEmpty == false) }
+                folderLines.append(entries, to: parent)
+                for (node, entry) in zip(nodes, entries) where entry.hasChildren { add(node.children ?? [], to: entry) }
+            }
+            add(folders, to: heading)
+        }
+        var tagLines = NSDiffableDataSourceSectionSnapshot<Entry>()
+        if !tags.isEmpty {
+            let heading = Entry.heading("Tags")
+            tagLines.append([heading])
+            tagLines.append(tags.map { Entry(kind: .tag, value: $0.name, title: $0.name, count: $0.count, hasChildren: false) }, to: heading)
+        }
+        apply(folderLines, to: .folders)
+        apply(tagLines, to: .tags)
+    }
+
+    private func setExpanded(_ entry: Entry, _ isOpen: Bool) {
+        if isOpen { expanded.insert(entry.id) } else { expanded.remove(entry.id) }
+        onExpansionChange(expanded)
+    }
+
+    /// Opens the lines that were open, and shows the list: rolling, if it is on screen.
+    private func apply(_ lines: NSDiffableDataSourceSectionSnapshot<Entry>, to section: Section) {
+        var lines = lines
+        lines.expand(lines.items.filter { expanded.contains($0.id) })
+        dataSource.apply(lines, to: section, animatingDifferences: view.window != nil)
+    }
+
+    override func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+        dataSource.itemIdentifier(for: indexPath)?.kind != .heading
+    }
+
+    override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        collectionView.deselectItem(at: indexPath, animated: true)
+        guard let entry = dataSource.itemIdentifier(for: indexPath) else { return }
+        switch entry.kind {
+        case .heading: break
+        case .folder: onOpen(.folder(entry.value))
+        case .tag: onOpen(.tag(entry.value))
+        }
+    }
+}

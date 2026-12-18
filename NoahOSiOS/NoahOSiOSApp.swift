@@ -1,0 +1,17 @@
+import SwiftUI
+
+/// The iPhone and iPad app: the notes of the vault folder in iCloud Drive, and the Mac's right sidebar views (Tasks, Goals, the Feed)
+/// as tabs beside them.
+@main struct NoahOSiOSApp: App {
+    @State private var vault = PhoneVault()
+    @State private var tasks = TasksModel.makeDefault()
+
+    var body: some Scene {
+        WindowGroup {
+            PhoneTabs()
+                .environment(vault)
+                .environment(tasks)
+                .environment(\.typography, .phone)
+        }
+    }
+}

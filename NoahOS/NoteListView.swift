@@ -1,0 +1,269 @@
+import AppKit
+import SwiftUI
+
+/// The second column: the notes of the open folder, tag or search. Its header is `ListHeader`, in the window's top strip.
+struct NoteListView: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var store = store
+        List(selection: $store.noteSelection) {
+            ForEach(Array(store.noteGroups.enumerated()), id: \.element.id) { index, group in
+                if group.title.isEmpty {
+                    rows(group.notes)
+                } else {
+                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
+                }
+            }
+        }
+        .listSectionSeparator(.hidden)
+        .environment(\.defaultMinListRowHeight, SectionBadge.minRowHeight)   // a section's title row is as tall as its bubble (see `SectionBadge`)
+        .environment(\.defaultMinListHeaderHeight, SectionBadge.minRowHeight)
+        .scrollContentBackground(.hidden)
+        .background(PinnedTitleChrome())
+        .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
+        .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
+        .overlay {
+            if store.isIndexing && store.index.notes.isEmpty {
+                ProgressView("Reading Vault…")
+            } else if store.noteCount == 0 {
+                ContentUnavailableView("No Notes", systemImage: "note.text")
+            }
+        }
+        .navigationTitle(store.sidebarTitle)        // the window's title (Mission Control, the Window menu); `ListHeader` is what is seen
+    }
+
+    private func openInWindow(_ id: String) {
+        if let token = store.windowToken(for: id) { openWindow(id: NoteWindow.id, value: token) }
+    }
+
+    private func rows(_ notes: [NoteRecord]) -> some View {
+        ForEach(notes) { note in
+            NoteRow(note: note)
+            .listRowInsets(NoteRow.insets)
+            .tag(note.id)
+            .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
+            .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between notes stay
+            .simultaneousGesture(TapGesture(count: 2).onEnded { openInWindow(note.id) })   // the click's own selection still happens
+            .contextMenu {
+                Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
+                Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
+                Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
+                if let change = store.propertiesChange(for: note.id) {
+                    Button(change.title, systemImage: change == .add ? "list.bullet.rectangle" : "rectangle.badge.minus") {
+                        store.changeProperties(of: note.id)
+                    }
+                }
+                Button("Clean Up Formatting", systemImage: "paintbrush") { store.cleanUpFormatting(note.id) }
+                Divider()
+                Button("Move to Trash", systemImage: "trash", role: .destructive) { store.trash(note.id) }
+            }
+        }
+    }
+}
+
+/// One note in the list: its title and, under it, its date (and folder), and its first picture if it has one. Every row is
+/// as tall as the picture is, with or without one. The picture is held in from the selection's top, bottom and trailing
+/// edges by `inset`, and the text from its leading edge by `textInset`: the room the text has above and below it.
+private struct NoteRow: View {
+    /// The selection is drawn this far inside the row's own edges at the sides, so the insets are measured from it.
+    private static let selectionMargin: CGFloat = 6.5
+    private static let inset: CGFloat = 4
+    private static let textInset: CGFloat = 11.5
+    static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
+
+    @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
+    let note: NoteRecord
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(note.title).lineLimit(1).font(typography.font(.listTitle))
+                HStack(spacing: 6) {
+                    Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
+                    if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
+                }
+                .font(typography.font(.listDetail))
+                .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let root = store.vaultURL, let picture = store.index.thumbnailAttachment(for: note.id) {
+                NoteThumbnail(url: root.appendingPathComponent(picture))
+            }
+        }
+        .frame(height: NoteThumbnail.side)
+    }
+}
+
+/// What the list shows, as a menu: new note and folder here, and how the notes are sorted.
+struct ListHeader: View {
+    /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
+    /// the folder's name keeps to their right.
+    let sidebarVisible: Bool
+
+    @Environment(VaultStore.self) private var store
+    @State private var isHovered = false
+
+    /// From the header's edge to the folder's name: a little, or, with the sidebar hidden, past its button.
+    private var leadingInset: CGFloat { sidebarVisible ? 10 : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
+
+    var body: some View {
+        @Bindable var store = store
+        HStack {
+            Menu {
+                Button("New Note", systemImage: "square.and.pencil") { store.newNote() }
+                Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
+                Divider()
+                Menu("Sort By", systemImage: "arrow.up.arrow.down") {
+                    Picker("Sort By", selection: $store.sort.field) {
+                        ForEach(NoteSortField.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Picker("Order", selection: $store.sort.direction) {
+                        ForEach(NoteSortDirection.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: store.sidebarSymbol).fontWeight(.regular)   // the name is semibold, its icon is not
+                    Text(store.sidebarTitle).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                }
+                .font(WindowLayout.headerTitleFont)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(isHovered ? 0.08 : 0)))
+            }
+            .onHover { isHovered = $0 }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, leadingInset).padding(.trailing, 12)
+        .frame(height: WindowLayout.topStripHeight)
+    }
+}
+
+/// A section's title ("Today", "Previous 7 Days"): a small translucent bubble, which stays at the top as that section scrolls, in the
+/// size of the dates under the notes' names.
+///
+/// The list gives a title's row at least 28 points, with 4 points of its own above and below what it is given, and 20 points of space
+/// above it, which left the bubble far from the notes it names. The list's minimum heights are lowered, and the bubble is given
+/// negative padding by what the list adds, so that the row is exactly as tall as the bubble, whatever size it is (it spills over the
+/// content's own bounds, into the list's padding, and is not cut off: the row is as tall as it is).
+private struct SectionBadge: View {
+    let title: String
+    var isFirst = false
+    @Environment(\.typography) private var typography
+
+    /// What the list's minimum row and title heights are set to: under what a title's row comes to, so that they do not apply.
+    static let minRowHeight: CGFloat = 8
+    /// The room between a title's text and the bubble's edge at the sides.
+    private static let bubblePadding: CGFloat = 10
+    /// The list's own room above and below a title's content.
+    private static let listPadding: CGFloat = 4
+    /// The room between a title and the first note under it. The first title has it from the list's own room above its first row (the
+    /// title, pinned at the very top, is drawn that far above its row), so the others are given as much, to be as far from their notes.
+    private static let noteGap: CGFloat = 10
+
+    /// How far under the header the first title is put, over what the shorter row leaves: the first title is a little closer to the
+    /// header than the others are to the notes above them.
+    static let firstDrop: CGFloat = 3
+
+    var body: some View {
+        Text(title)
+            .font(typography.font(.listDetail).weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Self.bubblePadding).padding(.vertical, 4)
+            .background(.thinMaterial, in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
+            .padding(.vertical, -Self.listPadding)
+            .padding(.bottom, isFirst ? 0 : Self.noteGap)
+    }
+}
+
+/// Removes what AppKit draws at the top of the list: the edge effect where the notes go under the header, and the banner behind a
+/// section title while it is pinned. Both have a hard edge, which leaves a line under the title, and the header has its own fade.
+/// They are private AppKit views, found by name; if a later macOS renames them the line comes back, and nothing else changes.
+/// There is no public setting for this (`scrollEdgeEffectHidden` leaves the banner).
+private struct PinnedTitleChrome: NSViewRepresentable {
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) { view.hide() }
+
+    final class Anchor: NSView {
+        private var windowObserver: NSObjectProtocol?
+        private var scrollObserver: NSObjectProtocol?
+        private weak var scrollView: NSScrollView?
+        /// One watch for each view taken away, for AppKit showing it again.
+        private let watches = NSMapTable<NSView, NSKeyValueObservation>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+
+        /// The pinned title's row is made anew whenever the list lays out (as when another folder's notes replace these) and when
+        /// another section's title takes over as it scrolls, with its banner and separator showing, and nothing announces it. So the
+        /// chrome is taken away at every update of the window and every scroll of the list, and each view is watched, so that AppKit
+        /// showing it again (as the edge effect when scrolling begins) is undone as it happens, or its hard edge would be a line.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            windowObserver.map(NotificationCenter.default.removeObserver)
+            windowObserver = nil
+            guard let window else { return }
+            windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hide() }
+            }
+        }
+
+        deinit {
+            windowObserver.map(NotificationCenter.default.removeObserver)
+            scrollObserver.map(NotificationCenter.default.removeObserver)
+        }
+
+        func hide() {
+            if scrollView == nil, let found = coveredList { scrollView = found; observeScrolling(of: found) }   // the list is a sibling, and is not in the window at first
+            guard let scrollView else { return }
+            for view in PinnedTitleChrome.chrome(in: scrollView) {
+                view.isHidden = true
+                watch(view)
+            }
+            // AppKit reuses row views: the one that was the pinned title's, with its separator taken away, is a note's row when the
+            // title moves on, and its separator must show again, or the note has no line under it.
+            for view in watches.keyEnumerator().allObjects as? [NSView] ?? [] where !PinnedTitleChrome.isChrome(view) {
+                view.isHidden = false
+                watches.removeObject(forKey: view)
+            }
+        }
+
+        private func observeScrolling(of scrollView: NSScrollView) {
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hide() }
+            }
+        }
+
+        private func watch(_ view: NSView) {
+            guard watches.object(forKey: view) == nil else { return }
+            watches.setObject(view.observe(\.isHidden, options: .new) { view, change in
+                if change.newValue == false, PinnedTitleChrome.isChrome(view) { view.isHidden = true }
+            }, forKey: view)
+        }
+    }
+
+    /// Whether this view is one to take away: the banner and the edge effect, and the separator under a pinned title's row (not
+    /// that of a note's row, which is what the same row view is when the title is not pinned).
+    static func isChrome(_ view: NSView) -> Bool {
+        let name = String(describing: type(of: view))
+        if name.contains("Banner") || name.contains("Pocket") { return true }
+        return name.contains("RowSeparator") && view.superview is NSTableRowView && view.superview?.superview?.className.contains("Floating") == true
+    }
+
+    /// The views to take away, in this view.
+    static func chrome(in view: NSView) -> [NSView] {
+        view.subviews.flatMap { child in isChrome(child) ? [child] : chrome(in: child) }
+    }
+}

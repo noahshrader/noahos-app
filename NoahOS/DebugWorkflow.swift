@@ -1,0 +1,135 @@
+#if DEBUG
+import AppKit
+
+extension VaultStore {
+    /// Debug builds only. `-devWorkflow` (with `-devVault` on a disposable copy) drives search, pins, sort, new notes,
+    /// rename with link updates, link following, trash and the daily note through the real store, inside the sandbox.
+    func runWorkflowScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            let check = s.check, wait = s.wait
+            guard let root = vaultURL, await wait(20, { index.notes.count > 2000 }) else { check("vault indexed", false); s.finish() }
+            let fm = FileManager.default
+            func file(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
+            func exists(_ path: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(path).path) }
+            func make(_ path: String, _ text: String) {
+                let url = root.appendingPathComponent(path)
+                try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data(text.utf8).write(to: url)
+            }
+
+            // search
+            let listBefore = noteCount
+            searchText = "design"
+            check("search finds notes", await wait(5) { isSearching && searchResults.count > 100 })
+            check("searching leaves the list behind the overlay alone", noteCount == listBefore)
+            check("title matches come first", searchResults.first?.title.lowercased().contains("design") == true)
+            searchText = "tensions"          // a word that is in note bodies, not titles
+            check("body matches carry a snippet", await wait(5) { !snippets.isEmpty } && snippets.values.contains { $0.lowercased().contains("tensions") })
+            searchText = "zzzz-not-in-any-note"
+            check("no match shows nothing", await wait(5) { searchResults.isEmpty })
+            searchText = ""
+            check("clearing search clears the results and leaves the list", await wait(5) { !isSearching && searchResults.isEmpty && noteCount == listBefore })
+
+            // pins and per-folder sort, saved beside the notes
+            let pinned = "Meetings/Brit - Noah - impact analysis review.md"
+            sidebarSelection = .folder("Meetings")
+            togglePin(pinned)
+            check("a pin is listed first", await wait(5) { noteGroups.first?.title == "Pinned" && noteGroups.first?.notes.map(\.id) == [pinned] })
+            check("everything else is under a Notes section after it", noteGroups.map(\.title) == ["Pinned", "Notes"])
+            flushState()
+            check("the pin is saved in the vault", file(".noahos/state.json")?.contains(pinned) == true)
+            sort = .title
+            sidebarSelection = .folder("Projects")
+            check("another folder keeps its own sort", sort == .modified)
+            sidebarSelection = .folder("Meetings")
+            flushState()
+            check("a folder remembers its sort", sort == .title && (try? VaultStateFile.load(from: root))?.state.sort(forFolder: "Meetings") == .title)
+            togglePin(pinned)
+            check("unpinning removes the section", await wait(5) { noteGroups.first?.title != "Pinned" })
+            sort = .modified
+
+            // new note
+            sidebarSelection = .folder("Meetings")
+            newNote()
+            check("new note is created in the open folder", await wait(10) { noteSelection == "Meetings/Untitled.md" && editor?.status == .ready } && exists("Meetings/Untitled.md"))
+            newNote()
+            check("a second one never overwrites", await wait(10) { noteSelection == "Meetings/Untitled 2.md" } && exists("Meetings/Untitled.md"))
+
+            // rename keeps links working and pins following
+            make("WF/Target.md", "self [[Target]]\n## H\n")
+            make("WF/Linker.md", "see [[Target]] and [[Target#H|x]] and `[[Target]]`\n")
+            await refreshIndex()
+            check("backlinks are found", index.backlinks["WF/Target.md"] == ["WF/Linker.md"])
+            togglePin("WF/Target.md")
+            open(noteID: "WF/Target.md")
+            check("the note opens", await wait(10) { editor?.noteID == "WF/Target.md" && editor?.status == .ready })
+            beginRename("WF/Target.md")
+            check("rename asks for a name", prompt == .rename(id: "WF/Target.md") && promptText == "Target")
+            promptText = "Renamed"
+            if let p = prompt { submit(p) }
+            check("the file is renamed", await wait(10) { exists("WF/Renamed.md") && !exists("WF/Target.md") })
+            check("links in other notes follow", await wait(10) { file("WF/Linker.md") == "see [[Renamed]] and [[Renamed#H|x]] and `[[Target]]`\n" })
+            check("its own links follow", file("WF/Renamed.md") == "self [[Renamed]]\n## H\n")
+            check("the pin follows the note", await wait(10) { state.pins.contains("WF/Renamed.md") && !state.pins.contains("WF/Target.md") })
+            check("the open note follows", await wait(10) { noteSelection == "WF/Renamed.md" })
+            beginRename("WF/Renamed.md"); promptText = "a/b"
+            if let p = prompt { submit(p) }
+            check("a bad name is refused with a reason", await wait(5) { errorMessage?.contains("can’t contain") == true } && exists("WF/Renamed.md"))
+            errorMessage = nil
+
+            // following links
+            follow(target: "Renamed", heading: nil, fromFolder: "WF", noteID: "WF/Linker.md")
+            check("a link opens its note", await wait(10) { noteSelection == "WF/Renamed.md" })
+            // links in the text are real system links
+            open(noteID: "WF/Linker.md")
+            let shown = await wait(10) { editor?.noteID == "WF/Linker.md" && editor?.textView?.string.hasPrefix("see [[Renamed]]") == true }
+            if shown, let tv = editor?.textView, let storage = tv.textStorage {
+                let text = tv.string as NSString
+                let at = text.range(of: "[[Renamed]]").location + 2, inCode = text.range(of: "`[[Target]]`").location + 1
+                let url = storage.attribute(.link, at: at, effectiveRange: nil) as? URL
+                check("a wiki link carries a link attribute", url.flatMap(WikiLinkURL.parse)?.target == "Renamed")
+                check("a link inside code is plain text", storage.attribute(.link, at: inCode, effectiveRange: nil) == nil)
+                if let url { _ = tv.delegate?.textView?(tv, clickedOnLink: url, at: at) }
+                check("clicking the link opens the note", await wait(10) { noteSelection == "WF/Renamed.md" })
+                open(noteID: "WF/Linker.md")
+                _ = await wait(10) { editor?.noteID == "WF/Linker.md" && editor?.textView?.string.hasPrefix("see [[Renamed]]") == true }
+                editor?.textView?.setSelectedRange(NSRange(location: at + 2, length: 0))
+                editor?.followLinkAtCaret()
+                check("Open Link works from the caret", await wait(10) { noteSelection == "WF/Renamed.md" })
+            } else { check("the linking note is shown", false) }
+
+            make("WF/Headed.md", "intro\n## Plan\nbody\n")
+            await refreshIndex()
+            follow(target: "Headed", heading: "Plan", fromFolder: "WF", noteID: "WF/Linker.md")
+            check("a heading link scrolls to the heading", await wait(10) { editor?.noteID == "WF/Headed.md" && editor?.textView?.selectedRange().location == 6 })
+            follow(target: "Brand New", heading: nil, fromFolder: "WF", noteID: "WF/Linker.md")
+            check("a missing link offers to create the note", prompt == .createLinked(name: "Brand New", folder: "WF"))
+            if let p = prompt { submit(p) }
+            check("…and creates it", await wait(10) { noteSelection == "WF/Brand New.md" && exists("WF/Brand New.md") })
+
+            // trash
+            togglePin("WF/Brand New.md")
+            trash("WF/Brand New.md")
+            check("trash removes the note and its pin", await wait(10) { !exists("WF/Brand New.md") && !state.pins.contains("WF/Brand New.md") && noteSelection == nil })
+
+            // daily note
+            updateState { $0.dailyNote = DailyNoteSettings(folder: "Daily Test/{yyyy}", template: "Resources/Templates/Day Template.md") }
+            let daily = DailyNote.path(for: Date(), settings: state.dailyNote)
+            openDailyNote()
+            check("the daily note is made from the template", await wait(10) { noteSelection == daily } && file(daily) == file("Resources/Templates/Day Template.md"))
+            openDailyNote()
+            try? await Task.sleep(for: .milliseconds(500))
+            let dailyFiles = ((try? fm.contentsOfDirectory(atPath: (root.appendingPathComponent(daily)).deletingLastPathComponent().path)) ?? []).count
+            check("asking again opens it instead of making another", dailyFiles == 1 && noteSelection == daily)
+
+            // a damaged settings file is set aside, not silently overwritten
+            make(".noahos/state.json", "{ not json")
+            open(root)
+            check("a damaged state file is reported and kept", await wait(10) { notice?.contains("could not be read") == true } && ((try? fm.contentsOfDirectory(atPath: root.appendingPathComponent(".noahos").path)) ?? []).contains { $0.hasPrefix("state.unreadable") })
+
+            s.finish()
+        }
+    }
+}
+#endif

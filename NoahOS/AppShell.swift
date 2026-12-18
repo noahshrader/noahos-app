@@ -1,0 +1,202 @@
+import SwiftUI
+
+/// The window: the sidebar sitting straight on the window's own surface, and, against it, one rounded panel holding the note
+/// list and the open note. The surface runs on behind the panel's rounded corners, so the sidebar and the margin around the
+/// panel are the same surface, with no line between them.
+struct AppShell: View {
+    @Environment(VaultStore.self) private var store
+
+    static let sidebarWidths: ClosedRange<Double> = 200...360
+
+    @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
+    @AppStorage(WindowLayout.sidebarWidth) private var sidebarWidth = 230.0
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if sidebarVisible {
+                SidebarView()
+                    .padding(.top, WindowLayout.topStripHeight)
+                    .frame(width: sidebarWidth.clamped(to: Self.sidebarWidths))
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            NotePanel(sidebarVisible: sidebarVisible)
+                .overlay(alignment: .leading) {
+                    // The panel's edge is the sidebar's edge: dragging it resizes the sidebar.
+                    if sidebarVisible { ResizeHandle(width: $sidebarWidth, range: Self.sidebarWidths).offset(x: -ResizeHandle.thickness / 2) }
+                }
+        }
+        .animation(WindowLayout.animation, value: sidebarVisible)
+        .ignoresSafeArea(.container, edges: .top)   // the window has no toolbar: the top strip is laid out here, not by the system
+        .background(Surface.window.ignoresSafeArea())
+        .background(TrafficLights())
+        .overlay(alignment: .topLeading) { SidebarToggle(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
+        .overlay { if store.isSearchPresented { SearchOverlay() } }
+        .focusedSceneValue(\.noteEditor, store.editor)
+        .usesTypographySetting()
+    }
+}
+
+/// The window's remembered layout: the `@AppStorage` keys shared between views, and the measures and animation they share.
+enum WindowLayout {
+    static let sidebarVisible = "sidebarVisible"
+    static let sidebarWidth = "sidebarWidth"
+    static let noteListWidth = "noteListWidth"
+    static let rightSidebarVisible = "rightSidebarVisible"
+    static let rightSidebarWidth = "rightSidebarWidth"
+    static let rightSidebarTab = "rightSidebarTab"
+    static let feedTopic = "feedTopic"
+
+    /// The height of the window's top strip, where the traffic lights are and the headers sit. The window has no toolbar, so this is ours.
+    static let topStripHeight: CGFloat = 52
+    /// The name in a header of the top strip: the open folder's, "Tasks".
+    static let headerTitleFont = Font.system(size: 14, weight: .semibold)
+
+    /// How the window's layout changes when a sidebar is shown or hidden: quick, and without overshoot. Views animate their own
+    /// layout with it, by the sidebar's flag, because a flag kept in `@AppStorage` reaches them after the transaction that
+    /// changed it is over, so an animation wrapped around the change is lost.
+    static let animation = Animation.snappy(duration: 0.2, extraBounce: 0)
+
+    /// Where the traffic lights end, and the sidebar's button starts (see `TrafficLights`).
+    static let trafficLightsEnd: CGFloat = 94
+}
+
+/// The button that shows and hides the sidebar, in the window's top left beside the traffic lights. Drawn here and not as a
+/// toolbar item, which lights up under the pointer.
+private struct SidebarToggle: View {
+    @Binding var sidebarVisible: Bool
+
+    var body: some View {
+        HeaderIconButton(title: "Toggle Sidebar", systemImage: "sidebar.left", help: "Show or hide the sidebar") { sidebarVisible.toggle() }
+            .padding(.leading, WindowLayout.trafficLightsEnd)
+            .frame(height: WindowLayout.topStripHeight)
+    }
+}
+
+/// An invisible strip that resizes what sits beside it: dragging away from it makes that wider. By default it is what sits to
+/// its left (dragging right makes it wider); `resizesTrailing` is for what sits to its right.
+struct ResizeHandle: View {
+    static let thickness: CGFloat = 9
+
+    @Binding var width: Double
+    let range: ClosedRange<Double>
+    var resizesTrailing = false
+    @State private var dragStart: Double?
+
+    var body: some View {
+        Color.clear
+            .frame(width: Self.thickness)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    let start = dragStart ?? width.clamped(to: range)
+                    dragStart = start
+                    width = (start + (resizesTrailing ? -drag.translation.width : drag.translation.width)).clamped(to: range)
+                }
+                .onEnded { _ in dragStart = nil })
+    }
+}
+
+extension Double {
+    func clamped(to range: ClosedRange<Double>) -> Double { min(max(self, range.lowerBound), range.upperBound) }
+}
+
+/// The two surfaces of the window, in one place.
+enum Surface {
+    /// What the note list and the note are on.
+    static let panel = Color(nsColor: .textBackgroundColor)
+    /// The window itself, behind the sidebar and around the panel: the system's sidebar material, which blurs what is behind
+    /// the window, with the window colour over it so that only a little of what is behind shows through.
+    static var window: some View { WindowMaterial().overlay(Color(nsColor: .windowBackgroundColor).opacity(0.55)) }
+}
+
+/// The sidebar material, blending with whatever is behind the window (SwiftUI's own materials only blend within the window).
+private struct WindowMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// Puts the window's traffic lights where the headers are: centred in the top strip, 20 points in from the left, so that the
+/// sidebar's title lines up with them. A window without a toolbar draws them higher, and AppKit puts them back whenever the
+/// window is laid out again, so they are placed again after each of those.
+struct TrafficLights: NSViewRepresentable {
+    static let leftInset: CGFloat = 20
+
+    func makeNSView(context: Context) -> NSView { Anchor() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Anchor: NSView {
+        private var observers: [NSObjectProtocol] = []
+        private var spacing: CGFloat?       // between the buttons, as AppKit first laid them out
+        private var isPlacing = false       // moving a button posts a frame notification, which comes back here
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            guard let window else { return }
+            let names: [Notification.Name] = [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didExitFullScreenNotification,
+                                              NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
+            observers = names.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.place() }
+                }
+            }
+            // and whenever AppKit moves a button itself, which it does after layouts nothing above announces
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(type) else { continue }
+                button.postsFrameChangedNotifications = true
+                observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: button, queue: .main) { [weak self] _ in
+                    // after AppKit has finished moving them, which can be all three at once; this settles once they are where they belong
+                    DispatchQueue.main.async { self?.place() }
+                })
+            }
+            place()
+            DispatchQueue.main.async { [weak self] in self?.place() }   // after the first layout, which would undo it
+        }
+
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+        private func place() {
+            guard !isPlacing, let window, !window.styleMask.contains(.fullScreen),
+                  let close = window.standardWindowButton(.closeButton),
+                  let mini = window.standardWindowButton(.miniaturizeButton),
+                  let zoom = window.standardWindowButton(.zoomButton),
+                  let titlebar = close.superview else { return }
+            isPlacing = true
+            defer { isPlacing = false }
+            let spacing = self.spacing ?? mini.frame.minX - close.frame.minX
+            self.spacing = spacing
+            for (index, button) in [close, mini, zoom].enumerated() {
+                // the title bar view is at the top of the window, and its origin is at its bottom left
+                let y = titlebar.bounds.height - WindowLayout.topStripHeight / 2 - button.frame.height / 2
+                let origin = NSPoint(x: TrafficLights.leftInset + CGFloat(index) * spacing, y: y)
+                if button.frame.origin != origin { button.setFrameOrigin(origin) }   // only when it moved: no loop with the notification
+            }
+        }
+    }
+}
+
+/// The note the focused window is editing, for the menus: the main window's open note, or a note window's.
+extension FocusedValues {
+    @Entry var noteEditor: NoteEditor?
+}
+
+/// The type scale the person chose, for a window to lay itself out with.
+private struct TypographySetting: ViewModifier {
+    @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
+
+    func body(content: Content) -> some View {
+        content.environment(\.typography, Typography(base: CGFloat(baseSize)))
+    }
+}
+
+extension View {
+    func usesTypographySetting() -> some View { modifier(TypographySetting()) }
+}

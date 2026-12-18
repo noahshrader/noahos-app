@@ -1,0 +1,142 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SidebarView: View {
+    @Environment(VaultStore.self) private var store
+    @State private var tagsExpanded = false
+
+    var body: some View {
+        @Bindable var store = store
+        VStack(spacing: 0) {
+            // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
+            HStack(spacing: 6) {
+                Text("NoahOS").font(.title2.weight(.semibold))
+                Spacer()
+                HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
+                HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
+            }
+            .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
+            .padding(.top, 14).padding(.bottom, 10)
+            List(selection: Binding(get: { store.sidebarSelection }, set: { store.choose($0) })) {
+                Section {
+                    FolderRows(folders: store.folderTree, parent: "")
+                }
+
+                if !store.index.tags.isEmpty {
+                    Section {
+                        DisclosureGroup("Tags", isExpanded: $tagsExpanded) {
+                            ForEach(store.index.tags) { tag in
+                                Label(tag.name, systemImage: "number")
+                                    .badge(tag.count)
+                                    .tag(SidebarItem.tag(tag.name))
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)         // the window's own surface shows through
+            .background(SidebarDropGuard())
+        }
+    }
+}
+
+/// A folder being dragged: its path in the vault.
+private struct FolderDrag: Codable, Transferable {
+    let path: String
+    /// JSON, a system type, so the drop needs no type declared in the app's Info.plist; anything that does not decode as a
+    /// folder path is ignored.
+    static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
+}
+
+private extension VaultStore {
+    /// Dropped on a folder: moved into it.
+    func drop(_ drags: [FolderDrag], into parent: String) -> Bool {
+        guard let drag = drags.first else { return false }
+        return moveFolder(drag.path, into: parent)
+    }
+}
+
+/// One level of the folder tree. Folders can be dragged into a different order within their level, into another folder
+/// (drop on it), or out to another level (drop between its folders). The order is
+/// saved with the vault; moving into another folder moves it on disk, with links updated.
+private struct FolderRows: View {
+    @Environment(VaultStore.self) private var store
+    let folders: [FolderNode]
+    let parent: String
+
+    var body: some View {
+        ForEach(folders) { folder in FolderItem(folder: folder) }
+        .dropDestination(for: FolderDrag.self) { drags, offset in place(drags, at: offset) }
+    }
+
+    /// Dropped between this level's folders, at slot `offset`: reordered if it came from this level, else moved here.
+    private func place(_ drags: [FolderDrag], at offset: Int) {
+        guard let path = drags.first?.path else { return }
+        let names = folders.map(\.name)
+        if FolderPath.parent(of: path) == parent, let from = names.firstIndex(of: FolderPath.name(of: path)) {
+            store.moveFolders(in: parent, names: names, from: IndexSet(integer: from), to: offset)
+        } else {
+            store.moveFolder(path, into: parent, placement: (names: names, index: offset))
+        }
+    }
+}
+
+/// A folder row, and its subfolders when it has any. A folder being dragged over it gets the row's own background, drawn
+/// by the list at exactly the size of the selection highlight, tinted and outlined so it is plain the folder will go inside.
+private struct FolderItem: View {
+    let folder: FolderNode
+    @State private var isTargeted = false
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        if let children = folder.children {
+            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, isTargeted: $isTargeted) }
+                .dropHighlight(isTargeted)
+        } else {
+            FolderRow(folder: folder, isTargeted: $isTargeted)
+                .dropHighlight(isTargeted)
+        }
+    }
+}
+
+private extension View {
+    /// A folder row under a dragged folder: its own background, drawn by the list, in place of none.
+    func dropHighlight(_ isTargeted: Bool) -> some View { listRowBackground(isTargeted ? DropHighlight() : nil) }
+}
+
+private struct DropHighlight: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(Color.accentColor.opacity(0.25))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5))
+            .padding(.horizontal, 10)         // the sidebar's selection highlight is inset this far from the edges
+    }
+}
+
+private struct FolderRow: View {
+    @Environment(VaultStore.self) private var store
+    let folder: FolderNode
+    @Binding var isTargeted: Bool
+
+    var body: some View {
+        let isMoving = store.pendingFolderMove?.newPath == folder.id
+        Label(folder.name, systemImage: "folder")
+            .badge(folder.ownCount)   // what its list shows
+            .opacity(isMoving ? 0.5 : 1)
+            .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
+            .tag(SidebarItem.folder(folder.id))
+            .draggable(FolderDrag(path: folder.id))
+            .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
+            .contextMenu {
+                Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
+                Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
+                if let names = folder.children?.map(\.name) {   // only a folder that has folders in it has an order to change
+                    Menu("Sort Folders", systemImage: "arrow.up.arrow.down") {
+                        Button("Name (A to Z)") { store.sortFolders(in: folder.id, names: names, ascending: true) }
+                        Button("Name (Z to A)") { store.sortFolders(in: folder.id, names: names, ascending: false) }
+                    }
+                }
+            }
+    }
+}

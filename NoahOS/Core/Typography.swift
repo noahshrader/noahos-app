@@ -1,0 +1,137 @@
+import CoreGraphics
+
+/// The room above a note's title and under it, before the text: the same on every screen the title is shown on.
+nonisolated enum NoteTitleSpacing {
+    static let top: CGFloat = 26, bottom: CGFloat = 16
+}
+
+/// The app's type scale: one base size, and every other size, line height and spacing worked out from it. Changing the base
+/// (the reading size setting) rescales the notes, the note list and the markers drawn beside the text together, so the
+/// proportions never change.
+///
+/// The sizes are ratios of the base, after the steps Apple's own text styles take from body (macOS: headline 13, title 3 15,
+/// title 2 17, title 1 22, subheadline 11), widened a little so that six heading levels are all distinct. Line height follows
+/// the size: loose for reading text, tighter the larger the type, as in Apple's styles.
+nonisolated struct Typography: Equatable, Sendable {
+    /// A note's text is 15 points unless the person has chosen another size.
+    static let defaultBase: CGFloat = 15
+    static let baseRange: ClosedRange<CGFloat> = 11...24
+    /// The `UserDefaults` key the chosen base size is kept under.
+    static let storageKey = "baseFontSize"
+
+    /// What a piece of text is.
+    enum Role: Hashable, Sendable {
+        case body
+        case heading(Int)           // 1...6
+        case code                   // inline code and code blocks (monospaced)
+        case frontmatter            // frontmatter that cannot be shown as properties, as it is written (monospaced)
+        case property               // a name or a value in the properties block at the top of a note: small, as the note list's details are
+        case listTitle              // a note's name in the note list
+        case listDetail             // the date and folder under it
+        case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
+        case taskTitle              // a reminder's title in the Tasks view
+        case taskDetail             // the time and the repeat mark beside it, and a task's notes
+        case taskDate               // the date beside a day's heading in the Tasks view
+    }
+
+    let base: CGFloat
+
+    init(base: CGFloat = Typography.defaultBase) { self.base = min(max(base, Self.baseRange.lowerBound), Self.baseRange.upperBound) }
+
+    /// The size, to the nearest half point.
+    func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * 2).rounded() / 2 }
+
+    /// The height of a line of `role`, whole points so lines sit on the pixel grid.
+    func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }
+
+    /// The room above a heading, so that it belongs to what follows it.
+    func spaceBefore(heading level: Int) -> CGFloat { (base * [0.9, 0.75, 0.55, 0.4, 0.4, 0.4][Self.index(of: level)]).rounded() }
+
+    enum Weight: Sendable { case regular, semibold, bold }
+
+    func weight(_ role: Role) -> Weight {
+        switch role {
+        case .heading, .noteTitle: .bold
+        case .listTitle: .semibold
+        case .body, .code, .frontmatter, .property, .listDetail, .taskTitle, .taskDetail, .taskDate: .regular
+        }
+    }
+
+    // MARK: Block measures, which scale with the type
+
+    /// One column of a list's indentation.
+    var indentStep: CGFloat { (base * 0.47).rounded() }
+    /// The room a bullet or checkbox takes before the text: the checkbox's own width and the gap after it.
+    var listColumn: CGFloat { (base * 1.5).rounded() }
+    /// Where a bullet's dot starts, from the item's own indentation: it is centred in the room before the text.
+    var bulletInset: CGFloat { (listColumn - bulletDiameter) / 2 }
+    /// Where an ordered item's number starts: left of the dot, so the number leaves room before the text.
+    var numberInset: CGFloat { base * 0.3 }
+    /// The least room between an ordered item's number and its text, which is only that when the number is too wide to leave more.
+    var numberGap: CGFloat { base * 0.1 }
+    /// Where the text of an ordered item starts, from the item's own indentation, when its number is `numberWidth` wide: with the text
+    /// of bullets and tasks (after `listColumn`), unless a wide number (`10.`) needs more room.
+    func orderedTextOffset(numberWidth: CGFloat) -> CGFloat { max(listColumn, numberInset + numberWidth + numberGap) }
+    var quoteStep: CGFloat { (base * 0.93).rounded() }
+    /// The side of a checkbox, and the point size of its symbol, in the editor and in the Tasks view alike.
+    var checkboxSide: CGFloat { (base * 1.07).rounded() }
+    /// A code block's box: the room inside it above and below the code (taken by the hidden fences' lines), the room outside
+    /// it, and how round its corners are.
+    var codeBlockPadding: CGFloat { (base * 0.53).rounded() }
+    var codeBlockMargin: CGFloat { (base * 0.4).rounded() }
+    var codeBlockRadius: CGFloat { (base * 0.4).rounded() }
+    /// An inline code span's box: the room it has at each side of its text, and how round its corners are.
+    var inlineCodePadding: CGFloat { (base * 0.33).rounded() }
+    var inlineCodeRadius: CGFloat { (base * 0.27).rounded() }
+    /// The chevron that folds a heading: its hit area and its symbol.
+    var chevronSide: CGFloat { (base * 0.93).rounded() }
+    var chevronSymbol: CGFloat { (base * 0.8).rounded() }
+    var bulletDiameter: CGFloat { (base / 3).rounded() }
+    /// The Tasks view: the room above and below a reminder's line, and between one day and the next.
+    var taskRowPadding: CGFloat { (base * 0.17 * 2).rounded() / 2 }
+    var taskSectionSpacing: CGFloat { (base * 0.9).rounded() }
+    /// A file embedded in a note: the tallest a picture is shown, the height of a file's card, and the room under either.
+    var embedMaxHeight: CGFloat { (base * 30).rounded() }
+    var embedCardHeight: CGFloat { (base * 3).rounded() }
+    var embedGap: CGFloat { (base * 0.5).rounded() }
+    /// A table in a note: the room round the text in a cell, the narrowest a column is made, and the room under the table.
+    var tableCellPaddingX: CGFloat { (base * 0.6).rounded() }
+    var tableCellPaddingY: CGFloat { (base * 0.4).rounded() }
+    var tableMinColumn: CGFloat { (base * 5).rounded() }
+    var tableGap: CGFloat { (base * 0.5).rounded() }
+    /// The properties block: the room round its rows (sideways and above and below), between its rows, and between its two columns.
+    var propertiesPaddingX: CGFloat { (base * 0.8).rounded() }
+    var propertiesPaddingY: CGFloat { (base * 0.6).rounded() }
+    var propertiesRowGap: CGFloat { (base * 0.33).rounded() }
+    var propertiesColumnGap: CGFloat { (base * 1.2).rounded() }
+
+    // MARK: The scale
+
+    private static func ratio(_ role: Role) -> CGFloat {
+        switch role {
+        case .body: 1
+        // The note's title is the biggest; the levels step down evenly from it to the body's size at level 5.
+        case .heading(let level): [1.47, 1.33, 1.2, 1.09, 1, 0.93][index(of: level)]
+        case .code: 0.93
+        case .frontmatter, .property: 0.87
+        case .listTitle: 0.87
+        case .listDetail: 0.8
+        case .noteTitle: ratio(.heading(1))
+        case .taskTitle: 0.93
+        case .taskDetail: 0.8
+        case .taskDate: 0.87
+        }
+    }
+
+    private static func leading(_ role: Role) -> CGFloat {
+        switch role {
+        case .body, .code, .frontmatter, .property: 1.28
+        case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
+        case .listTitle, .listDetail: 1.25
+        case .noteTitle: leading(.heading(1))
+        case .taskTitle, .taskDetail, .taskDate: 1.3
+        }
+    }
+
+    private static func index(of level: Int) -> Int { min(max(level, 1), 6) - 1 }
+}

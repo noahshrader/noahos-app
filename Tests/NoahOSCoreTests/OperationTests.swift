@@ -1,0 +1,461 @@
+import Testing
+import Foundation
+@testable import NoahOSCore
+
+@Suite struct NameTests {
+    @Test func validNames() throws {
+        #expect(try VaultOperations.validName("  Plan 2026 ") == "Plan 2026")
+        #expect(try VaultOperations.validName("Café ☕") == "Café ☕")
+        for bad in ["", "   ", "a/b", "a:b", ".hidden", String(repeating: "x", count: 300)] {
+            #expect(throws: OperationError.self) { try VaultOperations.validName(bad) }
+        }
+    }
+
+    @Test func aTypedExtensionIsNotDoubled() throws {
+        #expect(try VaultOperations.validNoteName("Plan.md") == "Plan")
+        #expect(try VaultOperations.validNoteName("Plan.MD ") == "Plan")
+        #expect(try VaultOperations.validNoteName("v1.2") == "v1.2")
+        #expect(throws: OperationError.self) { try VaultOperations.validNoteName(".md") }
+    }
+}
+
+@Suite struct CreateTests {
+    @Test func newNotesNeverOverwrite() throws {
+        let v = ScratchVault()
+        v.write("Sub/Untitled.md", "mine")
+        #expect(try VaultOperations.createNote(titled: "Untitled", inFolder: "Sub", root: v.root) == "Sub/Untitled 2.md")
+        #expect(try VaultOperations.createNote(titled: "Untitled", inFolder: "Sub", root: v.root) == "Sub/Untitled 3.md")
+        #expect(v.read("Sub/Untitled.md") == "mine")
+        #expect(try VaultOperations.createNote(titled: "Top", inFolder: "", root: v.root, contents: Data("hi".utf8)) == "Top.md")
+        #expect(v.read("Top.md") == "hi")
+    }
+
+    @Test func anExactNameIsAnErrorNotASuffix() throws {
+        let v = ScratchVault()
+        #expect(try VaultOperations.createNote(titled: "Today", inFolder: "J", root: v.root, uniquely: false) == "J/Today.md")
+        #expect(throws: OperationError.alreadyExists("Today")) { try VaultOperations.createNote(titled: "Today", inFolder: "J", root: v.root, uniquely: false) }
+        #expect(!v.exists("J/Today 2.md"))
+    }
+
+    @Test func foldersAndInvalidNames() throws {
+        let v = ScratchVault()
+        #expect(try VaultOperations.createFolder(named: "Ideas", inFolder: "", root: v.root) == "Ideas")
+        #expect(try VaultOperations.createFolder(named: "Deep", inFolder: "Ideas", root: v.root) == "Ideas/Deep")
+        #expect(throws: OperationError.alreadyExists("Ideas")) { try VaultOperations.createFolder(named: "Ideas", inFolder: "", root: v.root) }
+        #expect(throws: OperationError.self) { try VaultOperations.createNote(titled: "a/b", inFolder: "", root: v.root) }
+    }
+}
+
+@Suite struct DailyNoteTests {
+    @Test func pathUsesTheCurrentYear() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let date = cal.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 23, minute: 30))!
+        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(), calendar: cal) == "2027/2027-01-03.md")
+        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(folder: "Journal/{yyyy}", template: nil), calendar: cal) == "Journal/2027/2027-01-03.md")
+        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(folder: "", template: nil), calendar: cal) == "2027-01-03.md")
+        // a folder setting cannot lead out of the vault
+        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(folder: "../../x/{yyyy}", template: nil), calendar: cal) == "x/2027/2027-01-03.md")
+    }
+}
+
+@Suite struct DefaultSortTests {
+    @Test func theDefaultIsEveryFoldersSortUnlessItHasItsOwn() throws {
+        var s = VaultState()
+        #expect(s.defaultSort == .modified && s.sort(forFolder: "A") == .modified)
+        s.setSort(.created, forFolder: "Mine")
+        s.defaultSort = .titleDescending
+        #expect(s.sort(forFolder: "A") == .titleDescending && s.sort(forFolder: "") == .titleDescending)
+        #expect(s.sort(forFolder: "Mine") == .created)                     // one the person chose stays
+        let v = ScratchVault()
+        try VaultStateFile.save(s, to: v.root)
+        let loaded = try VaultStateFile.load(from: v.root).state
+        #expect(loaded.defaultSort == .titleDescending && loaded.sort(forFolder: "Mine") == .created)
+    }
+
+    @Test func aSortIsAFieldAndADirectionAndEveryPairIsOne() {
+        var seen = Set<NoteSort>()
+        for field in NoteSortField.allCases { for direction in NoteSortDirection.allCases {
+            let sort = NoteSort(field, direction)
+            #expect(sort.field == field && sort.direction == direction)
+            seen.insert(sort)
+        } }
+        #expect(seen.count == 6)
+        #expect(NoteSort.modified.direction == .descending && NoteSort.created.direction == .descending && NoteSort.title.direction == .ascending)   // as they were saved
+    }
+
+    @Test func choosingAnotherFieldGivesItsUsualDirectionAndTheSameKeepsTheDirection() {
+        #expect(NoteSort.modifiedAscending.ordered(by: .modified) == .modifiedAscending && NoteSort.titleDescending.ordered(by: .title) == .titleDescending)
+        #expect(NoteSort.modifiedAscending.ordered(by: .title) == .title && NoteSort.titleDescending.ordered(by: .created) == .created)
+        #expect(NoteSort.created.running(.ascending) == .createdAscending && NoteSort.title.running(.descending) == .titleDescending)
+    }
+
+    @Test func datesRunBothWaysAndSectionsFollowThem() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func note(_ id: String, daysAgo: Double) -> NoteRecord {
+            NoteRecord(id: id, title: id, folder: "", modified: now.addingTimeInterval(-daysAgo * 86400), created: now.addingTimeInterval(-(60 - daysAgo) * 86400), byteCount: 1, tags: [], contentSkipped: false)
+        }
+        let notes = [note("mid", daysAgo: 3), note("new", daysAgo: 0), note("old", daysAgo: 60)]
+        func ids(_ sort: NoteSort) -> [String] { NoteListing.groups(notes, sort: sort, pinned: [], now: now).flatMap { $0.notes.map(\.id) } }
+        #expect(ids(.modified) == ["new", "mid", "old"] && ids(.modifiedAscending) == ["old", "mid", "new"])
+        #expect(ids(.created) == ["old", "mid", "new"] && ids(.createdAscending) == ["new", "mid", "old"])    // created runs the other way in this fixture
+        let titles = NoteListing.groups(notes, sort: .modifiedAscending, pinned: [], now: now).map(\.title)
+        #expect(titles.count == 3 && Set(titles).count == 3 && titles.last == NoteListing.groups(notes, sort: .modified, pinned: [], now: now).first?.title)
+    }
+}
+
+@Suite struct DailiesTests {
+    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date { Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+
+    @Test func aYearFolderIsPastWhenAnEarlierYearNamesIt() {
+        let folders = ["2025", "2026", "2027", "Planner", "Planner/2024", "Notes/2020", "20", "1999x"]
+        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(), on: date(2027, 1, 1)) == ["2025", "2026"])
+        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(), on: date(2026, 12, 31)) == ["2025"])   // only the folders next to the year's
+        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(folder: "Notes/{yyyy}"), on: date(2027, 1, 1)) == ["Notes/2020"])
+    }
+
+    @Test func aFolderSettingThatIsNotAYearHasNoPastYears() {
+        #expect(DailyNote.pastYearFolders(among: ["2025", "Daily"], settings: DailyNoteSettings(folder: "Daily"), on: date(2027, 1, 1)).isEmpty)
+    }
+
+    @Test func aDaysNoteIsPinnedAtTheTopAndTheLastOnesUnpinned() {
+        var s = VaultState()
+        s.pins = ["Notes/Keep.md", "2026/2026-01-01.md"]   // a daily note the person pinned for themselves
+        s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
+        #expect(s.pins == ["2026/2026-12-16.md", "Notes/Keep.md", "2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-16")
+        s.pins.removeAll { $0 == "2026/2026-12-16.md" }          // the person unpins it: asking again for the same day leaves it so
+        s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
+        #expect(!s.pins.contains("2026/2026-12-16.md"))
+        s.pins.insert("2026/2026-12-16.md", at: 0)
+        s.movedFolder(from: "2026", to: "Planner/2026")           // the year ended: the pin follows its folder, and is still found
+        s.pinDay("2026-12-17", note: "2027/2026-12-17.md")
+        #expect(s.pins == ["2027/2026-12-17.md", "Notes/Keep.md", "Planner/2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-17")
+    }
+
+    @Test func theSettingsDefaultToOffAndSurviveAFileThatLacksThem() throws {
+        #expect(DailyNoteSettings().enabled == false && DailyNoteSettings().pinnedDay == nil)
+        let loaded = try JSONDecoder().decode(DailyNoteSettings.self, from: Data(#"{"folder":"Days"}"#.utf8))
+        #expect(loaded.folder == "Days" && !loaded.enabled && loaded.pinnedDay == nil)
+        let saved = DailyNoteSettings(folder: "Days", template: nil, enabled: true, pinnedDay: "2026-12-16")
+        #expect(try JSONDecoder().decode(DailyNoteSettings.self, from: JSONEncoder().encode(saved)) == saved)
+    }
+
+    @Test func theTreeFindsTheFoldersInAFolder() {
+        let tree = [FolderNode(id: "A", name: "A", children: [FolderNode(id: "A/B", name: "B", children: [FolderNode(id: "A/B/C", name: "C", children: nil, count: 1)], count: 1)], count: 1),
+                    FolderNode(id: "Z", name: "Z", children: nil, count: 1)]
+        #expect(tree.folders(in: "").map(\.name) == ["A", "Z"] && tree.folders(in: "A").map(\.name) == ["B"] && tree.folders(in: "A/B").map(\.name) == ["C"])
+        #expect(tree.folders(in: "Z").isEmpty && tree.folders(in: "Nope").isEmpty && tree.paths == ["A", "A/B", "A/B/C", "Z"])
+    }
+}
+
+@Suite struct StateTests {
+    @Test func roundTripAndDefaults() throws {
+        let v = ScratchVault()
+        #expect(try VaultStateFile.load(from: v.root).state == VaultState())
+        var s = VaultState()
+        s.togglePin("A.md"); s.togglePin("B.md"); s.setSort(.title, forFolder: "Projects")
+        try VaultStateFile.save(s, to: v.root)
+        let loaded = try VaultStateFile.load(from: v.root)
+        #expect(loaded.state == s && !loaded.recovered)
+        #expect(loaded.state.sort(forFolder: "Projects") == .title && loaded.state.sort(forFolder: "Other") == .modified)
+    }
+
+    @Test func pinsFollowRenamesAndDeletes() {
+        var s = VaultState(); s.pins = ["A.md", "B.md"]
+        s.renamed("A.md", to: "C.md"); #expect(s.pins == ["C.md", "B.md"])
+        s.removed("B.md"); #expect(s.pins == ["C.md"])
+        s.togglePin("C.md"); #expect(s.pins.isEmpty)
+    }
+
+    @Test func anUnreadableFileIsSetAsideNotOverwritten() throws {
+        let v = ScratchVault()
+        v.write(".noahos/state.json", "{ not json")
+        let loaded = try VaultStateFile.load(from: v.root)
+        #expect(loaded.recovered && loaded.state == VaultState())
+        #expect(!v.exists(".noahos/state.json"))
+        let kept = try FileManager.default.contentsOfDirectory(atPath: v.root.appendingPathComponent(".noahos").path)
+        #expect(kept.count == 1 && v.read(".noahos/" + kept[0]) == "{ not json")
+    }
+
+    @Test func missingKeysAndUnknownSortsKeepTheRest() throws {
+        let v = ScratchVault()
+        v.write(".noahos/state.json", #"{"pins":["A.md"],"sortByFolder":{"X":"title","Y":"someday"},"dailyNote":{"folder":"Days"}}"#)
+        let loaded = try VaultStateFile.load(from: v.root)
+        #expect(!loaded.recovered)
+        #expect(loaded.state.pins == ["A.md"] && loaded.state.sortByFolder == ["X": .title])
+        #expect(loaded.state.dailyNote.folder == "Days" && loaded.state.dailyNote.template == DailyNoteSettings().template)
+    }
+
+    @Test func aFileThatCannotBeReadIsAnErrorNotDefaults() throws {
+        let v = ScratchVault()
+        v.write(".noahos/state.json", "{}")
+        let file = VaultStateFile.url(in: v.root)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        #expect(throws: (any Error).self) { try VaultStateFile.load(from: v.root) }
+        #expect(v.exists(".noahos/state.json"))
+    }
+
+    @Test func stateFolderIsNotIndexed() throws {
+        let v = ScratchVault()
+        v.write("A.md", "x")
+        try VaultStateFile.save(VaultState(), to: v.root)
+        #expect(VaultIndexer.build(root: v.root).notes.map(\.id) == ["A.md"])
+    }
+}
+
+@Suite struct ListingTests {
+    func note(_ id: String, _ days: Double) -> NoteRecord {
+        let d = Date(timeIntervalSince1970: 1_800_000_000 - days * 86_400)
+        return NoteRecord(id: id, title: (id as NSString).deletingPathExtension, folder: "", modified: d, created: d, byteCount: 0, tags: [], contentSkipped: false)
+    }
+
+    @Test func pinnedNotesComeFirstInPinOrder() {
+        let notes = [note("a.md", 1), note("b.md", 2), note("c.md", 3)]
+        let groups = NoteListing.groups(notes, sort: .modified, pinned: ["c.md", "gone.md", "a.md"], now: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(groups.first?.title == "Pinned" && groups.first?.notes.map(\.id) == ["c.md", "a.md"])
+        #expect(groups.dropFirst().flatMap(\.notes).map(\.id) == ["b.md"])          // a pinned note is not repeated below
+    }
+
+    @Test func withPinsEverythingElseIsOneNotesSection() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let notes = [note("a.md", 1), note("b.md", 20), note("c.md", 3), note("d.md", 90)]
+        let groups = NoteListing.groups(notes, sort: .modified, pinned: ["d.md"], now: now)
+        #expect(groups.map(\.title) == ["Pinned", "Notes"])
+        #expect(groups[1].notes.map(\.id) == ["a.md", "c.md", "b.md"])                 // newest first, not split by date
+        #expect(NoteListing.groups(notes, sort: .title, pinned: ["a.md"], now: now).map(\.title) == ["Pinned", "Notes"])
+        #expect(NoteListing.groups(notes, sort: .modified, pinned: ["a.md", "b.md", "c.md", "d.md"], now: now).map(\.title) == ["Pinned"])
+        #expect(NoteListing.groups(notes, sort: .modified, pinned: [], now: now).map(\.title).contains("Notes") == false)
+    }
+
+    @Test func titleSortRunsEitherWay() throws {
+        let notes = [note("b 10.md", 1), note("b 2.md", 2), note("a.md", 3)]
+        let groups = NoteListing.groups(notes, sort: .titleDescending, pinned: [])
+        #expect(groups.count == 1 && groups[0].title.isEmpty && groups[0].notes.map(\.id) == ["b 10.md", "b 2.md", "a.md"])
+        #expect(NoteListing.groups(notes, sort: .titleDescending, pinned: ["a.md"]).map { $0.notes.map(\.id) } == [["a.md"], ["b 10.md", "b 2.md"]])
+        #expect(NoteSort.titleDescending.isByTitle && NoteSort.title.isByTitle && !NoteSort.modified.isByTitle && NoteSort.titleDescending.field == .title)
+
+        var state = VaultState()
+        state.setSort(.titleDescending, forFolder: "Projects")
+        let loaded = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        #expect(loaded.sort(forFolder: "Projects") == .titleDescending)
+    }
+
+    @Test func titleSortHasOneSection() {
+        let notes = [note("b 10.md", 1), note("b 2.md", 2), note("a.md", 3)]
+        let groups = NoteListing.groups(notes, sort: .title, pinned: [])
+        #expect(groups.count == 1 && groups[0].title.isEmpty && groups[0].notes.map(\.id) == ["a.md", "b 2.md", "b 10.md"])
+    }
+}
+
+@Suite struct RenameTests {
+    func vault() -> (ScratchVault, VaultIndex) {
+        let v = ScratchVault()
+        v.write("Old.md", "self [[Old]] and [[old#Head|me]]")
+        v.write("A.md", "name [[Old]] alias [[Old|shown]] head [[Old#Part]] embed ![[Old]] path [[Old.md]] lower [[old]] end")
+        v.write("Sub/B.md", "path [[Old]] and [[Sub/Other]]")
+        v.write("Sub/Other.md", "[[Old]] stays pointed here: [[Other]]")
+        v.write("Unrelated.md", "[[Nothing]] and [[Older]] and ```[[Old]]```\n```\n[[Old]]\n```\n")
+        return (v, VaultIndexer.build(root: v.root))
+    }
+
+    @Test func linksFollowTheRenameAndNothingElseChanges() throws {
+        let (v, index) = vault()
+        let result = try NoteRenamer.rename("Old.md", to: "New Name", root: v.root, index: index)
+        #expect(result.newID == "New Name.md" && !v.exists("Old.md") && v.exists("New Name.md"))
+        #expect(result.skipped.isEmpty)
+        #expect(v.read("A.md") == "name [[New Name]] alias [[New Name|shown]] head [[New Name#Part]] embed ![[New Name]] path [[New Name.md]] lower [[New Name]] end")
+        #expect(v.read("Sub/B.md") == "path [[New Name]] and [[Sub/Other]]")
+        #expect(v.read("New Name.md") == "self [[New Name]] and [[New Name#Head|me]]")          // the note's own links too
+        #expect(v.read("Sub/Other.md") == "[[New Name]] stays pointed here: [[Other]]")
+        #expect(v.read("Unrelated.md") == "[[Nothing]] and [[Older]] and ```[[Old]]```\n```\n[[Old]]\n```\n")   // untouched, byte for byte
+        #expect(Set(result.rewritten) == ["A.md", "Sub/B.md", "New Name.md", "Sub/Other.md"])
+    }
+
+    @Test func linksInPropertiesAndTablesFollowTheRename() throws {
+        let v = ScratchVault()
+        v.write("Old.md", "")
+        v.write("P.md", "---\nrelated: \"[[Old]]\"\n---\n| a |\n|---|\n| [[Old\\|shown]] |\n")
+        let result = try NoteRenamer.rename("Old.md", to: "New", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.rewritten == ["P.md"])
+        #expect(v.read("P.md") == "---\nrelated: \"[[New]]\"\n---\n| a |\n|---|\n| [[New\\|shown]] |\n")
+    }
+
+    @Test func aCaseOnlyChangeRenamesTheSameFile() throws {
+        let v = ScratchVault()
+        v.write("Plan.md", "body")
+        #expect(try VaultOperations.rename("Plan.md", to: "plan", root: v.root) == "plan.md")
+        let names = try FileManager.default.contentsOfDirectory(atPath: v.root.path)
+        #expect(names == ["plan.md"] && v.read("plan.md") == "body")       // no leftover temporary name
+    }
+
+    @Test func aTypedExtensionDoesNotMakeANameWithTwo() throws {
+        let v = ScratchVault()
+        v.write("Plan.md", "")
+        #expect(try VaultOperations.rename("Plan.md", to: "Other.md", root: v.root) == "Other.md")
+    }
+
+    @Test func pathLinksStayPaths() throws {
+        let v = ScratchVault()
+        v.write("Sub/Old.md", ""); v.write("Sub/Elsewhere/Old.md", "")
+        v.write("A.md", "[[Sub/Old]] [[Sub/Old.md]] [[Elsewhere/Old]]")
+        let result = try NoteRenamer.rename("Sub/Old.md", to: "Fresh", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newID == "Sub/Fresh.md")
+        #expect(v.read("A.md") == "[[Sub/Fresh]] [[Sub/Fresh.md]] [[Elsewhere/Old]]")
+    }
+
+    @Test func aNameSharedWithAnotherNoteBecomesAPath() throws {
+        let v = ScratchVault()
+        v.write("A/Draft.md", ""); v.write("B/Final.md", "")
+        v.write("Index.md", "[[Draft]]")
+        let result = try NoteRenamer.rename("A/Draft.md", to: "Final", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newID == "A/Final.md")
+        #expect(v.read("Index.md") == "[[A/Final]]")        // "[[Final]]" would now be ambiguous
+    }
+
+    @Test func linksToAnotherNoteWithTheSameNameAreLeftAlone() throws {
+        let v = ScratchVault()
+        v.write("A/Same.md", ""); v.write("B/Same.md", "")
+        v.write("B/Reader.md", "[[Same]]")           // resolves to B/Same.md, beside it
+        v.write("Top.md", "[[A/Same]]")
+        _ = try NoteRenamer.rename("A/Same.md", to: "Renamed", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(v.read("B/Reader.md") == "[[Same]]" && v.read("Top.md") == "[[A/Renamed]]")
+    }
+
+    @Test func caseOnlyRename() throws {
+        let v = ScratchVault()
+        v.write("note.md", "x"); v.write("Ref.md", "[[note]]")
+        let result = try NoteRenamer.rename("note.md", to: "Note", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newID == "Note.md" && v.read("Ref.md") == "[[Note]]")
+        #expect(VaultIndexer.build(root: v.root).notes.map(\.id).sorted() == ["Note.md", "Ref.md"])
+    }
+
+    @Test func refusesToOverwriteAndKeepsEverything() throws {
+        let (v, index) = vault()
+        #expect(throws: OperationError.alreadyExists("A")) { try NoteRenamer.rename("Old.md", to: "A", root: v.root, index: index) }
+        #expect(v.exists("Old.md") && v.read("A.md")!.contains("[[Old]]"))
+        #expect(try NoteRenamer.rename("Old.md", to: "Old", root: v.root, index: index).newID == "Old.md")
+    }
+
+    @Test func aNoteThatCannotBeRewrittenIsReportedNotTouched() throws {
+        let v = ScratchVault()
+        v.write("Old.md", "")
+        v.write("Ok.md", "[[Old]]")
+        let bad = v.root.appendingPathComponent("Binary.md")
+        let bytes = Data("[[Old]]".utf8) + Data([0xFF, 0xFE])         // not valid UTF-8: opens read-only, so it is never rewritten
+        try bytes.write(to: bad)
+        let result = try NoteRenamer.rename("Old.md", to: "New", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.rewritten == ["Ok.md"] && result.skipped.map(\.id) == ["Binary.md"])
+        #expect(try Data(contentsOf: bad) == bytes)
+    }
+}
+
+@Suite struct FolderMoveTests {
+    func vault() -> ScratchVault {
+        let v = ScratchVault()
+        v.write("Projects/Alpha/One.md", "to [[Projects/Alpha/Two]] and [[Two]] and [[Alpha/Two]] and self [[Projects/Alpha/One|me]]")
+        v.write("Projects/Alpha/Two.md", "back [[Projects/Alpha/One.md]] out [[Elsewhere]]")
+        v.write("Projects/Alpha/Deep/Three.md", "deep")
+        v.write("Areas/Elsewhere.md", "path [[Projects/Alpha/Two#Head|shown]] bare [[One]] embed ![[Projects/Alpha/Deep/Three]] other [[Areas/Elsewhere]]")
+        v.write("Resources/Other.md", "[[Projects/Alpha/Two]] ```[[Projects/Alpha/Two]]```")
+        v.write("Archive/Old.md", "old")
+        return v
+    }
+
+    @Test func aFolderMovesWithItsNotesAndPathLinksFollow() throws {
+        let v = vault()
+        let result = try FolderMover.move("Projects/Alpha", into: "Areas", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newPath == "Areas/Alpha" && result.skipped.isEmpty)
+        #expect(!v.exists("Projects/Alpha/One.md") && v.exists("Areas/Alpha/One.md") && v.exists("Areas/Alpha/Deep/Three.md"))
+        #expect(result.moves["Projects/Alpha/Deep/Three.md"] == "Areas/Alpha/Deep/Three.md" && result.moves.count == 3)
+        // full paths are updated; bare names and the end of a path still name the note, so they are left alone
+        #expect(v.read("Areas/Alpha/One.md") == "to [[Areas/Alpha/Two]] and [[Two]] and [[Alpha/Two]] and self [[Areas/Alpha/One|me]]")
+        #expect(v.read("Areas/Alpha/Two.md") == "back [[Areas/Alpha/One.md]] out [[Elsewhere]]")
+        #expect(v.read("Areas/Elsewhere.md") == "path [[Areas/Alpha/Two#Head|shown]] bare [[One]] embed ![[Areas/Alpha/Deep/Three]] other [[Areas/Elsewhere]]")
+        #expect(v.read("Resources/Other.md") == "[[Areas/Alpha/Two]] ```[[Projects/Alpha/Two]]```")          // code is not a link
+        #expect(v.read("Archive/Old.md") == "old")
+        #expect(Set(result.rewritten) == ["Areas/Alpha/One.md", "Areas/Alpha/Two.md", "Areas/Elsewhere.md", "Resources/Other.md"])
+        #expect(VaultIndexer.build(root: v.root).backlinks["Areas/Alpha/Two.md"]?.count == 3)                // every link still resolves
+    }
+
+    @Test func aFolderMovesToTheTopOfTheVault() throws {
+        let v = vault()
+        let result = try FolderMover.move("Projects/Alpha", into: "", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newPath == "Alpha" && v.exists("Alpha/Two.md"))
+        #expect(v.read("Resources/Other.md") == "[[Alpha/Two]] ```[[Projects/Alpha/Two]]```")
+    }
+
+    @Test func movesThatCouldLoseDataAreRefused() throws {
+        let v = vault()
+        v.write("Areas/Alpha/Clash.md", "already a folder called Alpha there")
+        let index = VaultIndexer.build(root: v.root)
+        #expect(throws: OperationError.alreadyExists("Alpha")) { try FolderMover.move("Projects/Alpha", into: "Areas", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.move("Projects", into: "Projects/Alpha", root: v.root, index: index) }     // into itself
+        #expect(throws: (any Error).self) { try FolderMover.move("Projects", into: "Projects", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.move("Nope", into: "Areas", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.move("Archive", into: "Missing", root: v.root, index: index) }
+        #expect(v.exists("Projects/Alpha/One.md") && v.read("Resources/Other.md") == "[[Projects/Alpha/Two]] ```[[Projects/Alpha/Two]]```")   // nothing changed
+        #expect(try FolderMover.move("Projects", into: "", root: v.root, index: index).moves.isEmpty)       // already there: nothing to do
+    }
+
+    @Test func stateFollowsAMovedFolder() {
+        var s = VaultState()
+        s.pins = ["Projects/Alpha/One.md", "Archive/Old.md"]
+        s.sortByFolder = ["Projects/Alpha": .title, "Projects/Alpha/Deep": .title, "": .modified]
+        s.folderOrder = ["": ["Projects", "Areas"], "Projects": ["Alpha", "Beta"], "Projects/Alpha": ["Deep"]]
+        s.dailyNote = DailyNoteSettings(folder: "Projects/Alpha/{yyyy}", template: "Projects/Alpha/T.md")
+        s.movedFolder(from: "Projects/Alpha", to: "Areas/Alpha")
+        #expect(s.pins == ["Areas/Alpha/One.md", "Archive/Old.md"])
+        #expect(Set(s.sortByFolder.keys) == ["Areas/Alpha", "Areas/Alpha/Deep", ""])
+        #expect(s.folderOrder["Projects"] == ["Beta"] && s.folderOrder["Areas/Alpha"] == ["Deep"] && s.folderOrder[""] == ["Projects", "Areas"])
+        #expect(s.dailyNote.folder == "Areas/Alpha/{yyyy}" && s.dailyNote.template == "Areas/Alpha/T.md")
+        s.placeFolder("Alpha", in: "Areas", among: ["Zed", "Alpha"], at: 0)
+        #expect(s.folderOrder["Areas"] == ["Alpha", "Zed"])
+    }
+}
+
+@Suite struct StateWriterTests {
+    @Test func savesOffTheCallerAndTheNewestStateWins() throws {
+        let v = ScratchVault()
+        let writer = VaultStateWriter()
+        for i in 0..<50 {
+            var s = VaultState(); s.pins = ["note \(i).md"]
+            writer.save(s, to: v.root) { _ in Issue.record("the save failed") }
+        }
+        writer.flush()                                                                      // everything queued is in the file now
+        #expect(try VaultStateFile.load(from: v.root).state.pins == ["note 49.md"])
+    }
+
+    @Test func aFailedSaveIsReported() throws {
+        let writer = VaultStateWriter()
+        let missing = URL(fileURLWithPath: "/dev/null/not-a-folder")
+        let failed = LockedFlag()
+        writer.save(VaultState(), to: missing) { _ in failed.set() }
+        writer.flush()
+        #expect(failed.value)
+    }
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock(); private var flag = false
+    func set() { lock.withLock { flag = true } }
+    var value: Bool { lock.withLock { flag } }
+}
+
+@Suite struct ThumbnailChoiceTests {
+    @Test func theFirstPictureTheVaultHasIsChosen() {
+        let v = ScratchVault()
+        v.write("_attachments/first.png", "x"); v.write("_attachments/second.jpg", "x"); v.write("Sub/local.heic", "x"); v.write("doc.pdf", "x")
+        v.write("A.md", "intro ![[gone.png]] then ![[second.jpg]] then ![[first.png]]")                          // a missing one is skipped
+        v.write("B.md", "![web](https://example.com/a.png) ![[doc.pdf]] ![[Other Note]] ![pic](_attachments/first.png)")  // web, pdf and notes are not pictures
+        v.write("Sub/C.md", "![mine](local.heic)")                                                               // relative to the note
+        v.write("D.md", "no pictures, only [[A]] and `![[first.png]]`")
+        let index = VaultIndexer.build(root: v.root)
+        #expect(index.thumbnailAttachment(for: "A.md") == "_attachments/second.jpg")
+        #expect(index.thumbnailAttachment(for: "B.md") == "_attachments/first.png")
+        #expect(index.thumbnailAttachment(for: "Sub/C.md") == "Sub/local.heic")
+        #expect(index.thumbnailAttachment(for: "D.md") == nil)
+        #expect(EmbedFinder.images(in: "![[a.png]] ![[b.png]] ![[c.png]] ![[d.png]]").map(\.raw) == ["a.png", "b.png", "c.png"])
+        // unchanged notes keep their pictures across a re-scan
+        #expect(VaultIndexer.build(root: v.root, previous: index).thumbnailAttachment(for: "A.md") == "_attachments/second.jpg")
+    }
+}

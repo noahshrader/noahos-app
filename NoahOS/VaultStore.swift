@@ -1,0 +1,331 @@
+import SwiftUI
+import Observation
+
+@MainActor @Observable final class VaultStore {
+    private(set) var vaultURL: URL?
+    private(set) var index = VaultIndex.empty
+    private(set) var isIndexing = false
+    var errorMessage: String?
+    var isPickingFolder = false
+    var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList() } }
+    var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() } } }
+    /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
+    private(set) var editor: NoteEditor?
+    /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
+    var windowEditors: [UUID: NoteEditor] = [:]
+    /// A message the user must see (for example, edits that were rescued into a copy).
+    var notice: String?
+    /// The app's own per-vault settings (pins, sort order per folder). Loaded with the vault, saved beside its notes.
+    private(set) var state = VaultState() { didSet { if state != oldValue { refreshList(); saveState() } } }
+    var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
+    /// What the search overlay lists for `searchText`, best match first, and the text around each match by note id. Apart from
+    /// `noteGroups`: searching does not change the list behind the overlay.
+    private(set) var searchResults: [NoteRecord] = []
+    private(set) var snippets: [String: String] = [:]
+    /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
+    var prompt: Prompt?
+    var promptText = ""
+    /// Whether the search overlay is showing.
+    private(set) var isSearchPresented = false
+    /// The note list for the current sidebar selection and sort, computed once per change rather than on every redraw.
+    private(set) var noteGroups: [NoteGroup] = []
+
+    @ObservationIgnored private var scopedURL: URL?
+    @ObservationIgnored private var watcher: VaultWatcher?
+    @ObservationIgnored private var reindexTask: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
+    @ObservationIgnored private var stateCanSave = false
+    @ObservationIgnored private let stateWriter = VaultStateWriter()
+    /// Set when a vault is opened, cleared by its first scan, which picks the first folder once there is a tree to pick from.
+    @ObservationIgnored private var selectsFirstFolderOnLoad = false
+    /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
+    var pendingFolderMove: PendingFolderMove?
+    /// Set just before selecting a note: what its editor should do once the text is shown.
+    @ObservationIgnored var pendingHeading: String?
+    @ObservationIgnored var focusNextEditor = false
+    @ObservationIgnored var pendingProperties: PropertiesChange?
+    /// A bookmark keeps the access it was created with. Folders chosen while the app was read-only (key "vaultBookmark")
+    /// stay read-only and would refuse every save, so they are not reused: the person chooses the folder once more.
+    private let bookmarkKey = "vaultBookmark.readWrite"
+    private let readOnlyBookmarkKey = "vaultBookmark"
+
+    init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openEditors.forEach { $0.flush() }; self?.flushState() }
+        }
+        center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let store = self { Task { await store.saveOpenEditors() } } }   // leaving for another app: persist now
+        }
+        center.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openEditors.forEach { editor in Task { await editor.diskMayHaveChanged() } } }
+        }
+        #if DEBUG
+        if openDebugLaunchVault() { runDebugScenarioIfRequested(); return }
+        #endif
+        restore()
+    }
+
+    // MARK: Opening a vault
+
+    func choose(_ url: URL) {
+        guard url.startAccessingSecurityScopedResource() else { errorMessage = "macOS did not grant access to that folder."; return }
+        if url == scopedURL { url.stopAccessingSecurityScopedResource() }   // same folder again: keep exactly one outstanding start
+        var rememberError: String?
+        do {
+            UserDefaults.standard.set(try VaultBookmark.make(for: url), forKey: bookmarkKey)
+        } catch { rememberError = "Could not remember the folder: \(error.localizedDescription)" }
+        open(url)
+        errorMessage = rememberError   // after open(), which clears stale errors
+    }
+
+    private func restore() {
+        if UserDefaults.standard.data(forKey: readOnlyBookmarkKey) != nil {
+            UserDefaults.standard.removeObject(forKey: readOnlyBookmarkKey)
+            if UserDefaults.standard.data(forKey: bookmarkKey) == nil {      // not yet re-chosen
+                errorMessage = "NoahOS can now edit notes. Choose your vault folder once more to give it permission to save."
+                return
+            }
+        }
+        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
+        guard let (url, stale) = try? VaultBookmark.resolve(data) else {
+            errorMessage = "The saved vault folder can no longer be opened. Choose it again."
+            return
+        }
+        guard url.startAccessingSecurityScopedResource() else { errorMessage = "macOS did not grant access to the saved vault folder."; return }
+        if stale, let fresh = try? VaultBookmark.make(for: url) {
+            UserDefaults.standard.set(fresh, forKey: bookmarkKey)
+        }
+        open(url)
+    }
+
+    func open(_ url: URL) {
+        watcher?.stop(); watcher = nil
+        openEditors.forEach { $0.flush() }               // while the old vault is still accessible
+        closeAllWindows()
+        if let old = scopedURL, old != url { old.stopAccessingSecurityScopedResource() }
+        scopedURL = url
+        vaultURL = url
+        index = .empty
+        loadState(from: url)
+        dismissSearch()
+        sidebarSelection = .allNotes
+        selectsFirstFolderOnLoad = true
+        noteSelection = nil
+        errorMessage = nil
+        reload()
+        watcher = VaultWatcher(root: url) { [weak self] in
+            Task { @MainActor [weak self] in self?.reload() }
+        }
+    }
+
+    func reload() { _ = startReindex() }
+
+    /// Resolves once the index reflects the disk as of now, even if a newer re-scan replaced this one meanwhile.
+    func refreshIndex() async {
+        var task = startReindex()
+        while let t = task {
+            await t.value
+            if reindexTask == t { return }
+            task = reindexTask
+        }
+    }
+
+    /// Off-main full re-scan. A newer one cancels the one in flight; unchanged notes reuse what was parsed from them.
+    /// Selections are keyed by relative path, so they survive a re-scan.
+    private func startReindex() -> Task<Void, Never>? {
+        guard let root = vaultURL else { return nil }
+        reindexTask?.cancel()
+        isIndexing = true
+        let previous = index
+        let task = Task {
+            let result = await VaultIndexer.scan(root: root, previous: previous)
+            guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
+            let filesChanged = result.attachmentPaths != index.attachmentPaths
+            index = result
+            isIndexing = false
+            if filesChanged { openEditors.forEach { $0.embedsChanged() } }
+            // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
+            if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
+            let shown = selectionAfterScan(result)
+            if shown != sidebarSelection {
+                sidebarSelection = shown
+                if noteSelection == nil { openFirstNote() }    // a vault just opened shows its first folder with its first note open, as a click on it would
+            } else { refreshList() }
+            if isSearching { searchChanged() }
+        }
+        reindexTask = task
+        return task
+    }
+
+    /// Where the sidebar should be once `result` is in: the first folder for a vault that was just opened, the first folder
+    /// again when the folder or tag being shown no longer exists, and otherwise where it is.
+    private func selectionAfterScan(_ result: VaultIndex) -> SidebarItem? {
+        if selectsFirstFolderOnLoad {
+            selectsFirstFolderOnLoad = false
+            if let first = firstFolderItem { return first }
+        }
+        switch sidebarSelection {
+        case .folder(let path)? where !Self.containsFolder(result.folders, path): return firstFolderItem ?? .allNotes
+        case .tag(let t)? where !result.tags.contains(where: { $0.name == t }): return firstFolderItem ?? .allNotes
+        default: return sidebarSelection
+        }
+    }
+
+    private static func containsFolder(_ nodes: [FolderNode], _ path: String) -> Bool {
+        nodes.contains { $0.id == path || ($0.children.map { containsFolder($0, path) } ?? false) }
+    }
+
+    // MARK: What the lists show
+
+    var selectedNote: NoteRecord? { noteSelection.flatMap { index.notesByID[$0] } }
+
+    var noteCount: Int { noteGroups.reduce(0) { $0 + $1.notes.count } }
+
+    /// The symbol that goes with `sidebarTitle`.
+    var sidebarSymbol: String {
+        switch sidebarSelection {
+        case .allNotes, nil: "tray.full"
+        case .folder: "folder"
+        case .tag: "number"
+        }
+    }
+
+    var sidebarTitle: String {
+        return switch sidebarSelection {
+        case .allNotes, nil: "All Notes"
+        case .folder(let path): path.split(separator: "/").last.map(String.init) ?? path
+        case .tag(let t): "#" + t
+        }
+    }
+
+    /// True when the list already shows a single folder, so rows needn't repeat the folder name.
+    var isFolderView: Bool { if case .folder = sidebarSelection { true } else { false } }
+
+    private func openEditor() {
+        editor?.close()                                  // switching notes saves; it never discards
+        guard let id = noteSelection else { editor = nil; return }
+        editor = makeEditor(for: id, heading: pendingHeading, focus: focusNextEditor, properties: pendingProperties)
+        pendingHeading = nil; focusNextEditor = false; pendingProperties = nil
+    }
+
+    /// A loading editor for the note `id`, wired to this vault: its links, folds, embedded files and notices.
+    func makeEditor(for id: String, heading: String? = nil, focus: Bool = false, properties: PropertiesChange? = nil) -> NoteEditor? {
+        guard let root = vaultURL else { return nil }
+        let folder = (id as NSString).deletingLastPathComponent
+        let editor = NoteEditor(
+            noteID: id, url: root.appendingPathComponent(id), heading: heading, focus: focus, properties: properties,
+            folds: state.foldedHeadings(in: id),
+            foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
+            embeds: EmbedSource(root: root, locate: { [weak self] ref in self.flatMap { EmbedResolver.locate(ref, noteFolder: folder, index: $0.index) } },
+                                filesAdded: { [weak self] in self?.reload() }),
+            notify: { [weak self] message in self?.addNotice(message) },
+            followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
+        editor.load()
+        return editor
+    }
+
+    // MARK: Sorting, pins and search
+
+    var sort: NoteSort {
+        get { state.sort(forFolder: (sidebarSelection ?? .allNotes).sortKey) }
+        set { state.setSort(newValue, forFolder: (sidebarSelection ?? .allNotes).sortKey) }
+    }
+
+    var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    func presentSearch() { isSearchPresented = true }
+
+    func dismissSearch() { isSearchPresented = false; searchText = "" }
+
+    private func searchChanged() {
+        searchTask?.cancel()
+        guard isSearching else { searchResults = []; snippets = [:]; return }
+        let query = searchText, index = index
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))      // wait for a pause in typing
+            guard !Task.isCancelled else { return }
+            let found = await NoteSearch.find(query, in: index)
+            guard !Task.isCancelled else { return }
+            searchResults = found.notes
+            snippets = found.snippets
+        }
+    }
+
+    private func refreshList() {
+        noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
+    }
+
+    // MARK: App-owned state
+
+    /// Waits until every settings change made so far is in the file (quitting, and a scenario that reads the file back).
+    func flushState() { stateWriter.flush() }
+
+    private func loadState(from root: URL) {
+        flushState()                      // a change still on its way to the file would otherwise be read back as old
+        stateCanSave = false
+        do {
+            let (loaded, recovered) = try VaultStateFile.load(from: root)
+            state = loaded
+            stateCanSave = true
+            if recovered { addNotice("The app’s settings for this vault (pins and sort orders) could not be read, so they were reset. The old file was kept beside it in .noahos.") }
+        } catch {
+            state = VaultState()      // stateCanSave stays false: the file is there but unreadable, so never replace it with defaults
+            addNotice("The app’s settings for this vault (pins and sort orders) could not be read (\(error.localizedDescription)), so they are not used or changed in this session.")
+        }
+    }
+
+    private func saveState() {
+        guard stateCanSave, let root = vaultURL else { return }
+        stateWriter.save(state, to: root) { [weak self] error in
+            Task { @MainActor in self?.errorMessage = "The app’s settings for this vault could not be saved: \(error.localizedDescription)" }
+        }
+    }
+
+    /// Changes the settings and saves them.
+    func updateState(_ change: (inout VaultState) -> Void) { var s = state; change(&s); state = s }
+
+    /// Where the app starts, and where it falls back to when the place being shown goes away: the first folder as the sidebar
+    /// lists it. (The list of every note is still the fallback for a vault with no folders.)
+    var firstFolderItem: SidebarItem? { folderTree.first.map { .folder($0.id) } }
+
+    /// The sidebar's folder tree, in the order the person dragged it into, and with a move that is still being made already
+    /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up).
+    var folderTree: [FolderNode] {
+        guard let move = pendingFolderMove else { return state.ordered(index.folders) }
+        var shown = state
+        shown.movedFolder(from: move.folder, to: move.newPath)
+        if let place = move.placement { shown.placeFolder(move.name, in: move.parent, among: place.names, at: place.index) }
+        return shown.ordered(index.folders.moving(move.folder, into: move.parent))
+    }
+
+    /// The folders a setting can name: every folder in the vault, and `chosen` even if it has no notes yet (a folder shows in the vault
+    /// only once it holds a note), in natural order.
+    func folderChoices(including chosen: String) -> [String] {
+        var all = folderTree.paths
+        if !all.contains(where: { $0.caseInsensitiveCompare(chosen) == .orderedSame }) { all.append(chosen) }
+        return all.sorted { naturalOrder($0, $1) }
+    }
+
+    /// Whether a folder is open in the sidebar. A folder being moved keeps its openness at its new path at once, as the tree does.
+    func isFolderExpanded(_ path: String) -> Bool {
+        guard let move = pendingFolderMove else { return state.isExpanded(path) }
+        var shown = state
+        shown.movedFolder(from: move.folder, to: move.newPath)
+        return shown.isExpanded(path)
+    }
+
+    func setFolderExpanded(_ path: String, _ expanded: Bool) {
+        guard isFolderExpanded(path) != expanded else { return }
+        updateState { $0.setExpanded(path, expanded) }
+    }
+
+    func moveFolders(in parent: String, names: [String], from source: IndexSet, to destination: Int) {
+        updateState { $0.moveFolders(in: parent, names: names, from: source, to: destination) }
+    }
+
+    func sortFolders(in parent: String, names: [String], ascending: Bool) {
+        updateState { $0.sortFolders(in: parent, names: names, ascending: ascending) }
+    }
+}

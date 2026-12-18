@@ -1,0 +1,141 @@
+#if DEBUG
+import AppKit
+
+extension VaultStore {
+    /// Debug builds only. `-devSidebar` (with `-devVault` on a fresh disposable vault holding `Projects/Alpha/a.md`,
+    /// `Projects/Beta/b.md`, `Areas/c.md`, `Archive/d.md` and `Resources/e.md`) checks the sidebar's folder tree in the real outline view: that rows select, that the list
+    /// takes drags, and that a saved order changes what is shown.
+    func runSidebarScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            let check = s.check
+            _ = await s.wait(15) { !index.folders.isEmpty }
+            try? await Task.sleep(for: .milliseconds(500))
+            check("a vault just opened shows its first folder with that folder's first note open", sidebarSelection == .folder("Archive") && noteSelection == "Archive/d.md")
+            // the window has an outline view per list (sidebar, note list): the sidebar is the leftmost
+            guard let outline = NSApp.windows.compactMap({ $0.contentView }).flatMap(Self.outlineViews(in:))
+                .min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }) else {
+                check("found the sidebar's outline view", false); s.finish()
+            }
+            /// What each selectable row selects, top to bottom. (SwiftUI draws the row text itself, so rows are identified by what
+            /// clicking them does.)
+            @MainActor func rows() async -> [(row: Int, item: String)] {
+                var result: [(Int, String)] = []
+                for row in 0..<outline.numberOfRows {
+                    outline.deselectAll(nil)
+                    sidebarSelection = nil
+                    try? await Task.sleep(for: .milliseconds(20))
+                    outline.selectRowIndexes([row], byExtendingSelection: false)
+                    try? await Task.sleep(for: .milliseconds(40))
+                    switch sidebarSelection {
+                    case .allNotes?: result.append((row, "All Notes"))
+                    case .folder(let path)?: result.append((row, path))
+                    default: break
+                    }
+                }
+                return result
+            }
+            check("the sidebar accepts drags", !outline.registeredDraggedTypes.isEmpty)
+            let natural = await rows()
+            check("clicking a folder selects it, in natural order", natural.map(\.item) == ["Archive", "Areas", "Projects", "Resources"])
+
+            // a folder opens on the first note of its list; one with no notes of its own opens on none
+            var opened: [String: String] = [:]
+            for (row, item) in natural {
+                outline.selectRowIndexes([row], byExtendingSelection: false)
+                try? await Task.sleep(for: .milliseconds(60))
+                opened[item] = noteSelection ?? "none"
+            }
+            check("clicking a folder selects its first note", opened == ["Archive": "Archive/d.md", "Areas": "Areas/c.md", "Projects": "none", "Resources": "Resources/e.md"])
+            noteSelection = nil   // the checks below start with no note open, as they did
+
+            if let projects = natural.first(where: { $0.item == "Projects" }) { outline.expandItem(outline.item(atRow: projects.row)) }
+            try? await Task.sleep(for: .milliseconds(300))
+            let expanded = await rows().map(\.item)
+            check("a folder with subfolders expands, and its subfolders select", expanded == ["Archive", "Areas", "Projects", "Projects/Alpha", "Projects/Beta", "Resources"])
+
+            moveFolders(in: "", names: ["Archive", "Areas", "Projects", "Resources"], from: IndexSet(integer: 3), to: 0)
+            moveFolders(in: "Projects", names: ["Alpha", "Beta"], from: IndexSet(integer: 1), to: 0)
+            try? await Task.sleep(for: .milliseconds(500))
+            let reordered = await rows().map(\.item)
+            check("a saved order changes the order shown", reordered == ["Resources", "Archive", "Areas", "Projects", "Projects/Beta", "Projects/Alpha"])
+            sortFolders(in: "Projects", names: ["Beta", "Alpha"], ascending: true)
+            try? await Task.sleep(for: .milliseconds(500))
+            check("a folder's subfolders are sorted A to Z", await rows().map(\.item) == ["Resources", "Archive", "Areas", "Projects", "Projects/Alpha", "Projects/Beta"])
+            sortFolders(in: "Projects", names: ["Alpha", "Beta"], ascending: false)
+            try? await Task.sleep(for: .milliseconds(500))
+            check("and Z to A", await rows().map(\.item) == reordered)
+            flushState()
+            check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
+                  && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
+
+            // a folder dragged into another folder: the drop calls `moveFolder`, which is what this drives (a scenario cannot drag)
+            @MainActor func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: vaultURL!.appendingPathComponent(path).path) }
+            if let archive = await rows().first(where: { $0.item == "Archive" }) { outline.selectRowIndexes([archive.row], byExtendingSelection: false) }   // clicked, as a person does
+            try? await Task.sleep(for: .milliseconds(100))
+            moveFolder("Archive", into: "Areas")
+            _ = await s.wait(10) { exists("Areas/Archive/d.md") && index.folders.contains { $0.name == "Areas" && $0.children?.contains { $0.name == "Archive" } == true } }
+            try? await Task.sleep(for: .milliseconds(300))
+            check("a folder moved into another is moved on disk, with its notes", exists("Areas/Archive/d.md") && !exists("Archive") && exists("Areas/c.md"))
+            check("the sidebar follows it: the selected folder is still selected", sidebarSelection == .folder("Areas/Archive"))
+            moveFolder("Projects/Alpha", into: "", placement: (names: ["Areas", "Projects", "Resources"], index: 0))
+            _ = await s.wait(10) { exists("Alpha/a.md") }
+            try? await Task.sleep(for: .milliseconds(300))
+            check("a folder dragged out to the top level lands where it was dropped", exists("Alpha/a.md") && !exists("Projects/Alpha") && state.folderOrder[""] == ["Alpha", "Areas", "Projects", "Resources"])
+            check("and the tree shows it first", folderTree.map(\.name).prefix(2) == ["Alpha", "Areas"])
+            let taken = moveFolder("Projects", into: "Projects/Beta")
+            try? await Task.sleep(for: .milliseconds(500))
+            check("a folder is never moved into itself: it is refused and nothing moves", !taken && pendingFolderMove == nil && exists("Projects/Beta/b.md") && !exists("Projects/Beta/Projects"))
+
+            // dropped just under a folder that shows nothing below it, which AppKit offers as its first child (see `SidebarDropGuard`)
+            @MainActor func row(_ path: String) async -> Int { await rows().first { $0.item == path }?.row ?? -1 }
+            let resources = await row("Resources"), alpha = await row("Alpha")
+            let beside = await outline.simulateDrop(row: resources, onto: alpha, childIndex: 0)
+            _ = await s.wait(3) { folderTree.map(\.name) == ["Alpha", "Resources", "Areas", "Projects"] }
+            check("a drop just under a folder with none inside puts it below that folder", beside && folderTree.map(\.name) == ["Alpha", "Resources", "Areas", "Projects"])
+            try? await Task.sleep(for: .milliseconds(500))   // the rows settle into the new order
+            outline.collapseItem(outline.item(atRow: await row("Areas")))
+            try? await Task.sleep(for: .milliseconds(500))
+            let from = await row("Alpha"), under = await row("Areas")
+            let below = await outline.simulateDrop(row: from, onto: under, childIndex: 0)
+            _ = await s.wait(3) { folderTree.map(\.name) == ["Resources", "Areas", "Alpha", "Projects"] }
+            check("and so does one just under a closed folder", below && folderTree.map(\.name) == ["Resources", "Areas", "Alpha", "Projects"])
+            try? await Task.sleep(for: .milliseconds(500))
+            let moved = await outline.simulateDrop(row: await row("Alpha"), onto: await row("Resources"), childIndex: NSOutlineViewDropOnItemIndex)
+            check("a drop on a folder still moves it inside", await s.wait(10) { exists("Resources/Alpha/a.md") } && moved)
+            s.finish()
+        }
+    }
+
+    /// `-devMoveTiming <folder> <into>` (with `-devVault` on a disposable copy of a real vault): how long a move takes from the
+    /// drop to the end, and the longest the main thread was unresponsive meanwhile.
+    func runMoveTimingScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            let args = CommandLine.arguments
+            guard let at = args.firstIndex(of: "-devMoveTiming"), at + 2 < args.count else { s.finish() }
+            let folder = args[at + 1], parent = args[at + 2] == "-" ? "" : args[at + 2]
+            _ = await s.wait(60) { !index.folders.isEmpty && !isIndexing }
+            var worstGap = 0.0, running = true
+            let watchdog = Task { @MainActor in
+                var last = Date()
+                while running { try? await Task.sleep(for: .milliseconds(5)); worstGap = max(worstGap, Date().timeIntervalSince(last) - 0.005); last = Date() }
+            }
+            let start = Date()
+            moveFolder(folder, into: parent)
+            let shownAt = Date().timeIntervalSince(start)
+            _ = await s.wait(120) { pendingFolderMove == nil }
+            let total = Date().timeIntervalSince(start)
+            running = false; watchdog.cancel()
+            check(s, "moved \(folder) into \(parent.isEmpty ? "top" : parent) with \(index.notes.count) notes: tree updated in \(Int(shownAt * 1000)) ms, done in \(Int(total * 1000)) ms, longest main-thread stall \(Int(worstGap * 1000)) ms", true)
+            s.finish()
+        }
+    }
+
+    private func check(_ s: Scenario, _ name: String, _ ok: Bool) { s.check(name, ok) }
+
+    private static func outlineViews(in view: NSView) -> [NSOutlineView] {
+        (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlineViews(in:))
+    }
+}
+#endif

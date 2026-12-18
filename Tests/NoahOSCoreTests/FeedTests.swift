@@ -1,0 +1,63 @@
+import Testing
+import Foundation
+@testable import NoahOSCore
+
+/// The Feed's topics and summaries, from invented notes.
+@Suite struct FeedTests {
+    private func note(_ title: String, in folder: String = "Resources") -> NoteRecord {
+        NoteRecord(id: folder.isEmpty ? "\(title).md" : "\(folder)/\(title).md", title: title, folder: folder, modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
+    }
+
+    @Test func eachSummaryNoteIsATopicWithTheOverviewFirst() {
+        let notes = [note("Design Summary"), note("Overview Summary"), note("AI summary"), note("Notes"), note("Summary"), note("Health Summary", in: "Elsewhere"),
+                     note("Product 10 Summary"), note("Product 2 Summary")]
+        let topics = Feed.topics(in: notes, folder: "Resources")
+        #expect(topics.map(\.name) == ["Overview", "AI", "Design", "Product 2", "Product 10"])
+        #expect(topics[2].noteID == "Resources/Design Summary.md")
+    }
+
+    @Test func aVaultsTopicsAndGoalsComeFromItsOwnSettings() {
+        var index = VaultIndex()
+        index.notes = [note("Design Summary"), note("Design Summary", in: "Elsewhere")]
+        index.texts = ["Areas/NoahOS/Tasks/Goals Progress.md": "nope"]
+        var state = VaultState()
+        #expect(Feed.topics(in: index, state: state).map(\.name) == ["Design"])
+        state.feed.folder = "Elsewhere"
+        #expect(Feed.topics(in: index, state: state).map(\.noteID) == ["Elsewhere/Design Summary.md"])
+        #expect(GoalsContent.make(index: index, state: state) == .unreadable("The note is not valid JSON."))
+        state.goals.progressNote = "Somewhere else.md"
+        #expect(GoalsContent.make(index: index, state: state) == .missing)
+    }
+
+    @Test func aSummaryIsShownWithoutItsFrontmatterAndTitle() {
+        #expect(Feed.body(of: "---\nupdated: today\n---\n# Design\n\n#### Themes\n- One\n") == "#### Themes\n- One")
+        #expect(Feed.body(of: "#### Themes\n- One\n") == "#### Themes\n- One")
+        #expect(Feed.body(of: "---\na: b\n---\n\n") == "")
+    }
+
+    @Test func blocksAreHeadingsBulletsNumbersAndParagraphs() {
+        let blocks = FeedMarkdown.blocks("#### Main\n- one\n  - nested\n\t- tabbed\n1. first\n2) second\nplain line\ncontinues\n\n##### Sub ##")
+        #expect(blocks == [.heading(level: 4, text: "Main"), .bullet(indent: 0, text: "one"), .bullet(indent: 2, text: "nested"), .bullet(indent: 4, text: "tabbed"),
+                           .numbered(1, indent: 0, text: "first"), .numbered(2, indent: 0, text: "second"),
+                           .paragraph("plain line continues"), .heading(level: 5, text: "Sub")])
+    }
+
+    @Test func wikiLinksBecomeLinksTheViewCanFollow() throws {
+        let text = FeedMarkdown.inline("See [[Note#Part|the part]], [[Plain]] and ![[pic.png]], not `[[code]]`.")
+        let parts = text.components(separatedBy: "](")
+        #expect(parts.count == 3)
+        #expect(text.contains("[the part](") && text.contains("[Plain]("))
+        #expect(text.contains("pic.png, not") && !text.contains("![["))
+        let url = try #require(URL(string: String(parts[1].prefix { $0 != ")" })))
+        #expect(WikiLinkURL.parse(url)?.target == "Note" && WikiLinkURL.parse(url)?.heading == "Part")
+        #expect(FeedMarkdown.inline("a table cell [[Target \\| Alias]]").contains("[Alias]("))
+    }
+
+    @Test func theFeedsFolderFollowsAMoveAndLoadsLeniently() throws {
+        var state = VaultState()
+        #expect(state.feed.folder == "Resources")
+        state.movedFolder(from: "Resources", to: "Library/Resources")
+        #expect(state.feed.folder == "Library/Resources")
+        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"feed": {"folder": 3}}"#.utf8)).feed == FeedSettings())
+    }
+}

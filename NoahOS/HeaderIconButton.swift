@@ -1,0 +1,47 @@
+import SwiftUI
+
+/// The icon of the window's header controls: one size, one look.
+struct HeaderIcon: View {
+    static let glyphSize: CGFloat = 14
+    static let boxSide: CGFloat = 28
+    /// The room between icons in a row of the headers (the formatting bar's, the right sidebar's tabs).
+    static let spacing: CGFloat = 2
+
+    /// The rounded container behind an icon that is on or being pressed.
+    static var highlight: some View { RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.1)) }
+
+    let systemImage: String
+    /// Whether what the icon stands for is on (the caret is in bold text): shown on a light fill.
+    var isOn = false
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: Self.glyphSize))
+            .frame(width: Self.boxSide, height: Self.boxSide)
+            .background { if isOn { Self.highlight } }
+            .contentShape(Rectangle())
+            .foregroundStyle(.primary)   // the same as the folder's name in the list header
+    }
+}
+
+/// How every icon button of the headers answers a click: the rounded container shows while it is pressed.
+struct HeaderIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background { if configuration.isPressed { HeaderIcon.highlight } }
+    }
+}
+
+/// An icon button of the window's headers (sidebar, search, new folder).
+struct HeaderIconButton: View {
+    let title: String
+    let systemImage: String
+    var help: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { HeaderIcon(systemImage: systemImage) }
+            .buttonStyle(HeaderIconButtonStyle())
+            .help(help ?? title)
+            .accessibilityLabel(title)
+    }
+}
