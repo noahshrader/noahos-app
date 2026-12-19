@@ -209,11 +209,24 @@ import Foundation
         return NoteRecord(id: id, title: (id as NSString).deletingPathExtension, folder: "", modified: d, created: d, byteCount: 0, tags: [], contentSkipped: false)
     }
 
-    @Test func pinnedNotesComeFirstInPinOrder() {
+    @Test func pinnedNotesComeFirstInTheSortOrderNotThePinOrder() {
         let notes = [note("a.md", 1), note("b.md", 2), note("c.md", 3)]
         let groups = NoteListing.groups(notes, sort: .modified, pinned: ["c.md", "gone.md", "a.md"], now: Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(groups.first?.title == "Pinned" && groups.first?.notes.map(\.id) == ["c.md", "a.md"])
+        #expect(groups.first?.title == "Pinned" && groups.first?.notes.map(\.id) == ["a.md", "c.md"])      // c was pinned first, a is newer
         #expect(groups.dropFirst().flatMap(\.notes).map(\.id) == ["b.md"])          // a pinned note is not repeated below
+    }
+
+    @Test func pinnedNotesFollowTheSortWhicheverWayItRuns() {
+        let notes = [note("b.md", 3), note("c.md", 0), note("a.md", 60), note("d.md", 7), note("e.md", 30)]
+        func sections(_ sort: NoteSort, pinned: [String]) -> [[String]] {
+            NoteListing.groups(notes, sort: sort, pinned: pinned, now: Date(timeIntervalSince1970: 1_800_000_000)).map { $0.notes.map(\.id) }
+        }
+        let pinned = ["a.md", "c.md", "d.md"]        // pinned in an order that is not the order of any sort
+        #expect(sections(.modified, pinned: pinned) == [["c.md", "d.md", "a.md"], ["b.md", "e.md"]])
+        #expect(sections(.modifiedAscending, pinned: pinned) == [["a.md", "d.md", "c.md"], ["e.md", "b.md"]])
+        #expect(sections(.title, pinned: pinned) == [["a.md", "c.md", "d.md"], ["b.md", "e.md"]])
+        #expect(sections(.titleDescending, pinned: pinned) == [["d.md", "c.md", "a.md"], ["e.md", "b.md"]])
+        #expect(sections(.title, pinned: ["d.md", "a.md", "c.md"]) == sections(.title, pinned: pinned))      // the order they were pinned in does not matter
     }
 
     @Test func withPinsEverythingElseIsOneNotesSection() {

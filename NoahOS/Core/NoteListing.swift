@@ -108,19 +108,19 @@ nonisolated enum NoteListing {
     static let pinnedTitle = "Pinned"
     static let notesTitle = "Notes"
 
-    /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first.
+    /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first (and
+    /// in that sort too: a pin moves a note to the top, not out of the order).
     static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
         let item = place ?? .allNotes
         return groups(index.notes(in: item), sort: state.sort(for: item), pinned: state.pins)
     }
 
     /// With no pinned notes, Apple Notes style date sections, the newest or the oldest first (or one plain section when sorted by title).
-    /// With some, a "Pinned" section, then a "Notes" section that everything else falls under, in the order of the sort, so that the two are told apart.
+    /// With some, a "Pinned" section, then a "Notes" section that everything else falls under, both in the order of the sort, so that the two are told apart.
     /// A pin whose note is not among `notes` (another folder, or gone) is simply not shown.
     static func groups(_ notes: [NoteRecord], sort: NoteSort, pinned: [String], now: Date = Date()) -> [NoteGroup] {
         let pins = Set(pinned)
-        let order = Dictionary(pinned.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        let pinnedNotes = notes.filter { pins.contains($0.id) }.sorted { order[$0.id]! < order[$1.id]! }
+        let pinnedNotes = sorted(notes.filter { pins.contains($0.id) }, by: sort)
         let rest = notes.filter { !pins.contains($0.id) }
         if !pinnedNotes.isEmpty {
             return [NoteGroup(title: pinnedTitle, notes: pinnedNotes), NoteGroup(title: notesTitle, notes: sorted(rest, by: sort))].filter { !$0.notes.isEmpty }
