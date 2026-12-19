@@ -2,7 +2,7 @@ import Foundation
 
 /// What a reminder's details form holds while it is open, and what it makes of it: the same on the Mac (a popover) and the phone
 /// (a sheet). Nothing changes in the store until the form is saved, and only what was changed is sent.
-nonisolated struct ReminderForm {
+nonisolated struct ReminderForm: Equatable {
     nonisolated enum Repetition: Hashable {
         case never, every(RepeatFrequency), custom
 
@@ -66,12 +66,17 @@ nonisolated struct ReminderForm {
         return rule
     }
 
-    /// The changes the form makes to the reminder: only what differs from it.
-    var change: ReminderEdit {
+    /// The changes the form makes to the reminder it was made from: only what differs from it.
+    var change: ReminderEdit { change(from: reminder) }
+
+    /// The changes the form makes to `reminder`, which is that reminder as it is now (a form that is saved as it is edited has been saved
+    /// in part already): only what differs from it.
+    func change(from reminder: Reminder) -> ReminderEdit {
         var change = ReminderEdit()
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty, title != reminder.title { change.title = title }
-        if notes != reminder.notes { change.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if notes != reminder.notes { change.notes = notes }
         let clock = Calendar.current.dateComponents([.hour, .minute], from: time)
         let due = ReminderDue(day: CalendarDay(date), time: hasTime ? TimeOfDay(hour: clock.hour ?? 0, minute: clock.minute ?? 0) : nil)
         if due != reminder.due { change.due = due }

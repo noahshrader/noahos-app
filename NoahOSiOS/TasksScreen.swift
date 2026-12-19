@@ -214,7 +214,7 @@ private struct ReminderSheets: ViewModifier {
                 if let current = Binding($edit) {
                     switch step {
                     case .details:
-                        ReminderSheet(edit: current, pickDate: { shown = .calendar }, close: { shown = nil })
+                        ReminderSheet(edit: current, pickDate: { shown = .calendar })
                     case .calendar:
                         ReminderDateCalendar(date: current.wrappedValue.form.date,
                                              done: { date in edit?.form.date = date; shown = .details },
@@ -243,14 +243,16 @@ private struct ReminderSheets: ViewModifier {
     }
 }
 
-/// A reminder's details: its title, list, date and time, how it repeats and its notes. Nothing changes until Save, and only what was
-/// changed is sent (`ReminderForm`, the Mac's own).
+/// A reminder's details: its title, list, date and time, how it repeats and its notes. They are saved as they are edited (a moment after
+/// the last change, and as the sheet goes down, whichever way), and only what was changed is sent (`ReminderForm`, the Mac's own): there
+/// is nothing to save or cancel, and the sheet is closed by swiping it down.
 private struct ReminderSheet: View {
     @Binding var edit: ReminderDetailsEdit
     /// Brings up the calendar for a date of its own.
     let pickDate: () -> Void
-    let close: () -> Void
     @Environment(TasksModel.self) private var tasks
+    /// How long the form is left alone before it is saved, so that a title being typed is not sent a letter at a time.
+    private static let settle = Duration.milliseconds(600)
     /// The days and months the date can be chosen from by name: those the Tasks view is made of.
     private var destinations: [ReminderDestination] { ReminderSchedule.destinations(today: tasks.today) }
 
@@ -289,18 +291,19 @@ private struct ReminderSheet: View {
             }
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            .task(id: edit.form) {
+                try? await Task.sleep(for: Self.settle)
+                if !Task.isCancelled { save() }
             }
         }
         .presentationDetents([.medium, .large])
+        .onDisappear(perform: save)   // down, or away for the calendar: what was changed in the last moment is not lost
     }
 
+    /// In a task of its own, which a change to the form (ending the wait) does not cancel half way.
     private func save() {
-        let (id, change) = (edit.reminder.id, edit.form.change)
-        close()
-        Task { await tasks.edit(id, change) }
+        let form = edit.form
+        Task { await tasks.save(form) }
     }
 }
 

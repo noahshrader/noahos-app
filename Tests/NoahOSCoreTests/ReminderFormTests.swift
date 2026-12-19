@@ -26,6 +26,18 @@ import Foundation
         #expect(change.due == nil && !change.changesRepeat)
     }
 
+    @Test func aFormSavedAsItIsEditedSendsOnlyWhatIsNotInTheReminderYet() {
+        var form = ReminderForm(reminder: reminder())
+        form.title = "Water the garden"
+        var saved = reminder()
+        saved.title = "Water the garden"       // the store has taken the first change
+        #expect(form.change(from: saved).isEmpty)
+        form.notes = "Back yard "              // trailing room is not a change to notes that are saved without it
+        var more = saved
+        more.notes = "Back yard"
+        #expect(form.change(from: saved).notes == "Back yard" && form.change(from: more).isEmpty)
+    }
+
     @Test func anEmptyTitleIsNotSent() {
         var form = ReminderForm(reminder: reminder())
         form.title = "   "

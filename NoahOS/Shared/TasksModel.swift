@@ -36,6 +36,8 @@ import Observation
     var message: String?
 
     private var reminders: [Reminder] = []
+    /// The form to save for a reminder once the change under way is done (`save(_:)`).
+    private var queuedForms: [String: ReminderForm] = [:]
     /// The order the person has dragged a section's reminders into, by section id. Kept for the session, as in the Obsidian
     /// plugin: Reminders has no order of its own to keep it in.
     private var manualOrder: [String: [String]] = [:]
@@ -161,6 +163,18 @@ import Observation
             replace(before)
             message = "Couldn’t save “\(before.title)”: \(error.localizedDescription)"
             return false
+        }
+    }
+
+    /// Saves what a form changes in its reminder: now, or, if a change to that reminder is under way, once it is done. A form that comes
+    /// while one waits replaces it, as it says all that the one before did and more. For a form that is saved as it is edited.
+    func save(_ form: ReminderForm) async {
+        let id = form.reminder.id
+        guard !savingIDs.contains(id) else { queuedForms[id] = form; return }
+        var next: ReminderForm? = form
+        while let form = next {
+            await edit(id, form.change(from: reminder(id) ?? form.reminder))
+            next = queuedForms.removeValue(forKey: id)
         }
     }
 
