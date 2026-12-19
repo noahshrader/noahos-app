@@ -24,21 +24,21 @@ final class FormatBar: UIView {
     /// The capsule's height, and the room above it (the text) and below it (the keyboard).
     private static let capsuleHeight: CGFloat = 46
     private static let margin = (top: CGFloat(6), bottom: CGFloat(8), side: CGFloat(8))
+    /// The room between the capsule's edge and its controls, which also sets how round a pressed control is.
+    private static let rowInset = (side: CGFloat(4), vertical: CGFloat(3))
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.capsuleHeight + Self.margin.top + Self.margin.bottom))
         autoresizingMask = .flexibleHeight
         backgroundColor = .clear
 
-        let glass = UIGlassEffect()
-        glass.isInteractive = false
-        let capsule = UIVisualEffectView(effect: glass)
+        let capsule = UIVisualEffectView(effect: UIGlassEffect())
         capsule.cornerConfiguration = .capsule()
         capsule.translatesAutoresizingMaskIntoConstraints = false
         addSubview(capsule)
 
         let row = UIStackView(arrangedSubviews: [stylesMenu(), toggle(.checklist), toggle(.bullet), toggle(.numbered), toggle(.quote),
-                                                 button("Insert Link", "link") { [unowned self] in perform(.link) }])
+                                                 button("Insert Link", "link") { [weak self] in self?.perform(.link) }])
         row.axis = .horizontal
         row.distribution = .fillEqually
         row.alignment = .fill
@@ -50,10 +50,10 @@ final class FormatBar: UIView {
             capsule.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.margin.side),
             capsule.topAnchor.constraint(equalTo: topAnchor, constant: Self.margin.top),
             capsule.heightAnchor.constraint(equalToConstant: Self.capsuleHeight),
-            row.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: 4),
-            row.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -4),
-            row.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: 3),
-            row.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -3),
+            row.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: Self.rowInset.side),
+            row.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -Self.rowInset.side),
+            row.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: Self.rowInset.vertical),
+            row.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -Self.rowInset.vertical),
         ])
     }
 
@@ -79,7 +79,7 @@ final class FormatBar: UIView {
     // MARK: Building
 
     private func toggle(_ action: FormatAction) -> UIButton {
-        let button = button(action.title, action.symbol) { [unowned self] in perform(.format(action)) }
+        let button = button(action.title, action.symbol) { [weak self] in self?.perform(.format(action)) }
         toggles.append((action, button))
         return button
     }
@@ -95,19 +95,19 @@ final class FormatBar: UIView {
 
     private func styleItems() -> [UIMenuElement] {
         func item(_ action: FormatAction) -> UIAction {
-            UIAction(title: action.title, image: UIImage(systemName: action.symbol), state: action.isOn(format) ? .on : .off) { [unowned self] _ in perform(.format(action)) }
+            UIAction(title: action.title, image: UIImage(systemName: action.symbol), state: action.isOn(format) ? .on : .off) { [weak self] _ in self?.perform(.format(action)) }
         }
-        let body = UIAction(title: "Body", image: UIImage(systemName: "text.alignleft"), state: format.heading == nil ? .on : .off) { [unowned self] _ in perform(.heading(nil)) }
+        let body = UIAction(title: "Body", image: UIImage(systemName: "text.alignleft"), state: format.heading == nil ? .on : .off) { [weak self] _ in self?.perform(.heading(nil)) }
         let levels = (1...6).map { level in
-            UIAction(title: "Heading \(level)", state: format.heading == level ? .on : .off) { [unowned self] _ in perform(.heading(level)) }
+            UIAction(title: "Heading \(level)", state: format.heading == level ? .on : .off) { [weak self] _ in self?.perform(.heading(level)) }
         }
         return [
             UIMenu(title: "Heading", image: UIImage(systemName: "textformat.size"), children: [body] + levels),
             UIMenu(options: .displayInline, children: FormatAction.inline.map(item)),
             UIMenu(options: .displayInline, children: [item(.codeBlock)]),
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Indent", image: UIImage(systemName: "increase.indent")) { [unowned self] _ in perform(.indent(.deeper)) },
-                UIAction(title: "Outdent", image: UIImage(systemName: "decrease.indent")) { [unowned self] _ in perform(.indent(.shallower)) },
+                UIAction(title: "Indent", image: UIImage(systemName: "increase.indent")) { [weak self] _ in self?.perform(.indent(.deeper)) },
+                UIAction(title: "Outdent", image: UIImage(systemName: "decrease.indent")) { [weak self] _ in self?.perform(.indent(.shallower)) },
             ]),
         ]
     }
@@ -123,10 +123,9 @@ final class FormatBar: UIView {
         button.configurationUpdateHandler = { button in
             var configuration = button.configuration
             configuration?.background.backgroundColor = button.isSelected ? .tertiarySystemFill : .clear
-            configuration?.background.cornerRadius = (Self.capsuleHeight - 6) / 2
+            configuration?.background.cornerRadius = (Self.capsuleHeight - 2 * Self.rowInset.vertical) / 2
             button.configuration = configuration
         }
-        button.changesSelectionAsPrimaryAction = false
         controls.append(button)
         return button
     }

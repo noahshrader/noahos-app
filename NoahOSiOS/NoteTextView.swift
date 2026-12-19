@@ -483,15 +483,18 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     }
 
     private func keyboardWillChange(_ note: Notification) {
-        guard let window, let screenFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        guard let window, let info = note.userInfo, let screenFrame = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let keyboard = window.screen.coordinateSpace.convert(screenFrame, to: self)
         // What the keyboard covers of the view; the safe area at the bottom is already in the adjusted inset.
-        let covered = max(0, bounds.maxY - keyboard.minY)
-        let inset = max(0, covered - safeAreaInsets.bottom)
+        let inset = max(0, bounds.maxY - keyboard.minY - safeAreaInsets.bottom)
         guard contentInset.bottom != inset else { return }
-        contentInset.bottom = inset
-        verticalScrollIndicatorInsets.bottom = inset
-        if isFirstResponder, let caret = selectedTextRange?.end { scrollRectToVisible(caretRect(for: caret).insetBy(dx: 0, dy: -8), animated: false) }
+        let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? TimeInterval ?? 0.25
+        let curve = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int).map { UIView.AnimationOptions(rawValue: UInt($0) << 16) } ?? .curveEaseInOut
+        UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {   // with the keyboard, not after it
+            self.contentInset.bottom = inset
+            self.verticalScrollIndicatorInsets.bottom = inset
+            if self.isFirstResponder, let caret = self.selectedTextRange?.end { self.scrollRectToVisible(self.caretRect(for: caret).insetBy(dx: 0, dy: -8), animated: false) }
+        }
     }
 
     var isComposing: Bool { markedTextRange != nil }
