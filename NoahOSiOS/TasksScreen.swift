@@ -174,14 +174,10 @@ private struct AccessNotice: View {
 
 /// What is being changed in a reminder's details: the form, and what its Date menu has chosen.
 private struct ReminderDetailsEdit {
-    let reminder: Reminder
     var form: ReminderForm
     var dateChoice = ReminderDateChoice()
 
-    init(_ reminder: Reminder) {
-        self.reminder = reminder
-        form = ReminderForm(reminder: reminder)
-    }
+    init(_ reminder: Reminder) { form = ReminderForm(reminder: reminder) }
 }
 
 extension View {
@@ -257,7 +253,7 @@ private struct ReminderSheet: View {
     private var destinations: [ReminderDestination] { ReminderSchedule.destinations(today: tasks.today) }
 
     var body: some View {
-        let reminder = edit.reminder
+        let reminder = edit.form.reminder
         NavigationStack {
             Form {
                 Section { TextField("Title", text: $edit.form.title) }
