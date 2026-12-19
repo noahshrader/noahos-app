@@ -329,7 +329,6 @@ struct NoteTextView: UIViewRepresentable {
             case .heading(let level): formatting.toggle(level.map { .heading($0) } ?? .body)
             case .indent(let direction): indent(direction)
             case .link: insertLink()
-            case .dismiss: view.resignFirstResponder()
             }
             showFormat()
         }
