@@ -16,7 +16,6 @@ struct VaultRootView: View {
                 } actions: {
                     Button("Choose Folder") { isPicking = true }.buttonStyle(.borderedProminent)
                 }
-                .phoneTabBar()
             } else {
                 VaultSplitView(choosesFolder: { isPicking = true })
             }

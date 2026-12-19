@@ -35,6 +35,7 @@ struct NoteListScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
             }
+            SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("New", systemImage: "plus") {
                     Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }

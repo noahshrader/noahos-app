@@ -24,7 +24,7 @@ struct HomeScreen: View {
                     .navigationTitle(GoalsPage.title(of: content))
                 }
             }
-            .phoneTabBar()
+            .toolbar { SearchToolbarItem() }
         }
     }
 }

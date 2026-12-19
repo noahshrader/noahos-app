@@ -1,22 +1,31 @@
 import SwiftUI
 
 /// Where the person is among the app's top-level screens: Home, the notes, then what the Mac keeps in its right sidebar (Tasks, the
-/// Feed). The bar at the bottom (`PhoneTabBar`) changes it, and so does a link followed in the Feed.
+/// Feed). The tab bar (`PhoneTabs`) changes it, and so does a link followed in the Feed.
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
         case home
         case notes
         case side(RightSidebarTab)
+
+        var name: String {
+            switch self {
+            case .home: "Home"
+            case .notes: "Notes"
+            case .side(let tab): tab.title
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .home: "house"
+            case .notes: "folder"
+            case .side(let tab): tab.symbol
+            }
+        }
     }
 
     var place = Place.home      // where the app opens
-    /// How many times the Notes icon was tapped while the notes were already showing, so that they go back to the folders each time.
-    private(set) var foldersRequests = 0
-
-    /// The Notes icon: the notes if something else is showing, and the folders if the notes already are, as in Apple Notes.
-    func chooseNotes() {
-        if place == .notes { foldersRequests += 1 } else { place = .notes }
-    }
 
     init() {
         // Debug builds: `-devTab home|notes|tasks|feed` starts on that tab, for the simulator; opening a vault starts on the notes.
@@ -26,40 +35,47 @@ import SwiftUI
     }
 }
 
-/// The screen chosen at the bottom. Notes stays where it is (the folder and note open) while another screen is shown; the others
-/// are made when first chosen, so Reminders access is asked for when Tasks is opened, not at launch.
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels. Each screen keeps where it is (the
+/// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
+/// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
     @Environment(PhoneVault.self) private var vault
     @State private var navigation = PhoneNavigation()
 
     var body: some View {
-        ZStack {
-            VaultRootView()
-                .opacity(navigation.place == .notes ? 1 : 0)
-                .allowsHitTesting(navigation.place == .notes)
-                .accessibilityHidden(navigation.place != .notes)
-            switch navigation.place {
-            case .notes: EmptyView()
-            case .home: HomeScreen()
-            case .side(.tasks): TasksScreen()
-            case .side(.feed): FeedScreen()
-            }
-            if vault.isSearchActive { SearchScreen().transition(.opacity) }      // over whichever screen the field was tapped on
+        @Bindable var navigation = navigation
+        TabView(selection: $navigation.place) {
+            Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { icon(.home) }
+            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
+            Tab(value: PhoneNavigation.Place.side(.tasks)) { TasksScreen().searchPage() } label: { icon(.side(.tasks)) }
+            Tab(value: PhoneNavigation.Place.side(.feed)) { FeedScreen().searchPage() } label: { icon(.side(.feed)) }
         }
-        .animation(.default, value: vault.isSearchActive)
+        .onChange(of: navigation.place) { vault.endSearch() }
         .environment(navigation)
+    }
+
+    /// A tab's icon: the name is for what is read out, and is not shown.
+    private func icon(_ place: PhoneNavigation.Place) -> some View {
+        Image(systemName: place.symbol).accessibilityLabel(place.name)
     }
 }
 
-/// The search field of a screen's bar.
-enum PhoneSearch {
-    /// A field that, tapped, brings the search page over the screen, with the keyboard up.
-    case opens
-    /// The field of the search page itself, the one field that types: the keyboard comes up with it.
-    case page
+private extension View {
+    /// The search page over this screen, the bar of tabs left showing under it.
+    func searchPage() -> some View { modifier(SearchPageOverlay()) }
 }
 
-/// A choice among a screen's own parts (the Feed's topics) as a Liquid Glass select above the bar's icons, in the place of the search field.
+private struct SearchPageOverlay: ViewModifier {
+    @Environment(PhoneVault.self) private var vault
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { if vault.isSearchActive { SearchScreen().transition(.opacity) } }
+            .animation(.default, value: vault.isSearchActive)
+    }
+}
+
+/// A choice among a screen's own parts (the Feed's topics) as a Liquid Glass select above the tab bar.
 struct PhoneSelect {
     /// What the select is, for what is read out.
     let label: String
@@ -68,108 +84,10 @@ struct PhoneSelect {
     let choose: (String) -> Void
 }
 
-/// The bar at the bottom: the search field when the screen has one (Liquid Glass, as the system's own), and under it the icons, one for
-/// each screen, with a rounded shape behind the one shown: no labels, no bar of its own. While the field has the keyboard the icons give
-/// way to its close button, a glass circle with an X that closes the search (on the search page, where it stays).
-private struct PhoneTabBar: View {
-    @Environment(PhoneNavigation.self) private var navigation
-    @Environment(PhoneVault.self) private var vault
-    @FocusState private var isTyping: Bool
-    let search: PhoneSearch
-    let select: PhoneSelect?
-    /// Whether this is the search page's field, the one to type in (the others open the page).
-    private var types: Bool { search == .page }
-
-    private let items: [(place: PhoneNavigation.Place, name: String, symbol: String)] = [
-        (.home, "Home", "house"),
-        (.notes, "Notes", "folder"),
-        (.side(.tasks), RightSidebarTab.tasks.title, RightSidebarTab.tasks.symbol),
-        (.side(.feed), RightSidebarTab.feed.title, RightSidebarTab.feed.symbol),
-    ]
-
-    private func icon(_ symbol: String, isSelected: Bool) -> some View {
-        Image(systemName: symbol)
-            .font(.title2)
-            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-            .frame(width: 64, height: 44)
-            .background { if isSelected { Capsule().fill(Color.primary.opacity(0.1)) } }
-            .frame(maxWidth: .infinity)       // spread evenly across the bar
-            .contentShape(Rectangle())
-    }
+private struct PhoneSelectRow: View {
+    let select: PhoneSelect
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let select { selectRow(select).padding(.bottom, 10) }
-            if vault.url != nil { searchRow.padding(.bottom, isTyping ? 0 : 10) }      // there is nothing to search before the vault is chosen
-            if !isTyping { icons }
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 6)
-        .padding(.bottom, isTyping ? 6 : -8)      // lower, closer to the home indicator, as there is room there
-        .animation(.default, value: isTyping)
-        .background {
-            // The app's own background, as a scrim over what scrolls under the bar (which the system blurs): light at the bar's top edge
-            // so that it shows, heavy behind the icons so the bar reads as the app's black. It runs on under the home indicator.
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.2), Color(uiColor: .systemBackground).opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .onAppear { if types { isTyping = true } }
-    }
-
-    private var icons: some View {
-        HStack(spacing: 0) {
-            ForEach(items, id: \.place) { item in
-                let isSelected = navigation.place == item.place
-                Button {
-                    vault.endSearch()
-                    if item.place == .notes { navigation.chooseNotes() } else { navigation.place = item.place }
-                } label: { icon(item.symbol, isSelected: isSelected) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.name)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-    }
-
-    @ViewBuilder private var searchRow: some View {
-        @Bindable var vault = vault
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    if types {
-                        TextField("Search", text: $vault.searchText)
-                            .focused($isTyping)
-                            .submitLabel(.search)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .onSubmit { isTyping = false }        // the keyboard goes, the results stay
-                    } else {
-                        Text("Search").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .contentShape(Capsule())
-                .onTapGesture { if types { isTyping = true } else { vault.beginSearch() } }
-                .glassEffect(.regular.interactive(), in: Capsule())
-                .accessibilityElement(children: types ? .contain : .ignore)
-                .accessibilityLabel("Search")
-                .accessibilityAddTraits(types ? [] : .isButton)
-                if types {
-                    Button { vault.endSearch(); isTyping = false } label: {
-                        Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Circle())
-                    .glassEffect(.regular.interactive(), in: Circle())
-                    .accessibilityLabel("Close Search")
-                }
-            }
-        }
-    }
-
-    private func selectRow(_ select: PhoneSelect) -> some View {
         GlassEffectContainer(spacing: 12) {
             Menu {
                 ForEach(select.options, id: \.self) { name in
@@ -192,13 +110,14 @@ private struct PhoneTabBar: View {
             .accessibilityLabel(select.label)
             .accessibilityValue(select.selection)
         }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 6)
     }
 }
 
 extension View {
-    /// Puts the bar of icons at the bottom of a top-level screen, with what scrolls running under it (and clear of it at the end), and
-    /// above them the search field (and a select, if the screen has one). A note being read has the whole screen, so it does not have the bar.
-    func phoneTabBar(search: PhoneSearch = .opens, select: PhoneSelect? = nil) -> some View {
-        safeAreaBar(edge: .bottom, spacing: 0) { PhoneTabBar(search: search, select: select) }
+    /// Puts a select at the bottom of a screen, above the tab bar, with what scrolls running under it (and clear of it at the end).
+    func phoneSelect(_ select: PhoneSelect?) -> some View {
+        safeAreaBar(edge: .bottom, spacing: 0) { if let select { PhoneSelectRow(select: select) } }
     }
 }

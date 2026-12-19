@@ -14,7 +14,7 @@ struct TasksScreen: View {
                 case .denied: AccessNotice(denied: true)
                 }
             }
-            .phoneTabBar()
+            .toolbar { SearchToolbarItem() }
             .navigationTitle(RightSidebarTab.tasks.title)
         }
         .task { await tasks.start() }

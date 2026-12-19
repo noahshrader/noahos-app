@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The summaries of the person's resources, a topic at a time: the Mac's own `FeedPage`, with the topics in a select above the bar's icons. A
+/// The summaries of the person's resources, a topic at a time: the Mac's own `FeedPage`, with the topics in a select above the tab bar. A
 /// `[[link]]` in a summary opens its note in Notes. Each section of a summary rolls up over an outlined card (`PageSectionStyle`).
 struct FeedScreen: View {
     @Environment(PhoneVault.self) private var vault
@@ -30,7 +30,8 @@ struct FeedScreen: View {
                     .navigationTitle(topic?.name ?? RightSidebarTab.feed.title)
                 }
             }
-            .phoneTabBar(select: topic.map { PhoneSelect(label: "Topic", options: topics.map(\.name), selection: $0.name) { storedTopic = $0 } })
+            .phoneSelect(topic.map { PhoneSelect(label: "Topic", options: topics.map(\.name), selection: $0.name) { storedTopic = $0 } })
+            .toolbar { SearchToolbarItem() }
         }
     }
 }

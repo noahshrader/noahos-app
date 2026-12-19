@@ -3,17 +3,14 @@ import SwiftUI
 /// Folders, then the notes of the folder, then the note: three columns on an iPad, a stack of three screens on an iPhone.
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
-    @Environment(PhoneNavigation.self) private var navigation
     let choosesFolder: () -> Void
     @State private var column = NavigationSplitViewColumn.sidebar
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
             FolderSidebar(choosesFolder: choosesFolder, open: { column = .content })
-                .phoneTabBar()
         } content: {
             NoteListScreen()
-                .phoneTabBar()
         } detail: {
             if let id = vault.noteSelection, let note = vault.index.notesByID[id] {
                 NoteEditorScreen(note: note).id(note.id)   // a note of its own for each note: its text, its undo, its session
@@ -22,7 +19,6 @@ struct VaultSplitView: View {
             }
         }
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
-        .onChange(of: navigation.foldersRequests) { column = .sidebar }   // the Notes icon, tapped while the notes show
     }
 }
 
@@ -46,7 +42,7 @@ private struct FolderSidebar: View {
                                                      sortFolders: vault.sortFolders))
                 .newFolderAlert(in: $newFolderParent)
                 .renameFolderAlert(of: $folderToRename)
-                .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the bar below
+                .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the tab bar below
         }
         .navigationTitle("Notes")
         .task(id: vault.index.notes.count) {
@@ -63,6 +59,7 @@ private struct FolderSidebar: View {
                     Button("Reload", systemImage: "arrow.clockwise") { vault.rescan() }
                 }
             }
+            SearchToolbarItem()
         }
     }
 }
