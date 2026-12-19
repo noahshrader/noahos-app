@@ -1,6 +1,6 @@
 import Foundation
 
-/// The year's signals as the Goals view lists them: each starts with `Aligned:` or `Drifting:`, and is shown under that word.
+/// The year's signals as Home lists them: each starts with `Aligned:` or `Drifting:`, and is shown under that word.
 nonisolated enum GoalsSignals {
     struct Group: Equatable, Sendable, Identifiable {
         /// "Aligned" or "Drifting"; nil for signals that start with neither.
@@ -30,7 +30,7 @@ nonisolated enum GoalsSignals {
     }
 }
 
-/// The dates the goals check writes (`2026-12-07`, and an ISO 8601 time for when it was made) as the Goals view shows them.
+/// The dates the goals check writes (`2026-12-07`, and an ISO 8601 time for when it was made) as Home shows them.
 nonisolated enum GoalsDates {
     private static func day(_ iso: String) -> Date? {
         let formatter = DateFormatter()

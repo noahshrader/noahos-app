@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A row of tabs at the top of a sidebar view, to choose one of its topics or sections. It scrolls sideways where there are more than
 /// fit (the Feed has a tab for each topic) and keeps the chosen one in view. The system's segmented control cannot do that: it neither
-/// scrolls nor shows a choice made off to the side, and its tabs did not fit even the Goals view's four at the column's usual width.
+/// scrolls nor shows a choice made off to the side, and its tabs did not fit even four at the column's usual width.
 struct SidebarTabs<ID: Hashable>: View {
     struct Item: Identifiable {
         let id: ID

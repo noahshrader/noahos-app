@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the Goals view says, section after section, on every screen it is shown on: how the year is going, how last week went, the
+/// What Home says, section after section, on every screen it is shown on: how the year is going, how last week went, the
 /// habits and the areas of improvement, all read from the weekly check's progress note. Nothing here is written: the check is run
 /// outside the app, and the page follows its note. The host puts it in a scroll view, under a title if it has one (`title(of:)`: the
 /// phone's), and (on the Mac) tabs that lead to its sections. Its headings are set as the Feed sets those of a note (`Typography.gap`).
@@ -12,7 +12,7 @@ struct GoalsPage: View {
     /// The title a host puts over the page: the year the plan is for, else just "Goals".
     static func title(of content: GoalsContent) -> String {
         if case .ready(let dashboard, _) = content, let year = dashboard.developmentPlan?.year { return "\(String(year)) Goals" }
-        return RightSidebarTab.goals.title
+        return "Goals"
     }
 
     @Environment(\.typography) private var typography
@@ -42,7 +42,7 @@ struct GoalsPage: View {
     private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
 }
 
-/// The sections of the Goals view, which its tabs lead to and follow as it scrolls.
+/// The sections of Home, which its tabs lead to and follow as it scrolls.
 enum GoalsSection: CaseIterable {
     case overview, lastWeek, habits, areas
 

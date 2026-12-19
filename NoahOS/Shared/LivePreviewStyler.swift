@@ -43,6 +43,8 @@ import UIKit
     /// picture has been decoded.
     var embeds: EmbedSource?
     var redraw: (() -> Void)?
+    /// Called when a diagram has been drawn (or found unreadable): the note's objects are made again, so that it shows.
+    var diagramsDrawn: (() -> Void)?
     /// Pixels to the point of the display the note is on: how fine a picture is decoded.
     var displayScale: CGFloat = 2
 
@@ -180,6 +182,7 @@ import UIKit
         var dirty = model.objectLines
         model.objectLines = objectLines(of: model)
         dirty.formUnion(model.objectLines)
+        for block in model.mermaid { dirty.formUnion(block.lines) }
         if let block = model.properties { dirty.formUnion(block.lines) }
         apply(to: dirty, in: storage)
     }
@@ -233,9 +236,12 @@ import UIKit
     private func apply(to lineIndexes: Set<Int>, in storage: NSTextStorage) {
         guard storage.length > 0 else { return }
         storage.beginEditing()
-        // a table is drawn from its first line, whatever line of it changed
+        // a table, or a diagram, is drawn from its first line, whatever line of it changed
         var all = lineIndexes
-        for i in lineIndexes { if let table = model.table(containingLine: i) { all.formUnion(table.lines) } }
+        for i in lineIndexes {
+            if let table = model.table(containingLine: i) { all.formUnion(table.lines) }
+            if let diagram = model.mermaid(containingLine: i) { all.formUnion(diagram.lines) }
+        }
         for i in all.sorted() where i < model.lines.count { style(i, in: storage) }
         storage.endEditing()
     }
@@ -278,6 +284,10 @@ import UIKit
         guard whole.length > 0 else { return }
 
         if hiddenLines.contains(index) { collapse(whole, toHeight: 0.01, in: storage); return }   // folded away: no height, nothing drawn
+        if let block = model.mermaid(containingLine: index), let look = mermaidLook(of: block) {
+            styleMermaid(look, line: index, of: block, whole: whole, in: storage)
+            return
+        }
         if model.isHiddenFence(index) {   // a code fence: not its text but the padding of the box, which it is the top or the bottom of
             collapse(whole, toHeight: typography.codeBlockPadding + typography.codeBlockMargin, decoration: PreviewDecoration(.codeBlock(codeShape(of: index)), typography: typography), in: storage)
             return
@@ -458,6 +468,25 @@ import UIKit
         let editing = activeCell.flatMap { $0.table == table.range.location ? $0.cell : nil }
         let look = TableLook(table.table, width: columnWidth, typography: typography, activeCell: editing)
         collapse(whole, toHeight: look.size.height + typography.tableGap, decoration: PreviewDecoration(.table(look, isSelected: selected && editing == nil), typography: typography), in: storage)
+    }
+
+    // MARK: Mermaid diagrams
+
+    /// The look of a diagram, if it is to be shown as one: it has been drawn, and the caret is not in its code, which is shown as the
+    /// code it is while the person is in it (and until the diagram has been drawn, or if Mermaid cannot read it).
+    private func mermaidLook(of block: MermaidBlock) -> MermaidLook? {
+        guard columnWidth > 0, !lines(touching: selection).overlaps(block.lines) else { return nil }
+        switch MermaidRenderer.shared.state(of: block.source, for: self, whenSettled: { [weak self] in self?.diagramsDrawn?() }) {
+        case .ready(let diagram): return MermaidLook(diagram, width: columnWidth, typography: typography)
+        case .pending, .failed: return nil
+        }
+    }
+
+    /// A diagram is drawn from the first line of its code block, which is as tall as the diagram; the lines under it have no height and
+    /// show nothing.
+    private func styleMermaid(_ look: MermaidLook, line index: Int, of block: MermaidBlock, whole: NSRange, in storage: NSTextStorage) {
+        guard index == block.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
+        collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.mermaid(look), typography: typography), in: storage)
     }
 
     /// The properties are drawn from the first line of the frontmatter, which is as tall as the box; the lines under it have no height

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The weekly goals check's results, read from its note in the vault: the Mac's own `GoalsPage`, all of it in one scroll, under the
-/// year's name, each section a heading that rolls up over a card (`PageSectionStyle`). Nothing is written.
-struct GoalsScreen: View {
+/// Home, where the app opens: the weekly goals check's results, read from its note in the vault (the Mac's own `GoalsPage`), all of it in
+/// one scroll, under the year's name, each section a heading that rolls up over a card (`PageSectionStyle`). Nothing is written.
+struct HomeScreen: View {
     @Environment(PhoneVault.self) private var vault
     @State private var collapsed = CollapsedSections.load(.goals)
 

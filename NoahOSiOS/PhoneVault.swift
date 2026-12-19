@@ -19,29 +19,22 @@ import Observation
 
     /// Where the person is: the sidebar's choice, and the note open in the reader. Both are paths relative to the vault, so they
     /// survive a re-scan.
-    var sidebarSelection: SidebarItem? { didSet { refreshList(); rememberPlace() } }
-    var noteSelection: String? {
-        didSet {
-            // a note chosen from what a search found: the search is over, and the list is the note's folder's
-            if isSearchActive, let id = noteSelection {
-                endSearch()
-                if let note = index.notesByID[id] { sidebarSelection = SidebarItem(containing: note) }
-            }
-            rememberPlace()
-        }
-    }
+    var sidebarSelection: SidebarItem? { didSet { refreshList() } }
+    var noteSelection: String?
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
 
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
-    /// Search has the notes list to itself: from the field being tapped, nothing there but what the typing finds, until a note is chosen
-    /// or the search is closed (`endSearch`).
-    var isSearchActive = false
+    /// Whether the search page is up: from a screen's search field being tapped until a note is chosen from what it found or it is closed
+    /// (`endSearch`).
+    private(set) var isSearchActive = false
     private(set) var searchResults: [NoteRecord] = []
     private(set) var snippets: [String: String] = [:]
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// Closes the search: its text goes, and the list is the folder's again.
+    func beginSearch() { isSearchActive = true }
+
+    /// Closes the search page: its text goes.
     func endSearch() {
         searchText = ""
         isSearchActive = false
@@ -64,15 +57,16 @@ import Observation
     /// sooner than this (`checkConflictsIfDue`).
     private static let conflictCheckInterval: TimeInterval = 60
     private let bookmarkKey = "vaultBookmark"
-    /// Whether where the person is is kept for the next launch: not for the disposable vaults of the debug scenarios, which start the same every time.
-    @ObservationIgnored private var remembersPlace = true
+    /// Whether the scanned index is kept for the next launch (`VaultSnapshot`): not for the disposable vaults of the debug scenarios, which start the same every time.
+    @ObservationIgnored private var savesSnapshot = true
 
     init() {
         if let path = Self.launchValue("-devVault") {
             open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
-            if let text = Self.launchValue("-devSearch") { isSearchActive = true; searchText = text }   // an empty text: the search page, as it is when tapped
+            if let text = Self.launchValue("-devSearch") { beginSearch(); searchText = text }   // an empty text: the search page, as it is when tapped
+            if Self.launchValue("-devShowSearch") != nil { Task { try? await Task.sleep(for: .seconds(2)); beginSearch() } }   // the field tapped, two seconds in
         } else { restore() }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rescan(priority: .utility) }   // changes made by a writer that skips file coordination are not announced
@@ -138,15 +132,13 @@ import Observation
         stopWatching()
         url = folder
         scopeStarted = started
-        remembersPlace = false                            // the places chosen while it is set up are not where the person was
-        let remembered = remembering ? LastPlace.load(for: folder) : nil
+        savesSnapshot = false                             // what is set up now is not what the vault holds
         index = remembering ? VaultSnapshot.load(for: folder) ?? .empty : .empty    // what it had when it was last scanned, until it is scanned again
         state = VaultState()
         conflictTask?.cancel(); conflictsCheckedAt = nil        // the first scan of a vault asks about every note
-        sidebarSelection = remembered?.sidebar
-        noteSelection = remembered?.note
-        if !index.notes.isEmpty { leaveWhatIsGone(from: index) }
-        remembersPlace = remembering
+        sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
+        noteSelection = nil
+        savesSnapshot = remembering
         endSearch()
         errorMessage = nil
         guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else {
@@ -184,7 +176,7 @@ import Observation
             let loaded = await settings
             guard !Task.isCancelled, url == root else { return }
             scanPriority = nil
-            if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
+            if savesSnapshot { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             index = result
             if let loaded { state = loaded }
             if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
@@ -209,7 +201,7 @@ import Observation
             guard let patched = index.applying(conflictFlags: flags) else { return }
             let shown = index
             index = patched
-            if remembersPlace { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
+            if savesSnapshot { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
             indexChanged()
         }
     }
@@ -224,11 +216,6 @@ import Observation
     private func leaveWhatIsGone(from index: VaultIndex) {
         if let place = sidebarSelection, !place.isAvailable(in: index) { sidebarSelection = nil }
         if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
-    }
-
-    private func rememberPlace() {
-        guard remembersPlace, let root = url else { return }
-        LastPlace(sidebar: sidebarSelection, note: noteSelection).save(for: root)
     }
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }

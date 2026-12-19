@@ -3,9 +3,9 @@ import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devGoals` (with `-devVault` on a disposable vault holding a goals check at the default path, and a development
-    /// plan in `Planner`) checks what the Goals view reads: the progress note, and the areas from the plan; that it follows both notes as
-    /// they change on disk; and that it says so when the note is gone or cannot be read. Launch with `-rightSidebarVisible YES
-    /// -rightSidebarTab goals` (and `-devHold`) to look at the view.
+    /// plan in `Planner`) checks what the Home page reads: the progress note, and the areas from the plan; that it follows both notes as
+    /// they change on disk; and that it says so when the note is gone or cannot be read. Launch with `-devHome` (and
+    /// `-devHold`) to look at the page.
     func runGoalsScenario() {
         Task { @MainActor in
             let s = Scenario()

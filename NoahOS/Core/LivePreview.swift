@@ -153,6 +153,15 @@ nonisolated struct TableBlock: Equatable, Sendable {
     let table: MarkdownTable
 }
 
+/// A fenced code block whose language is `mermaid`, closed and with something in it: shown as the diagram it describes while the caret is
+/// not in it, and as the code it is while it is.
+nonisolated struct MermaidBlock: Equatable, Sendable {
+    /// From the opening fence to the closing one.
+    let lines: ClosedRange<Int>
+    /// What is between the fences, as written.
+    let source: String
+}
+
 /// A note's frontmatter, when it is shown as properties: a locked block at the top of the note. The caret never rests in it and
 /// nothing in it can be changed; its lines are the fences and what is between them.
 nonisolated struct PropertiesBlock: Equatable, Sendable {
@@ -169,6 +178,8 @@ nonisolated struct LivePreviewModel: Sendable {
     let tables: [TableBlock]
     /// The note's properties, if its frontmatter is made of ones that can be shown (`NoteProperties.parse`).
     let properties: PropertiesBlock?
+    /// The diagrams written in the note, as code blocks of the language `mermaid`.
+    private(set) var mermaid: [MermaidBlock] = []
     /// The lines shown as an object: a table, or a `soleEmbed` of a picture or another file (which the editor knows from the
     /// vault, not the text). An object is selected and deleted whole, and no text is typed into it. The tables' lines are here
     /// from the start; the editor adds the files after parsing.
@@ -188,6 +199,9 @@ nonisolated struct LivePreviewModel: Sendable {
 
     /// The table that has line `index` among its lines.
     func table(containingLine index: Int) -> TableBlock? { tables.first { $0.lines.contains(index) } }
+
+    /// The diagram that has line `index` among its lines.
+    func mermaid(containingLine index: Int) -> MermaidBlock? { mermaid.first { $0.lines.contains(index) } }
 
     /// The lines of the object that line `index` is part of: a table's, or the line itself for a file.
     func objectBlock(at index: Int) -> ClosedRange<Int> { table(containingLine: index)?.lines ?? index...index }
@@ -576,8 +590,21 @@ nonisolated struct LivePreviewModel: Sendable {
         }
 
         for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
-        return LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables,
-                                properties: inCell ? nil : propertiesBlock(frontmatter: blocks.frontmatter, in: lines, of: ns))
+        var model = LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables,
+                                     properties: inCell ? nil : propertiesBlock(frontmatter: blocks.frontmatter, in: lines, of: ns))
+        if !inCell { model.mermaid = mermaidBlocks(of: model.codeBlocks, in: lines, of: ns) }
+        return model
+    }
+
+    /// The closed code blocks with code in them whose opening fence names the language `mermaid` (`` ```mermaid ``, or with `~~~`).
+    private static func mermaidBlocks(of blocks: [CodeBlock], in lines: [PreviewLine], of text: NSString) -> [MermaidBlock] {
+        blocks.compactMap { block in
+            guard let closer = block.closer, block.hidesFences else { return nil }
+            let opener = text.substring(with: lines[block.opener].range).drop { $0 == " " || $0 == "`" || $0 == "~" }
+            guard opener.trimmingCharacters(in: .whitespaces).lowercased() == "mermaid" else { return nil }
+            let first = lines[block.opener + 1].range.location, last = NSMaxRange(lines[closer - 1].range)
+            return MermaidBlock(lines: block.opener...closer, source: text.substring(with: NSRange(location: first, length: last - first)))
+        }
     }
 
     /// The frontmatter, when everything in it can be shown as properties (`NoteProperties.layout`): the opening and the closing fence

@@ -528,6 +528,7 @@ struct EditorTextView: NSViewRepresentable {
             styler.embeds = editor.embeds
             styler.displayScale = NSScreen.main?.backingScaleFactor ?? 2
             styler.redraw = { [weak tv] in tv?.needsDisplay = true }
+            styler.diagramsDrawn = { [weak self, weak tv] in if let tv { self?.restyleEmbeds(in: tv) } }
             let id = ObjectIdentifier(editor)
             defer { embedsEditor = id; embedsVersion = editor.embedsVersion }
             if embedsEditor == id, embedsVersion != editor.embedsVersion { restyleEmbeds(in: tv) }

@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import NoahOSCore
 
-/// The Goals view's data, from invented notes (never the person's own).
+/// Home's goals data, from invented notes (never the person's own).
 @Suite struct GoalsTests {
     private let json = """
     {

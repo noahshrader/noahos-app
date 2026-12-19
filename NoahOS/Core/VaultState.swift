@@ -162,7 +162,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// What is folded in the note. A note with nothing folded has no entry.
     mutating func setFoldedHeadings(_ keys: Set<String>, in id: String) { folds[id] = keys.isEmpty ? nil : keys.sorted() }
 
-    /// A pin, a note's folds and the note the Goals view reads follow it when the note is renamed; the first two go when it is deleted.
+    /// A pin, a note's folds and the note Home reads for the goals follow it when the note is renamed; the first two go when it is deleted.
     mutating func renamed(_ old: String, to new: String) {
         pins = pins.map { $0 == old ? new : $0 }
         folds[new] = folds.removeValue(forKey: old)

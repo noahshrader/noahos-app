@@ -133,6 +133,7 @@ struct NoteTextView: UIViewRepresentable {
             appliedLoad = session.loadCount
             styler.embeds = embeds
             styler.displayScale = view.traitCollection.displayScale
+            styler.diagramsDrawn = { [weak self, weak view] in if let view { self?.restyleObjects(in: view) } }
             styler.redraw = { [weak view] in
                 guard let manager = view?.textLayoutManager else { return }
                 manager.invalidateLayout(for: manager.documentRange)       // a picture has been decoded: it is drawn again
@@ -216,6 +217,11 @@ struct NoteTextView: UIViewRepresentable {
         /// Tables and the properties box are made again for the new width, once the layout pass that found it is over.
         func columnWidthChanged(_ width: CGFloat, in view: NoteUITextView) {
             styler.columnWidth = width
+            restyleObjects(in: view)
+        }
+
+        /// Makes the note's objects (tables, pictures, diagrams, the properties) again, once the pass that asked for it is over.
+        private func restyleObjects(in view: NoteUITextView) {
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self, let view, !modelIsStale, !view.isComposing else { return }
                 styler.restyleObjects(in: view.textStorage)
@@ -344,6 +350,7 @@ struct NoteTextView: UIViewRepresentable {
             case .heading(let level): formatting.toggle(level.map { .heading($0) } ?? .body)
             case .indent(let direction): indent(direction)
             case .link: insertLink()
+            case .closeKeyboard: view.resignFirstResponder()
             }
             showFormat()
         }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the Goals view finds its notes. The defaults match how this vault is laid out; a vault can override them in its state file.
+/// Where Home finds the notes of its goals. The defaults match how this vault is laid out; a vault can override them in its state file.
 nonisolated struct GoalsSettings: Codable, Equatable, Sendable {
     /// The note the weekly goals check writes its results to: one JSON object (`GoalsDashboard`).
     var progressNote = "Areas/NoahOS/Tasks/Goals Progress.md"
@@ -35,7 +35,7 @@ nonisolated enum GoalsStatus: String, Sendable {
     var isGood: Bool { self == .aligned || self == .onTrack }
 }
 
-/// What the weekly goals check writes to the progress note, as far as the Goals view shows it. Every field the view can do without
+/// What the weekly goals check writes to the progress note, as far as Home shows it. Every field the page can do without
 /// may be missing, and one it does not know is ignored, so a note written by a newer or an older check still shows.
 nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     /// An area of the development plan, ranked: `placement` 1 is the first priority and `weight` is how much it counts.
@@ -165,7 +165,7 @@ nonisolated enum GoalsProgressNote {
         } catch let DecodingError.dataCorrupted(context) where context.codingPath.isEmpty {
             return .unreadable("The note is not valid JSON.")
         } catch {
-            return .unreadable("The note is not a goals check as the Goals view reads it.")
+            return .unreadable("The note is not a goals check as Home reads it.")
         }
     }
 

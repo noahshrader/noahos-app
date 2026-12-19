@@ -73,3 +73,37 @@ import Foundation
         #expect(apply(m.deleteForward(at: 1, in: text), to: text) == text)               // end of "a": the fence is not joined to it
     }
 }
+
+@Suite struct MermaidBlockTests {
+    @Test func aClosedMermaidBlockIsFoundWithItsSource() {
+        let text = "before\n```mermaid\ngraph TD\n  A --> B\n```\nafter\n"
+        let found = LivePreviewModel.parse(text).mermaid
+        #expect(found == [MermaidBlock(lines: 1...4, source: "graph TD\n  A --> B")])
+    }
+
+    @Test func tildesAndCaseAndSpacesAroundTheLanguageStillCount() {
+        #expect(LivePreviewModel.parse("~~~Mermaid\nA-->B\n~~~").mermaid.count == 1)
+        #expect(LivePreviewModel.parse("``` mermaid \nA-->B\n```").mermaid.count == 1)
+    }
+
+    @Test func otherLanguagesAndNoLanguageAreNotDiagrams() {
+        #expect(LivePreviewModel.parse("```swift\nlet a = 1\n```").mermaid.isEmpty)
+        #expect(LivePreviewModel.parse("```\nA-->B\n```").mermaid.isEmpty)
+        #expect(LivePreviewModel.parse("```mermaid-like\nA-->B\n```").mermaid.isEmpty)
+    }
+
+    @Test func aBlockThatNeverClosesOrHasNothingInItIsNotADiagram() {
+        #expect(LivePreviewModel.parse("```mermaid\nA-->B\n").mermaid.isEmpty)
+        #expect(LivePreviewModel.parse("```mermaid\n```").mermaid.isEmpty)
+    }
+
+    @Test func severalDiagramsAreEachFoundAndALineKnowsItsDiagram() {
+        let model = LivePreviewModel.parse("```mermaid\nA\n```\ntext\n```mermaid\nB\n```\n")
+        #expect(model.mermaid.map(\.source) == ["A", "B"])
+        #expect(model.mermaid(containingLine: 1)?.source == "A" && model.mermaid(containingLine: 3) == nil && model.mermaid(containingLine: 5)?.source == "B")
+    }
+
+    @Test func aCodeBlockInsideAFrontmatterOrACellIsNotOne() {
+        #expect(LivePreviewModel.parse(cell: "```mermaid\nA-->B\n```").mermaid.isEmpty)
+    }
+}

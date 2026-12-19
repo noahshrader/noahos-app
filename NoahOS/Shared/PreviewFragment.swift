@@ -23,6 +23,9 @@ final class PreviewDecoration: NSObject {
         case embed(EmbedLook, isSelected: Bool)
         /// The first line of a Markdown table: the table is drawn in the room the line leaves, and the lines under it are hidden.
         case table(TableLook, isSelected: Bool)
+        /// The first line of a Mermaid diagram's code block, while the caret is not in the block: the diagram is drawn in the room the line
+        /// leaves, and the lines under it are hidden.
+        case mermaid(MermaidLook)
         /// The first line of the note's frontmatter, when it is shown as properties: they are drawn in the room the line leaves, and the
         /// lines under it are hidden.
         case properties(PropertiesLook)
@@ -136,6 +139,17 @@ final class PreviewFragment: NSTextLayoutFragment {
         tableLook.map { CGRect(origin: objectOrigin, size: $0.size) }
     }
 
+    /// The diagram this fragment is the first line of, if it is.
+    var mermaidLook: MermaidLook? {
+        guard let d = decoration, case .mermaid(let look) = d.kind else { return nil }
+        return look
+    }
+
+    /// The diagram's room, relative to the fragment.
+    var mermaidRect: CGRect? {
+        mermaidLook.map { CGRect(origin: objectOrigin, size: $0.size) }
+    }
+
     /// The properties this fragment draws, if it is the first line of them.
     var propertiesLook: PropertiesLook? {
         guard let d = decoration, case .properties(let look) = d.kind else { return nil }
@@ -147,10 +161,10 @@ final class PreviewFragment: NSTextLayoutFragment {
         propertiesLook.map { CGRect(origin: CGPoint(x: objectOrigin.x - PropertiesLook.overhang, y: objectOrigin.y), size: $0.size) }
     }
 
-    /// What this fragment shows in the room above its text: a picture, a card, a table or the properties.
+    /// What this fragment shows in the room above its text: a picture, a card, a table, a diagram or the properties.
     var objectRect: CGRect? {
         if let rect = embedRect { return rect }
-        return tableRect ?? propertiesRect
+        return tableRect ?? mermaidRect ?? propertiesRect
     }
 
     /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
@@ -224,6 +238,8 @@ final class PreviewFragment: NSTextLayoutFragment {
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
         case .table(let look, let isSelected):
             if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
+        case .mermaid(let look):
+            if let rect = mermaidRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), in: context) }
         case .properties(let look):
             if let rect = propertiesRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY)) }
         case .quote(let depth):

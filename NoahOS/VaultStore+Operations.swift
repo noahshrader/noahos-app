@@ -94,7 +94,7 @@ extension VaultStore {
 
     // MARK: Goals
 
-    /// What the Goals view shows now: the progress note and the development plan as the index last read them.
+    /// What Home shows now: the progress note and the development plan as the index last read them.
     var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state) }
 
     /// A `[[link]]` was followed from the note in `fromFolder`.

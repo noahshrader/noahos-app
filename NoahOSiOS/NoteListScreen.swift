@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The notes of the place the sidebar shows, in its sort order with the pinned notes first; or, while there is a search, what it finds.
+/// The notes of the place the sidebar shows, in its sort order with the pinned notes first.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
     /// The folder a new folder is being named in.
@@ -12,23 +12,15 @@ struct NoteListScreen: View {
     var body: some View {
         @Bindable var vault = vault
         List(selection: $vault.noteSelection) {
-            if vault.isSearchActive {      // the page is search's own: empty until something is typed, then only what it finds
-                Section {
-                    ForEach(vault.searchResults) { note in
-                        NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
-                    }
-                }
-            } else {
-                ForEach(vault.noteGroups) { group in
-                    if group.title.isEmpty {      // a list with no sections
-                        Section { rows(of: group) }
-                    } else {
-                        Section {
-                            if !isCollapsed(group) { rows(of: group) }
-                        } header: {
-                            FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), setting: .plainList, tap: { toggle(group) }, fold: { toggle(group) }) {
-                                Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
-                            }
+            ForEach(vault.noteGroups) { group in
+                if group.title.isEmpty {      // a list with no sections
+                    Section { rows(of: group) }
+                } else {
+                    Section {
+                        if !isCollapsed(group) { rows(of: group) }
+                    } header: {
+                        FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), setting: .plainList, tap: { toggle(group) }, fold: { toggle(group) }) {
+                            Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
                         }
                     }
                 }
@@ -40,25 +32,19 @@ struct NoteListScreen: View {
         .onChange(of: collapsed) { collapsed.save() }
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
-            if !vault.isSearchActive {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("New", systemImage: "plus") {
-                        Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
-                        Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = vault.currentFolder }
-                    }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("New", systemImage: "plus") {
+                    Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
+                    Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = vault.currentFolder }
                 }
             }
         }
         .newFolderAlert(in: $newFolderParent)
         .overlay {
-            if vault.isSearchActive {
-                if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
-            } else if vault.noteGroups.isEmpty && !vault.isScanning {
-                ContentUnavailableView("No notes", systemImage: "doc.text")
-            }
+            if vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
@@ -73,8 +59,7 @@ struct NoteListScreen: View {
     private func toggle(_ group: NoteGroup) { withAnimation { collapsed.toggle(key: key(group)) } }
 
     private var title: String {
-        if vault.isSearchActive { return "" }      // search's page has no title, only the room for it
-        return switch vault.sidebarSelection {
+        switch vault.sidebarSelection {
         case .allNotes, nil: "All Notes"
         case .folder(let path): FolderPath.name(of: path)
         case .tag(let tag): "#" + tag
@@ -82,7 +67,7 @@ struct NoteListScreen: View {
     }
 }
 
-private struct NoteRow: View {
+struct NoteRow: View {
     @Environment(PhoneVault.self) private var vault
     let note: NoteRecord
     let detail: String

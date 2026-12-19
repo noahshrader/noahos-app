@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The column at the right of the note panel, opened from the header's right sidebar button: the Tasks view, the person's
-/// Apple Reminders laid out by day, the Goals view or the Feed, as the header's icons choose.
+/// Apple Reminders laid out by day, or the Feed, as the header's icons choose.
 struct RightSidebarView: View {
     /// From the column's edge to the text of its headings and rows.
     static let contentInset: CGFloat = 20
@@ -18,7 +18,6 @@ struct RightSidebarView: View {
                 case .notDetermined: TasksAccessNotice(denied: false)
                 case .denied: TasksAccessNotice(denied: true)
                 }
-            case .goals: GoalsView()
             case .feed: FeedView()
             }
         }
