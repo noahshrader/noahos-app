@@ -18,7 +18,7 @@ extension Typography {
 
     /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
     func checkboxImage(checked: Bool) -> PlatformImage? {
-        PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide,
+        PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide, weight: checkboxWeight,
                              colors: checked ? [.white, Palette.accent] : [Palette.secondaryLabel], description: checked ? "Checked" : "Unchecked")
     }
 
@@ -30,9 +30,10 @@ extension Typography {
     }
 }
 
-private extension Typography.Weight {
+extension Typography.Weight {
     var platformWeight: PlatformFont.Weight {
         switch self {
+        case .light: .light
         case .regular: .regular
         case .semibold: .semibold
         case .bold: .bold
@@ -41,6 +42,7 @@ private extension Typography.Weight {
 
     var swiftUIWeight: Font.Weight {
         switch self {
+        case .light: .light
         case .regular: .regular
         case .semibold: .semibold
         case .bold: .bold

@@ -237,7 +237,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .heading(_, let key, let isFolded):
             // folded: always shown, pointing right; open: only while the pointer is over the heading
             guard isFolded || hover?.key == key, let rect = chevronRect else { break }
-            PlatformImage.symbol(isFolded ? "chevron.right" : "chevron.down", pointSize: decoration.typography.chevronSymbol, semibold: true,
+            PlatformImage.symbol(isFolded ? "chevron.right" : "chevron.down", pointSize: decoration.typography.chevronSymbol, weight: .semibold,
                                  colors: [Palette.secondaryLabel], description: isFolded ? "Folded" : "Open")?
                 .draw(centeredIn: rect.offsetBy(dx: point.x, dy: point.y))   // the symbol's own proportions, centred in the hit area
         case .codeBlock:

@@ -94,6 +94,7 @@ private struct TaskRow: View {
     let reminder: Reminder
     let edit: () -> Void
     @Environment(TasksModel.self) private var tasks
+    @Environment(\.typography) private var typography
 
     private var isSaving: Bool { tasks.savingIDs.contains(reminder.id) }
 
@@ -101,7 +102,7 @@ private struct TaskRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Button { tasks.toggle(reminder.id) } label: {
                 Image(systemName: reminder.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
+                    .font(.title3.weight(typography.checkboxWeight.swiftUIWeight))
                     .foregroundStyle(reminder.isCompleted ? Color.accentColor : Color.secondary)
             }
             .buttonStyle(.plain)
@@ -133,11 +134,12 @@ private struct TaskRow: View {
 private struct DraftRow: View {
     let draft: TasksModel.Draft
     @Environment(TasksModel.self) private var tasks
+    @Environment(\.typography) private var typography
     @FocusState private var isEditing: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "circle").font(.title3).foregroundStyle(.secondary)
+            Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(.secondary)
             TextField("New reminder", text: tasks.titleBinding(for: draft))
                 .focused($isEditing)
                 .endsEditingOnTouchOutside(isEditing)

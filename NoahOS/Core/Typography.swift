@@ -51,7 +51,7 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The room below a heading, a little, so that the text under it is not set hard against it.
     func spaceAfter(heading level: Int) -> CGFloat { (base * [0.3, 0.25, 0.2, 0.2, 0.2, 0.2][Self.index(of: level)]).rounded() }
 
-    enum Weight: Sendable { case regular, semibold, bold }
+    enum Weight: Sendable { case light, regular, semibold, bold }
 
     func weight(_ role: Role) -> Weight {
         switch role {
@@ -79,6 +79,8 @@ nonisolated struct Typography: Equatable, Sendable {
     var quoteStep: CGFloat { (base * 0.93).rounded() }
     /// The side of a checkbox, and the point size of its symbol, in the editor and in the Tasks view alike.
     var checkboxSide: CGFloat { (base * 1.07).rounded() }
+    /// The weight of a checkbox's symbol, which sets how thick its ring is: a step lighter than regular.
+    var checkboxWeight: Weight { .light }
     /// A code block's box: the room inside it above and below the code (taken by the hidden fences' lines), the room outside
     /// it, and how round its corners are.
     var codeBlockPadding: CGFloat { (base * 0.53).rounded() }

@@ -120,12 +120,12 @@ extension PlatformPath {
 
 extension PlatformImage {
     /// A system symbol at `pointSize`, in `colors` (one: monochrome; more: palette).
-    static func symbol(_ name: String, pointSize: CGFloat, semibold: Bool = false, colors: [PlatformColor], description: String) -> PlatformImage? {
+    static func symbol(_ name: String, pointSize: CGFloat, weight: Typography.Weight = .regular, colors: [PlatformColor], description: String) -> PlatformImage? {
         #if canImport(AppKit)
-        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: semibold ? .semibold : .regular).applying(.init(paletteColors: colors))
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight.platformWeight).applying(.init(paletteColors: colors))
         return NSImage(systemSymbolName: name, accessibilityDescription: description)?.withSymbolConfiguration(config)
         #else
-        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: semibold ? .semibold : .regular).applying(UIImage.SymbolConfiguration(paletteColors: colors))
+        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight.symbolWeight).applying(UIImage.SymbolConfiguration(paletteColors: colors))
         return UIImage(systemName: name, withConfiguration: config)
         #endif
     }
@@ -204,3 +204,17 @@ func withDrawingContext(_ context: CGContext, _ body: () -> Void) {
     #endif
     body()
 }
+
+#if canImport(UIKit)
+private extension Typography.Weight {
+    /// UIKit names a symbol's weights apart from a font's.
+    var symbolWeight: UIImage.SymbolWeight {
+        switch self {
+        case .light: .light
+        case .regular: .regular
+        case .semibold: .semibold
+        case .bold: .bold
+        }
+    }
+}
+#endif
