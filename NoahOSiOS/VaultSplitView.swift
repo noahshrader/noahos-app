@@ -7,6 +7,7 @@ struct VaultSplitView: View {
     let choosesFolder: () -> Void
     @State private var column = NavigationSplitViewColumn.sidebar
     @State private var showedWhereItWas = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
@@ -24,12 +25,32 @@ struct VaultSplitView: View {
         }
         .onAppear { showWhereItWas() }
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
-        .onChange(of: navigation.foldersRequests) { column = .sidebar }   // the Notes icon, tapped while the notes show
-        .onChange(of: navigation.searchRequests) { column = .content }   // the folders' search field: the one to type in is on the notes list
+        .onChange(of: navigation.foldersRequests) { column = .sidebar; vault.endSearch() }   // the Notes icon, tapped while the notes show
+        .onChange(of: column) { if column == .sidebar { vault.endSearch() } }   // back to the folders, from the search page or from a note
+        .onChange(of: navigation.place) { if navigation.place != .notes { vault.endSearch() } }   // another screen: the search is left
+        .onChange(of: navigation.searchRequests) {   // the folders' search field
+            vault.isSearchActive = true
+            if !isCompact { column = .content; navigation.requestSearchFocus() }      // beside the folders, the notes list is the one to type in
+        }
+        .overlay {
+            if showsSearchPage {
+                NavigationStack { NoteListScreen().phoneTabBar(search: .page) }
+                    .background(Color(.systemBackground))
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.default, value: showsSearchPage)
     }
 }
 
 extension VaultSplitView {
+    private var isCompact: Bool { sizeClass == .compact }
+
+    /// Search started on the folders of an iPhone: its page comes in over them, fading, and not as a screen pushed from the side, since it
+    /// is not a place within the folders but a page of its own. (Started on the notes list, or beside the folders of an iPad, it is that list.)
+    private var showsSearchPage: Bool { isCompact && vault.isSearchActive && column == .sidebar }
+
     /// The first time the vault is shown: the screen the person left it on, as Apple Notes opens (the note, or the folder's notes). Only then,
     /// since a selection already made does not move the screens by itself, and later the person may have gone back on purpose.
     private func showWhereItWas() {

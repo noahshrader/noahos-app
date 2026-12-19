@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The note list, the open note and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
+/// The note list, the open note (or, for Home, one page in their place) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
 /// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
 /// the window, behind the headers.
 struct NotePanel: View {
@@ -24,12 +24,17 @@ struct NotePanel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            NoteListView()   // runs up behind the header, and keeps its first note clear of it
-                .frame(width: listColumnWidth)
-            Rectangle().fill(.separator).frame(width: 1)
-                .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
-            NoteDetailView()   // runs up behind the header too, and starts below it
-                .frame(maxWidth: .infinity)
+            if store.isHomeShown {
+                HomeView()   // one column where the note list and the note are
+                    .frame(maxWidth: .infinity)
+            } else {
+                NoteListView()   // runs up behind the header, and keeps its first note clear of it
+                    .frame(width: listColumnWidth)
+                Rectangle().fill(.separator).frame(width: 1)
+                    .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
+                NoteDetailView()   // runs up behind the header too, and starts below it
+                    .frame(maxWidth: .infinity)
+            }
             if rightSidebarVisible {
                 HStack(spacing: 0) {
                     Rectangle().fill(.separator).frame(width: 1)
@@ -67,9 +72,11 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            DetailToolbar(editor: store.editor)
-                .padding(.leading, listColumnWidth + 1)
-                .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
+            if !store.isHomeShown {
+                DetailToolbar(editor: store.editor)
+                    .padding(.leading, listColumnWidth + 1)
+                    .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
+            }
         }
         .overlay(alignment: .topTrailing) {
             // The right sidebar's own header, over the blur like the list's.
@@ -88,8 +95,10 @@ struct NotePanel: View {
         .overlay(alignment: .topLeading) {
             // In the window's top strip, over the list. An overlay, because the system draws a band over scroll views that
             // reach up under the toolbar, and it would hide a header laid out as part of the list.
-            ListHeader(sidebarVisible: sidebarVisible)
-                .frame(width: listColumnWidth)
+            if !store.isHomeShown {
+                ListHeader(sidebarVisible: sidebarVisible)
+                    .frame(width: listColumnWidth)
+            }
         }
         .animation(WindowLayout.animation, value: rightSidebarVisible)
     }

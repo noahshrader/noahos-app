@@ -89,6 +89,9 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
         }
     }
 
+    /// The place that lists a note: its folder, or All Notes for a note at the vault's top.
+    init(containing note: NoteRecord) { self = note.folder.isEmpty ? .allNotes : .folder(note.folder) }
+
     /// The folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
     var sortKey: String { if case .folder(let path) = self { path } else { "" } }
 }

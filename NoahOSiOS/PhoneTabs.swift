@@ -1,27 +1,30 @@
 import SwiftUI
 
-/// Where the person is among the app's top-level screens: the notes, then what the Mac keeps in its right sidebar (Tasks, Goals, the
+/// Where the person is among the app's top-level screens: Home, the notes, then what the Mac keeps in its right sidebar (Tasks, Goals, the
 /// Feed). The bar at the bottom (`PhoneTabBar`) changes it, and so does a link followed in the Feed.
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
+        case home
         case notes
         case side(RightSidebarTab)
     }
 
-    var place = Place.notes
-    /// How many times the search field was tapped on a screen that cannot take the typing itself (the folders), so that the notes list
-    /// is brought forward each time, not only the first.
+    var place = Place.home      // where the app opens
+    /// How many times the search field was tapped on a screen that cannot take the typing itself (the folders), so that the search is
+    /// begun each time, not only the first.
     private(set) var searchRequests = 0
     /// How many times the Notes icon was tapped while the notes were already showing, so that they go back to the folders each time.
     private(set) var foldersRequests = 0
-    /// Set by such a tap until the notes list's own field has taken the keyboard.
+    /// Set until the notes list's own field has taken the keyboard.
     private(set) var wantsSearchFocus = false
 
     func showSearch() {
         place = .notes
-        wantsSearchFocus = true
         searchRequests += 1
     }
+
+    /// Asks the notes list's field, which sits beside the folders (an iPad), for the keyboard.
+    func requestSearchFocus() { wantsSearchFocus = true }
 
     /// The Notes icon: the notes if something else is showing, and the folders if the notes already are, as in Apple Notes.
     func chooseNotes() {
@@ -35,8 +38,11 @@ import SwiftUI
     }
 
     init() {
-        // Debug builds: `-devTab tasks|goals|feed` starts on that tab, for the simulator.
-        if let name = PhoneVault.launchValue("-devTab"), let tab = RightSidebarTab(rawValue: name) { place = .side(tab) }
+        // Debug builds: `-devTab home|notes|tasks|goals|feed` starts on that tab, for the simulator; opening a vault starts on the notes.
+        if let name = PhoneVault.launchValue("-devTab") {
+            if name == "home" { place = .home } else if name == "notes" { place = .notes } else if let tab = RightSidebarTab(rawValue: name) { place = .side(tab) }
+        } else if PhoneVault.launchValue("-devVault") != nil { place = .notes }
+        if PhoneVault.launchValue("-devShowSearch") != nil { Task { try? await Task.sleep(for: .seconds(2)); showSearch() } }
     }
 }
 
@@ -53,12 +59,20 @@ struct PhoneTabs: View {
                 .accessibilityHidden(navigation.place != .notes)
             switch navigation.place {
             case .notes: EmptyView()
+            case .home: PhoneHome()
             case .side(.tasks): TasksScreen()
             case .side(.goals): GoalsScreen()
             case .side(.feed): FeedScreen()
             }
         }
         .environment(navigation)
+    }
+}
+
+/// Home: a blank page, with the bar of icons, for now.
+private struct PhoneHome: View {
+    var body: some View {
+        Color(.systemBackground).ignoresSafeArea().phoneTabBar()
     }
 }
 
@@ -69,6 +83,8 @@ enum PhoneSearch {
     case opensList
     /// The field itself (the notes list). What is typed searches every note, wherever the list is.
     case field
+    /// The field of the search page that comes over the folders: the keyboard comes up with it.
+    case page
 }
 
 /// A choice among a screen's own parts (the Feed's topics) as a Liquid Glass select above the bar's icons, in the place of the search field.
@@ -82,7 +98,7 @@ struct PhoneSelect {
 
 /// The bar at the bottom: the search field when the screen has one (Liquid Glass, as the system's own), and under it the icons, one for
 /// each screen, with a rounded shape behind the one shown: no labels, no bar of its own. While the field has the keyboard the icons give
-/// way to its close button, a glass circle with an X that clears the search and puts the keyboard away.
+/// way to its close button, a glass circle with an X that clears the search and puts the keyboard away (it stays while the search does).
 private struct PhoneTabBar: View {
     @Environment(PhoneNavigation.self) private var navigation
     @Environment(PhoneVault.self) private var vault
@@ -90,9 +106,10 @@ private struct PhoneTabBar: View {
     let search: PhoneSearch
     let select: PhoneSelect?
     /// Whether this screen's field is the one to type in (not the folders', which only opens the list).
-    private var types: Bool { search == .field }
+    private var types: Bool { search == .field || search == .page }
 
     private let items: [(place: PhoneNavigation.Place, name: String, symbol: String)] = [
+        (.home, "Home", "house"),
         (.notes, "Notes", "note.text"),
         (.side(.tasks), RightSidebarTab.tasks.title, RightSidebarTab.tasks.symbol),
         (.side(.goals), RightSidebarTab.goals.title, RightSidebarTab.goals.symbol),
@@ -125,8 +142,9 @@ private struct PhoneTabBar: View {
             LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.2), Color(uiColor: .systemBackground).opacity(0.8)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea(edges: .bottom)
         }
-        .onAppear { takeKeyboardIfAsked() }
+        .onAppear { if search == .page { isTyping = true } else { takeKeyboardIfAsked() } }
         .onChange(of: navigation.wantsSearchFocus) { takeKeyboardIfAsked() }
+        .onChange(of: isTyping) { _, typing in if typing { vault.isSearchActive = true } }       // the field tapped: the page is search's
     }
 
     private var icons: some View {
@@ -169,8 +187,8 @@ private struct PhoneTabBar: View {
                 .accessibilityElement(children: types ? .contain : .ignore)
                 .accessibilityLabel("Search")
                 .accessibilityAddTraits(types ? [] : .isButton)
-                if isTyping {
-                    Button { vault.searchText = ""; isTyping = false } label: {
+                if types && vault.isSearchActive {
+                    Button { vault.endSearch(); isTyping = false } label: {
                         Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
@@ -209,7 +227,7 @@ private struct PhoneTabBar: View {
 
     /// The folders' field asked for the keyboard, and the notes list, which has the field to type in, has come forward.
     private func takeKeyboardIfAsked() {
-        guard types, navigation.takeSearchFocusRequest() else { return }
+        guard search == .field, navigation.takeSearchFocusRequest() else { return }
         isTyping = true
     }
 }

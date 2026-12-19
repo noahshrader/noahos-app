@@ -8,6 +8,9 @@ import Observation
     var errorMessage: String?
     var isPickingFolder = false
     var sidebarSelection: SidebarItem? = .allNotes { didSet { refreshList(); rememberPlace() } }
+    /// The Home page is shown, in one column in place of the note list and the note. It is not a place of the vault's notes (the sidebar's
+    /// selection is not it), and, for now, it is not remembered: the window opens on a folder as before.
+    var isHomeShown = false
     var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() }; rememberPlace() } }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
@@ -128,6 +131,7 @@ import Observation
         index = .empty
         loadState(from: url)
         dismissSearch()
+        isHomeShown = false
         sidebarSelection = .allNotes
         noteSelection = nil
         errorMessage = nil

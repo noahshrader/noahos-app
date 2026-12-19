@@ -4,6 +4,17 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(VaultStore.self) private var store
     @State private var tagsExpanded = false
+    /// The room Home's row has: a sidebar row, the list's own room above it, and below it as much as the folders' list has above its first row,
+    /// so that the line between them has the same room on both sides.
+    private static let homeHeight: CGFloat = 52
+
+    /// What Home's list selects: its page.
+    private enum Home { case page }
+
+    /// The folders' and tags' selection: none while Home is shown.
+    private var selection: Binding<SidebarItem?> {
+        Binding(get: { store.isHomeShown ? nil : store.sidebarSelection }, set: { store.choose($0) })
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -17,7 +28,17 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
-            List(selection: Binding(get: { store.sidebarSelection }, set: { store.choose($0) })) {
+            // Home stays where it is while the folders roll under the line below it. A list of its own, so that its row is the sidebar's own
+            // (the same selection, the same size) and it is chosen like the rows below.
+            List(selection: Binding(get: { store.isHomeShown ? Home.page : nil }, set: { if $0 != nil { store.showHome() } })) {
+                Label("Home", systemImage: "house").tag(Home.page)
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(height: Self.homeHeight)
+            Divider()
+            List(selection: selection) {
                 Section {
                     FolderRows(folders: store.folderTree, parent: "")
                 }

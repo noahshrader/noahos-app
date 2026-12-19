@@ -15,8 +15,11 @@ extension Font {
 extension EdgeInsets {
     /// The room around a sidebar heading: UIKit's own above and below it, none at the sides, so the heading is flush with the title above
     /// and the card below it, and sits the same distance from that card as "Folders" does.
-    static var sidebarHeading: EdgeInsets {
+    static var sidebarHeading: EdgeInsets { sidebarHeading(inset: 0) }
+
+    /// The same, `inset` in from the sides: where a list's own margin is, to be flush with a card that is `inset` in from the edge.
+    static func sidebarHeading(inset: CGFloat) -> EdgeInsets {
         let margins = UIListContentConfiguration.prominentInsetGroupedHeader().directionalLayoutMargins
-        return EdgeInsets(top: margins.top, leading: 0, bottom: margins.bottom, trailing: 0)
+        return EdgeInsets(top: margins.top, leading: inset, bottom: margins.bottom, trailing: inset)
     }
 }

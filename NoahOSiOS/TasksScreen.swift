@@ -16,13 +16,6 @@ struct TasksScreen: View {
             }
             .phoneTabBar()
             .navigationTitle(RightSidebarTab.tasks.title)
-            .toolbar {
-                if tasks.access == .granted {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if tasks.isSyncing { ProgressView() } else { Button("Sync with Reminders", systemImage: "arrow.clockwise") { Task { await tasks.refresh() } } }
-                    }
-                }
-            }
         }
         .task { await tasks.start() }
     }
@@ -49,13 +42,17 @@ private struct TaskList: View {
             ForEach(tasks.sections) { section in   // every day and month, as on the Mac
                 Section {
                     if !collapsed.isCollapsed(section) {
-                        ForEach(section.reminders) { reminder in
-                            TaskRow(reminder: reminder, edit: { editing = reminder })
-                                .cardRow()
-                                .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                            if let draft = tasks.draft, draft.sectionID == section.id, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id).cardRow() }
+                        let lines = TaskLine.lines(of: section, draft: tasks.draft)
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                            switch line {
+                            case .reminder(let reminder):
+                                TaskRow(reminder: reminder, edit: { editing = reminder })
+                                    .cardRow(CardPosition(index: index, of: lines.count))
+                                    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
+                            case .draft(let draft):
+                                DraftRow(draft: draft).id(draft.id).cardRow(CardPosition(index: index, of: lines.count))
+                            }
                         }
-                        if let draft = tasks.draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id).cardRow() }
                     }
                 } header: {
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
@@ -71,6 +68,30 @@ private struct TaskList: View {
         .reminderSheets(editing: $editing)
     }
 
+}
+
+/// A line of a day's card: a reminder, or the new one being typed.
+private enum TaskLine {
+    case reminder(Reminder)
+    case draft(TasksModel.Draft)
+
+    var id: String {
+        switch self {
+        case .reminder(let reminder): reminder.id
+        case .draft(let draft): draft.id.uuidString
+        }
+    }
+
+    /// The section's reminders, and the draft, if it is in this section, after the reminder it goes under (at the end if that one is not here).
+    static func lines(of section: ReminderSection, draft: TasksModel.Draft?) -> [TaskLine] {
+        var lines: [TaskLine] = []
+        for reminder in section.reminders {
+            lines.append(.reminder(reminder))
+            if let draft, draft.sectionID == section.id, draft.afterID == reminder.id { lines.append(.draft(draft)) }
+        }
+        if let draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { lines.append(.draft(draft)) }
+        return lines
+    }
 }
 
 /// A day's (or month's) heading (`FoldableHeader`), its date a little way after it. Tapping the heading starts a new reminder in that day.

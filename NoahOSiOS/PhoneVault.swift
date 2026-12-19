@@ -20,14 +20,32 @@ import Observation
     /// Where the person is: the sidebar's choice, and the note open in the reader. Both are paths relative to the vault, so they
     /// survive a re-scan.
     var sidebarSelection: SidebarItem? { didSet { refreshList(); rememberPlace() } }
-    var noteSelection: String? { didSet { rememberPlace() } }
+    var noteSelection: String? {
+        didSet {
+            // a note chosen from what a search found: the search is over, and the list is the note's folder's
+            if isSearchActive, let id = noteSelection {
+                endSearch()
+                if let note = index.notesByID[id] { sidebarSelection = SidebarItem(containing: note) }
+            }
+            rememberPlace()
+        }
+    }
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
 
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
+    /// Search has the notes list to itself: from the field being tapped, nothing there but what the typing finds, until a note is chosen
+    /// or the search is closed (`endSearch`).
+    var isSearchActive = false
     private(set) var searchResults: [NoteRecord] = []
     private(set) var snippets: [String: String] = [:]
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Closes the search: its text goes, and the list is the folder's again.
+    func endSearch() {
+        searchText = ""
+        isSearchActive = false
+    }
 
     /// The note just made, which the editor puts the caret in when it opens.
     var noteToFocus: String?
@@ -54,6 +72,7 @@ import Observation
             open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
+            if let text = Self.launchValue("-devSearch") { isSearchActive = true; searchText = text }   // an empty text: the search page, as it is when tapped
         } else { restore() }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rescan(priority: .utility) }   // changes made by a writer that skips file coordination are not announced
@@ -128,7 +147,7 @@ import Observation
         noteSelection = remembered?.note
         if !index.notes.isEmpty { leaveWhatIsGone(from: index) }
         remembersPlace = remembering
-        searchText = ""
+        endSearch()
         errorMessage = nil
         guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else {
             errorMessage = "NoahOS cannot read that folder. It may have been moved or deleted, or iCloud Drive may be off. Choose it again."
@@ -281,9 +300,9 @@ import Observation
     /// Opens a note, showing its folder in the list beside it.
     func open(noteID id: String) {
         guard let note = index.notesByID[id] else { return }
-        sidebarSelection = note.folder.isEmpty ? .allNotes : .folder(note.folder)
+        endSearch()
+        sidebarSelection = SidebarItem(containing: note)
         noteSelection = id
-        searchText = ""
     }
 
     /// Follows a link in a note: to the note it names, when there is exactly one. Other links (web, mail) are the system's to open.
@@ -299,8 +318,8 @@ import Observation
         return true
     }
 
-    /// `-devVault <folder>`, `-devFolder <path>` and `-devNote <path>` (Debug builds): open a folder, and a place in it, without the
-    /// picker and the taps, for the simulator.
+    /// `-devVault <folder>`, `-devFolder <path>`, `-devNote <path>` and `-devSearch <text>` (Debug builds): open a folder, and a place in it
+    /// (or its search), without the picker and the taps, for the simulator.
     static func launchValue(_ flag: String) -> String? {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments

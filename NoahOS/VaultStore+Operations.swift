@@ -26,9 +26,13 @@ extension VaultStore {
     /// The sidebar was clicked (or moved through with the keys): the place is shown, and a folder opens on the first note of its list, the
     /// first of those pinned if any, or on none if it has none, so that the note beside the list is always one of the list's.
     func choose(_ item: SidebarItem?) {
+        isHomeShown = false
         sidebarSelection = item
         openFirstNote()
     }
+
+    /// Home was clicked: its page takes the place of the note list and the note, and nothing of the sidebar's is selected.
+    func showHome() { isHomeShown = true }
 
     /// The open folder's first note is the open note (see `choose`); nothing changes if what is shown is not a folder.
     func openFirstNote() {
@@ -38,9 +42,10 @@ extension VaultStore {
     /// Shows a note: clears any search, switches the sidebar to a place where the note is listed, and selects it.
     func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
         guard let note = index.notesByID[id] else { return }
+        isHomeShown = false
         dismissSearch()
         if !noteGroups.contains(where: { $0.notes.contains { $0.id == id } }) {
-            sidebarSelection = note.folder.isEmpty ? .allNotes : .folder(note.folder)
+            sidebarSelection = SidebarItem(containing: note)
         }
         if noteSelection == id {
             if let heading { editor?.jump(toHeading: heading) }

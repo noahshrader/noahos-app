@@ -12,7 +12,7 @@ struct NoteListScreen: View {
     var body: some View {
         @Bindable var vault = vault
         List(selection: $vault.noteSelection) {
-            if vault.isSearching {
+            if vault.isSearchActive {      // the page is search's own: empty until something is typed, then only what it finds
                 Section {
                     ForEach(vault.searchResults) { note in
                         NoteRow(note: note, detail: vault.snippets[note.id] ?? note.folder, requestDelete: { noteToDelete = note }).tag(note.id)
@@ -40,21 +40,25 @@ struct NoteListScreen: View {
         .onChange(of: collapsed) { collapsed.save() }
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
-                    .disabled(vault.isSearching)       // what a search finds is in the order of the match
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("New", systemImage: "plus") {
-                    Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
-                    Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = vault.currentFolder }
+            if !vault.isSearchActive {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("New", systemImage: "plus") {
+                        Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
+                        Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = vault.currentFolder }
+                    }
                 }
             }
         }
         .newFolderAlert(in: $newFolderParent)
         .overlay {
-            if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
-            else if !vault.isSearching && vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if vault.isSearchActive {
+                if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
+            } else if vault.noteGroups.isEmpty && !vault.isScanning {
+                ContentUnavailableView("No notes", systemImage: "doc.text")
+            }
         }
     }
 
@@ -69,7 +73,8 @@ struct NoteListScreen: View {
     private func toggle(_ group: NoteGroup) { withAnimation { collapsed.toggle(key: key(group)) } }
 
     private var title: String {
-        switch vault.sidebarSelection {
+        if vault.isSearchActive { return "" }      // search's page has no title, only the room for it
+        return switch vault.sidebarSelection {
         case .allNotes, nil: "All Notes"
         case .folder(let path): FolderPath.name(of: path)
         case .tag(let tag): "#" + tag
