@@ -59,6 +59,8 @@ import Observation
     @ObservationIgnored private var remembersPlace = true
     /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
     var pendingFolderMove: PendingFolderMove?
+    /// The folder whose name is being edited in the sidebar, by path (`beginRenameFolder`).
+    var renamingFolder: String?
     /// Set just before selecting a note: what its editor should do once the text is shown.
     @ObservationIgnored var pendingHeading: String?
     @ObservationIgnored var focusNextEditor = false

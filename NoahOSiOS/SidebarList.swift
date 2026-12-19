@@ -33,10 +33,11 @@ struct SidebarList: UIViewControllerRepresentable {
     }
 }
 
-/// What the menu on a folder does, as the Mac's does: a new note or folder in it, and its folders put in name order.
+/// What the menu on a folder does, as the Mac's does: a new note or folder in it, its name changed, and its folders put in name order.
 struct FolderActions {
     let newNote: (_ folder: String) -> Void
     let newFolder: (_ parent: String) -> Void
+    let rename: (_ folder: String) -> Void
     let sortFolders: (_ parent: String, _ names: [String], _ ascending: Bool) -> Void
 }
 
@@ -62,7 +63,7 @@ final class SidebarController: UICollectionViewController {
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onRefresh: () -> Void = {}
     var onExpansionChange: (Set<String>) -> Void = { _ in }
-    var folderActions = FolderActions(newNote: { _ in }, newFolder: { _ in }, sortFolders: { _, _, _ in })
+    var folderActions = FolderActions(newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, sortFolders: { _, _, _ in })
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
@@ -169,6 +170,7 @@ final class SidebarController: UICollectionViewController {
         var items: [UIMenuElement] = [
             UIAction(title: "New Note", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.folderActions.newNote(path) },
             UIAction(title: "New Folder…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in self?.folderActions.newFolder(path) },
+            UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.folderActions.rename(path) },
         ]
         if let names = shown?.folders.folders(in: path).map(\.name), !names.isEmpty {   // only a folder that has folders in it has an order to change
             items.append(UIMenu(title: "Sort Folders", image: UIImage(systemName: "arrow.up.arrow.down"), children: [

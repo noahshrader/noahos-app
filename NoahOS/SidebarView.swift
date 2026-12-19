@@ -58,6 +58,9 @@ struct SidebarView: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)         // the window's own surface shows through
             .background(SidebarDropGuard())
+            .background(RowDoubleClick {      // the first click of it selected the row: a folder's name can be edited
+                if case .folder(let path)? = store.sidebarSelection { store.beginRenameFolder(path) }
+            })
         }
     }
 }
@@ -139,19 +142,27 @@ private struct FolderRow: View {
     @Environment(VaultStore.self) private var store
     let folder: FolderNode
     @Binding var isTargeted: Bool
+    /// What is typed in the field while the name is edited.
+    @State private var name = ""
+    @FocusState private var isTyping: Bool
+
+    private var isRenaming: Bool { store.renamingFolder == folder.id }
 
     var body: some View {
         let isMoving = store.pendingFolderMove?.newPath == folder.id
-        Label(folder.name, systemImage: "folder")
+        label
             .badge(folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
             .tag(SidebarItem.folder(folder.id))
             .draggable(FolderDrag(path: folder.id))
             .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
+            .onChange(of: isRenaming) { _, renaming in if renaming { name = folder.name; isTyping = true } }
+            .onChange(of: isTyping) { _, typing in if !typing && isRenaming { store.renameFolder(folder.id, to: name) } }      // clicking elsewhere ends the edit as Return does
             .contextMenu {
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
                 Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
+                Button("Rename", systemImage: "pencil") { store.beginRenameFolder(folder.id) }
                 if let names = folder.children?.map(\.name) {   // only a folder that has folders in it has an order to change
                     Menu("Sort Folders", systemImage: "arrow.up.arrow.down") {
                         Button("Name (A to Z)") { store.sortFolders(in: folder.id, names: names, ascending: true) }
@@ -159,5 +170,20 @@ private struct FolderRow: View {
                     }
                 }
             }
+    }
+
+    /// The folder's name, or, while it is renamed, the field it is typed in: Return keeps it, Escape leaves it as it was.
+    @ViewBuilder private var label: some View {
+        if isRenaming {
+            Label {
+                TextField("Name", text: $name)
+                    .textFieldStyle(.plain)
+                    .focused($isTyping)
+                    .onSubmit { store.renameFolder(folder.id, to: name) }
+                    .onExitCommand { store.renamingFolder = nil }
+            } icon: { Image(systemName: "folder") }
+        } else {
+            Label(folder.name, systemImage: "folder")
+        }
     }
 }

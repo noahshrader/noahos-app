@@ -33,7 +33,7 @@ struct NoteListScreen: View {
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
+                Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("New", systemImage: "plus") {

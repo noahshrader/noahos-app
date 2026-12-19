@@ -243,20 +243,41 @@ extension VaultStore {
 
     private func finishFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) async {
         let name = FolderPath.name(of: folder)
-        let selectedFolder = sidebarSelection, selectedNote = noteSelection
         defer { pendingFolderMove = nil }
+        await relocate(folder, failure: "The folder could not be moved", done: "Moved", with: { root, index in try FolderMover.move(folder, into: parent, root: root, index: index) }) {
+            $0.movedFolder(from: folder, to: $1)
+            if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
+        }
+    }
+
+    /// The folder's name is edited in the sidebar, where its row has the field.
+    func beginRenameFolder(_ folder: String) { renamingFolder = folder }
+
+    /// A folder renamed to `name`, with everything in it, links to its notes made to say so. Nothing happens if the name is as it was, or empty.
+    func renameFolder(_ folder: String, to name: String) {
+        renamingFolder = nil
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != FolderPath.name(of: folder), pendingFolderMove == nil else { return }
+        Task {
+            await relocate(folder, failure: "The folder could not be renamed", done: "Renamed", with: { root, index in try FolderMover.rename(folder, to: name, root: root, index: index) }) {
+                $0.renamedFolder(from: folder, to: $1)
+            }
+        }
+    }
+
+    /// What it takes to put `folder` somewhere else on disk, whichever way (`work` does it, and the links to its notes): the open notes saved
+    /// first, then the settings that name it, the windows and the selection made to follow it to where it is now (`update` is given its new path).
+    private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult, update: (inout VaultState, String) -> Void) async {
+        let selectedFolder = sidebarSelection, selectedNote = noteSelection
         await saveOpenEditors()          // the open notes, which may move or have their links rewritten
         await refreshIndex()
         let before = index
-        let newPath = await perform("The folder could not be moved") { root in
-            let result = try FolderMover.move(folder, into: parent, root: root, index: before)
-            return Outcome(id: result.newPath, notice: linkUpdateNotice(done: "Moved", skipped: result.skipped, skippedContentCount: before.skippedContentCount))
+        let newPath = await perform(failure) { root in
+            let result = try work(root, before)
+            return Outcome(id: result.newPath, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
         }
         guard let newPath else { return }
-        updateState {
-            $0.movedFolder(from: folder, to: newPath)
-            if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
-        }
+        updateState { update(&$0, newPath) }
         moveWindows { FolderPath.afterMoving($0, from: folder, to: newPath) }
         if case .folder(let path)? = selectedFolder { sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
         if let note = selectedNote, noteSelection == nil || noteSelection == note {

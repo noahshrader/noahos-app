@@ -172,6 +172,29 @@ extension View {
     func newFolderAlert(in parent: Binding<String?>) -> some View { modifier(NewFolderAlert(parent: parent)) }
 }
 
+extension View {
+    /// The question that comes before a folder is renamed: its name, asked when `folder` (its path) is set, with the name it has.
+    func renameFolderAlert(of folder: Binding<String?>) -> some View { modifier(RenameFolderAlert(folder: folder)) }
+}
+
+private struct RenameFolderAlert: ViewModifier {
+    @Environment(PhoneVault.self) private var vault
+    @Binding var folder: String?
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: folder) { _, folder in name = folder.map(FolderPath.name(of:)) ?? "" }
+            .alert("Rename Folder", isPresented: Binding(get: { folder != nil }, set: { if !$0 { folder = nil } }), presenting: folder) { folder in
+                TextField("Name", text: $name)
+                Button("Rename") { vault.renameFolder(folder, to: name) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Links to its notes in other notes are updated to match.")
+            }
+    }
+}
+
 private struct NewFolderAlert: ViewModifier {
     @Environment(PhoneVault.self) private var vault
     @Binding var parent: String?

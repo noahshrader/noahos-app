@@ -410,6 +410,47 @@ import Foundation
         #expect(try FolderMover.move("Projects", into: "", root: v.root, index: index).moves.isEmpty)       // already there: nothing to do
     }
 
+    @Test func aFolderIsRenamedWhereItIsAndPathLinksFollow() throws {
+        let v = vault()
+        let result = try FolderMover.rename("Projects/Alpha", to: "  Gamma ", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newPath == "Projects/Gamma" && result.skipped.isEmpty)
+        #expect(!v.exists("Projects/Alpha") && v.exists("Projects/Gamma/One.md") && v.exists("Projects/Gamma/Deep/Three.md"))
+        // a link that named the folder by its old name (`Alpha/Two`) would no longer find the note, so it gets the full path; a bare name still does
+        #expect(v.read("Projects/Gamma/One.md") == "to [[Projects/Gamma/Two]] and [[Two]] and [[Projects/Gamma/Two]] and self [[Projects/Gamma/One|me]]")
+        #expect(v.read("Areas/Elsewhere.md") == "path [[Projects/Gamma/Two#Head|shown]] bare [[One]] embed ![[Projects/Gamma/Deep/Three]] other [[Areas/Elsewhere]]")
+        #expect(VaultIndexer.build(root: v.root).backlinks["Projects/Gamma/Two.md"]?.count == 3)
+    }
+
+    @Test func aFolderCanBeRenamedToAnotherSpellingOfItsName() throws {
+        let v = vault()
+        let result = try FolderMover.rename("Archive", to: "ARCHIVE", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.newPath == "ARCHIVE" && v.read("ARCHIVE/Old.md") == "old")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: v.root.path).contains("ARCHIVE"))
+    }
+
+    @Test func aRenameThatCouldLoseDataOrMakeNoSenseIsRefused() throws {
+        let v = vault()
+        let index = VaultIndexer.build(root: v.root)
+        #expect(throws: OperationError.alreadyExists("Areas")) { try FolderMover.rename("Archive", to: "Areas", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.rename("Archive", to: "a/b", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.rename("Archive", to: ".hidden", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.rename("Archive", to: "  ", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try FolderMover.rename("Nope", to: "Other", root: v.root, index: index) }
+        #expect(v.exists("Archive/Old.md") && !v.exists("a"))
+        #expect(try FolderMover.rename("Archive", to: "Archive", root: v.root, index: index).moves.isEmpty)       // as it was: nothing to do
+    }
+
+    @Test func aRenamedFolderKeepsItsPlaceAmongItsFolders() {
+        var s = VaultState()
+        s.pins = ["Projects/Alpha/One.md"]
+        s.folderOrder = ["Projects": ["Zed", "Alpha", "Beta"], "Projects/Alpha": ["Deep"]]
+        s.renamedFolder(from: "Projects/Alpha", to: "Projects/Gamma")
+        #expect(s.folderOrder["Projects"] == ["Zed", "Gamma", "Beta"] && s.folderOrder["Projects/Gamma"] == ["Deep"] && s.folderOrder["Projects/Alpha"] == nil)
+        #expect(s.pins == ["Projects/Gamma/One.md"])
+        s.renamedFolder(from: "Elsewhere", to: "Other")       // a folder with no saved place has none after
+        #expect(s.folderOrder[""] == nil)
+    }
+
     @Test func stateFollowsAMovedFolder() {
         var s = VaultState()
         s.pins = ["Projects/Alpha/One.md", "Archive/Old.md"]

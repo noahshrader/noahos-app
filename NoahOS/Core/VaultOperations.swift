@@ -165,6 +165,11 @@ nonisolated enum VaultOperations {
         if let error = coordError ?? failure { throw error }
     }
 
+    private static func isFolder(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
     /// Moves a folder, with everything in it, into `parent` (`""` is the top of the vault) and returns its new path. Refuses
     /// to move a folder into itself or its own subfolders, and to replace a folder or note of the same name.
     static func moveFolder(_ folder: String, into parent: String, root: URL) throws -> String {
@@ -173,14 +178,27 @@ nonisolated enum VaultOperations {
         if newPath == folder { return folder }
         if FolderPath.isWithin(parent, folder: folder) { throw OperationError.invalidName("A folder can’t be moved into itself.") }
         let from = root.appendingPathComponent(folder), to = root.appendingPathComponent(newPath)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: from.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw OperationError.notFound(name) }
-        var parentIsDirectory: ObjCBool = true
-        guard parent.isEmpty || (FileManager.default.fileExists(atPath: root.appendingPathComponent(parent).path, isDirectory: &parentIsDirectory) && parentIsDirectory.boolValue)
-        else { throw OperationError.notFound(FolderPath.name(of: parent)) }
+        guard isFolder(from) else { throw OperationError.notFound(name) }
+        guard parent.isEmpty || isFolder(root.appendingPathComponent(parent)) else { throw OperationError.notFound(FolderPath.name(of: parent)) }
         if FileManager.default.fileExists(atPath: to.path) { throw OperationError.alreadyExists(name) }
         do { try coordinatedMove(from: from, to: to) }
         catch { throw OperationError.failed("The folder could not be moved: \(error.localizedDescription)") }
+        return newPath
+    }
+
+    /// Renames a folder within the folder it is in, with everything in it, and returns its new path. Refuses to replace another folder
+    /// or note, unless it is this very folder under another spelling (only the case changed). See `FolderMover` for what else has to follow.
+    static func renameFolder(_ folder: String, to newName: String, root: URL) throws -> String {
+        let name = try validName(newName)
+        let newPath = FolderPath.join(FolderPath.parent(of: folder), name)
+        if newPath == folder { return folder }
+        let from = root.appendingPathComponent(folder), to = root.appendingPathComponent(newPath)
+        guard isFolder(from) else { throw OperationError.notFound(FolderPath.name(of: folder)) }
+        let taken = FileManager.default.fileExists(atPath: to.path)
+        let sameFolder = taken && isSameFile(from, to)
+        if taken && !sameFolder { throw OperationError.alreadyExists(name) }
+        do { try coordinatedMove(from: from, to: to, viaTemporaryName: sameFolder) }
+        catch { throw OperationError.failed("The folder could not be renamed: \(error.localizedDescription)") }
         return newPath
     }
 }

@@ -34,15 +34,18 @@ private struct FolderSidebar: View {
     let open: () -> Void
     /// The folder a new folder is being named in.
     @State private var newFolderParent: String?
+    /// The folder being renamed.
+    @State private var folderToRename: String?
 
     var body: some View {
         GeometryReader { proxy in
             SidebarList(folders: vault.folderTree, tags: vault.index.tags, open: { vault.sidebarSelection = $0; open() },
                         refresh: { vault.rescan() }, bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
-                        folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 },
+                        folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 },
                                                      sortFolders: vault.sortFolders))
                 .newFolderAlert(in: $newFolderParent)
+                .renameFolderAlert(of: $folderToRename)
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the bar below
         }
         .navigationTitle("Notes")

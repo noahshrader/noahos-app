@@ -82,7 +82,7 @@ private struct PhoneTabBar: View {
 
     private let items: [(place: PhoneNavigation.Place, name: String, symbol: String)] = [
         (.home, "Home", "house"),
-        (.notes, "Notes", "note.text"),
+        (.notes, "Notes", "folder"),
         (.side(.tasks), RightSidebarTab.tasks.title, RightSidebarTab.tasks.symbol),
         (.side(.feed), RightSidebarTab.feed.title, RightSidebarTab.feed.symbol),
     ]

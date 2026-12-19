@@ -68,6 +68,30 @@ extension PhoneVault {
         }
     }
 
+    /// Renames the folder, with everything in it, and keeps the links to its notes working (as the Mac does: `FolderMover`). What the vault's
+    /// settings hold for it (its sort, its order among its folders, the pins and folds of its notes) goes with it. Nothing happens for a name that is
+    /// empty or as it was. The folder and note that are open follow it to where they are now.
+    func renameFolder(_ folder: String, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != FolderPath.name(of: folder) else { return }
+        let selectedFolder = sidebarSelection, selectedNote = noteSelection
+        Task {
+            await saveOpenNote()             // the open note, which may move or have its links rewritten
+            await refreshIndex()             // so every note that links into the folder, as of now, is updated
+            let before = index
+            guard let newPath = await perform("The folder could not be renamed", { root in
+                let result = try FolderMover.rename(folder, to: name, root: root, index: before)
+                var notices = [linkUpdateNotice(done: "Renamed", skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
+                do { try VaultStateFile.update(in: root) { $0.renamedFolder(from: folder, to: result.newPath) } }
+                catch { notices.append("Renamed, but its settings could not be moved to the new name: \(error.localizedDescription)") }
+                let message = notices.compactMap { $0 }.joined(separator: "\n\n")
+                return Outcome(id: result.newPath, notice: message.isEmpty ? nil : message)
+            }) else { return }
+            if case .folder(let path)? = selectedFolder, sidebarSelection == selectedFolder { sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
+            if let note = selectedNote, noteSelection == note { noteSelection = FolderPath.afterMoving(note, from: folder, to: newPath) }
+        }
+    }
+
     /// What the note's menu can do with its properties, as the index last read the note (an open note's own menu has the text as it is typed).
     func propertiesChange(for id: String) -> PropertiesChange? { index.texts[id].flatMap { NoteProperties.change(for: $0) } }
 

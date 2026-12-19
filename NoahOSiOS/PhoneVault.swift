@@ -66,6 +66,9 @@ import Observation
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
             if let text = Self.launchValue("-devSearch") { beginSearch(); searchText = text }   // an empty text: the search page, as it is when tapped
+            if let rename = Self.launchValue("-devRenameFolder"), let colon = rename.firstIndex(of: ":") {   // `old:new`, two seconds in
+                Task { try? await Task.sleep(for: .seconds(2)); renameFolder(String(rename[..<colon]), to: String(rename[rename.index(after: colon)...])) }
+            }
             if Self.launchValue("-devShowSearch") != nil { Task { try? await Task.sleep(for: .seconds(2)); beginSearch() } }   // the field tapped, two seconds in
         } else { restore() }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in

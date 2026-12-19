@@ -4,7 +4,7 @@ import AppKit
 extension VaultStore {
     /// Debug builds only. `-devSidebar` (with `-devVault` on a fresh disposable vault holding `Projects/Alpha/a.md`,
     /// `Projects/Beta/b.md`, `Areas/c.md`, `Archive/d.md` and `Resources/e.md`) checks the sidebar's folder tree in the real outline view: that rows select, that the list
-    /// takes drags, and that a saved order changes what is shown.
+    /// takes drags, that a saved order changes what is shown, that a folder is moved by a drop, and that a folder is renamed in place: a click selects at once, a double click opens the name, Return keeps what is typed (the folder is renamed on disk) and Escape leaves it.
     func runSidebarScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -103,6 +103,41 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(500))
             let moved = await outline.simulateDrop(row: await row("Alpha"), onto: await row("Resources"), childIndex: NSOutlineViewDropOnItemIndex)
             check("a drop on a folder still moves it inside", await s.wait(10) { exists("Resources/Alpha/a.md") } && moved)
+
+            // renaming: a double click on a folder's row opens its name for editing; Return keeps what is typed, and the folder is renamed on disk
+            guard let window = outline.window else { check("the sidebar is in a window", false); s.finish() }
+            @MainActor func click(_ count: Int, atRow row: Int) {
+                let rect = outline.convert(outline.rect(ofRow: row), to: nil)
+                let point = NSPoint(x: rect.minX + 90, y: rect.midY)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+                }
+            }
+            @MainActor func press(_ key: String, code: UInt16) {
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) { NSApp.postEvent(event, atStart: false) }
+                }
+            }
+            let areas = await row("Areas")
+            let resourcesRow = await row("Resources")
+            let clickedAt = Date()
+            click(1, atRow: resourcesRow)
+            let selected = await s.wait(3) { sidebarSelection == .folder("Resources") }
+            let delay = Date().timeIntervalSince(clickedAt)
+            check("a click selects a folder at once, not after waiting to see whether a second follows (\(Int(delay * 1000)) ms)", selected && delay < 0.25)
+            click(1, atRow: areas); try? await Task.sleep(for: .milliseconds(300))
+            check("a single click selects the folder and does not rename it", sidebarSelection == .folder("Areas") && renamingFolder == nil)
+            click(1, atRow: areas); click(2, atRow: areas)
+            try? await Task.sleep(for: .milliseconds(300))
+            check("a double click begins renaming it", await s.wait(3) { renamingFolder == "Areas" })
+            check("with the name in a field that has the keyboard", await s.wait(3) { (window.firstResponder as? NSTextView)?.string == "Areas" })
+            if let field = window.firstResponder as? NSTextView { field.selectAll(nil); field.insertText("Zone", replacementRange: field.selectedRange()) }      // typed
+            press("\r", code: 36)
+            check("Return renames it on disk and the field closes", await s.wait(10) { exists("Zone/c.md") } && !exists("Areas") && renamingFolder == nil)
+            check("and the sidebar follows it", await s.wait(5) { folderTree.map(\.name).contains("Zone") && !folderTree.map(\.name).contains("Areas") })
+            beginRenameFolder("Zone"); try? await Task.sleep(for: .milliseconds(300))
+            press("\u{1B}", code: 53)
+            check("Escape leaves the name as it was", await s.wait(3) { renamingFolder == nil } && exists("Zone/c.md"))
             s.finish()
         }
     }

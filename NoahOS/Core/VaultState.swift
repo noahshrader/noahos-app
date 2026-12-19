@@ -59,6 +59,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     var granola = GranolaSettings()
     var goals = GoalsSettings()
     var feed = FeedSettings()
+    var inbox = InboxSettings()
 
     init() {}
 
@@ -77,6 +78,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         granola = (try? c.decodeIfPresent(GranolaSettings.self, forKey: .granola)) ?? granola
         goals = (try? c.decodeIfPresent(GoalsSettings.self, forKey: .goals)) ?? goals
         feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed
+        inbox = (try? c.decodeIfPresent(InboxSettings.self, forKey: .inbox)) ?? inbox
     }
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
@@ -143,6 +145,18 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         goals.progressNote = follow(goals.progressNote)
         goals.plannerFolder = follow(goals.plannerFolder)
         feed.folder = follow(feed.folder)
+        inbox.folder = follow(inbox.folder)
+    }
+
+    /// A folder renamed (`new` is `old`'s path with another last part): as when it is moved, and it keeps its place among its folders.
+    mutating func renamedFolder(from old: String, to new: String) {
+        let parent = FolderPath.parent(of: old)
+        let slot = folderOrder[parent]?.firstIndex(of: FolderPath.name(of: old))
+        movedFolder(from: old, to: new)
+        if let slot, var order = folderOrder[parent] {
+            order.insert(FolderPath.name(of: new), at: min(slot, order.count))
+            folderOrder[parent] = order
+        }
     }
 
     /// `name` takes position `index` among `names` (the folders at one level as shown, without it), and that level's
