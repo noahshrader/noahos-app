@@ -385,6 +385,16 @@ nonisolated enum Formatting {
         return TextEdit(range: link.range, replacement: link.replacement + newline.replacement, selection: newline.selection)
     }
 
+    /// Whether the caret is just after a line's marker (`- `, `- [ ] `, `1. `, `> `, `## `), where the first word of the item or heading goes.
+    /// The keyboard, which reads the marker as text and not as the start of something, does not take it for the start of a sentence.
+    static func isAfterMarker(in text: String, caret: Int) -> Bool {
+        let ns = text as NSString
+        guard caret >= 0, caret <= ns.length else { return false }
+        let lineRange = lineBounds(of: NSRange(location: caret, length: 0), in: ns)
+        let line = Line(ns.substring(with: lineRange))
+        return line.kind != .plain && caret == lineRange.location + (line.indent + line.markerText).utf16.count
+    }
+
     /// A web address at the end of the line the caret ends, written by itself (after a space or the line's start, not as part of a
     /// link, code or a block that is not text), as the link that shows it: `[address](address)`. A full stop, comma or other mark
     /// after it, or a closing parenthesis it has no opening one for, is not part of it. Nil if there is none.

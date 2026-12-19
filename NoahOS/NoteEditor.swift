@@ -18,9 +18,9 @@ import AppKit
     private(set) var embedsVersion = 0
 
     var status: Status { file.status }
-    /// What the menus can do with the note's properties as it is now (`NoteProperties.change(for:)`), kept as it is edited so that a
-    /// menu, which is built from it, never offers what was just done.
-    private(set) var propertiesChange: PropertiesChange?
+    /// What the menus can do with the note's properties as it is now, kept as it is edited so that a menu, which is built from it, never
+    /// offers what was just done.
+    var propertiesChange: PropertiesChange? { formatting.propertiesChange }
     var text: String { file.text }                // the text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
     var loadCount: Int { file.loadCount }
     var keepsPositionOnLoad: Bool { file.keepsPositionOnLoad }
@@ -69,7 +69,7 @@ import AppKit
             let code = new.styles.contains(.code)
             (self?.textView as? EditorNSTextView)?.inlineCodeCaret.state = !code ? .idle : new.closing == 0 ? .waiting(at: new.location) : .typing
         }
-        file.didLoad = { [weak self] text in self?.propertiesChange = text.flatMap { NoteProperties.change(for: $0) } }
+        file.didLoad = { [weak self] text in self?.formatting.textChanged(to: text) }
     }
 
     /// Brings files that were dropped or pasted into the vault and embeds them at `index`, each on a line of its own. The files
@@ -143,13 +143,7 @@ import AppKit
     /// Cleans up the note's formatting (`FormatCleanup`) as one undoable change to what differs, the caret kept where it was in the text.
     /// Said only when the note is left as it was for a reason.
     func cleanUpFormatting() {
-        guard status == .ready, let tv = textView else { notify("“\(FormatCleanup.displayName(of: noteID))” can’t be edited yet, so it was left as it was."); return }
-        switch FormatCleanup.clean(tv.string) {
-        case .cleaned(let cleaned):
-            if let edit = TextEdit.diff(from: tv.string, to: cleaned, keeping: tv.selectedRange()) { tv.apply(edit, selection: nil) }
-        case .unchanged: break
-        case .declined: notify(FormatCleanup.declinedNotice(for: noteID))
-        }
+        if let notice = formatting.cleanUpFormatting(noteID: noteID) { notify(notice) }
     }
 
     func jump(toHeading heading: String) {
@@ -176,7 +170,7 @@ import AppKit
     func textDidChange() {
         guard status == .ready else { return }
         file.textDidChange()
-        if let live = textView?.string { propertiesChange = NoteProperties.change(for: live) }
+        if let live = textView?.string { formatting.textChanged(to: live) }
     }
 
     /// Applies one targeted edit as a single undoable replacement, through the text view's own change protocol

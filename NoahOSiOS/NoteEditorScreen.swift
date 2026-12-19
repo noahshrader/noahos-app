@@ -13,6 +13,8 @@ struct NoteEditorScreen: View {
     @State private var formatting = FormattingSession()
     @State private var downloading = false
     @State private var failure: String?
+    /// What cleaning up the formatting had to say, if it left the note as it was.
+    @State private var notice: String?
     /// The note was just made: the caret goes in it once it is shown.
     @State private var focusOnLoad = false
 
@@ -36,11 +38,24 @@ struct NoteEditorScreen: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu } } }
+        .alert("Clean Up Formatting", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(notice ?? "") }
         .endsEditingWhenLeaving()
         .task { await open() }
         .task(id: Version(note)) { await session?.diskMayHaveChanged() }   // the index saw the file change
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveNow() } }
         .onDisappear { session?.close() }
+    }
+
+    /// The note's menu (`NoteMenuItems`, which the notes in a list have too), made on the text as it is typed. (Adding and removing a single
+    /// property are done in the properties box, which the phone does not edit.)
+    private var noteMenu: some View {
+        Menu("Note", systemImage: "ellipsis") {
+            NoteMenuItems(propertiesChange: formatting.propertiesChange,
+                          cleanUp: { notice = formatting.cleanUpFormatting(noteID: note.id) }, changeProperties: formatting.perform)
+        }
     }
 
     /// Why the note cannot be typed in, or that it changed under the person's edits.

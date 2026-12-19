@@ -31,16 +31,13 @@ nonisolated enum FormatCleanup {
 
     static func displayName(of noteID: String) -> String { ((noteID as NSString).lastPathComponent as NSString).deletingPathExtension }
 
-    /// Cleans the note in the file, if it can be edited, and saves it only if the file still holds what was cleaned.
+    /// Cleans the note in the file (`NoteWriter.rewrite`), if it can be edited.
     static func cleanUp(fileAt url: URL) throws -> Result {
-        guard let (data, state) = NoteWriter.read(url) else { throw OperationError.notFound(url.deletingPathExtension().lastPathComponent) }
-        guard case .editable(let text) = NoteContent.decode(data) else { throw OperationError.failed("It can’t be edited here, so it was left as it was.") }
-        let result = clean(text)
-        if case .cleaned(let cleaned) = result {
-            do { _ = try NoteWriter.save(Data(cleaned.utf8), to: url, expecting: state.sha256) }
-            catch SaveError.conflict { throw OperationError.failed("The note changed meanwhile, so it was left as it was.") }
-            catch SaveError.missing { throw OperationError.notFound(url.deletingPathExtension().lastPathComponent) }
-            catch SaveError.verifyFailed { throw OperationError.failed("The note could not be saved safely, so it was left as it was.") }
+        var result = Result.unchanged
+        try NoteWriter.rewrite(fileAt: url) { text in
+            result = clean(text)
+            if case .cleaned(let cleaned) = result { return cleaned }
+            return nil
         }
         return result
     }

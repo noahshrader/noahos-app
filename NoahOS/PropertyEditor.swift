@@ -186,10 +186,7 @@ import AppKit
     /// Enables the note's properties (puts the default ones at its top) or disables them (takes them all out).
     func perform(_ change: PropertiesChange) {
         guard let host else { return }
-        switch change {
-        case .add: make(NoteProperties.addition(to: host.string, on: Date()))
-        case .remove: make(NoteProperties.removal(from: host.string))
-        }
+        make(NoteProperties.edit(change, in: host.string, on: Date()))
     }
 
     /// Adds an empty property of this kind, in its place among the note's.
@@ -239,11 +236,6 @@ import AppKit
         guard edited != (host?.string as NSString?)?.substring(with: property.range) else { return }
         write(TextEdit(range: property.range, replacement: edited, selection: NSRange(location: property.range.location + edited.utf16.count, length: 0)), undoable: true)
     }
-}
-
-extension PropertiesChange {
-    /// What the menus call it.
-    var title: String { self == .add ? "Enable Properties" : "Disable Properties" }
 }
 
 private extension Array {

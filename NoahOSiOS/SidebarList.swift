@@ -14,6 +14,8 @@ struct SidebarList: UIViewControllerRepresentable {
     let expanded: Set<String>?
     /// Called with the lines that are open, whenever the person opens or closes one.
     let expansionChanged: (Set<String>) -> Void
+    /// What a folder's menu (held down) does.
+    let folderActions: FolderActions
 
     func makeUIViewController(context: Context) -> SidebarController {
         let controller = SidebarController()
@@ -26,8 +28,16 @@ struct SidebarList: UIViewControllerRepresentable {
         controller.onRefresh = refresh
         controller.bottomInset = bottomInset
         controller.onExpansionChange = expansionChanged
+        controller.folderActions = folderActions
         controller.show(folders: folders, tags: tags)
     }
+}
+
+/// What the menu on a folder does, as the Mac's does: a new note or folder in it, and its folders put in name order.
+struct FolderActions {
+    let newNote: (_ folder: String) -> Void
+    let newFolder: (_ parent: String) -> Void
+    let sortFolders: (_ parent: String, _ names: [String], _ ascending: Bool) -> Void
 }
 
 /// One line of the list: a heading, a folder or a tag.
@@ -52,6 +62,7 @@ final class SidebarController: UICollectionViewController {
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onRefresh: () -> Void = {}
     var onExpansionChange: (Set<String>) -> Void = { _ in }
+    var folderActions = FolderActions(newNote: { _ in }, newFolder: { _ in }, sortFolders: { _, _, _ in })
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
@@ -146,6 +157,26 @@ final class SidebarController: UICollectionViewController {
         var lines = lines
         lines.expand(lines.items.filter { expanded.contains($0.id) })
         dataSource.apply(lines, to: section, animatingDifferences: view.window != nil)
+    }
+
+    /// A folder, held down, has the Mac's menu on a folder.
+    override func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        guard let entry = dataSource.itemIdentifier(for: indexPath), entry.kind == .folder else { return nil }
+        return UIContextMenuConfiguration { [weak self] _ in self?.menu(forFolder: entry.value) }
+    }
+
+    private func menu(forFolder path: String) -> UIMenu {
+        var items: [UIMenuElement] = [
+            UIAction(title: "New Note", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.folderActions.newNote(path) },
+            UIAction(title: "New Folder…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in self?.folderActions.newFolder(path) },
+        ]
+        if let names = shown?.folders.folders(in: path).map(\.name), !names.isEmpty {   // only a folder that has folders in it has an order to change
+            items.append(UIMenu(title: "Sort Folders", image: UIImage(systemName: "arrow.up.arrow.down"), children: [
+                UIAction(title: "Name (A to Z)") { [weak self] _ in self?.folderActions.sortFolders(path, names, true) },
+                UIAction(title: "Name (Z to A)") { [weak self] _ in self?.folderActions.sortFolders(path, names, false) },
+            ]))
+        }
+        return UIMenu(children: items)
     }
 
     override func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {

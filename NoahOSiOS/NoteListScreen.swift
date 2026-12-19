@@ -3,8 +3,8 @@ import SwiftUI
 /// The notes of the place the sidebar shows, in its sort order with the pinned notes first; or, while there is a search, what it finds.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
-    @State private var isNamingFolder = false
-    @State private var folderName = ""
+    /// The folder a new folder is being named in.
+    @State private var newFolderParent: String?
     @State private var noteToDelete: NoteRecord?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load(.notes)
@@ -47,17 +47,11 @@ struct NoteListScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("New", systemImage: "plus") {
                     Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
-                    Button("New Folder…", systemImage: "folder.badge.plus") { folderName = ""; isNamingFolder = true }
+                    Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = vault.currentFolder }
                 }
             }
         }
-        .alert("New Folder", isPresented: $isNamingFolder) {
-            TextField("Name", text: $folderName)
-            Button("Create") { vault.newFolder(named: folderName, inFolder: vault.currentFolder) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(vault.currentFolder.isEmpty ? "In the vault." : "In “\(FolderPath.name(of: vault.currentFolder))”.")
-        }
+        .newFolderAlert(in: $newFolderParent)
         .overlay {
             if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
             else if !vault.isSearching && vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
@@ -105,5 +99,9 @@ private struct NoteRow: View {
             }
         }
         .noteRowSwipeActions(isPinned: vault.isPinned(note.id), togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
+        .contextMenu {
+            NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
+                          cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) })
+        }
     }
 }

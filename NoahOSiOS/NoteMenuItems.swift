@@ -1,0 +1,21 @@
+import SwiftUI
+
+/// What a note's menu offers on the phone, one definition for the menu on the open note (the ellipsis at the top right, which acts on the
+/// text as it is typed) and for the menu on a note in a list (held down, which acts on the note's file): cleaning up its formatting, and
+/// enabling or disabling its properties. What the Mac's menu on a note has besides, the phone has elsewhere (pin and delete are swipes).
+struct NoteMenuItems: View {
+    /// Whether the note can be changed: not one whose text is still in iCloud.
+    var canEdit = true
+    /// What can be done with the note's properties now; nil if they are shown as written.
+    let propertiesChange: PropertiesChange?
+    let cleanUp: () -> Void
+    let changeProperties: (PropertiesChange) -> Void
+
+    var body: some View {
+        Button("Clean Up Formatting", systemImage: "paintbrush", action: cleanUp).disabled(!canEdit)
+        if let change = propertiesChange {
+            Button(change.title, systemImage: change == .add ? "list.bullet.rectangle" : "rectangle.badge.minus") { changeProperties(change) }
+                .disabled(!canEdit)
+        }
+    }
+}

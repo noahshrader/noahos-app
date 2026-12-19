@@ -150,6 +150,7 @@ struct NoteTextView: UIViewRepresentable {
             view.undoManager?.removeAllActions()
             isLoading = false
             refreshTypingAttributes(of: view)
+            formatting.textChanged(to: session.text)
             showFormat()
             if focusOnLoad {
                 focusOnLoad = false
@@ -268,6 +269,7 @@ struct NoteTextView: UIViewRepresentable {
             handledVersion = changeVersion
             restyle(tv)
             session.textDidChange()
+            formatting.textChanged(to: tv.text)
             selectionDidChange(tv)
         }
 
@@ -315,6 +317,19 @@ struct NoteTextView: UIViewRepresentable {
             formatting.selectionMoved(to: selection)
             formatting.setFormat(styler.model.format(at: selection))
             showFormat()
+            capitalizeAfterMarker(tv)
+        }
+
+        /// Each sentence starts with a capital, as the keyboard does it, and so does the first word of a list item, a quote or a heading,
+        /// which the keyboard does not know starts one (the marker before it is text to it). There the keyboard is asked for the first
+        /// letter of a word, which is the one to come, and the sentences' rule is back as soon as the caret has moved on.
+        private func capitalizeAfterMarker(_ tv: NoteUITextView) {
+            guard !tv.isComposing else { return }
+            let atStart = tv.selectedRange.length == 0 && !formatting.format.codeBlock && Formatting.isAfterMarker(in: tv.text, caret: tv.selectedRange.location)
+            let wanted: UITextAutocapitalizationType = atStart ? .words : .sentences
+            guard tv.autocapitalizationType != wanted else { return }
+            tv.autocapitalizationType = wanted
+            tv.reloadInputViews()
         }
 
         /// The bar above the keyboard shows what the caret is in.
@@ -462,6 +477,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         smartQuotesType = .no
         smartDashesType = .no
         smartInsertDeleteType = .no
+        autocapitalizationType = .sentences
         inputAccessoryView = formatBar
         _ = tap
     }

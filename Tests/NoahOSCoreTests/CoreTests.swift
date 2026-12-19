@@ -365,6 +365,14 @@ import CryptoKit
         #expect(edit.selection.location == sel(t, "change").location + 2 + 2)
     }
 
+    @Test func theCaretJustAfterAMarkerIsWhereTheFirstWordOfAnItemGoes() {
+        func after(_ t: String, caret: Int) -> Bool { Formatting.isAfterMarker(in: t, caret: caret) }
+        #expect(after("- ", caret: 2) && after("- [ ] ", caret: 6) && after("3. ", caret: 3) && after("> ", caret: 2) && after("## ", caret: 3))
+        #expect(after("Note\n- ", caret: 7) && after("  - ", caret: 4))          // on a later line, and in a nested item
+        #expect(!after("- x", caret: 3) && !after("- ", caret: 1))                 // text typed, or the caret inside the marker
+        #expect(!after("", caret: 0) && !after("Note\n", caret: 5) && !after("Note", caret: 4))   // a plain line is the keyboard's own
+    }
+
     @Test func returnKeyContinuesAndEndsLists() {
         func after(_ t: String, caret: Int) -> String? { Formatting.returnKey(in: t, caret: caret)?.applied(to: t) }
         #expect(after("- item", caret: 6) == "- item\n- ")

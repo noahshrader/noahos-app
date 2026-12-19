@@ -46,12 +46,17 @@ private struct FolderSidebar: View {
     let choosesFolder: () -> Void
     /// Shows the notes of what was chosen.
     let open: () -> Void
+    /// The folder a new folder is being named in.
+    @State private var newFolderParent: String?
 
     var body: some View {
         GeometryReader { proxy in
             SidebarList(folders: vault.folderTree, tags: vault.index.tags, open: { vault.sidebarSelection = $0; open() },
                         refresh: { vault.rescan() }, bottomInset: proxy.safeAreaInsets.bottom,
-                        expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion)
+                        expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
+                        folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 },
+                                                     sortFolders: vault.sortFolders))
+                .newFolderAlert(in: $newFolderParent)
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the bar below
         }
         .navigationTitle("NoahOS")
@@ -64,7 +69,7 @@ private struct FolderSidebar: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("Vault", systemImage: "ellipsis.circle") {
+                Menu("Vault", systemImage: "ellipsis") {
                     Button("Choose Another Folder…", systemImage: "folder", action: choosesFolder)
                     Button("Reload", systemImage: "arrow.clockwise") { vault.rescan() }
                 }

@@ -71,7 +71,12 @@ nonisolated struct NoteProperty: Equatable, Sendable {
 }
 
 /// What the menus ask of a note's properties: to enable them (give the note the default ones) or to disable them (take them out).
-nonisolated enum PropertiesChange: Sendable { case add, remove }
+nonisolated enum PropertiesChange: Sendable {
+    case add, remove
+
+    /// What the menus call it.
+    var title: String { self == .add ? "Enable Properties" : "Disable Properties" }
+}
 
 /// The frontmatter of a note, as properties: the YAML a note's properties are written in, as far as notes use it. Anything it does
 /// not understand (nested properties, anchors, tags) makes the whole block not properties, so that it stays as written, in full,
@@ -107,6 +112,20 @@ nonisolated enum NoteProperties {
 
     /// The range of the note's properties, if it has any that are shown.
     static func block(in text: String) -> NSRange? { layout(of: text)?.block }
+
+    /// What a menu's Enable or Disable Properties does to `text`: the edit that gives the note its default properties or takes them out.
+    static func edit(_ change: PropertiesChange, in text: String, on date: Date) -> TextEdit? {
+        switch change {
+        case .add: addition(to: text, on: date)
+        case .remove: removal(from: text)
+        }
+    }
+
+    /// Enables or disables the properties of a note in its file (`NoteWriter.rewrite`): for a note that is not open, where there is no
+    /// editor to make the change.
+    static func apply(_ change: PropertiesChange, toFileAt url: URL, on date: Date) throws {
+        try NoteWriter.rewrite(fileAt: url) { text in edit(change, in: text, on: date)?.applied(to: text) }
+    }
 
     /// Taking the properties out of the note: its frontmatter and the line breaks after it. Nil if it has none that are shown.
     static func removal(from text: String) -> TextEdit? {

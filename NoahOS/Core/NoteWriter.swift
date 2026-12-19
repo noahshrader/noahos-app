@@ -23,6 +23,19 @@ nonisolated enum SaveError: Error, Equatable, Sendable {
 /// All note writes in the app go through here. A save never overwrites bytes the editor has not seen:
 /// it is refused unless the file on disk still matches what was loaded (by hash, not date).
 nonisolated enum NoteWriter {
+    /// Changes the text of a note in its file, for a note that is not open: `change` is given the text and returns what it is to become, or
+    /// nil to leave it. A note that cannot be edited is left alone, and so is one that changed since it was read (it is saved only if the
+    /// file still holds what was read).
+    static func rewrite(fileAt url: URL, _ change: (String) -> String?) throws {
+        guard let (data, state) = read(url) else { throw OperationError.notFound(url.deletingPathExtension().lastPathComponent) }
+        guard case .editable(let text) = NoteContent.decode(data) else { throw OperationError.failed("It can’t be edited here, so it was left as it was.") }
+        guard let changed = change(text) else { return }
+        do { _ = try save(Data(changed.utf8), to: url, expecting: state.sha256) }
+        catch SaveError.conflict { throw OperationError.failed("The note changed meanwhile, so it was left as it was.") }
+        catch SaveError.missing { throw OperationError.notFound(url.deletingPathExtension().lastPathComponent) }
+        catch SaveError.verifyFailed { throw OperationError.failed("The note could not be saved safely, so it was left as it was.") }
+    }
+
     /// Coordinated read. Also makes iCloud download an evicted file.
     static func read(_ url: URL) -> (data: Data, state: DiskState)? {
         var coordError: NSError?

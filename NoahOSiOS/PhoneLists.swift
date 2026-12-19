@@ -119,3 +119,26 @@ private struct OutlinedSection: View {
         }
     }
 }
+
+extension View {
+    /// The question that comes before a folder is made: its name, asked when `parent` (the folder it goes in, "" for the vault) is set.
+    func newFolderAlert(in parent: Binding<String?>) -> some View { modifier(NewFolderAlert(parent: parent)) }
+}
+
+private struct NewFolderAlert: ViewModifier {
+    @Environment(PhoneVault.self) private var vault
+    @Binding var parent: String?
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: parent) { name = "" }
+            .alert("New Folder", isPresented: Binding(get: { parent != nil }, set: { if !$0 { parent = nil } }), presenting: parent) { parent in
+                TextField("Name", text: $name)
+                Button("Create") { vault.newFolder(named: name, inFolder: parent) }
+                Button("Cancel", role: .cancel) {}
+            } message: { parent in
+                Text(parent.isEmpty ? "In the vault." : "In “\(FolderPath.name(of: parent))”.")
+            }
+    }
+}

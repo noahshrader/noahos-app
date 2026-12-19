@@ -68,6 +68,32 @@ extension PhoneVault {
         }
     }
 
+    /// What the note's menu can do with its properties, as the index last read the note (an open note's own menu has the text as it is typed).
+    func propertiesChange(for id: String) -> PropertiesChange? { index.texts[id].flatMap { NoteProperties.change(for: $0) } }
+
+    /// Cleans up the note's formatting (`FormatCleanup`) in its file, after what was typed in it is saved; the open note reads it again as it
+    /// does any change to its file. Said only when the note is left as it was for a reason.
+    func cleanUpFormatting(_ id: String) {
+        Task {
+            await saveOpenNote()
+            _ = await perform("“\(FormatCleanup.displayName(of: id))” could not be cleaned up") { root in
+                let result = try FormatCleanup.cleanUp(fileAt: root.appendingPathComponent(id))
+                return Outcome(id: id, notice: result == .declined ? FormatCleanup.declinedNotice(for: id) : nil)
+            }
+        }
+    }
+
+    /// Enables the note's properties or disables them, in its file, after what was typed in it is saved.
+    func changeProperties(of id: String, _ change: PropertiesChange) {
+        Task {
+            await saveOpenNote()
+            _ = await perform("The properties of “\(FormatCleanup.displayName(of: id))” could not be changed") { root in
+                try NoteProperties.apply(change, toFileAt: root.appendingPathComponent(id), on: Date())
+                return Outcome(id: id)
+            }
+        }
+    }
+
     // MARK: Plumbing
 
     /// What a piece of file work produced: the note it concerns, and anything the person should be told.

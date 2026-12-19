@@ -41,6 +41,37 @@ import Foundation
 
     func setFormat(_ new: CaretFormat) { if new != caretFormat { caretFormat = new } }
 
+    // MARK: The note as a whole
+
+    /// What a menu can do with the note's properties as its text is now (`NoteProperties.change(for:)`), told whenever the text changes,
+    /// so that a menu, which is built from it, never offers what was just done.
+    private(set) var propertiesChange: PropertiesChange?
+
+    /// `text` is the note's text as it is now, nil if it has none (it cannot be edited).
+    func textChanged(to text: String?) {
+        let change = text.flatMap { NoteProperties.change(for: $0) }
+        if change != propertiesChange { propertiesChange = change }
+    }
+
+    /// Enables the note's properties (puts the default ones at its top) or disables them (takes them all out), as one undoable change.
+    func perform(_ change: PropertiesChange) {
+        guard canEdit(), let tv = text(), let edit = NoteProperties.edit(change, in: tv.content, on: Date()) else { return }
+        tv.apply(edit, selection: nil)
+    }
+
+    /// Cleans up the note's formatting (`FormatCleanup`) as one undoable change to what differs, the caret kept where it was in the text.
+    /// What to tell the person if the note was left as it was for a reason, otherwise nil.
+    func cleanUpFormatting(noteID: String) -> String? {
+        guard canEdit(), let tv = text() else { return "“\(FormatCleanup.displayName(of: noteID))” can’t be edited yet, so it was left as it was." }
+        switch FormatCleanup.clean(tv.content) {
+        case .cleaned(let cleaned):
+            if let edit = TextEdit.diff(from: tv.content, to: cleaned, keeping: tv.selection) { tv.apply(edit, selection: nil) }
+            return nil
+        case .unchanged: return nil
+        case .declined: return FormatCleanup.declinedNotice(for: noteID)
+        }
+    }
+
     private func apply(_ edit: TextEdit, selection: NSRange? = nil) {
         guard canEdit() else { return }
         text()?.apply(edit, selection: selection)

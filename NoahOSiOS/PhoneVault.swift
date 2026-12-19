@@ -217,6 +217,11 @@ import Observation
     /// Pins the note, or takes its pin away.
     func togglePin(_ id: String) { changeSettings("The pin could not be changed") { $0.togglePin(id) } }
 
+    /// Puts a folder's folders in name order, A to Z or Z to A.
+    func sortFolders(in parent: String, names: [String], ascending: Bool) {
+        changeSettings("The order could not be changed") { $0.sortFolders(in: parent, names: names, ascending: ascending) }
+    }
+
     /// How the notes of the place shown are sorted.
     var sort: NoteSort { state.sort(for: sidebarSelection) }
 
