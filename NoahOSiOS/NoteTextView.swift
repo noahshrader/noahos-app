@@ -466,6 +466,34 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         _ = tap
     }
 
+    // MARK: Under the keyboard
+
+    /// The note is as tall as the screen and the keyboard and its bar are in front of it, as in Apple Notes: the text rolls behind them (the
+    /// bar is glass, and shows it), and the room the keyboard takes is a bottom inset, so that the end of the note and the caret can still be
+    /// brought above it.
+    private var keyboardObserver: NSObjectProtocol?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let keyboardObserver { NotificationCenter.default.removeObserver(keyboardObserver); self.keyboardObserver = nil }
+        guard window != nil else { return }
+        keyboardObserver = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { self?.keyboardWillChange(note) }
+        }
+    }
+
+    private func keyboardWillChange(_ note: Notification) {
+        guard let window, let screenFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let keyboard = window.screen.coordinateSpace.convert(screenFrame, to: self)
+        // What the keyboard covers of the view; the safe area at the bottom is already in the adjusted inset.
+        let covered = max(0, bounds.maxY - keyboard.minY)
+        let inset = max(0, covered - safeAreaInsets.bottom)
+        guard contentInset.bottom != inset else { return }
+        contentInset.bottom = inset
+        verticalScrollIndicatorInsets.bottom = inset
+        if isFirstResponder, let caret = selectedTextRange?.end { scrollRectToVisible(caretRect(for: caret).insetBy(dx: 0, dy: -8), animated: false) }
+    }
+
     var isComposing: Bool { markedTextRange != nil }
     var content: String { text }
     var selection: NSRange {
