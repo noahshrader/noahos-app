@@ -141,6 +141,22 @@ nonisolated enum VaultOperations {
         return newID
     }
 
+    /// Moves a note's file into `folder` and returns its new id. Refuses the top of the vault (notes are kept in folders) and to replace a note
+    /// of the same name; see `NoteRenamer` for what else has to follow.
+    static func moveNote(_ id: String, into folder: String, root: URL) throws -> String {
+        if folder.isEmpty { throw OperationError.invalidName("A note can’t be moved to the top level of the vault.") }
+        let name = (id as NSString).lastPathComponent
+        let newID = FolderPath.join(folder, name)
+        if newID == id { return id }
+        let from = root.appendingPathComponent(id), to = root.appendingPathComponent(newID)
+        guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound(name) }
+        guard isFolder(root.appendingPathComponent(folder)) else { throw OperationError.notFound(FolderPath.name(of: folder)) }
+        if FileManager.default.fileExists(atPath: to.path) { throw OperationError.alreadyExists(name) }
+        do { try coordinatedMove(from: from, to: to) }
+        catch { throw OperationError.failed("The note could not be moved: \(error.localizedDescription)") }
+        return newID
+    }
+
     /// Moves a file or folder the way the file system and iCloud expect: coordinated, and announced to file presenters.
     /// `viaTemporaryName`: `to` is `from` under another spelling (only the case differs), which a file system that ignores
     /// case refuses to move directly, so it goes through a hidden name.

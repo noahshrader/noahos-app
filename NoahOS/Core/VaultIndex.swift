@@ -69,6 +69,41 @@ nonisolated extension Array where Element == FolderNode {
     }
 }
 
+/// A folder a folder can be moved into, as a menu offers it: with the folders in it that it can be moved into, or that have one in them.
+nonisolated struct MoveDestination: Identifiable, Equatable, Sendable {
+    let path: String
+    let name: String
+    /// The folder can be put straight in this one (it is not there already). When not, this is here only for what is in it.
+    let isAllowed: Bool
+    let children: [MoveDestination]
+    var id: String { path }
+}
+
+nonisolated extension Array where Element == FolderNode {
+    /// Where the folder `folder` can be moved to: whether the top level is one, and the folders that are (or hold one), in the order they are in
+    /// here. Not `folder` itself or anything in it, and not where it already is (`FolderPath.canMove`).
+    func destinations(forMoving folder: String) -> (topLevel: Bool, folders: [MoveDestination]) {
+        destinations(excluding: folder) { FolderPath.canMove(folder, into: $0) }
+    }
+
+    /// Where a note in `folder` can be moved to: every folder but that one. Never the top level: notes are kept in folders.
+    func destinations(forMovingNoteIn folder: String) -> (topLevel: Bool, folders: [MoveDestination]) {
+        destinations(excluding: nil) { $0 != folder && !$0.isEmpty }
+    }
+
+    private func destinations(excluding folder: String?, allowing allowed: (String) -> Bool) -> (topLevel: Bool, folders: [MoveDestination]) {
+        func places(_ nodes: [FolderNode]) -> [MoveDestination] {
+            nodes.compactMap { node in
+                if let folder, FolderPath.isWithin(node.id, folder: folder) { return nil }
+                let inside = places(node.children ?? [])
+                let isAllowed = allowed(node.id)
+                return isAllowed || !inside.isEmpty ? MoveDestination(path: node.id, name: node.name, isAllowed: isAllowed, children: inside) : nil
+            }
+        }
+        return (allowed(""), places(self))
+    }
+}
+
 nonisolated struct TagCount: Identifiable, Hashable, Sendable {
     var id: String { name }
     let name: String

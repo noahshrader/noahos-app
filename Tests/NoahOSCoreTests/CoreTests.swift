@@ -286,6 +286,27 @@ import CryptoKit
         #expect(run(Formatting.toggle(.heading(2), in: "## title", selection: c), on: "## title") == "title")
     }
 
+    @Test func aFolderIsOfferedEveryPlaceItCanGo() {
+        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
+        func shape(_ places: [MoveDestination]) -> [String] { places.flatMap { [$0.path + ($0.isAllowed ? "" : "*")] + shape($0.children).map { "  " + $0 } } }
+        // a folder in a folder: the top level, its sibling, the other folders and everything in them; not itself, what is in it, or where it is
+        let x = tree.destinations(forMoving: "A/x")
+        #expect(x.topLevel)
+        #expect(shape(x.folders) == ["A*", "  A/y", "B", "C"])             // A holds a place for it but it is already there: shown for what is in it
+        // a folder at the top level: it cannot go to the top, and not into itself or what is in it
+        let a = tree.destinations(forMoving: "A")
+        #expect(!a.topLevel && shape(a.folders) == ["B", "C"])
+        // a folder with nowhere else to go
+        let only = VaultIndexer.folderTree(counts: ["A": 1]).destinations(forMoving: "A")
+        #expect(!only.topLevel && only.folders.isEmpty)
+        #expect(x.folders[1] == MoveDestination(path: "B", name: "B", isAllowed: true, children: []))
+        // a note: every folder but its own (shown for what is in it), and not the top level
+        let inX = tree.destinations(forMovingNoteIn: "A/x")
+        #expect(!inX.topLevel && shape(inX.folders) == ["A", "  A/x*", "    A/x/deep", "  A/y", "B", "C"])      // never the top level: notes are kept in folders
+        let top = tree.destinations(forMovingNoteIn: "")
+        #expect(!top.topLevel && shape(top.folders) == ["A", "  A/x", "    A/x/deep", "  A/y", "B", "C"])
+    }
+
     @Test func theTreeShowsAMoveBeforeTheDiskHasIt() {
         let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
         let inB = tree.moving("A/x", into: "B")

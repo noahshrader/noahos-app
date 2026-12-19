@@ -138,6 +138,13 @@ extension VaultStore {
             beginRenameFolder("Zone"); try? await Task.sleep(for: .milliseconds(300))
             press("\u{1B}", code: 53)
             check("Escape leaves the name as it was", await s.wait(3) { renamingFolder == nil } && exists("Zone/c.md"))
+
+            // a note moved to another folder: the list stays where it is, and the note, which has left it, is closed
+            choose(.folder("Resources")); open(noteID: "Resources/e.md")
+            _ = await s.wait(5) { noteSelection == "Resources/e.md" }
+            moveNote("Resources/e.md", into: "Zone")
+            check("a note moved into a folder is moved on disk", await s.wait(10) { exists("Zone/e.md") } && !exists("Resources/e.md"))
+            check("the list stays on its folder and the note that left it is closed", await s.wait(5) { noteSelection == nil } && sidebarSelection == .folder("Resources"))
             s.finish()
         }
     }

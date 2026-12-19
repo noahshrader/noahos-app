@@ -52,38 +52,74 @@ extension PhoneVault {
 
     /// Renames the note, and keeps the links to it working. The title is checked as any rename is.
     func rename(_ id: String, to title: String) {
+        relocateNote(id, failure: "The note could not be renamed", done: "Renamed", with: { root, index in try NoteRenamer.rename(id, to: title, root: root, index: index) }) { newID in
+            if self.noteSelection == id || self.noteSelection == nil { self.noteSelection = newID }
+        }
+    }
+
+    /// Moves the note into `folder` (never the top of the vault), and keeps the links to it working. Nothing happens where it already is. A note
+    /// that is open and leaves the list that is shown is closed, as a deleted one is; one that is still in the list stays open.
+    func moveNote(_ id: String, into folder: String) {
+        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty else { return }
+        relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
+            guard self.noteSelection == id else { return }
+            self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
+        }
+    }
+
+    /// What it takes to rename a note or move it, whichever way (`work` does it, and the links to it): what was typed saved first, then what the
+    /// vault's settings hold for the note (its pin, its folds, the note Goals reads) moved with it in a write to the file as it is now
+    /// (`VaultStateFile.update`); `selecting` is then to say what is selected (given its new id).
+    private func relocateNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
+                              selecting: @escaping (String) -> Void) {
         Task {
             await saveOpenNote()             // this note, or one whose links are about to be rewritten
             await refreshIndex()             // so every note that links here, as of now, is updated
             let before = index
-            guard let newID = await perform("The note could not be renamed", { root in
-                let result = try NoteRenamer.rename(id, to: title, root: root, index: before)
-                var notices = [linkUpdateNotice(done: "Renamed", skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
+            guard let newID = await perform(failure, { root in
+                let result = try work(root, before)
+                var notices = [linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
                 do { try VaultStateFile.update(in: root) { $0.renamed(id, to: result.newID) } }
-                catch { notices.append("Renamed, but its pin and folds could not be moved to the new name: \(error.localizedDescription)") }
+                catch { notices.append("\(done), but its pin and folds could not be moved to the new place: \(error.localizedDescription)") }
                 let message = notices.compactMap { $0 }.joined(separator: "\n\n")
                 return Outcome(id: result.newID, notice: message.isEmpty ? nil : message)
             }) else { return }
-            if noteSelection == id || noteSelection == nil { noteSelection = newID }
+            selecting(newID)
         }
     }
 
-    /// Renames the folder, with everything in it, and keeps the links to its notes working (as the Mac does: `FolderMover`). What the vault's
-    /// settings hold for it (its sort, its order among its folders, the pins and folds of its notes) goes with it. Nothing happens for a name that is
-    /// empty or as it was. The folder and note that are open follow it to where they are now.
+    /// Renames the folder, with everything in it, and keeps the links to its notes working (as the Mac does: `FolderMover`). Nothing happens for a
+    /// name that is empty or as it was.
     func renameFolder(_ folder: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name != FolderPath.name(of: folder) else { return }
+        relocate(folder, failure: "The folder could not be renamed", done: "Renamed",
+                 with: { root, index in try FolderMover.rename(folder, to: name, root: root, index: index) }) { $0.renamedFolder(from: folder, to: $1) }
+    }
+
+    /// Moves the folder into `parent` (`""` is the top of the vault), with everything in it, and keeps the links to its notes working.
+    /// Nothing happens where it already is, or for a place inside itself.
+    func moveFolder(_ folder: String, into parent: String) {
+        guard FolderPath.canMove(folder, into: parent) else { return }
+        relocate(folder, failure: "The folder could not be moved", done: "Moved",
+                 with: { root, index in try FolderMover.move(folder, into: parent, root: root, index: index) }) { $0.movedFolder(from: folder, to: $1) }
+    }
+
+    /// What it takes to put `folder` somewhere else on disk, whichever way (`work` does it, and the links to its notes): the open note saved
+    /// first, then what the vault's settings hold for the folder (its sort, its order among its folders, the pins and folds of its notes) moved
+    /// with it in a write to the file as it is now (`update` is given its new path), and the folder and note that are open following it to where they are now.
+    private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult,
+                          update: @escaping @Sendable (inout VaultState, String) -> Void) {
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
         Task {
             await saveOpenNote()             // the open note, which may move or have its links rewritten
             await refreshIndex()             // so every note that links into the folder, as of now, is updated
             let before = index
-            guard let newPath = await perform("The folder could not be renamed", { root in
-                let result = try FolderMover.rename(folder, to: name, root: root, index: before)
-                var notices = [linkUpdateNotice(done: "Renamed", skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
-                do { try VaultStateFile.update(in: root) { $0.renamedFolder(from: folder, to: result.newPath) } }
-                catch { notices.append("Renamed, but its settings could not be moved to the new name: \(error.localizedDescription)") }
+            guard let newPath = await perform(failure, { root in
+                let result = try work(root, before)
+                var notices = [linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
+                do { try VaultStateFile.update(in: root) { update(&$0, result.newPath) } }
+                catch { notices.append("\(done), but its settings could not be moved to the new place: \(error.localizedDescription)") }
                 let message = notices.compactMap { $0 }.joined(separator: "\n\n")
                 return Outcome(id: result.newPath, notice: message.isEmpty ? nil : message)
             }) else { return }

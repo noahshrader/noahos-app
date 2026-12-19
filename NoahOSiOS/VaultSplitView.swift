@@ -42,7 +42,7 @@ private struct FolderSidebar: View {
             SidebarList(folders: vault.folderTree, tags: vault.index.tags, open: { vault.sidebarSelection = $0; open() },
                         refresh: { vault.rescan() }, bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
-                        folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 },
+                        folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: vault.moveFolder,
                                                      sortFolders: vault.sortFolders))
                 .newFolderAlert(in: $newFolderParent)
                 .renameFolderAlert(of: $folderToRename)

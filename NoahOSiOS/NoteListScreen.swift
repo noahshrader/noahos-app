@@ -91,6 +91,7 @@ struct NoteRow: View {
         .noteRowSwipeActions(isPinned: vault.isPinned(note.id), togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
+                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder), move: { vault.moveNote(note.id, into: $0) },
                           cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) })
         }
     }

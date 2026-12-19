@@ -284,6 +284,29 @@ import Foundation
         #expect(Set(result.rewritten) == ["A.md", "Sub/B.md", "New Name.md", "Sub/Other.md"])
     }
 
+    @Test func aNoteMovesToAnotherFolderAndPathLinksFollow() throws {
+        let (v, index) = vault()
+        v.write("Areas/Keep.md", "kept")
+        let result = try NoteRenamer.move("Sub/Other.md", into: "Areas", root: v.root, index: index)
+        #expect(result.newID == "Areas/Other.md" && !v.exists("Sub/Other.md") && v.exists("Areas/Other.md"))
+        #expect(v.read("Sub/B.md") == "path [[Old]] and [[Areas/Other]]")          // a link by path follows; one by name still finds it
+        #expect(v.read("Areas/Other.md") == "[[Old]] stays pointed here: [[Other]]")
+    }
+
+    @Test func aNoteIsNotMovedWhereItCouldLoseDataOrMakeNoSense() throws {
+        let v = ScratchVault()
+        v.write("A/Same.md", "in A")
+        v.write("B/Same.md", "in B")
+        v.write("C/Other.md", "other")
+        let index = VaultIndexer.build(root: v.root)
+        #expect(throws: OperationError.alreadyExists("Same.md")) { try NoteRenamer.move("A/Same.md", into: "B", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try NoteRenamer.move("A/Same.md", into: "Missing", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try NoteRenamer.move("A/Nope.md", into: "C", root: v.root, index: index) }
+        #expect(throws: (any Error).self) { try NoteRenamer.move("A/Same.md", into: "", root: v.root, index: index) }       // never the top level
+        #expect(v.read("A/Same.md") == "in A" && v.read("B/Same.md") == "in B")                      // nothing changed
+        #expect(try NoteRenamer.move("A/Same.md", into: "A", root: v.root, index: index) == RenameResult(newID: "A/Same.md", rewritten: [], skipped: []))   // already there
+    }
+
     @Test func linksInPropertiesAndTablesFollowTheRename() throws {
         let v = ScratchVault()
         v.write("Old.md", "")

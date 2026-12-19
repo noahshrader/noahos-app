@@ -163,6 +163,7 @@ private struct FolderRow: View {
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
                 Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
                 Button("Rename", systemImage: "pencil") { store.beginRenameFolder(folder.id) }
+                MoveMenu(destinations: store.folderTree.destinations(forMoving: folder.id)) { store.moveFolder(folder.id, into: $0) }
                 if let names = folder.children?.map(\.name) {   // only a folder that has folders in it has an order to change
                     Menu("Sort Folders", systemImage: "arrow.up.arrow.down") {
                         Button("Name (A to Z)") { store.sortFolders(in: folder.id, names: names, ascending: true) }

@@ -202,17 +202,37 @@ extension VaultStore {
     }
 
     func rename(_ id: String, to title: String) {
+        relocateNote(id, failure: "The note could not be renamed", done: "Renamed", with: { root, index in try NoteRenamer.rename(id, to: title, root: root, index: index) }) { newID in
+            if self.noteSelection == id || self.noteSelection == nil { self.open(noteID: newID) }      // it is shown where it is now, wherever that is listed
+        }
+    }
+
+    /// Moves the note into `folder` (never the top of the vault), and keeps the links to it working. Nothing happens where it already is. A note
+    /// that is open and leaves the list that is shown is closed, as a trashed one is, and the list stays where it is (to move the notes of a folder one
+    /// after another); one that is still in the list (All Notes, a tag) stays open.
+    func moveNote(_ id: String, into folder: String) {
+        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty else { return }
+        relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
+            guard self.noteSelection == id else { return }
+            self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
+        }
+    }
+
+    /// What it takes to rename a note or move it, whichever way (`work` does it, and the links to it): every open editor saved first, then what the
+    /// vault's settings hold for the note moved with it and its window following it; `selecting` is then to say what is selected (given its new id).
+    private func relocateNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
+                              selecting: @escaping (String) -> Void) {
         Task {
             await saveOpenEditors()          // this note, or one whose links are about to be rewritten
             await refreshIndex()             // so every note that links here, as of now, is updated
             let before = index
-            perform("The note could not be renamed") { root in
-                let result = try NoteRenamer.rename(id, to: title, root: root, index: before)
-                return Outcome(id: result.newID, notice: linkUpdateNotice(done: "Renamed", skipped: result.skipped, skippedContentCount: before.skippedContentCount))
+            perform(failure) { root in
+                let result = try work(root, before)
+                return Outcome(id: result.newID, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
             } then: { newID in
                 self.updateState { $0.renamed(id, to: newID) }
                 self.moveWindows { $0 == id ? newID : $0 }
-                if self.noteSelection == id || self.noteSelection == nil { self.open(noteID: newID) }
+                selecting(newID)
             }
         }
     }

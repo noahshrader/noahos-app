@@ -24,13 +24,21 @@ nonisolated func linkUpdateNotice(done: String, skipped: [(id: String, reason: S
     return notices.isEmpty ? nil : notices.joined(separator: "\n\n")
 }
 
-/// Renames a note and keeps `[[wiki links]]` to it working. The file is renamed first; then each note that links to it
+/// Renames a note, or moves it to another folder, and keeps `[[wiki links]]` to it working. The file is renamed first; then each note that links to it
 /// is updated with the same hash-checked save as editing, so a note changed by something else meanwhile is skipped
 /// and reported, never overwritten. Only the target part of a link changes: headings, aliases and every other
 /// byte stay as written. Moving a folder (`FolderMover`) uses the same link rewriting.
 nonisolated enum NoteRenamer {
     static func rename(_ id: String, to newTitle: String, root: URL, index: VaultIndex) throws -> RenameResult {
         let newID = try VaultOperations.rename(id, to: newTitle, root: root)
+        guard newID != id else { return RenameResult(newID: id, rewritten: [], skipped: []) }
+        let (rewritten, skipped) = rewriteLinks(afterMoving: [id: newID], root: root, index: index)
+        return RenameResult(newID: newID, rewritten: rewritten, skipped: skipped)
+    }
+
+    /// Moves a note into another folder and keeps links to it working, as a rename does.
+    static func move(_ id: String, into folder: String, root: URL, index: VaultIndex) throws -> RenameResult {
+        let newID = try VaultOperations.moveNote(id, into: folder, root: root)
         guard newID != id else { return RenameResult(newID: id, rewritten: [], skipped: []) }
         let (rewritten, skipped) = rewriteLinks(afterMoving: [id: newID], root: root, index: index)
         return RenameResult(newID: newID, rewritten: rewritten, skipped: skipped)
