@@ -68,3 +68,39 @@ import Foundation
         #expect(SidebarItem.folder("Areas/Capture").folderPath == "Areas/Capture" && SidebarItem.tag("x").folderPath == "")
     }
 }
+
+@Suite struct InboxProtectionTests {
+    private let tree = VaultIndexer.folderTree(counts: ["Areas": 2, "Inbox": 3, "Inbox/Sub": 1, "Projects": 1])
+
+    @Test func theInboxIsOnUntilTurnedOffAndAFileWithoutTheSettingKeepsItOn() throws {
+        #expect(InboxSettings().enabled)
+        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"inbox": {"folder": "Capture"}}"#.utf8)).inbox.enabled)
+        var state = VaultState()
+        state.inbox.enabled = false
+        #expect(try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state)).inbox.enabled == false)
+    }
+
+    @Test func nothingIsAddedToTheInboxAndItsFolderIsKept() {
+        let inbox = InboxSettings()
+        #expect(!inbox.allowsAdding(to: "Inbox") && !inbox.allowsAdding(to: "Inbox/Sub") && inbox.allowsAdding(to: "Areas") && inbox.allowsAdding(to: ""))
+        #expect(inbox.protects("Inbox") && !inbox.protects("Inbox/Sub") && !inbox.protects("Areas"))      // what is in it is sorted out as anything is
+        #expect(inbox.allowsAdding(to: "Inboxes"))                                                            // a name that only begins with it is another folder
+    }
+
+    @Test func turnedOffTheInboxIsAnyFolder() {
+        var inbox = InboxSettings()
+        inbox.enabled = false
+        #expect(inbox.place == nil && inbox.allowsAdding(to: "Inbox") && !inbox.protects("Inbox"))
+        let (found, others) = tree.separatingInbox(inbox)
+        #expect(found == nil && others == tree)
+    }
+
+    @Test func nothingIsMovedIntoTheInbox() {
+        func paths(_ places: [MoveDestination]) -> [String] { places.flatMap { [$0.path] + paths($0.children) } }
+        #expect(paths(tree.destinations(forMoving: "Projects", inbox: InboxSettings()).folders) == ["Areas"])
+        #expect(paths(tree.destinations(forMovingNoteIn: "Areas", inbox: InboxSettings()).folders) == ["Projects"])
+        var off = InboxSettings()
+        off.enabled = false
+        #expect(paths(tree.destinations(forMovingNoteIn: "Areas", inbox: off).folders) == ["Inbox", "Inbox/Sub", "Projects"])
+    }
+}

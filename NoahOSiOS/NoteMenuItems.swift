@@ -8,7 +8,7 @@ struct NoteMenuItems: View {
     var canEdit = true
     /// What can be done with the note's properties now; nil if they are shown as written.
     let propertiesChange: PropertiesChange?
-    /// Where the note can be moved to (`[FolderNode].destinations(forMovingNoteIn:)`), and what moves it into the folder it is given.
+    /// Where the note can be moved to (`[FolderNode].destinations(forMovingNoteIn:inbox:)`), and what moves it into the folder it is given.
     let destinations: (topLevel: Bool, folders: [MoveDestination])
     let move: (_ folder: String) -> Void
     let cleanUp: () -> Void

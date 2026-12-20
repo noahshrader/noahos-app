@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The summaries of the person's resources, a topic at a time: the Mac's own `FeedPage`, with the topics in a select above the tab bar. It is
-/// pushed from the Notes tab's top bar (a button left of search), so the back arrow at the top left returns to the notes. A `[[link]]` in a
+/// pushed from the Notes tab's top bar (a button right of search), so the back arrow at the top left returns to the notes. A `[[link]]` in a
 /// summary opens its note in Notes. Each section of a summary rolls up over an outlined card (`PageSectionStyle`).
 struct FeedScreen: View {
     @Environment(PhoneVault.self) private var vault

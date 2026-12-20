@@ -93,14 +93,14 @@ nonisolated struct MoveDestination: Identifiable, Equatable, Sendable {
 
 nonisolated extension Array where Element == FolderNode {
     /// Where the folder `folder` can be moved to: whether the top level is one, and the folders that are (or hold one), in the order they are in
-    /// here. Not `folder` itself or anything in it, and not where it already is (`FolderPath.canMove`).
-    func destinations(forMoving folder: String) -> (topLevel: Bool, folders: [MoveDestination]) {
-        destinations(excluding: folder) { FolderPath.canMove(folder, into: $0) }
+    /// here. Not `folder` itself or anything in it, and not where it already is (`FolderPath.canMove`), and nothing is moved into the inbox.
+    func destinations(forMoving folder: String, inbox: InboxSettings) -> (topLevel: Bool, folders: [MoveDestination]) {
+        destinations(excluding: folder) { FolderPath.canMove(folder, into: $0) && inbox.allowsAdding(to: $0) }
     }
 
-    /// Where a note in `folder` can be moved to: every folder but that one. Never the top level: notes are kept in folders.
-    func destinations(forMovingNoteIn folder: String) -> (topLevel: Bool, folders: [MoveDestination]) {
-        destinations(excluding: nil) { $0 != folder && !$0.isEmpty }
+    /// Where a note in `folder` can be moved to: every folder but that one and the inbox. Never the top level: notes are kept in folders.
+    func destinations(forMovingNoteIn folder: String, inbox: InboxSettings) -> (topLevel: Bool, folders: [MoveDestination]) {
+        destinations(excluding: nil) { $0 != folder && !$0.isEmpty && inbox.allowsAdding(to: $0) }
     }
 
     private func destinations(excluding folder: String?, allowing allowed: (String) -> Bool) -> (topLevel: Bool, folders: [MoveDestination]) {

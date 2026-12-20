@@ -1,21 +1,43 @@
 import SwiftUI
 
-/// Folders, then the notes of the folder, then the note: three columns on an iPad, a stack of three screens on an iPhone.
+/// The Notes tab: the vault's folders (all but the year's and the inbox's, which have tabs of their own, `FolderTab`) and its tags.
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
-    @State private var column = NavigationSplitViewColumn.sidebar
 
     var body: some View {
         @Bindable var vault = vault
+        FolderBrowser(roots: vault.sidebarFolders, tags: vault.index.tags, folder: $vault.sidebarSelection, note: $vault.noteSelection, groups: vault.noteGroups)
+    }
+}
+
+/// The Notes tab's screens: the vault's folders and tags, then the notes of the one chosen, then the note: three columns on an iPad, a stack of
+/// three screens on an iPhone. (The tabs of one folder's own are `FolderTab`.)
+struct FolderBrowser: View {
+    @Environment(PhoneVault.self) private var vault
+    /// The folders it lists, and the tags.
+    let roots: [FolderNode]
+    let tags: [TagCount]
+    /// What is chosen: the folder (or tag) whose notes are listed, and the note open.
+    @Binding var folder: SidebarItem?
+    @Binding var note: String?
+    /// The chosen folder's notes in their groups.
+    let groups: [NoteGroup]
+    @State private var column = NavigationSplitViewColumn.sidebar
+
+    var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
-            FolderSidebar(open: { column = .content })
+            FolderSidebar(roots: roots, tags: tags, open: { folder = $0; column = .content })
         } content: {
-            NoteListScreen(place: vault.sidebarSelection, groups: vault.noteGroups, selection: $vault.noteSelection)
+            NoteListScreen(place: folder, groups: groups, selection: $note)
         } detail: {
-            NoteDetail(id: vault.noteSelection)
+            NoteDetail(id: note)
         }
-        .onAppear { if vault.noteSelection != nil { column = .detail } }      // a note chosen before the tab was first shown (a search)
-        .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
+        .onAppear { if note != nil { column = .detail } }      // a note chosen before the tab was first shown (a search)
+        .onChange(of: note) { _, id in if id != nil { column = .detail } }      // a note opened from elsewhere (a link in the Feed, a search)
+        .task(id: vault.index.notes.count) {
+            // a vault with no folders has no sidebar worth showing: go straight to its notes
+            if vault.folderTree.isEmpty, folder == .allNotes { column = .content }
+        }
     }
 }
 
@@ -33,11 +55,13 @@ struct NoteDetail: View {
     }
 }
 
-/// The vault's folders in the order the vault keeps them, and the tags. (There is no list of every note, as on the Mac.)
+/// The Notes tab's folders in the order the vault keeps them, and the tags. (There is no list of every note, as on the Mac.)
 private struct FolderSidebar: View {
     @Environment(PhoneVault.self) private var vault
-    /// Shows the notes of what was chosen.
-    let open: () -> Void
+    let roots: [FolderNode]
+    let tags: [TagCount]
+    /// Chooses what was tapped and shows its notes.
+    let open: (SidebarItem) -> Void
     /// The folder a new folder is being named in.
     @State private var newFolderParent: String?
     /// The folder being renamed.
@@ -47,10 +71,10 @@ private struct FolderSidebar: View {
 
     var body: some View {
         GeometryReader { proxy in
-            SidebarList(folders: vault.sidebarFolders, tags: vault.index.tags, open: { vault.sidebarSelection = $0; open() },
+            SidebarList(folders: roots, tags: tags, open: open,
                         refresh: { vault.rescan() }, bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
-                        folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: vault.moveFolder,
+                        folderActions: FolderActions(inbox: vault.state.inbox, newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: vault.moveFolder,
                                                      sortFolders: vault.sortFolders, requestDelete: { folderToDelete = $0 }))
                 .newFolderAlert(in: $newFolderParent)
                 .renameFolderAlert(of: $folderToRename)
@@ -58,18 +82,14 @@ private struct FolderSidebar: View {
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the tab bar below
         }
         .navigationTitle("Notes")
-        .task(id: vault.index.notes.count) {
-            // a vault with no folders has no sidebar worth showing: go straight to its notes
-            if vault.folderTree.isEmpty, vault.sidebarSelection == .allNotes { open() }
-        }
         .overlay(alignment: .bottom) {
             if let message = vault.errorMessage { Text(message).foregroundStyle(.red).padding() }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {      // left of search; the Feed has a back arrow to the notes
+            SearchToolbarItem()
+            ToolbarItem(placement: .topBarTrailing) {      // right of search; the Feed has a back arrow to the notes
                 NavigationLink { FeedScreen() } label: { Label(RightSidebarTab.feed.title, systemImage: RightSidebarTab.feed.symbol) }
             }
-            SearchToolbarItem()
         }
     }
 }

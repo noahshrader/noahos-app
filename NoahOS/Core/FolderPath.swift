@@ -15,6 +15,13 @@ nonisolated enum FolderPath {
     /// `path` is `folder` itself or something inside it.
     static func isWithin(_ path: String, folder: String) -> Bool { path == folder || path.hasPrefix(folder + "/") }
 
+    /// The folders from just inside `root` down to `path`, each the one below the last: what a stack of screens opened from `root` to `path` holds.
+    /// Empty when `path` is `root` itself, or is not inside it.
+    static func steps(from root: String, to path: String) -> [String] {
+        guard path != root, isWithin(path, folder: root) else { return [] }
+        return steps(from: root, to: parent(of: path)) + [path]
+    }
+
     /// `path` after the folder `old` was moved to `new`: itself, or something inside it, moves with it.
     static func afterMoving(_ path: String, from old: String, to new: String) -> String {
         path == old ? new : path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path

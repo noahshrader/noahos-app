@@ -58,7 +58,7 @@ struct NoteEditorScreen: View {
     private var noteMenu: some View {
         Menu("Note", systemImage: "ellipsis") {
             NoteMenuItems(propertiesChange: formatting.propertiesChange,
-                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder), move: { vault.moveNote(note.id, into: $0) },
+                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
                           cleanUp: { notice = formatting.cleanUpFormatting(noteID: note.id) }, changeProperties: formatting.perform)
         }
     }

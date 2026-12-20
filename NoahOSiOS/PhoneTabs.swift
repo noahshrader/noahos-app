@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where the person is among the app's top-level screens: Home, the year's folder (while dailies are kept), the notes, Tasks and the inbox (the
+/// Where the person is among the app's top-level screens: Home, the year's folder (while dailies are enabled), the notes, Tasks and the inbox (the
 /// Mac keeps Tasks in its right sidebar, the year's folder and the inbox below Home; the Feed, which it keeps there too, is a screen pushed from the
 /// notes, `FeedScreen`). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
@@ -68,15 +68,18 @@ struct PhoneTabs: View {
         @Bindable var vault = vault
         TabView(selection: $navigation.place) {
             Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { icon(.home) }
-            if vault.yearPlace != nil {      // while dailies are kept and the year's folder has a note
+            if vault.yearPlace != nil {      // while dailies are enabled and the year's folder has a note
                 Tab(value: PhoneNavigation.Place.year) { YearScreen().searchPage() } label: { icon(.year) }
             }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
             Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
-            Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
+            if vault.state.inbox.enabled {      // while the inbox is enabled in Settings on the Mac
+                Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
+            }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
         .onChange(of: vault.yearPlace) { if vault.yearPlace == nil && navigation.place == .year { navigation.place = .home } }      // the tab is gone
+        .onChange(of: vault.state.inbox.enabled) { if !vault.state.inbox.enabled && navigation.place == .inbox { navigation.place = .home } }
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
         .task { vault.takeFolderRequestFromSettings() }
         .onChange(of: scenePhase) { if scenePhase == .active { vault.takeFolderRequestFromSettings() } }
@@ -134,6 +137,7 @@ private struct PhoneSelectRow: View {
                 .frame(height: 44)
                 .contentShape(Capsule())
             }
+            .menuOrder(.fixed)      // top to bottom as listed: the system reverses a menu that opens upward from the bottom of the screen
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: Capsule())
             .accessibilityLabel(select.label)

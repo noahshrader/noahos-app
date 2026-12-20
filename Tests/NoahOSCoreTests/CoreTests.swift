@@ -290,20 +290,20 @@ import CryptoKit
         let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
         func shape(_ places: [MoveDestination]) -> [String] { places.flatMap { [$0.path + ($0.isAllowed ? "" : "*")] + shape($0.children).map { "  " + $0 } } }
         // a folder in a folder: the top level, its sibling, the other folders and everything in them; not itself, what is in it, or where it is
-        let x = tree.destinations(forMoving: "A/x")
+        let x = tree.destinations(forMoving: "A/x", inbox: InboxSettings())
         #expect(x.topLevel)
         #expect(shape(x.folders) == ["A*", "  A/y", "B", "C"])             // A holds a place for it but it is already there: shown for what is in it
         // a folder at the top level: it cannot go to the top, and not into itself or what is in it
-        let a = tree.destinations(forMoving: "A")
+        let a = tree.destinations(forMoving: "A", inbox: InboxSettings())
         #expect(!a.topLevel && shape(a.folders) == ["B", "C"])
         // a folder with nowhere else to go
-        let only = VaultIndexer.folderTree(counts: ["A": 1]).destinations(forMoving: "A")
+        let only = VaultIndexer.folderTree(counts: ["A": 1]).destinations(forMoving: "A", inbox: InboxSettings())
         #expect(!only.topLevel && only.folders.isEmpty)
         #expect(x.folders[1] == MoveDestination(path: "B", name: "B", isAllowed: true, children: []))
         // a note: every folder but its own (shown for what is in it), and not the top level
-        let inX = tree.destinations(forMovingNoteIn: "A/x")
+        let inX = tree.destinations(forMovingNoteIn: "A/x", inbox: InboxSettings())
         #expect(!inX.topLevel && shape(inX.folders) == ["A", "  A/x*", "    A/x/deep", "  A/y", "B", "C"])      // never the top level: notes are kept in folders
-        let top = tree.destinations(forMovingNoteIn: "")
+        let top = tree.destinations(forMovingNoteIn: "", inbox: InboxSettings())
         #expect(!top.topLevel && shape(top.folders) == ["A", "  A/x", "    A/x/deep", "  A/y", "B", "C"])
     }
 
@@ -566,6 +566,13 @@ import CryptoKit
     @Test func insideMeansItselfOrBelowAndNotAFolderWithTheSamePrefix() {
         #expect(FolderPath.isWithin("A", folder: "A") && FolderPath.isWithin("A/B/n.md", folder: "A"))
         #expect(!FolderPath.isWithin("AB", folder: "A") && !FolderPath.isWithin("", folder: "A"))
+    }
+
+    @Test func theStepsFromAFolderDownToOneInsideIt() {
+        #expect(FolderPath.steps(from: "P/2026", to: "P/2026/A/B") == ["P/2026/A", "P/2026/A/B"])
+        #expect(FolderPath.steps(from: "P/2026", to: "P/2026/A") == ["P/2026/A"])
+        #expect(FolderPath.steps(from: "P/2026", to: "P/2026").isEmpty)      // the folder itself is the first screen, not a step
+        #expect(FolderPath.steps(from: "P/2026", to: "P/2026x/A").isEmpty && FolderPath.steps(from: "P/2026", to: "").isEmpty)   // not inside it
     }
 
     @Test func followsAMove() {

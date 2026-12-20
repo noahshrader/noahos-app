@@ -18,7 +18,7 @@ enum Prompt: Identifiable, Equatable {
 /// Everything that changes the vault or moves around it, as the person does it: new notes and folders, rename, trash,
 /// pins, links and the daily note. The file work is in Core (`VaultOperations`, `NoteRenamer`); this decides what the
 /// app does around it: saving first, refreshing the index, and selecting the result.
-extension VaultStore {
+extension VaultStore: InboxGuarded {
     func addNotice(_ message: String) { notice = [notice, message].compactMap { $0 }.joined(separator: "\n\n") }
 
     // MARK: Going to a note
@@ -129,14 +129,19 @@ extension VaultStore {
     /// The folder new notes go in: the open folder, else the vault root.
     var currentFolder: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
 
+    /// Whether the open folder can have a note or folder made in it (not the inbox's): what a menu item for that is enabled by.
+    var canAddHere: Bool { state.inbox.allowsAdding(to: currentFolder) }
+
     func newNote(title: String = "Untitled", inFolder folder: String? = nil, contents: Data = Data()) {
         let folder = folder ?? currentFolder
+        guard permitsAdding(to: folder) else { return }
         perform("The note could not be created") { root in
             Outcome(id: try VaultOperations.createNote(titled: title, inFolder: folder, root: root, contents: contents))
         } then: { self.open(noteID: $0, focus: true) }
     }
 
     func newFolder(named name: String, inFolder parent: String) {
+        guard permitsAdding(to: parent) else { return }
         perform("The folder could not be created") { root in
             let path = try VaultOperations.createFolder(named: name, inFolder: parent, root: root)
             // folders show once they hold a note, so a new folder starts with one
@@ -181,6 +186,7 @@ extension VaultStore {
     func togglePin(_ id: String) { updateState { $0.togglePin(id) } }
 
     func beginNewFolder(in parent: String) {
+        guard permitsAdding(to: parent) else { return }
         promptText = ""
         prompt = .newFolder(parent: parent)
     }
@@ -210,7 +216,7 @@ extension VaultStore {
     /// settings hold for it goes (`VaultState.removedFolder`), and so do the windows and the selection that were in it; the sidebar leaves the folder
     /// by itself when the scan shows it gone (`selectionAfterScan`). Nothing happens while a folder is being moved.
     func trashFolder(_ folder: String) {
-        guard pendingFolderMove == nil else { return }
+        guard pendingFolderMove == nil, permitsChanging(folder) else { return }
         let name = FolderPath.name(of: folder)
         Task {
             await saveOpenEditors()
@@ -235,7 +241,7 @@ extension VaultStore {
     /// that is open and leaves the list that is shown is closed, as a trashed one is, and the list stays where it is (to move the notes of a folder one
     /// after another); one that is still in the list (All Notes, a tag) stays open.
     func moveNote(_ id: String, into folder: String) {
-        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty else { return }
+        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty, permitsAdding(to: folder) else { return }
         relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
             guard self.noteSelection == id else { return }
             self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
@@ -280,7 +286,7 @@ extension VaultStore {
     }
 
     private func beginFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) -> Bool {
-        guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil else { return false }
+        guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil, permitsChanging(folder), permitsAdding(to: parent) else { return false }
         pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, name: FolderPath.name(of: folder),
                                               placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
         return true
@@ -320,14 +326,14 @@ extension VaultStore {
     }
 
     /// The folder's name is edited in the sidebar, where its row has the field.
-    func beginRenameFolder(_ folder: String) { renamingFolder = folder }
+    func beginRenameFolder(_ folder: String) { if permitsChanging(folder) { renamingFolder = folder } }
 
     /// A folder renamed to `name`, with everything in it, links to its notes made to say so: the sidebar shows the new name at once, in the
     /// folder's place, while the disk catches up. Nothing happens if the name is as it was, or empty.
     func renameFolder(_ folder: String, to name: String) {
         renamingFolder = nil
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != FolderPath.name(of: folder), pendingFolderMove == nil else { return }
+        guard !name.isEmpty, name != FolderPath.name(of: folder), pendingFolderMove == nil, permitsChanging(folder) else { return }
         do { _ = try VaultOperations.validName(name) } catch {
             errorMessage = "The folder could not be renamed. \(error.localizedDescription)"
             return

@@ -34,8 +34,10 @@ struct SidebarList: UIViewControllerRepresentable {
 }
 
 /// What the menu on a folder does, as the Mac's does: a new note or folder in it, its name changed, it moved into another folder, its folders
-/// put in name order, and it deleted (asked first: `requestDelete`, which the swipe on its row does too).
+/// put in name order, and it deleted (asked first: `requestDelete`, which the swipe on its row does too). The inbox's folder is kept as it is
+/// (`inbox`): nothing is added in it, and it is not renamed, moved or deleted.
 struct FolderActions {
+    let inbox: InboxSettings
     let newNote: (_ folder: String) -> Void
     let newFolder: (_ parent: String) -> Void
     let rename: (_ folder: String) -> Void
@@ -66,7 +68,7 @@ final class SidebarController: UICollectionViewController {
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onRefresh: () -> Void = {}
     var onExpansionChange: (Set<String>) -> Void = { _ in }
-    var folderActions = FolderActions(newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
+    var folderActions = FolderActions(inbox: InboxSettings(), newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
@@ -174,7 +176,7 @@ final class SidebarController: UICollectionViewController {
 
     /// A folder's row, swiped from the right, has a Delete button and nothing more: a long swipe does not delete, and the button only asks.
     private func swipeActions(forItemAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard let entry = dataSource.itemIdentifier(for: indexPath), entry.kind == .folder else { return nil }
+        guard let entry = dataSource.itemIdentifier(for: indexPath), entry.kind == .folder, !folderActions.inbox.protects(entry.value) else { return nil }
         let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, done in
             self?.folderActions.requestDelete(entry.value)
             done(false)      // the row stays until the question is answered
@@ -185,29 +187,35 @@ final class SidebarController: UICollectionViewController {
         return actions
     }
 
-    private func menu(forFolder path: String) -> UIMenu {
-        var items: [UIMenuElement] = [
-            UIAction(title: "New Note", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.folderActions.newNote(path) },
-            UIAction(title: "New Folder…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in self?.folderActions.newFolder(path) },
-            UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.folderActions.rename(path) },
-        ]
-        if let move = moveMenu(forFolder: path) { items.append(move) }
+    private func menu(forFolder path: String) -> UIMenu? {
+        let inbox = folderActions.inbox
+        var items: [UIMenuElement] = []
+        if inbox.allowsAdding(to: path) {
+            items.append(UIAction(title: "New Note", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.folderActions.newNote(path) })
+            items.append(UIAction(title: "New Folder…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in self?.folderActions.newFolder(path) })
+        }
+        if !inbox.protects(path) {
+            items.append(UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.folderActions.rename(path) })
+            if let move = moveMenu(forFolder: path) { items.append(move) }
+        }
         if let names = shown?.folders.folders(in: path).map(\.name), !names.isEmpty {   // only a folder that has folders in it has an order to change
             items.append(UIMenu(title: "Sort Folders", image: UIImage(systemName: "arrow.up.arrow.down"), children: [
                 UIAction(title: "Name (A to Z)") { [weak self] _ in self?.folderActions.sortFolders(path, names, true) },
                 UIAction(title: "Name (Z to A)") { [weak self] _ in self?.folderActions.sortFolders(path, names, false) },
             ]))
         }
-        items.append(UIMenu(options: .displayInline, children: [
-            UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.folderActions.requestDelete(path) },
-        ]))
-        return UIMenu(children: items)
+        if !inbox.protects(path) {
+            items.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.folderActions.requestDelete(path) },
+            ]))
+        }
+        return items.isEmpty ? nil : UIMenu(children: items)
     }
 
     /// "Move To": the places the folder can go, the top level and then the folders as they are nested, each one that has folders in it a submenu with
     /// "Move Here" and the folders in it. Nil when there is nowhere else for it to go.
     private func moveMenu(forFolder path: String) -> UIMenu? {
-        guard let places = shown?.folders.destinations(forMoving: path), places.topLevel || !places.folders.isEmpty else { return nil }
+        guard let places = shown?.folders.destinations(forMoving: path, inbox: folderActions.inbox), places.topLevel || !places.folders.isEmpty else { return nil }
         let image = UIImage(systemName: "folder")
         func action(_ title: String, into parent: String) -> UIAction { UIAction(title: title, image: image) { [weak self] _ in self?.folderActions.move(path, parent) } }
         func elements(_ places: [MoveDestination]) -> [UIMenuElement] {

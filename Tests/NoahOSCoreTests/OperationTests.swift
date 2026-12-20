@@ -121,7 +121,16 @@ import Foundation
         #expect(s.yearFolder(on: date(2026, 12, 19)) == "Areas/Planner/2026")        // the planner folder is the setting, and follows its folder
     }
 
-    @Test func theYearsFolderIsTakenOutOfThePlannersFolders() {
+    @Test func theYearsShortcutIsItsFolderWithoutTheFoldersInIt() {
+        let tree = VaultIndexer.folderTree(counts: ["Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
+        let year = tree.shortcut(to: "Planner/2026")
+        #expect(year?.id == "Planner/2026" && year?.children == nil && year?.count == year?.ownCount)
+        #expect(tree.first { $0.id == "Planner" }?.children?.map(\.id) == ["Planner/2025", "Planner/2026"])      // and it is still where it was
+        #expect(tree.folders(in: "Planner/2026").map(\.id) == ["Planner/2026/Trips"])
+        #expect(tree.shortcut(to: "Planner/2027") == nil && tree.shortcut(to: nil) == nil && tree.shortcut(to: "") == nil)   // no folder, no shortcut
+    }
+
+    @Test func aFolderCanBeTakenOutOfTheTree() {
         let tree = VaultIndexer.folderTree(counts: ["Inbox": 1, "Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
         let (year, others) = tree.separatingFolder("Planner/2026")
         #expect(year?.id == "Planner/2026" && year?.children?.map(\.id) == ["Planner/2026/Trips"])

@@ -54,7 +54,7 @@ struct NoteListView: View {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
-                MoveMenu(destinations: store.folderTree.destinations(forMovingNoteIn: note.folder)) { store.moveNote(note.id, into: $0) }
+                MoveMenu(destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox)) { store.moveNote(note.id, into: $0) }
                 if let change = store.propertiesChange(for: note.id) {
                     Button(change.title, systemImage: change == .add ? "list.bullet.rectangle" : "rectangle.badge.minus") {
                         store.changeProperties(of: note.id)
@@ -121,8 +121,8 @@ struct ListHeader: View {
         @Bindable var store = store
         HStack {
             Menu {
-                Button("New Note", systemImage: "square.and.pencil") { store.newNote() }
-                Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
+                Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)
+                Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }.disabled(!store.canAddHere)
                 Divider()
                 Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: $store.sort) }
             } label: {

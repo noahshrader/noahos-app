@@ -6,7 +6,7 @@ nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
     /// Vault-relative path of the Markdown file a new daily note is copied from. A missing template means a blank note.
     var template: String? = "Resources/Templates/Day Template.md"
     /// Whether a day's note is made, pinned and the last one unpinned by itself (`DailiesModel`), and the year's folder is shown under Home
-    /// (`VaultState.yearFolder`) until the next year, when it is left in the planner folder with the other years. (⌘D makes today's note
+    /// (`VaultState.yearFolder`) as a shortcut until the next year, and is in the planner folder with the other years throughout. (⌘D makes today's note
     /// whether or not this is on.)
     var enabled = false
     /// The day (`2026-12-16`) whose note the app last pinned: the one to unpin when the day is over. Only that one: a daily note the

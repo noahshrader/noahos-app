@@ -22,9 +22,9 @@ extension VaultStore {
             // of the scenario must not be ones that it can undo.
             let today = Date(), year = calendar.component(.year, from: today), nextYear = year + 1
             let todayName = DailyNote.name(for: today), newYearDay = day(nextYear, 1, 1), newYearName = DailyNote.name(for: newYearDay)
-            @MainActor func shown(_ date: Date) -> [String] {      // what the sidebar lists apart from the folders: the year's, and what is in the planner's
-                let (found, others) = folderTree.separatingFolder(state.yearFolder(on: date))
-                return [found?.id ?? "-"] + (others.first { $0.id == "Planner" }?.children?.map(\.id) ?? [])
+            @MainActor func shown(_ date: Date) -> [String] {      // the shortcut under Home (the year's folder, with no folders under it), and what is in the planner's
+                let shortcut = folderTree.shortcut(to: state.yearFolder(on: date))
+                return [shortcut.map { $0.id + ($0.children == nil ? "" : "+") } ?? "-"] + (folderTree.first { $0.id == "Planner" }?.children?.map(\.id) ?? [])
             }
             let dailies = DailiesModel(store: self)
 
@@ -35,7 +35,7 @@ extension VaultStore {
             }
             await dailies.roll(on: today)
             check("nothing happens while it is off", !exists("Planner/\(year)/\(todayName).md") && exists("2026/2026-12-16.md") && state.pins.first == "2026/2026-12-16.md")
-            check("…and the year's folder is not shown apart", shown(today).first == "-")
+            check("…and there is no shortcut to the year's folder", shown(today).first == "-")
 
             _ = await s.wait(10) { NSApp.isActive }          // the app's own Dailies rolls as it comes to the front: not while this one runs
             try? await Task.sleep(for: .seconds(1))
@@ -45,7 +45,7 @@ extension VaultStore {
             check("turning it on gathers the year folder at the top into the planner", await s.wait(10) { exists("Planner/2026/2026-12-16.md") && !exists("2026") })
             check("…makes today's note from the template in the year's folder", await s.wait(10) { file("\(thisYear)/\(todayName).md") == file("Resources/Templates/Day Template.md") && file("\(thisYear)/\(todayName).md") != nil })
             check("…pins it at the top and unpins the day before's", await s.wait(10) { state.pins == ["\(thisYear)/\(todayName).md", "Unsorted/u.md"] })
-            check("…shows the year's folder apart, and not with the planner's", await s.wait(5) { shown(today).first == thisYear && !shown(today).dropFirst().contains(thisYear) && shown(today).contains("Planner/2025") })
+            check("…shows the year's folder under Home, and in the planner's with the other years", await s.wait(5) { shown(today).first == thisYear && shown(today).dropFirst().contains(thisYear) && shown(today).contains("Planner/2025") })
 
             await dailies.roll(on: today)
             updateState { $0.pins.removeAll { $0 == "\(thisYear)/\(todayName).md" } }
@@ -56,7 +56,7 @@ extension VaultStore {
             await dailies.roll(on: newYearDay)
             check("a new year makes its note in a folder of its own in the planner", file("Planner/\(nextYear)/\(newYearName).md") == file("Resources/Templates/Day Template.md"))
             check("…leaves the old year where it is", exists("\(thisYear)/\(todayName).md") && !exists("\(year)") && !exists("\(nextYear)"))
-            check("…which the sidebar now lists with the planner's, and the new year's apart", await s.wait(5) { shown(newYearDay).first == "Planner/\(nextYear)" && shown(newYearDay).contains(thisYear) })
+            check("…which the sidebar still lists with the planner's, and the shortcut is now to the new year's", await s.wait(5) { shown(newYearDay).first == "Planner/\(nextYear)" && shown(newYearDay).contains(thisYear) })
             check("…and pins the new note, unpinning the last day's", state.pins == ["Planner/\(nextYear)/\(newYearName).md", "Unsorted/u.md"])
 
             try? FileManager.default.createDirectory(at: root.appendingPathComponent("2025"), withIntermediateDirectories: true)

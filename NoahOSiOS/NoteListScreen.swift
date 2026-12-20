@@ -1,21 +1,28 @@
 import SwiftUI
 
-/// The notes of a place (the one the Notes tab's sidebar shows, or the inbox's folder), in its sort order with the pinned notes first.
+/// The notes of a place (the one the Notes tab's sidebar shows, or a folder of a tab of one folder's own), in its sort order with the pinned notes first.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
     let place: SidebarItem?
-    /// The place's notes in their groups (`PhoneVault.noteGroups`, `inboxGroups`).
+    /// The place's notes in their groups (`PhoneVault.noteGroups`, `groups(for:)`).
     let groups: [NoteGroup]
+    /// The folders in the place, listed above its notes as rows that open them (`FolderTab`); none where the sidebar lists them.
+    var subfolders: [FolderNode] = []
     /// The note open from the list.
     @Binding var selection: String?
     /// The folder a new folder is being named in.
     @State private var newFolderParent: String?
+    @State private var folderToRename: String?
+    @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load(.notes)
 
     var body: some View {
         List(selection: $selection) {
+            if !subfolders.isEmpty {
+                SubfolderRows(folders: subfolders, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
+            }
             ForEach(groups) { group in
                 if group.title.isEmpty {      // a list with no sections
                     Section { rows(of: group) }
@@ -40,16 +47,20 @@ struct NoteListScreen: View {
                 Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) })) }
             }
             SearchToolbarItem()
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("New", systemImage: "plus") {
-                    Button("New Note", systemImage: "square.and.pencil") { vault.newNote(inFolder: folder) }
-                    Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = folder }
+            if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("New", systemImage: "plus") {
+                        Button("New Note", systemImage: "square.and.pencil") { vault.newNote(inFolder: folder) }
+                        Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = folder }
+                    }
                 }
             }
         }
         .newFolderAlert(in: $newFolderParent)
+        .renameFolderAlert(of: $folderToRename)
+        .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
         .overlay {
-            if groups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && subfolders.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
@@ -99,7 +110,7 @@ struct NoteRow: View {
         .noteRowSwipeActions(isPinned: vault.isPinned(note.id), togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
-                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder), move: { vault.moveNote(note.id, into: $0) },
+                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
                           cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) })
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive, action: requestDelete)

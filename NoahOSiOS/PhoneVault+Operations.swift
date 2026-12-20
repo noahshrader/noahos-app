@@ -4,13 +4,14 @@ import Foundation
 /// work is Core's (`VaultOperations`, `NoteRenamer`: the same tested code as the Mac); this decides what the app does around it: saving
 /// what is typed first, reading the vault again, and showing the result. A rename moves what the vault's settings (`.noahos/state.json`)
 /// hold for the note (its pin, its folds, the note Goals reads) with it, in a write to the file as it is now (`VaultStateFile.update`).
-extension PhoneVault {
+extension PhoneVault: InboxGuarded {
     /// The folder new notes go in: the open folder, else the vault root.
     var currentFolder: String { sidebarSelection?.folderPath ?? "" }
 
     /// A note with no text, named Untitled, in `folder`; it opens with the caret in it.
     func newNote(inFolder folder: String? = nil) {
         let folder = folder ?? currentFolder
+        guard permitsAdding(to: folder) else { return }
         Task {
             guard let id = await perform("The note could not be created", { root in
                 Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: folder, root: root))
@@ -21,6 +22,7 @@ extension PhoneVault {
 
     /// A folder, which starts with a note, since folders show once they hold one (as on the Mac).
     func newFolder(named name: String, inFolder parent: String) {
+        guard permitsAdding(to: parent) else { return }
         Task {
             guard let id = await perform("The folder could not be created", { root in
                 let path = try VaultOperations.createFolder(named: name, inFolder: parent, root: root)
@@ -54,7 +56,7 @@ extension PhoneVault {
     /// it goes (`VaultState.removedFolder`). The folder and the note that were open in it are left when the scan shows them gone
     /// (`leaveWhatIsGone`). Nothing happens while a folder is being moved.
     func deleteFolder(_ folder: String) {
-        guard !isMovingFolder else { return }
+        guard !isMovingFolder, permitsChanging(folder) else { return }
         Task {
             await saveOpenNote()
             _ = await perform("The folder could not be deleted", { root in
@@ -75,7 +77,7 @@ extension PhoneVault {
     /// Moves the note into `folder` (never the top of the vault), and keeps the links to it working. Nothing happens where it already is. A note
     /// that is open and leaves the list that is shown is closed, as a deleted one is; one that is still in the list stays open.
     func moveNote(_ id: String, into folder: String) {
-        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty else { return }
+        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty, permitsAdding(to: folder) else { return }
         relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
             guard self.noteSelection == id else { return }
             self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
@@ -107,7 +109,7 @@ extension PhoneVault {
     /// name that is empty or as it was.
     func renameFolder(_ folder: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != FolderPath.name(of: folder) else { return }
+        guard !name.isEmpty, name != FolderPath.name(of: folder), permitsChanging(folder) else { return }
         relocate(folder, failure: "The folder could not be renamed", done: "Renamed",
                  with: { root, index in try FolderMover.rename(folder, to: name, root: root, index: index) }) { $0.renamedFolder(from: folder, to: $1) }
     }
@@ -115,7 +117,7 @@ extension PhoneVault {
     /// Moves the folder into `parent` (`""` is the top of the vault), with everything in it, and keeps the links to its notes working.
     /// Nothing happens where it already is, or for a place inside itself.
     func moveFolder(_ folder: String, into parent: String) {
-        guard FolderPath.canMove(folder, into: parent) else { return }
+        guard FolderPath.canMove(folder, into: parent), permitsChanging(folder), permitsAdding(to: parent) else { return }
         relocate(folder, failure: "The folder could not be moved", done: "Moved",
                  with: { root, index in try FolderMover.move(folder, into: parent, root: root, index: index) }) { $0.movedFolder(from: folder, to: $1) }
     }

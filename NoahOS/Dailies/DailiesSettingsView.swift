@@ -6,10 +6,10 @@ struct DailiesSettingsSection: View {
 
     var body: some View {
         Section {
-            Text("Every day gets a note in the year's folder in the planner folder, made from the template and pinned at the top; the day before's is unpinned. The year's folder is shown under Home, and not in the planner folder until the year ends, when the next year's takes its place.")
+            Text("Every day gets a note in the year's folder in the planner folder, made from the template and pinned at the top; the day before's is unpinned. The year's folder is shown under Home as a shortcut to its notes, as well as in the planner folder; when the year ends, the next year's takes its place.")
                 .font(.callout).foregroundStyle(.secondary)
 
-            Toggle("Keep dailies", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
+            Toggle("Enable dailies", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
                 .disabled(!model.hasVault)
 
             LabeledContent("Template") {

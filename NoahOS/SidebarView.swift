@@ -7,8 +7,8 @@ struct SidebarView: View {
     /// The room Home's row has: a sidebar row, the list's own room above it, and below it as much as the folders' list has above its first row,
     /// so that the line between them has the same room on both sides.
     private static let homeHeight: CGFloat = 52
-    /// What each row under Home adds to it.
-    private static let rowHeight: CGFloat = 28
+    /// What each row under Home adds to it: the distance from one sidebar row to the next, as the list draws them (a row and the space between).
+    private static let rowHeight: CGFloat = 32
 
     /// What the list under the title selects: Home's page, or a folder (the year's, or the inbox's).
     private enum Pinned: Hashable { case home, folder(SidebarItem) }
@@ -28,15 +28,10 @@ struct SidebarView: View {
     /// The tag of a folder's row in the list under the title.
     private func pinned(_ path: String) -> Pinned { .folder(.folder(path)) }
 
-    /// The rows the year's folder and the folders open in it take in the list under the title.
-    private func rows(of node: FolderNode) -> Int {
-        1 + (store.isFolderExpanded(node.id) ? (node.children ?? []).reduce(0) { $0 + rows(of: $1) } : 0)
-    }
-
     var body: some View {
         @Bindable var store = store
-        let (year, rest) = store.folderTree.separatingFolder(store.state.yearFolder())     // the year's folder is shown under Home, not where it is
-        let (inbox, others) = rest.separatingInbox(store.state.inbox)
+        let year = store.folderTree.shortcut(to: store.state.yearFolder())     // the year's folder is shown under Home as well as where it is
+        let (inbox, others) = store.folderTree.separatingInbox(store.state.inbox)
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack(spacing: 6) {
@@ -51,13 +46,13 @@ struct SidebarView: View {
             // list of its own, so that their rows are the sidebar's own (the same selection, the same size) and are chosen like the rows below.
             List(selection: pinnedSelection) {
                 Label("Home", systemImage: "house").tag(Pinned.home)
-                if let year { FolderItem(folder: year, systemImage: "calendar", tag: pinned) }       // opens out like any folder
+                if let year { FolderItem(folder: year, systemImage: "calendar", tag: pinned) }       // a shortcut: its notes, and no folders under it
                 if let inbox { FolderItem(folder: FolderNode(id: inbox.id, name: inbox.name, children: nil, count: inbox.count, ownCount: inbox.ownCount), systemImage: "tray", tag: pinned) }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .scrollDisabled(true)
-            .frame(height: Self.homeHeight + Self.rowHeight * CGFloat((year.map(rows) ?? 0) + (inbox == nil ? 0 : 1)))
+            .frame(height: Self.homeHeight + Self.rowHeight * CGFloat((year == nil ? 0 : 1) + (inbox == nil ? 0 : 1)))
             Divider()
             List(selection: selection) {
                 if let children = inbox?.children {      // the folders in the inbox's folder, which its row does not open out
@@ -190,18 +185,10 @@ private struct FolderRow: View {
             .onChange(of: isRenaming) { _, renaming in if renaming { name = folder.name; isTyping = true } }
             .onChange(of: isTyping) { _, typing in if !typing && isRenaming { store.renameFolder(folder.id, to: name) } }      // clicking elsewhere ends the edit as Return does
             .contextMenu {
-                Button("New Note", systemImage: "square.and.pencil") { store.newNote(inFolder: folder.id) }
-                Button("New Folder…", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) }
-                Button("Rename", systemImage: "pencil") { store.beginRenameFolder(folder.id) }
-                MoveMenu(destinations: store.folderTree.destinations(forMoving: folder.id)) { store.moveFolder(folder.id, into: $0) }
-                if let names = folder.children?.map(\.name) {   // only a folder that has folders in it has an order to change
-                    Menu("Sort Folders", systemImage: "arrow.up.arrow.down") {
-                        Button("Name (A to Z)") { store.sortFolders(in: folder.id, names: names, ascending: true) }
-                        Button("Name (Z to A)") { store.sortFolders(in: folder.id, names: names, ascending: false) }
-                    }
-                }
-                Divider()
-                Button("Delete", systemImage: "trash", role: .destructive) { store.folderToDelete = folder.id }
+                FolderMenuItems(folder: folder, tree: store.folderTree, inbox: store.state.inbox, renameTitle: "Rename",
+                                newNote: { store.newNote(inFolder: folder.id) }, newFolder: { store.beginNewFolder(in: folder.id) },
+                                rename: { store.beginRenameFolder(folder.id) }, move: { store.moveFolder(folder.id, into: $0) },
+                                sortFolders: { store.sortFolders(in: folder.id, names: $0, ascending: $1) }, requestDelete: { store.folderToDelete = folder.id })
             }
     }
 
