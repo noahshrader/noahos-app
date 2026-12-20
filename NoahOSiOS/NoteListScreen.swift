@@ -23,7 +23,7 @@ struct NoteListScreen: View {
                     Section {
                         if !isCollapsed(group) { rows(of: group) }
                     } header: {
-                        FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), setting: .plainList, tap: { toggle(group) }, fold: { toggle(group) }) {
+                        FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), tap: { toggle(group) }, fold: { toggle(group) }) {
                             Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
                         }
                     }

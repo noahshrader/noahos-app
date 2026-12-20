@@ -36,21 +36,19 @@ private struct TaskList: View {
                         Spacer(minLength: 8)
                         Button("Dismiss", systemImage: "xmark") { tasks.message = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
                     }
-                    .cardRow()
                 }
             }
             ForEach(tasks.sections) { section in   // every day and month, as on the Mac
                 Section {
                     if !collapsed.isCollapsed(section) {
                         let lines = TaskLine.lines(of: section, draft: tasks.draft)
-                        ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                        ForEach(lines) { line in
                             switch line {
                             case .reminder(let reminder):
                                 TaskRow(reminder: reminder, edit: { editing = reminder })
-                                    .cardRow(CardPosition(index: index, of: lines.count))
                                     .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
                             case .draft(let draft):
-                                DraftRow(draft: draft).id(draft.id).cardRow(CardPosition(index: index, of: lines.count))
+                                DraftRow(draft: draft).id(draft.id)
                             }
                         }
                     }
@@ -61,7 +59,7 @@ private struct TaskList: View {
                 }
             }
         }
-        .cardList()
+        .listStyle(.plain)
         .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
@@ -70,8 +68,8 @@ private struct TaskList: View {
 
 }
 
-/// A line of a day's card: a reminder, or the new one being typed.
-private enum TaskLine {
+/// A line of a day: a reminder, or the new one being typed.
+private enum TaskLine: Identifiable {
     case reminder(Reminder)
     case draft(TasksModel.Draft)
 

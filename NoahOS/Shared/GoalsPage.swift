@@ -2,18 +2,12 @@ import SwiftUI
 
 /// What Home says, section after section, on every screen it is shown on: how the year is going, how last week went, the
 /// habits and the areas of improvement, all read from the weekly check's progress note. Nothing here is written: the check is run
-/// outside the app, and the page follows its note. The host puts it in a scroll view, under a title if it has one (`title(of:)`: the
-/// phone's), and (on the Mac) tabs that lead to its sections. Its headings are set as the Feed sets those of a note (`Typography.gap`).
+/// outside the app, and the page follows its note. The host puts it in a scroll view, under the greeting (`GreetingBanner`; Home has no
+/// title). Its headings are set as the Feed sets those of a note (`Typography.gap`).
 struct GoalsPage: View {
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
     let progressNote: String
-
-    /// The title a host puts over the page: the year the plan is for, else just "Goals".
-    static func title(of content: GoalsContent) -> String {
-        if case .ready(let dashboard, _) = content, let year = dashboard.developmentPlan?.year { return "\(String(year)) Goals" }
-        return "Goals"
-    }
 
     @Environment(\.typography) private var typography
     @Environment(\.pageSectionStyle) private var sectionStyle
@@ -26,34 +20,19 @@ struct GoalsPage: View {
             case .unreadable(let problem):
                 SidebarNotice(title: "The goals check cannot be read", text: "\(problem) It is in “\(progressNote)”.")
             case .ready(let dashboard, let areas):
-                OverviewSection(dashboard: dashboard).id(GoalsSection.overview)
-                LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom).id(GoalsSection.lastWeek)
-                HabitsSection(dashboard: dashboard).padding(.top, sectionRoom).id(GoalsSection.habits)
-                if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom).id(GoalsSection.areas) }
+                OverviewSection(dashboard: dashboard)
+                LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom)
+                HabitsSection(dashboard: dashboard).padding(.top, sectionRoom)
+                if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom) }
                 SourceDetails(dashboard: dashboard).padding(.top, typography.gap(from: .text, to: .other))
                     .padding(.horizontal, sectionStyle?.inset ?? 0)       // in line with what is in the sections
             }
         }
-        .scrollTargetLayout()
     }
 
     /// The room above a section but the first: the room above a heading that the Feed gives its own (a host that sets the sections its own
     /// way gives them theirs).
     private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
-}
-
-/// The sections of Home, which its tabs lead to and follow as it scrolls.
-enum GoalsSection: CaseIterable {
-    case overview, lastWeek, habits, areas
-
-    var title: String {
-        switch self {
-        case .overview: "Overview"
-        case .lastWeek: "Last Week"
-        case .habits: "Habits"
-        case .areas: "Areas"
-        }
-    }
 }
 
 /// How the year is going against the plan: its summary, and what is aligned with it and what is drifting.

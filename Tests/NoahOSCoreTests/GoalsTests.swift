@@ -148,3 +148,22 @@ import Foundation
         #expect(decoded.goals == GoalsSettings())   // what cannot be read is the default
     }
 }
+
+@Suite struct GreetingTests {
+    private func text(hour: Int, minute: Int = 0) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let date = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: hour, minute: minute))!
+        return Greeting.text(at: date, calendar: calendar)
+    }
+
+    @Test func followsTheTimeOfDay() {
+        #expect(text(hour: 5) == "Good morning, Noah")
+        #expect(text(hour: 11, minute: 59) == "Good morning, Noah")
+        #expect(text(hour: 12) == "Good afternoon, Noah")
+        #expect(text(hour: 17, minute: 59) == "Good afternoon, Noah")
+        #expect(text(hour: 18) == "Good evening, Noah")
+        #expect(text(hour: 23) == "Good evening, Noah")
+        #expect(text(hour: 2) == "Good evening, Noah")
+    }
+}

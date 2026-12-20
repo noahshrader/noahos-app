@@ -23,6 +23,7 @@ import SwiftUI
             case .home: "house"
             case .notes: "folder"
             case .inbox: "tray"
+            case .side(.tasks): "checklist"      // a list with checks, where the Mac's sidebar has a circle
             case .side(let tab): tab.symbol
             }
         }

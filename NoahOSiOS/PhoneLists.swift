@@ -1,79 +1,10 @@
 import SwiftUI
 
-/// What the Tasks list sets its rows on: cards with an outline and no fill, as the sections of Goals and the Feed are (`OutlinedSection`).
-private enum PhoneCards {
-    /// The room between the screen's edge and a card's outline, the page's own margin; and between the outline and what is inside it.
-    static let margin: CGFloat = 16
-    static let inset: CGFloat = 16
-    static let cornerRadius: CGFloat = 20
-    /// The room above and below a line of text in a row, a little less than the system's own row has (UIKit's margins make a line of
-    /// text 51pt tall; these make it 45).
-    static let rowPadding: CGFloat = 12
-}
-
-/// Where a row stands in its card. A list's rows are separate cells, so each draws its own part of the card's outline.
-enum CardPosition {
-    case only, first, middle, last
-
-    init(index: Int, of count: Int) {
-        switch (index == 0, index == count - 1) {
-        case (true, true): self = .only
-        case (true, false): self = .first
-        case (false, true): self = .last
-        case (false, false): self = .middle
-        }
-    }
-
-    fileprivate var hasTop: Bool { self == .only || self == .first }
-    fileprivate var hasBottom: Bool { self == .only || self == .last }
-}
-
-/// A row's part of its card: the outline's sides, and its top, its bottom or its corners where the card starts and ends, and a line
-/// between it and the row below. The outline is the card's whole rounded rectangle, run on past the row where the card goes on, and cut off
-/// at the row's edge, so that the corners are those of `OutlinedSection`'s and the rows join.
-private struct CardSegment: View {
-    let position: CardPosition
-
-    var body: some View {
-        Canvas { context, size in
-            let line = Color(uiColor: .separator)
-            let reach = PhoneCards.cornerRadius * 2
-            let top = position.hasTop ? 0.5 : -reach, bottom = position.hasBottom ? size.height - 0.5 : size.height + reach
-            let card = CGRect(x: PhoneCards.margin + 0.5, y: top, width: size.width - 2 * PhoneCards.margin - 1, height: bottom - top)
-            context.stroke(RoundedRectangle(cornerRadius: PhoneCards.cornerRadius, style: .continuous).path(in: card), with: .color(line), lineWidth: 1)
-            if !position.hasBottom {
-                var divider = Path()
-                divider.move(to: CGPoint(x: PhoneCards.margin + PhoneCards.inset, y: size.height - 0.5))
-                divider.addLine(to: CGPoint(x: size.width - PhoneCards.margin - PhoneCards.inset, y: size.height - 0.5))
-                context.stroke(divider, with: .color(line), lineWidth: 1)
-            }
-        }
-    }
-}
-
-extension View {
-    /// A list of cards (`cardRow` sets the rows): the page's own background behind them, and no lines but the cards'.
-    func cardList() -> some View {
-        listStyle(.plain).scrollContentBackground(.hidden).background(Color(uiColor: .systemBackground))
-            .environment(\.defaultMinListRowHeight, 44)      // the classic row height; the card rows' own is a little taller
-    }
-
-    /// A row of a `cardList`, at `position` in its card.
-    func cardRow(_ position: CardPosition = .only) -> some View {
-        listRowInsets(EdgeInsets(top: PhoneCards.rowPadding, leading: PhoneCards.margin + PhoneCards.inset,
-                                 bottom: PhoneCards.rowPadding, trailing: PhoneCards.margin + PhoneCards.inset))
-            .listRowBackground(CardSegment(position: position))
-            .listRowSeparator(.hidden)
-    }
-}
-
 /// The heading of a section of a phone list: the sidebar's own heading style, flush with the title above, and at the far right a chevron
 /// that rolls the section up or opens it. Tapping the heading itself does `tap`.
 struct FoldableHeader<Label: View>: View {
     /// Where a heading stands, which says who sets the room around it.
     enum Setting {
-        /// A list of cards (`cardList`): the room of the sidebar's own headings, over the card's outline.
-        case cardList
         /// A plain list, which sets the room around its headings itself, as the system does.
         case plainList
         /// A page of its own, with no list: the heading sets its room itself.
@@ -85,7 +16,7 @@ struct FoldableHeader<Label: View>: View {
     let isCollapsed: Bool
     /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
     var canFold = true
-    var setting = Setting.cardList
+    var setting = Setting.plainList
     var hint = ""
     let tap: () -> Void
     let fold: () -> Void
@@ -119,7 +50,6 @@ struct FoldableHeader<Label: View>: View {
             }
         }
         .textCase(nil)
-        .listRowInsets(setting == .cardList ? .sidebarHeading(inset: PhoneCards.margin) : nil)
         .listRowSeparator(.hidden)
         .padding(setting == .page ? .sidebarHeading : EdgeInsets())
         .accessibilityAddTraits(.isHeader)
