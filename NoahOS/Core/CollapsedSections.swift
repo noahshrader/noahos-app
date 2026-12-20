@@ -1,17 +1,18 @@
 import Foundation
 
-/// Which headings of a phone list the person has rolled up (the Tasks view's days, a folder's note groups, the sections of the Feed), kept on the device they did it on
-/// (the phone writes nothing to the vault for it, and the Mac's views do not roll up). Each list keeps its own (`Store`).
+/// Which headings of a list the person has rolled up (the Tasks view's days, a folder's note groups and its Folders heading, the sections of the Feed), kept on the
+/// device they did it on (nothing is written to the vault for it). Each list keeps its own (`Store`).
 ///
 /// In Tasks, Today, Tomorrow, Past Due and Later keep their state from day to day; a weekday or a month is named by its date, and is
 /// forgotten once it is gone from the view. A folder's groups are named by the folder and the group's name and are kept: the view shows
-/// one place at a time, so the rest of what is kept is not its to forget.
+/// one place at a time, so the rest of what is kept is not its to forget. The Mac keeps a folder's Folders heading in `notes`.
 nonisolated struct CollapsedSections: Equatable, Sendable {
     /// The lists that keep headings, and the defaults key each keeps them under.
     enum Store: String, Sendable {
         case tasks = "collapsedTaskSections"
         case notes = "collapsedNoteGroups"
         case feed = "collapsedFeedSections"
+        case hiddenFolders = "hiddenChildFolders"      // not rolled up but hidden: a folder's Folders (`ChildFolders`)
     }
 
     let store: Store

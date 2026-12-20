@@ -21,13 +21,20 @@ import Observation
     /// survive a re-scan.
     var sidebarSelection: SidebarItem? { didSet { refreshList() } }
     var noteSelection: String?
-    /// Where the person is in the Inbox tab, which is of one folder's own: the folder open in it, which is the tab's own (nil) or one of the folders
-    /// in it, and the note open from it. It has its own place from the Notes tab's, which it leaves as it is.
+    /// Where the person is in a tab of one folder's own (the Inbox's, the Today's): the folder open in it, which is the tab's own (nil) or one of the
+    /// folders in it, and the note open from it. Each has its own place from the Notes tab's, which they leave as they are.
     struct TabPlace: Equatable {
         var folder: SidebarItem?
         var note: String?
     }
     var inboxTab = TabPlace()
+    var todayTab = TabPlace()
+    /// The headings of the note lists the person has rolled up (a folder's note groups, its Folders heading), and the folders whose child folders they
+    /// have hidden, which stay so the next time (`CollapsedSections`). The vault's, not a list's: the lists of a tab's stack all keep to one answer.
+    var collapsedHeadings = CollapsedSections.load(.notes) { didSet { collapsedHeadings.save() } }
+    var hiddenChildFolders = CollapsedSections.load(.hiddenFolders) { didSet { hiddenChildFolders.save() } }
+    /// Counts the times the Today tab was shown afresh (`showToday`), so that its screens are made new each time.
+    private(set) var todayVisit = 0
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
 
@@ -128,6 +135,18 @@ import Observation
         index.notesByID[state.dailyNotePath(on: date)]
     }
 
+    /// The folder the Today tab is of: the year's, in the planner folder, once it is in the vault (it is made with the year's first note, on the Mac).
+    func todayFolder(on date: Date = Date()) -> String? {
+        guard let folder = state.yearFolder(on: date), SidebarItem.folder(folder).isAvailable(in: index, inbox: state.inbox) else { return nil }
+        return folder
+    }
+
+    /// Puts the Today tab where it opens: on the current day's note, with the year's folder to go back to, and nothing else open in it.
+    func showToday(on date: Date = Date()) {
+        todayTab = TabPlace(folder: nil, note: todayNote(on: date)?.id)
+        todayVisit += 1
+    }
+
     /// Whether the note is in the inbox's folder or one of its folders, and so is read in the Inbox tab.
     func isInInbox(_ id: String) -> Bool {
         guard case .folder(let path)? = state.inbox.place, let note = index.notesByID[id] else { return false }
@@ -190,6 +209,7 @@ import Observation
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
         noteSelection = nil
         inboxTab = TabPlace()
+        todayTab = TabPlace()
         savesSnapshot = remembering
         endSearch()
         errorMessage = nil
@@ -276,6 +296,8 @@ import Observation
         if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
         if let place = inboxTab.folder, !place.isAvailable(in: index, inbox: state.inbox) { inboxTab.folder = nil }
         if let note = inboxTab.note, index.notesByID[note] == nil { inboxTab.note = nil }
+        if let place = todayTab.folder, !place.isAvailable(in: index, inbox: state.inbox) { todayTab.folder = nil }
+        if let note = todayTab.note, index.notesByID[note] == nil { todayTab.note = nil }
     }
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }

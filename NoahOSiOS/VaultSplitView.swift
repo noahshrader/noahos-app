@@ -23,13 +23,12 @@ struct FolderBrowser: View {
     /// The chosen folder's notes in their groups.
     let groups: [NoteGroup]
     @State private var column = NavigationSplitViewColumn.sidebar
-    @AppStorage(ChildFolders.showKey) private var showsChildFolders = false
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
             FolderSidebar(roots: roots, tags: tags, open: { folder = $0; column = .content })
         } content: {
-            NoteListScreen(place: folder, groups: groups, childFolders: showsChildFolders ? vault.folderTree.children(of: folder) : [],
+            NoteListScreen(place: folder, groups: groups, childFolders: vault.folderTree.children(of: folder),
                            openFolder: { folder = .folder($0) }, selection: $note)
         } detail: {
             NoteDetail(id: note)

@@ -63,6 +63,34 @@ import Foundation
         #expect(collapsed.keys.isEmpty)
     }
 
+    @Test func hiddenFoldersAreKeptApartFromARolledUpHeading() {
+        var rolledUp = CollapsedSections(.notes)
+        var hidden = CollapsedSections(.hiddenFolders)
+        hidden.toggle(key: ChildFolders.key(in: .folder("Resources")))
+        #expect(hidden.isCollapsed(key: ChildFolders.key(in: .folder("Resources"))))
+        #expect(!rolledUp.isCollapsed(key: ChildFolders.key(in: .folder("Resources"))))      // hiding the folders does not roll the heading up
+        rolledUp.toggle(key: ChildFolders.key(in: .folder("Areas")))
+        #expect(!hidden.isCollapsed(key: ChildFolders.key(in: .folder("Areas"))))
+        #expect(CollapsedSections.Store.hiddenFolders != .notes)
+        #expect(ChildFolders.toggleTitle(hidden: false) == "Hide Folders" && ChildFolders.toggleTitle(hidden: true) == "Show Folders")
+    }
+
+    @Test func aListWithNoSectionsGetsANotesHeadingUnderTheFolders() {
+        let plain = [NoteGroup(title: "", notes: [])]
+        #expect(plain.underFolders().map(\.title) == ["Notes"])
+        let sectioned = [NoteGroup(title: "Pinned", notes: []), NoteGroup(title: "Notes", notes: [])]
+        #expect(sectioned.underFolders().map(\.title) == ["Pinned", "Notes"])
+    }
+
+    @Test func aFoldersHeadingIsRolledUpInTheFolderItWasRolledUpIn() {
+        var collapsed = CollapsedSections(.notes)
+        collapsed.toggle(key: ChildFolders.key(in: .folder("Resources")))
+        #expect(collapsed.isCollapsed(key: ChildFolders.key(in: .folder("Resources"))))
+        #expect(!collapsed.isCollapsed(key: ChildFolders.key(in: .folder("Areas"))))      // another folder's stays open
+        #expect(!collapsed.isCollapsed(key: ChildFolders.key(in: .folder("Resources/Notes"))))      // and so does a folder in it
+        #expect(!collapsed.isCollapsed(key: CollapsedSections.key(place: .folder("Resources"), heading: "Pinned")))      // as do its note groups
+    }
+
     @Test func theListsKeepTheirHeadingsApart() throws {
         let suite = "collapsed-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

@@ -77,7 +77,10 @@ struct PhoneTabs: View {
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
             }
         }
-        .onChange(of: navigation.place) { vault.endSearch() }
+        .onChange(of: navigation.place, initial: true) { _, place in      // the Today tab is opened on today's note each time it is chosen, and when the app opens on it
+            vault.endSearch()
+            if place == .today { vault.showToday() }
+        }
         .onChange(of: vault.state.dailyNote.enabled) { if !vault.state.dailyNote.enabled && navigation.place == .today { navigation.place = .home } }      // the tab is gone
         .onChange(of: vault.state.inbox.enabled) { if !vault.state.inbox.enabled && navigation.place == .inbox { navigation.place = .home } }
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any

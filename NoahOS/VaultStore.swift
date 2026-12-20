@@ -39,6 +39,8 @@ import Observation
     private(set) var isSearchPresented = false
     /// The note list for the current sidebar selection and sort, computed once per change rather than on every redraw.
     private(set) var noteGroups: [NoteGroup] = []
+    /// The folders whose child folders the person has hidden (`ChildFolders`), which stay so the next time: the store's, as the list's header (the menu) and the list share it.
+    private var hiddenChildFolders = CollapsedSections.load(.hiddenFolders) { didSet { hiddenChildFolders.save() } }
 
     @ObservationIgnored private var scopedURL: URL?
     @ObservationIgnored private var watcher: VaultWatcher?
@@ -303,6 +305,13 @@ import Observation
         get { state.sort(for: sidebarSelection) }
         set { state.setSort(newValue, for: sidebarSelection) }
     }
+
+    /// The folders directly in the open folder: none for All Notes or a tag.
+    var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
+
+    /// Whether the open folder's child folders are hidden, which is its own choice (Hide Folders in the list's menu), and hides or shows them again.
+    var childFoldersHidden: Bool { hiddenChildFolders.isCollapsed(key: ChildFolders.key(in: sidebarSelection)) }
+    func toggleChildFolders() { hiddenChildFolders.toggle(key: ChildFolders.key(in: sidebarSelection)) }
 
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 

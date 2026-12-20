@@ -6,7 +6,8 @@ struct NoteListScreen: View {
     let place: SidebarItem?
     /// The place's notes in their groups (`PhoneVault.noteGroups`, `groups(for:)`).
     let groups: [NoteGroup]
-    /// The folders in the place, listed above its notes (`ChildFolderSection`), and what opens one; none where they are not shown.
+    /// The folders in the place, listed above its notes (`ChildFolderSection`) unless the person has hidden them in it, and what opens one; none
+    /// where the sidebar lists them (a tag, All Notes).
     var childFolders: [FolderNode] = []
     var openFolder: (_ folder: String) -> Void = { _ in }
     /// The note open from the list.
@@ -16,15 +17,13 @@ struct NoteListScreen: View {
     @State private var folderToRename: String?
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
-    /// The headings rolled up, which stay so the next time (`CollapsedSections`).
-    @State private var collapsed = CollapsedSections.load(.notes)
 
     var body: some View {
         List(selection: $selection) {
-            if !childFolders.isEmpty {
-                ChildFolderSection(childFolders: childFolders, open: openFolder, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
+            if showsFolders {
+                ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
             }
-            ForEach(groups) { group in
+            ForEach(shownGroups) { group in
                 if group.title.isEmpty {      // a list with no sections
                     Section { rows(of: group) }
                 } else {
@@ -41,12 +40,18 @@ struct NoteListScreen: View {
         .listStyle(.plain)
         .navigationTitle(title)
         .refreshable { vault.rescan() }
-        .onChange(of: collapsed) { collapsed.save() }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.delete($0.id) }
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) })) }
+                Menu("More", systemImage: "ellipsis") {      // the same choices, in the same order, as the Mac's list header
+                    Menu("Sort By", systemImage: "arrow.up.arrow.down") {
+                        NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) }))
+                    }
+                    if !childFolders.isEmpty {
+                        Button(ChildFolders.toggleTitle(hidden: isHidingFolders), systemImage: ChildFolders.toggleSymbol(hidden: isHidingFolders)) { vault.hiddenChildFolders.toggle(key: foldersKey) }
+                    }
+                }
             }
             if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
                 ToolbarItem(placement: .topBarTrailing) {
@@ -61,7 +66,7 @@ struct NoteListScreen: View {
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
         .overlay {
-            if groups.isEmpty && childFolders.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && (childFolders.isEmpty || isHidingFolders) && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
@@ -72,8 +77,16 @@ struct NoteListScreen: View {
     }
 
     private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: place, heading: group.title) }
-    private func isCollapsed(_ group: NoteGroup) -> Bool { collapsed.isCollapsed(key: key(group)) }
-    private func toggle(_ group: NoteGroup) { withAnimation { collapsed.toggle(key: key(group)) } }
+    /// The notes' groups, with a heading for the notes where the folders have one above them.
+    private var shownGroups: [NoteGroup] { showsFolders ? groups.underFolders() : groups }
+    private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
+
+    private var foldersKey: String { ChildFolders.key(in: place) }
+    private var isHidingFolders: Bool { vault.hiddenChildFolders.isCollapsed(key: foldersKey) }
+    private func isCollapsed(_ group: NoteGroup) -> Bool { isCollapsed(key: key(group)) }
+    private func toggle(_ group: NoteGroup) { toggle(key: key(group)) }
+    private func isCollapsed(key: String) -> Bool { vault.collapsedHeadings.isCollapsed(key: key) }
+    private func toggle(key: String) { withAnimation { vault.collapsedHeadings.toggle(key: key) } }
 
     /// Where a note or folder made from the list goes.
     private var folder: String { place?.folderPath ?? "" }

@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// The folders in a folder, as a "Folders" section above its notes: a heading that rolls up (one answer for every folder, `ChildFolders.collapsedKey`),
+/// The folders in a folder, as a "Folders" section above its notes: a heading that rolls up (`isCollapsed` and `toggle`, which the list answers for its folder),
 /// and a row for each folder, which opens its notes (`open`), has the menu the folders have (`FolderMenuItems`) held down, and a Delete swipe. What is
 /// added, renamed, moved or deleted is decided by the inbox's rules (`InboxSettings`), as in the sidebar.
 struct ChildFolderSection: View {
     @Environment(PhoneVault.self) private var vault
     let childFolders: [FolderNode]
     let open: (_ folder: String) -> Void
+    /// Whether the heading is rolled up, and rolls it up or opens it.
+    let isCollapsed: Bool
+    let toggle: () -> Void
     /// Asked of the list's alerts: the folder a new folder is to be named in, the folder to rename, the folder to delete.
     @Binding var newFolderParent: String?
     @Binding var folderToRename: String?
     @Binding var folderToDelete: String?
-    @AppStorage(ChildFolders.collapsedKey) private var isCollapsed = false
 
     var body: some View {
         Section {
@@ -41,9 +43,8 @@ struct ChildFolderSection: View {
                 }
             }
         } header: {
-            let toggle = { withAnimation { isCollapsed.toggle() } }
-            FoldableHeader(name: "Folders", isCollapsed: isCollapsed, tap: toggle, fold: toggle) {
-                Text("Folders").font(.sidebarHeading).foregroundStyle(Color.primary)
+            FoldableHeader(name: ChildFolders.heading, isCollapsed: isCollapsed, tap: toggle, fold: toggle) {
+                Text(ChildFolders.heading).font(.sidebarHeading).foregroundStyle(Color.primary)
             }
         }
     }

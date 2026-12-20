@@ -7,21 +7,30 @@ struct NoteListView: View {
     @Environment(\.typography) private var typography
     @Environment(\.openWindow) private var openWindow
     @State private var noteToDelete: NoteRecord?
-    @AppStorage(ChildFolders.showKey) private var showsChildFolders = false
-    @AppStorage(ChildFolders.collapsedKey) private var foldersCollapsed = false
+    /// The Folders headings rolled up, one for each folder, which stay so the next time (`CollapsedSections`).
+    @State private var collapsed = CollapsedSections.load(.notes)
 
-    /// The folders in the open folder, when they are shown (Settings > General).
-    private var childFolders: [FolderNode] { showsChildFolders ? store.folderTree.children(of: store.sidebarSelection) : [] }
+    /// The folders in the open folder, unless the person has hidden them in it.
+    private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
+
+    /// The notes' groups, with a heading for the notes where the folders have one above them.
+    private var noteGroups: [NoteGroup] { childFolders.isEmpty ? store.noteGroups : store.noteGroups.underFolders() }
+
+    /// Whether the open folder's Folders heading is rolled up: its own, not the other folders'.
+    private var foldersCollapsed: Binding<Bool> {
+        let key = ChildFolders.key(in: store.sidebarSelection)
+        return Binding(get: { collapsed.isCollapsed(key: key) }, set: { if $0 != collapsed.isCollapsed(key: key) { collapsed.toggle(key: key) } })
+    }
 
     var body: some View {
         @Bindable var store = store
         List(selection: $store.noteSelection) {
             if !childFolders.isEmpty {
                 Section {
-                    if !foldersCollapsed { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-                } header: { SectionBadge(title: "Folders", isFirst: true, isCollapsed: $foldersCollapsed) }
+                    if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
+                } header: { SectionBadge(title: ChildFolders.heading, isFirst: true, isCollapsed: foldersCollapsed) }
             }
-            ForEach(Array(store.noteGroups.enumerated()), id: \.element.id) { index, group in
+            ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
                     rows(group.notes)
                 } else {
@@ -37,6 +46,7 @@ struct NoteListView: View {
         .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { store.trash($0.id) }
+        .onChange(of: collapsed) { collapsed.save() }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
@@ -157,6 +167,9 @@ struct ListHeader: View {
                 Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }.disabled(!store.canAddHere)
                 Divider()
                 Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: $store.sort) }
+                if !store.childFolders.isEmpty {
+                    Button(ChildFolders.toggleTitle(hidden: store.childFoldersHidden), systemImage: ChildFolders.toggleSymbol(hidden: store.childFoldersHidden)) { store.toggleChildFolders() }
+                }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: store.sidebarSymbol).fontWeight(.regular)   // the name is semibold, its icon is not

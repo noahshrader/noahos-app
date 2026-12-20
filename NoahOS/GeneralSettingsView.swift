@@ -4,8 +4,6 @@ import SwiftUI
 struct GeneralSettingsSection: View {
     @Environment(VaultStore.self) private var store
 
-    @AppStorage(ChildFolders.showKey) private var showsChildFolders = false
-
     private var sort: Binding<NoteSort> { Binding(get: { store.state.defaultSort }, set: { sort in store.updateState { $0.defaultSort = sort } }) }
 
     var body: some View {
@@ -19,9 +17,6 @@ struct GeneralSettingsSection: View {
             }
             .disabled(store.vaultURL == nil)
             Text("How notes are listed in every folder, except those you sorted yourself with Sort By in the list's header. Sorting All Notes or a tag changes this too.")
-                .font(.callout).foregroundStyle(.secondary)
-            Toggle("Show child folders", isOn: $showsChildFolders)
-            Text("When a folder is open, the folders directly in it are listed above its notes, under a Folders heading that rolls up. Opening one shows its own folders. This applies on this Mac only.")
                 .font(.callout).foregroundStyle(.secondary)
             if store.vaultURL == nil { Text("Open a vault to change these settings.").font(.callout).foregroundStyle(.secondary) }
         } header: {
