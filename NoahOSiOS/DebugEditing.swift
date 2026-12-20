@@ -181,8 +181,8 @@ enum EditScenario {
         // a folder's sort is written to the settings as they are on disk now, and the list follows it
         onDisk.pins = []
         try? VaultStateFile.save(onDisk, to: vaultRoot)
-        vault.setSort(.title)
-        s.check("sorting writes the folder's sort and keeps what else the file held", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot).map { $0.sort(for: vault.sidebarSelection) == .title && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.sort == .title })
+        vault.setSort(.title, for: vault.sidebarSelection)
+        s.check("sorting writes the folder's sort and keeps what else the file held", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot).map { $0.sort(for: vault.sidebarSelection) == .title && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.sort(for: vault.sidebarSelection) == .title })
         s.check("…and the list is in that order", vault.noteGroups.flatMap(\.notes).map(\.title) == vault.noteGroups.flatMap(\.notes).map(\.title).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         // the title is edited in place, and leaving it renames the note
         // (the note open is the folder's new one, whose text is empty)

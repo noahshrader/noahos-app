@@ -7,18 +7,30 @@ struct VaultSplitView: View {
     @State private var column = NavigationSplitViewColumn.sidebar
 
     var body: some View {
+        @Bindable var vault = vault
         NavigationSplitView(preferredCompactColumn: $column) {
             FolderSidebar(choosesFolder: choosesFolder, open: { column = .content })
         } content: {
-            NoteListScreen()
+            NoteListScreen(place: vault.sidebarSelection, groups: vault.noteGroups, selection: $vault.noteSelection)
         } detail: {
-            if let id = vault.noteSelection, let note = vault.index.notesByID[id] {
-                NoteEditorScreen(note: note).id(note.id)   // a note of its own for each note: its text, its undo, its session
-            } else {
-                ContentUnavailableView("No note selected", systemImage: "doc.text")
-            }
+            NoteDetail(id: vault.noteSelection)
         }
+        .onAppear { if vault.noteSelection != nil { column = .detail } }      // a note chosen before the tab was first shown (a search)
         .onChange(of: vault.noteSelection) { _, id in if id != nil { column = .detail } }   // a note opened from elsewhere (a link in the Feed)
+    }
+}
+
+/// The note open in a tab's reader, or a prompt to choose one.
+struct NoteDetail: View {
+    @Environment(PhoneVault.self) private var vault
+    let id: String?
+
+    var body: some View {
+        if let id, let note = vault.index.notesByID[id] {
+            NoteEditorScreen(note: note).id(note.id)      // a note of its own for each note: its text, its undo, its session
+        } else {
+            ContentUnavailableView("No note selected", systemImage: "doc.text")
+        }
     }
 }
 
@@ -35,7 +47,7 @@ private struct FolderSidebar: View {
 
     var body: some View {
         GeometryReader { proxy in
-            SidebarList(folders: vault.folderTree, tags: vault.index.tags, open: { vault.sidebarSelection = $0; open() },
+            SidebarList(folders: vault.sidebarFolders, tags: vault.index.tags, open: { vault.sidebarSelection = $0; open() },
                         refresh: { vault.rescan() }, bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
                         folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: vault.moveFolder,

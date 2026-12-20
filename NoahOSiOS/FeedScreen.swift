@@ -18,7 +18,7 @@ struct FeedScreen: View {
                 } else {
                     ScrollView {
                         FeedPage(topic: topic, text: topic.flatMap { vault.index.texts[$0.noteID] }, folder: vault.state.feed.folder) { target, _ in
-                            if vault.follow(target: target, fromFolder: vault.state.feed.folder) { navigation.place = .notes }
+                            if let id = vault.follow(target: target, fromFolder: vault.state.feed.folder) { navigation.show(id, in: vault) }
                         }
                         .environment(\.pageSectionStyle, .outlinedCards(page: topic?.name ?? "", collapsed: $collapsed))
                         .padding(.horizontal)

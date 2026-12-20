@@ -31,10 +31,10 @@ import Foundation
         v.write("Projects/Alpha/Plan.md", "#idea")
         v.write("Top.md", "")
         let index = VaultIndexer.build(root: v.root)
-        #expect(SidebarItem.folder("Projects").isAvailable(in: index) && SidebarItem.folder("Projects/Alpha").isAvailable(in: index))
-        #expect(!SidebarItem.folder("Gone").isAvailable(in: index))
-        #expect(SidebarItem.tag("idea").isAvailable(in: index) && !SidebarItem.tag("other").isAvailable(in: index))
-        #expect(!SidebarItem.allNotes.isAvailable(in: index))                        // a vault with folders does not offer it
-        #expect(SidebarItem.allNotes.isAvailable(in: VaultIndexer.listing(of: [])))
+        #expect(SidebarItem.folder("Projects").isAvailable(in: index, inbox: InboxSettings()) && SidebarItem.folder("Projects/Alpha").isAvailable(in: index, inbox: InboxSettings()))
+        #expect(!SidebarItem.folder("Gone").isAvailable(in: index, inbox: InboxSettings()))
+        #expect(SidebarItem.tag("idea").isAvailable(in: index, inbox: InboxSettings()) && !SidebarItem.tag("other").isAvailable(in: index, inbox: InboxSettings()))
+        #expect(!SidebarItem.allNotes.isAvailable(in: index, inbox: InboxSettings()))                        // a vault with folders does not offer it
+        #expect(SidebarItem.allNotes.isAvailable(in: VaultIndexer.listing(of: []), inbox: InboxSettings()))
     }
 }

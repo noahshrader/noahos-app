@@ -6,7 +6,7 @@ import Foundation
 /// hold for the note (its pin, its folds, the note Goals reads) with it, in a write to the file as it is now (`VaultStateFile.update`).
 extension PhoneVault {
     /// The folder new notes go in: the open folder, else the vault root.
-    var currentFolder: String { if case .folder(let path) = sidebarSelection { path } else { "" } }
+    var currentFolder: String { sidebarSelection?.folderPath ?? "" }
 
     /// A note with no text, named Untitled, in `folder`; it opens with the caret in it.
     func newNote(inFolder folder: String? = nil) {

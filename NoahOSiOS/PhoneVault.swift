@@ -21,8 +21,12 @@ import Observation
     /// survive a re-scan.
     var sidebarSelection: SidebarItem? { didSet { refreshList() } }
     var noteSelection: String?
+    /// The note open in the Inbox tab, whose list is the inbox's folder and which has its own place from the Notes tab.
+    var inboxNoteSelection: String?
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
+    /// The same for the inbox's folder.
+    private(set) var inboxGroups: [NoteGroup] = []
 
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
     /// Whether the search page is up: from a screen's search field being tapped until a note is chosen from what it found or it is closed
@@ -66,6 +70,7 @@ import Observation
             open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
+            if let note = Self.launchValue("-devInboxNote") { inboxNoteSelection = note }      // the same, for the Inbox tab
             if let text = Self.launchValue("-devSearch") { beginSearch(); searchText = text }   // an empty text: the search page, as it is when tapped
             launchAction("-devRenameFolder") { self.renameFolder($0, to: $1) }          // `old:new`
             launchAction("-devMoveNote") { self.moveNote($0, into: $1) }                // `note:into`
@@ -103,6 +108,19 @@ import Observation
 
     /// The sidebar's folders, in the order the vault's settings give them.
     var folderTree: [FolderNode] { state.ordered(index.folders) }
+
+    /// The folders the Notes tab lists: all of them but the inbox's folder, which has a tab of its own, with the folders in it (which that
+    /// tab's list does not show) first.
+    var sidebarFolders: [FolderNode] {
+        let (inbox, others) = folderTree.separatingInbox(state.inbox)
+        return (inbox?.children ?? []) + others
+    }
+
+    /// Whether the note is in the inbox's folder, and so is read in the Inbox tab.
+    func isInInbox(_ id: String) -> Bool {
+        guard let place = state.inbox.place, let note = index.notesByID[id] else { return false }
+        return SidebarItem(containing: note) == place
+    }
 
     // MARK: Choosing the folder
 
@@ -143,6 +161,7 @@ import Observation
         beforeNextShow = []; isMovingFolder = false; rescansAfterFolderMove = false   // for the vault that was open
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
         noteSelection = nil
+        inboxNoteSelection = nil
         savesSnapshot = remembering
         endSearch()
         errorMessage = nil
@@ -225,8 +244,9 @@ import Observation
 
     /// Back out of a folder, tag or note that is not in the vault as `index` has it: it was deleted or moved, here or on another device.
     private func leaveWhatIsGone(from index: VaultIndex) {
-        if let place = sidebarSelection, !place.isAvailable(in: index) { sidebarSelection = nil }
+        if let place = sidebarSelection, !place.isAvailable(in: index, inbox: state.inbox) { sidebarSelection = nil }
         if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
+        if let note = inboxNoteSelection, index.notesByID[note] == nil { inboxNoteSelection = nil }
     }
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
@@ -239,16 +259,15 @@ import Observation
         changeSettings("The order could not be changed") { $0.sortFolders(in: parent, names: names, ascending: ascending) }
     }
 
-    /// How the notes of the place shown are sorted.
-    var sort: NoteSort { state.sort(for: sidebarSelection) }
+    /// How the notes of a place are sorted.
+    func sort(for place: SidebarItem?) -> NoteSort { state.sort(for: place) }
 
     /// The headings folded in a note, which stay folded the next time it is opened (here, on the Mac, and on another device).
     func setFolds(_ keys: Set<String>, in id: String) {
         changeSettings("The folded headings could not be saved") { $0.setFoldedHeadings(keys, in: id) }
     }
 
-    func setSort(_ new: NoteSort) {
-        let place = sidebarSelection
+    func setSort(_ new: NoteSort, for place: SidebarItem?) {
         changeSettings("The sort could not be changed") { $0.setSort(new, for: place) }
     }
 
@@ -279,6 +298,7 @@ import Observation
 
     private func refreshList() {
         noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
+        inboxGroups = state.inbox.place.map { NoteListing.groups(in: index, place: $0, state: state) } ?? []
     }
 
     private func searchChanged() {
@@ -297,25 +317,29 @@ import Observation
 
     // MARK: Opening notes
 
-    /// Opens a note, showing its folder in the list beside it.
+    /// Opens a note: in the Inbox tab's own place if it is in the inbox's folder (`isInInbox`), else showing its folder in the list beside it.
     func open(noteID id: String) {
         guard let note = index.notesByID[id] else { return }
         endSearch()
-        sidebarSelection = SidebarItem(containing: note)
-        noteSelection = id
+        if isInInbox(id) {
+            inboxNoteSelection = id
+        } else {
+            sidebarSelection = SidebarItem(containing: note)
+            noteSelection = id
+        }
     }
 
-    /// Follows a link in a note: to the note it names, when there is exactly one. Other links (web, mail) are the system's to open.
-    func follow(_ link: URL, from note: NoteRecord) {
-        guard let target = WikiLinkURL.parse(link) else { return }
-        follow(target: target.target, fromFolder: note.folder)
+    /// Follows a link in a note: to the note it names, when there is exactly one, which is returned. Other links (web, mail) are the system's to open.
+    @discardableResult func follow(_ link: URL, from note: NoteRecord) -> String? {
+        guard let target = WikiLinkURL.parse(link) else { return nil }
+        return follow(target: target.target, fromFolder: note.folder)
     }
 
-    /// Opens the note a link names, from a note in `folder`, when there is exactly one; `true` if it opened.
-    @discardableResult func follow(target: String, fromFolder folder: String) -> Bool {
-        guard case .found(let id) = index.resolveNote(target, from: folder) else { return false }
+    /// Opens the note a link names, from a note in `folder`, when there is exactly one; its id if it opened.
+    @discardableResult func follow(target: String, fromFolder folder: String) -> String? {
+        guard case .found(let id) = index.resolveNote(target, from: folder) else { return nil }
         open(noteID: id)
-        return true
+        return id
     }
 
     /// Debug builds: `flag first:second` does `action(first, second)` two seconds after launch, as the person would with a tap (for the simulator).
@@ -324,7 +348,7 @@ import Observation
         Task { try? await Task.sleep(for: .seconds(2)); action(String(value[..<colon]), String(value[value.index(after: colon)...])) }
     }
 
-    /// `-devVault <folder>`, `-devFolder <path>`, `-devNote <path>` and `-devSearch <text>` (Debug builds): open a folder, and a place in it
+    /// `-devVault <folder>`, `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox tab) and `-devSearch <text>` (Debug builds): open a folder, and a place in it
     /// (or its search), without the picker and the taps, for the simulator.
     static func launchValue(_ flag: String) -> String? {
         #if DEBUG

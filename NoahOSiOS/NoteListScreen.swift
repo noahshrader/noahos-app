@@ -1,8 +1,13 @@
 import SwiftUI
 
-/// The notes of the place the sidebar shows, in its sort order with the pinned notes first.
+/// The notes of a place (the one the Notes tab's sidebar shows, or the inbox's folder), in its sort order with the pinned notes first.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
+    let place: SidebarItem?
+    /// The place's notes in their groups (`PhoneVault.noteGroups`, `inboxGroups`).
+    let groups: [NoteGroup]
+    /// The note open from the list.
+    @Binding var selection: String?
     /// The folder a new folder is being named in.
     @State private var newFolderParent: String?
     @State private var noteToDelete: NoteRecord?
@@ -10,9 +15,8 @@ struct NoteListScreen: View {
     @State private var collapsed = CollapsedSections.load(.notes)
 
     var body: some View {
-        @Bindable var vault = vault
-        List(selection: $vault.noteSelection) {
-            ForEach(vault.noteGroups) { group in
+        List(selection: $selection) {
+            ForEach(groups) { group in
                 if group.title.isEmpty {      // a list with no sections
                     Section { rows(of: group) }
                 } else {
@@ -33,34 +37,37 @@ struct NoteListScreen: View {
         .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort }, set: { vault.setSort($0) })) }
+                Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) })) }
             }
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("New", systemImage: "plus") {
-                    Button("New Note", systemImage: "square.and.pencil") { vault.newNote() }
-                    Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = vault.currentFolder }
+                    Button("New Note", systemImage: "square.and.pencil") { vault.newNote(inFolder: folder) }
+                    Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = folder }
                 }
             }
         }
         .newFolderAlert(in: $newFolderParent)
         .overlay {
-            if vault.noteGroups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
     private func rows(of group: NoteGroup) -> some View {
         ForEach(group.notes) { note in
-            NoteRow(note: note, detail: vault.sort.date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
+            NoteRow(note: note, detail: vault.sort(for: place).date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
         }
     }
 
-    private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: vault.sidebarSelection, heading: group.title) }
+    private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: place, heading: group.title) }
     private func isCollapsed(_ group: NoteGroup) -> Bool { collapsed.isCollapsed(key: key(group)) }
     private func toggle(_ group: NoteGroup) { withAnimation { collapsed.toggle(key: key(group)) } }
 
+    /// Where a note or folder made from the list goes.
+    private var folder: String { place?.folderPath ?? "" }
+
     private var title: String {
-        switch vault.sidebarSelection {
+        switch place {
         case .allNotes, nil: "All Notes"
         case .folder(let path): FolderPath.name(of: path)
         case .tag(let tag): "#" + tag

@@ -232,11 +232,11 @@ import Observation
     private func selectionAfterScan(_ result: VaultIndex) -> SidebarItem? {
         if selectsFirstFolderOnLoad {
             selectsFirstFolderOnLoad = false
-            if let place = restoredPlace?.sidebar, place.isAvailable(in: result) { return place }
+            if let place = restoredPlace?.sidebar, place.isAvailable(in: result, inbox: state.inbox) { return place }
             if let first = firstFolderItem { return first }
         }
         switch sidebarSelection {
-        case let place? where place != .allNotes: return place.isAvailable(in: result) ? place : firstFolderItem ?? .allNotes
+        case let place? where place != .allNotes: return place.isAvailable(in: result, inbox: state.inbox) ? place : firstFolderItem ?? .allNotes
         default: return sidebarSelection
         }
     }

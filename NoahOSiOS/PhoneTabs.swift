@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// Where the person is among the app's top-level screens: Home, the notes, then what the Mac keeps in its right sidebar (Tasks, the
-/// Feed). The tab bar (`PhoneTabs`) changes it, and so does a link followed in the Feed.
+/// Where the person is among the app's top-level screens: Home, the notes, Tasks, the inbox and the Feed (the Mac keeps Tasks and the Feed in
+/// its right sidebar, and the inbox below Home). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
         case home
         case notes
+        case inbox
         case side(RightSidebarTab)
 
         var name: String {
             switch self {
             case .home: "Home"
             case .notes: "Notes"
+            case .inbox: "Inbox"
             case .side(let tab): tab.title
             }
         }
@@ -20,6 +22,7 @@ import SwiftUI
             switch self {
             case .home: "house"
             case .notes: "folder"
+            case .inbox: "tray"
             case .side(let tab): tab.symbol
             }
         }
@@ -27,15 +30,20 @@ import SwiftUI
 
     var place = Place.home      // where the app opens
 
+    /// A note was opened (`PhoneVault.open`): it is read in the tab it belongs to.
+    func show(_ noteID: String, in vault: PhoneVault) {
+        place = vault.isInInbox(noteID) ? .inbox : .notes
+    }
+
     init() {
-        // Debug builds: `-devTab home|notes|tasks|feed` starts on that tab, for the simulator; opening a vault starts on the notes.
+        // Debug builds: `-devTab home|notes|inbox|tasks|feed` starts on that tab, for the simulator; opening a vault starts on the notes.
         if let name = PhoneVault.launchValue("-devTab") {
-            if name == "home" { place = .home } else if name == "notes" { place = .notes } else if let tab = RightSidebarTab(rawValue: name) { place = .side(tab) }
+            if name == "home" { place = .home } else if name == "notes" { place = .notes } else if name == "inbox" { place = .inbox } else if let tab = RightSidebarTab(rawValue: name) { place = .side(tab) }
         } else if PhoneVault.launchValue("-devVault") != nil { place = .notes }
     }
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels. Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Home, Notes, Tasks, Inbox, Feed). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -48,6 +56,7 @@ struct PhoneTabs: View {
             Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { icon(.home) }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
             Tab(value: PhoneNavigation.Place.side(.tasks)) { TasksScreen().searchPage() } label: { icon(.side(.tasks)) }
+            Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
             Tab(value: PhoneNavigation.Place.side(.feed)) { FeedScreen().searchPage() } label: { icon(.side(.feed)) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }

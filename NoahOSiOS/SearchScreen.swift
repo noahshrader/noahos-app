@@ -42,7 +42,7 @@ struct SearchScreen: View {
 
     private func open(_ id: String) {
         vault.open(noteID: id)
-        navigation.place = .notes
+        navigation.show(id, in: vault)
     }
 }
 

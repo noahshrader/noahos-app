@@ -7,6 +7,7 @@ import UIKit
 /// again; with unsaved edits it is left, and the person is told.
 struct NoteEditorScreen: View {
     @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneNavigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
     let note: NoteRecord
     @State private var session: NoteFileSession?
@@ -28,7 +29,7 @@ struct NoteEditorScreen: View {
                 } else {
                     NoteTextView(title: note.title, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
                                  focusOnLoad: focusOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
-                                 openLink: { vault.follow($0, from: note) }, rename: { vault.rename(note.id, to: $0) })
+                                 openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea([.container, .keyboard])   // the text scrolls under the bars, the home indicator and the keyboard with its bar, as in Apple Notes
                         .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
                         .noteSessionAlerts(session)

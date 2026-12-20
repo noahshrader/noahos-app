@@ -7,17 +7,27 @@ struct SidebarView: View {
     /// The room Home's row has: a sidebar row, the list's own room above it, and below it as much as the folders' list has above its first row,
     /// so that the line between them has the same room on both sides.
     private static let homeHeight: CGFloat = 52
+    /// What each row under Home adds to it.
+    private static let rowHeight: CGFloat = 28
 
-    /// What Home's list selects: its page.
-    private enum Home { case page }
+    /// What the list under the title selects: Home's page, or the inbox's folder.
+    private enum Pinned: Hashable { case home, inbox }
 
-    /// The folders' and tags' selection: none while Home is shown.
+    /// The folders' and tags' selection: none while Home is shown, and none when what is selected is the inbox's folder.
     private var selection: Binding<SidebarItem?> {
         Binding(get: { store.isHomeShown ? nil : store.sidebarSelection }, set: { store.choose($0) })
     }
 
+    /// Home and the inbox: what is selected of them, as the list under the title has it.
+    private var pinnedSelection: Binding<Pinned?> {
+        let inbox = store.state.inbox.place
+        return Binding(get: { store.isHomeShown ? .home : inbox != nil && store.sidebarSelection == inbox ? .inbox : nil },
+                       set: { switch $0 { case .home?: store.showHome(); case .inbox?: if let inbox { store.choose(inbox) }; case nil: break } })
+    }
+
     var body: some View {
         @Bindable var store = store
+        let (inbox, others) = store.folderTree.separatingInbox(store.state.inbox)
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack(spacing: 6) {
@@ -28,19 +38,23 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
-            // Home stays where it is while the folders roll under the line below it. A list of its own, so that its row is the sidebar's own
-            // (the same selection, the same size) and it is chosen like the rows below.
-            List(selection: Binding(get: { store.isHomeShown ? Home.page : nil }, set: { if $0 != nil { store.showHome() } })) {
-                Label("Home", systemImage: "house").tag(Home.page)
+            // Home, and under it the inbox's folder, stay where they are while the folders roll under the line below them. A list of its own, so
+            // that their rows are the sidebar's own (the same selection, the same size) and are chosen like the rows below.
+            List(selection: pinnedSelection) {
+                Label("Home", systemImage: "house").tag(Pinned.home)
+                if let inbox { FolderItem(folder: FolderNode(id: inbox.id, name: inbox.name, children: nil, count: inbox.count, ownCount: inbox.ownCount), systemImage: "tray", tag: Pinned.inbox) }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .scrollDisabled(true)
-            .frame(height: Self.homeHeight)
+            .frame(height: Self.homeHeight + (inbox == nil ? 0 : Self.rowHeight))
             Divider()
             List(selection: selection) {
+                if let children = inbox?.children {      // the folders in the inbox's folder, which its row does not open out
+                    Section { FolderRows(folders: children, parent: store.state.inbox.folder) }
+                }
                 Section {
-                    FolderRows(folders: store.folderTree, parent: "")
+                    FolderRows(folders: others, parent: "")
                 }
 
                 if !store.index.tags.isEmpty {
@@ -108,20 +122,28 @@ private struct FolderRows: View {
 
 /// A folder row, and its subfolders when it has any. A folder being dragged over it gets the row's own background, drawn
 /// by the list at exactly the size of the selection highlight, tinted and outlined so it is plain the folder will go inside.
-private struct FolderItem: View {
+private struct FolderItem<Tag: Hashable>: View {
     let folder: FolderNode
+    var systemImage = "folder"
+    /// What the row selects in its list.
+    let tag: Tag
     @State private var isTargeted = false
     @Environment(VaultStore.self) private var store
 
     var body: some View {
         if let children = folder.children {
-            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, isTargeted: $isTargeted) }
+            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: children, parent: folder.id) } label: { FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag) }
                 .dropHighlight(isTargeted)
         } else {
-            FolderRow(folder: folder, isTargeted: $isTargeted)
+            FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag)
                 .dropHighlight(isTargeted)
         }
     }
+}
+
+private extension FolderItem where Tag == SidebarItem {
+    /// A folder of the tree, selected as the folder it is.
+    init(folder: FolderNode) { self.init(folder: folder, tag: .folder(folder.id)) }
 }
 
 private extension View {
@@ -141,6 +163,7 @@ private struct DropHighlight: View {
 private struct FolderRow: View {
     @Environment(VaultStore.self) private var store
     let folder: FolderNode
+    let systemImage: String
     @Binding var isTargeted: Bool
     /// What is typed in the field while the name is edited.
     @State private var name = ""
@@ -154,7 +177,6 @@ private struct FolderRow: View {
             .badge(folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
-            .tag(SidebarItem.folder(folder.id))
             .draggable(FolderDrag(path: folder.id))
             .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
             .onChange(of: isRenaming) { _, renaming in if renaming { name = folder.name; isTyping = true } }
@@ -182,9 +204,9 @@ private struct FolderRow: View {
                     .focused($isTyping)
                     .onSubmit { store.renameFolder(folder.id, to: name) }
                     .onExitCommand { store.renamingFolder = nil }
-            } icon: { Image(systemName: "folder") }
+            } icon: { Image(systemName: systemImage) }
         } else {
-            Label(folder.name, systemImage: "folder")
+            Label(folder.name, systemImage: systemImage)
         }
     }
 }

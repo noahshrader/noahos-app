@@ -79,18 +79,21 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
     case folder(String)
     case tag(String)
 
-    /// Whether the place is in the vault as `index` has it: a folder or tag that exists, or All Notes, which a vault with folders does not
-    /// offer (it shows only when there are none).
-    func isAvailable(in index: VaultIndex) -> Bool {
+    /// Whether the place is in the vault as `index` has it: a folder or tag that exists (or the inbox, which is offered before it has a
+    /// note), or All Notes, which a vault with folders does not offer (it shows only when there are none).
+    func isAvailable(in index: VaultIndex, inbox: InboxSettings) -> Bool {
         switch self {
         case .allNotes: index.folders.isEmpty
-        case .folder(let path): index.folders.paths.contains(path)
+        case .folder(let path): index.folders.paths.contains(path) || self == inbox.place
         case .tag(let name): index.tags.contains { $0.name == name }
         }
     }
 
     /// The place that lists a note: its folder, or All Notes for a note at the vault's top.
     init(containing note: NoteRecord) { self = note.folder.isEmpty ? .allNotes : .folder(note.folder) }
+
+    /// The folder the place is, or "" (the vault's top) for All Notes and tags: where a note made there goes.
+    var folderPath: String { if case .folder(let path) = self { path } else { "" } }
 
     /// The folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
     var sortKey: String { if case .folder(let path) = self { path } else { "" } }
