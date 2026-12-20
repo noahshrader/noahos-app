@@ -201,6 +201,25 @@ extension VaultStore {
         }
     }
 
+    /// Moves the folder, with everything in it, to the Trash, after the open notes are saved (so “Put Back” brings their edits too). What the vault's
+    /// settings hold for it goes (`VaultState.removedFolder`), and so do the windows and the selection that were in it; the sidebar leaves the folder
+    /// by itself when the scan shows it gone (`selectionAfterScan`). Nothing happens while a folder is being moved.
+    func trashFolder(_ folder: String) {
+        guard pendingFolderMove == nil else { return }
+        let name = FolderPath.name(of: folder)
+        Task {
+            await saveOpenEditors()
+            perform("“\(name)” could not be moved to the Trash") { root in
+                try VaultOperations.trashFolder(folder, root: root)
+                return Outcome(id: folder)
+            } then: { _ in
+                self.updateState { $0.removedFolder(folder) }
+                self.moveWindows { FolderPath.isWithin($0, folder: folder) ? nil : $0 }
+                if let note = self.noteSelection, FolderPath.isWithin(note, folder: folder) { self.noteSelection = nil }
+            }
+        }
+    }
+
     func rename(_ id: String, to title: String) {
         relocateNote(id, failure: "The note could not be renamed", done: "Renamed", with: { root, index in try NoteRenamer.rename(id, to: title, root: root, index: index) }) { newID in
             if self.noteSelection == id || self.noteSelection == nil { self.open(noteID: newID) }      // it is shown where it is now, wherever that is listed

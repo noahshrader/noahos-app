@@ -33,14 +33,15 @@ struct SidebarList: UIViewControllerRepresentable {
     }
 }
 
-/// What the menu on a folder does, as the Mac's does: a new note or folder in it, its name changed, it moved into another folder, and its folders
-/// put in name order.
+/// What the menu on a folder does, as the Mac's does: a new note or folder in it, its name changed, it moved into another folder, its folders
+/// put in name order, and it deleted (asked first: `requestDelete`, which the swipe on its row does too).
 struct FolderActions {
     let newNote: (_ folder: String) -> Void
     let newFolder: (_ parent: String) -> Void
     let rename: (_ folder: String) -> Void
     let move: (_ folder: String, _ parent: String) -> Void
     let sortFolders: (_ parent: String, _ names: [String], _ ascending: Bool) -> Void
+    let requestDelete: (_ folder: String) -> Void
 }
 
 /// One line of the list: a heading, a folder or a tag.
@@ -65,7 +66,7 @@ final class SidebarController: UICollectionViewController {
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onRefresh: () -> Void = {}
     var onExpansionChange: (Set<String>) -> Void = { _ in }
-    var folderActions = FolderActions(newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in })
+    var folderActions = FolderActions(newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
@@ -73,9 +74,7 @@ final class SidebarController: UICollectionViewController {
     var expanded: Set<String> = [Entry.heading("Folders").id]
 
     init() {
-        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-        configuration.headerMode = .firstItemInSection
-        super.init(collectionViewLayout: UICollectionViewCompositionalLayout.list(using: configuration))
+        super.init(collectionViewLayout: UICollectionViewFlowLayout())      // the list's layout is set in `viewDidLoad`, which its swipes need `self` for
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -90,6 +89,10 @@ final class SidebarController: UICollectionViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
+        configuration.headerMode = .firstItemInSection
+        configuration.trailingSwipeActionsConfigurationProvider = { [weak self] in self?.swipeActions(forItemAt: $0) }
+        collectionView.collectionViewLayout = UICollectionViewCompositionalLayout.list(using: configuration)
         let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { cell, _, entry in
             var content: UIListContentConfiguration
             switch entry.kind {
@@ -168,6 +171,19 @@ final class SidebarController: UICollectionViewController {
         return UIContextMenuConfiguration { [weak self] _ in self?.menu(forFolder: entry.value) }
     }
 
+    /// A folder's row, swiped from the right, has a Delete button and nothing more: a long swipe does not delete, and the button only asks.
+    private func swipeActions(forItemAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard let entry = dataSource.itemIdentifier(for: indexPath), entry.kind == .folder else { return nil }
+        let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, done in
+            self?.folderActions.requestDelete(entry.value)
+            done(false)      // the row stays until the question is answered
+        }
+        delete.image = UIImage(systemName: "trash")
+        let actions = UISwipeActionsConfiguration(actions: [delete])
+        actions.performsFirstActionWithFullSwipe = false
+        return actions
+    }
+
     private func menu(forFolder path: String) -> UIMenu {
         var items: [UIMenuElement] = [
             UIAction(title: "New Note", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.folderActions.newNote(path) },
@@ -181,6 +197,9 @@ final class SidebarController: UICollectionViewController {
                 UIAction(title: "Name (Z to A)") { [weak self] _ in self?.folderActions.sortFolders(path, names, false) },
             ]))
         }
+        items.append(UIMenu(options: .displayInline, children: [
+            UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.folderActions.requestDelete(path) },
+        ]))
         return UIMenu(children: items)
     }
 

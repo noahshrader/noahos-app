@@ -44,6 +44,8 @@ private struct FolderSidebar: View {
     @State private var newFolderParent: String?
     /// The folder being renamed.
     @State private var folderToRename: String?
+    /// The folder the person has asked to delete, and has not yet answered the question about.
+    @State private var folderToDelete: String?
 
     var body: some View {
         GeometryReader { proxy in
@@ -51,9 +53,10 @@ private struct FolderSidebar: View {
                         refresh: { vault.rescan() }, bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
                         folderActions: FolderActions(newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: vault.moveFolder,
-                                                     sortFolders: vault.sortFolders))
+                                                     sortFolders: vault.sortFolders, requestDelete: { folderToDelete = $0 }))
                 .newFolderAlert(in: $newFolderParent)
                 .renameFolderAlert(of: $folderToRename)
+                .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the tab bar below
         }
         .navigationTitle("Notes")

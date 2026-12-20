@@ -89,7 +89,7 @@ import SwiftUI
                     .disabled(focusedEditor == nil)
                 Button("Clean Up Formatting") { if let id = focusedEditor?.noteID { store.cleanUpFormatting(id) } }
                     .disabled(focusedEditor == nil)
-                Button("Move to Trash") { if let id = focusedEditor?.noteID { store.trash(id) } }
+                Button("Delete") { if let id = focusedEditor?.noteID { store.trash(id) } }
                     .disabled(focusedEditor == nil)
                 Divider()
                 Button("Open Link") { focusedEditor?.followLinkAtCaret() }

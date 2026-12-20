@@ -50,6 +50,21 @@ extension PhoneVault {
         }
     }
 
+    /// Deletes the folder, with everything in it, the way a note is deleted (`VaultOperations.trashFolder`), and what the vault's settings hold for
+    /// it goes (`VaultState.removedFolder`). The folder and the note that were open in it are left when the scan shows them gone
+    /// (`leaveWhatIsGone`). Nothing happens while a folder is being moved.
+    func deleteFolder(_ folder: String) {
+        guard !isMovingFolder else { return }
+        Task {
+            await saveOpenNote()
+            _ = await perform("The folder could not be deleted", { root in
+                try VaultOperations.trashFolder(folder, root: root)
+                _ = try? VaultStateFile.update(in: root) { $0.removedFolder(folder) }     // settings for what is gone are of no use; if they cannot be taken out, they stay
+                return Outcome(id: folder)
+            })
+        }
+    }
+
     /// Renames the note, and keeps the links to it working. The title is checked as any rename is.
     func rename(_ id: String, to title: String) {
         relocateNote(id, failure: "The note could not be renamed", done: "Renamed", with: { root, index in try NoteRenamer.rename(id, to: title, root: root, index: index) }) { newID in

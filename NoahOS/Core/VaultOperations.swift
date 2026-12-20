@@ -106,14 +106,27 @@ nonisolated enum VaultOperations {
 
     /// Moves a note to the Trash, where it can be put back from.
     static func trash(_ id: String, root: URL) throws {
-        let url = root.appendingPathComponent(id)
-        guard FileManager.default.fileExists(atPath: url.path) else { throw OperationError.notFound((id as NSString).lastPathComponent) }
+        try moveToTrash(id, root: root, isFolder: false)
+    }
+
+    /// Moves a folder, with everything in it, to the Trash, where it can be put back from. Never the vault itself.
+    static func trashFolder(_ path: String, root: URL) throws {
+        guard !path.isEmpty else { throw OperationError.failed("The vault itself cannot be moved to the Trash.") }
+        try moveToTrash(path, root: root, isFolder: true)
+    }
+
+    private static func moveToTrash(_ path: String, root: URL, isFolder: Bool) throws {
+        let url = root.appendingPathComponent(path)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue == isFolder else {
+            throw OperationError.notFound((path as NSString).lastPathComponent)
+        }
         var coordError: NSError?
         var failure: Error?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { u in
             do { try FileManager.default.trashItem(at: u, resultingItemURL: nil) } catch { failure = error }
         }
-        if let error = coordError ?? failure { throw OperationError.failed("The note could not be moved to the Trash: \(error.localizedDescription)") }
+        if let error = coordError ?? failure { throw OperationError.failed("The \(isFolder ? "folder" : "note") could not be moved to the Trash: \(error.localizedDescription)") }
     }
 
     private static func isSameFile(_ a: URL, _ b: URL) -> Bool {

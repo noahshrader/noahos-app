@@ -26,7 +26,7 @@ struct NoteListView: View {
         .background(PinnedTitleChrome())
         .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
-        .confirmingNoteDeletion(of: $noteToDelete) { store.trash($0.id) }
+        .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { store.trash($0.id) }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
@@ -62,7 +62,7 @@ struct NoteListView: View {
                 }
                 Button("Clean Up Formatting", systemImage: "paintbrush") { store.cleanUpFormatting(note.id) }
                 Divider()
-                Button("Move to Trash", systemImage: "trash", role: .destructive) { store.trash(note.id) }
+                Button("Delete", systemImage: "trash", role: .destructive) { noteToDelete = note }
             }
         }
     }

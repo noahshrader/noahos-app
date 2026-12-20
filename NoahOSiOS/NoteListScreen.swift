@@ -34,7 +34,7 @@ struct NoteListScreen: View {
         .navigationTitle(title)
         .refreshable { vault.rescan() }
         .onChange(of: collapsed) { collapsed.save() }
-        .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
+        .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.delete($0.id) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) })) }
@@ -101,6 +101,8 @@ struct NoteRow: View {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder), move: { vault.moveNote(note.id, into: $0) },
                           cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) })
+            Divider()
+            Button("Delete", systemImage: "trash", role: .destructive, action: requestDelete)
         }
     }
 }

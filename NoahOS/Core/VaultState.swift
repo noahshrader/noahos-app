@@ -199,6 +199,18 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         pins.removeAll { $0 == id }
         folds[id] = nil
     }
+
+    /// A folder deleted, with everything in it: the pins and folds of its notes, its sort and the order of its folders, and its place in its
+    /// parent's order go. (What names it in another setting, the inbox's folder for one, is left: it names a folder that is not there.)
+    mutating func removedFolder(_ folder: String) {
+        func isGone(_ path: String) -> Bool { FolderPath.isWithin(path, folder: folder) }
+        pins.removeAll(where: isGone)
+        folds = folds.filter { !isGone($0.key) }
+        sortByFolder = sortByFolder.filter { !isGone($0.key) }
+        folderOrder = folderOrder.filter { !isGone($0.key) }
+        folderOrder[FolderPath.parent(of: folder)]?.removeAll { $0 == FolderPath.name(of: folder) }
+        expandedFolders.removeAll(where: isGone)
+    }
 }
 
 nonisolated enum VaultStateFile {

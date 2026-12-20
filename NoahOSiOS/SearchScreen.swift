@@ -30,7 +30,7 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
-            .confirmingNoteDeletion(of: $noteToDelete) { vault.delete($0.id) }
+            .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.delete($0.id) }
             .overlay {
                 if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
             }

@@ -138,7 +138,7 @@ extension VaultStore {
             let shownAtOnce = await s.wait(1) { folderTree.firstIndex { $0.name == "Zone" } == placeBefore }
             let shownAfter = Date().timeIntervalSince(returnedAt)
             check("the new name shows at once, in the folder's place, still selected (\(Int(shownAfter * 1000)) ms)",
-                  shownAtOnce && shownAfter < 0.1 && sidebarSelection == .folder("Areas") && renamingFolder == nil)
+                  shownAtOnce && shownAfter < 0.1 && [.folder("Areas"), .folder("Zone")].contains(sidebarSelection) && renamingFolder == nil)      // on a vault this small the disk may be done already
             check("Return renames it on disk and the field closes", await s.wait(10) { exists("Zone/c.md") } && !exists("Areas") && renamingFolder == nil)
             check("and the sidebar follows it, in the same place, still selected", await s.wait(5) { pendingFolderMove == nil }
                   && folderTree.firstIndex { $0.id == "Zone" } == placeBefore && !folderTree.map(\.name).contains("Areas") && sidebarSelection == .folder("Zone"))
@@ -153,6 +153,17 @@ extension VaultStore {
             moveNote("Resources/e.md", into: "Zone")
             check("a note moved into a folder is moved on disk", await s.wait(10) { exists("Zone/e.md") } && !exists("Resources/e.md"))
             check("the list stays on its folder and the note that left it is closed", await s.wait(5) { noteSelection == nil } && sidebarSelection == .folder("Resources"))
+
+            // a folder deleted goes with what is in it, and what the settings held for it; the sidebar and the note that were in it leave it
+            updateState { $0.pins.append("Zone/c.md") }
+            choose(.folder("Zone")); open(noteID: "Zone/c.md")
+            _ = await s.wait(5) { noteSelection == "Zone/c.md" }
+            trashFolder("Zone")
+            let goneFromDisk = await s.wait(10) { !exists("Zone") }
+            let goneFromTree = await s.wait(5) { !folderTree.map(\.id).contains("Zone") }
+            check("a deleted folder is gone from the disk and from the sidebar", goneFromDisk && goneFromTree)
+            check("and the settings that named its notes are gone", await s.wait(5) { !state.pins.contains("Zone/c.md") })
+            check("the sidebar and the note have left it", await s.wait(5) { sidebarSelection != .folder("Zone") && !(noteSelection ?? "").hasPrefix("Zone/") })
             s.finish()
         }
     }

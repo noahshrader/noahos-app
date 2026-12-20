@@ -66,6 +66,8 @@ import Observation
     var pendingFolderMove: PendingFolderMove?
     /// The folder whose name is being edited in the sidebar, by path (`beginRenameFolder`).
     var renamingFolder: String?
+    /// The folder the person has asked to delete, by path, and has not yet answered the question about.
+    var folderToDelete: String?
     /// Set just before selecting a note: what its editor should do once the text is shown.
     @ObservationIgnored var pendingHeading: String?
     @ObservationIgnored var focusNextEditor = false

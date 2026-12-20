@@ -679,3 +679,32 @@ private final class LockedFlag: @unchecked Sendable {
         #expect(VaultIndexer.build(root: v.root, previous: index).thumbnailAttachment(for: "A.md") == "_attachments/second.jpg")
     }
 }
+
+@Suite struct TrashFolderTests {
+    @Test func onlyAFolderThatIsThereGoes() throws {
+        let v = ScratchVault()
+        v.write("Sub/A.md", "a")
+        #expect(throws: OperationError.notFound("Gone")) { try VaultOperations.trashFolder("Gone", root: v.root) }
+        #expect(throws: OperationError.notFound("A.md")) { try VaultOperations.trashFolder("Sub/A.md", root: v.root) }      // a note is not a folder
+        #expect(throws: OperationError.notFound("Sub")) { try VaultOperations.trash("Sub", root: v.root) }                  // nor a folder a note
+        #expect(throws: OperationError.self) { try VaultOperations.trashFolder("", root: v.root) }                          // never the vault itself
+        #expect(v.exists("Sub/A.md"))
+    }
+}
+
+@Suite struct RemovedFolderTests {
+    @Test func theSettingsOfADeletedFolderAndWhatIsInItGo() {
+        var state = VaultState()
+        state.pins = ["Old/A.md", "Old/Sub/B.md", "Older/C.md", "Keep/D.md"]
+        state.sortByFolder = ["Old": .title, "Old/Sub": .title, "Older": .created]
+        state.folderOrder = ["": ["Keep", "Old", "Older"], "Old": ["Sub"], "Old/Sub": ["Deep"]]
+        state.folds = ["Old/A.md": ["1|A|0"], "Keep/D.md": ["1|D|0"]]
+        state.expandedFolders = ["Old", "Old/Sub", "Keep"]
+        state.removedFolder("Old")
+        #expect(state.pins == ["Older/C.md", "Keep/D.md"])      // "Older" only starts with the same letters
+        #expect(Set(state.sortByFolder.keys) == ["Older"])
+        #expect(state.folderOrder == ["": ["Keep", "Older"]])
+        #expect(Set(state.folds.keys) == ["Keep/D.md"])
+        #expect(state.expandedFolders == ["Keep"])
+    }
+}

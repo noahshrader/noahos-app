@@ -76,6 +76,7 @@ struct SidebarView: View {
                 if case .folder(let path)? = store.sidebarSelection { store.beginRenameFolder(path) }
             })
         }
+        .confirmingDeletion(of: $store.folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { store.trashFolder($0) }
     }
 }
 
@@ -192,6 +193,8 @@ private struct FolderRow: View {
                         Button("Name (Z to A)") { store.sortFolders(in: folder.id, names: names, ascending: false) }
                     }
                 }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { store.folderToDelete = folder.id }
             }
     }
 
