@@ -15,6 +15,12 @@ nonisolated enum FolderPath {
     /// `path` is `folder` itself or something inside it.
     static func isWithin(_ path: String, folder: String) -> Bool { path == folder || path.hasPrefix(folder + "/") }
 
+    /// The folders `path` is inside, the outermost first: `A` and `A/B` for `A/B/C`; none at the top level.
+    static func ancestors(of path: String) -> [String] {
+        let parent = parent(of: path)
+        return parent.isEmpty ? [] : ancestors(of: parent) + [parent]
+    }
+
     /// The folders from just inside `root` down to `path`, each the one below the last: what a stack of screens opened from `root` to `path` holds.
     /// Empty when `path` is `root` itself, or is not inside it.
     static func steps(from root: String, to path: String) -> [String] {

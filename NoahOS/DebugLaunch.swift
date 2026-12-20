@@ -3,7 +3,7 @@ import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devVault <path>` opens a folder without the picker (for UI checks and screenshots);
-    /// `-devNote <relative path>` also selects a note, `-devSearch <text>` searches, `-devHome` shows the Home page. Compiled out of Release builds.
+    /// `-devNote <relative path>` also selects a note (and leaves Home), `-devSearch <text>` searches, `-devHome` shows the Home page. Compiled out of Release builds.
     func openDebugLaunchVault() -> Bool {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -13,6 +13,7 @@ extension VaultStore {
         guard let path = value("-devVault") else { return false }
         open(URL(fileURLWithPath: path), remembering: false)
         noteSelection = value("-devNote")
+        if noteSelection != nil { isHomeShown = false }      // a vault opens on Home, and a note asked for is to be looked at
         if args.contains("-devHome") { showHome() }
         if let query = value("-devSearch") { searchText = query; presentSearch() }
         if let points = value("-devScroll").flatMap(Double.init) { scrollDebugScrollViews(by: points) }

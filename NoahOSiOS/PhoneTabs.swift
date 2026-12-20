@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where the person is among the app's top-level screens: Home, today's note (while dailies are enabled), the notes, Tasks and the inbox (the
+/// Where the person is among the app's top-level screens: Home, today's note (while dailies are enabled), Tasks, the notes and the inbox (the
 /// Mac keeps Tasks in its right sidebar, the year's folder and the inbox below Home; the Feed, which it keeps there too, is a screen pushed from the
 /// notes, `FeedScreen`). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
@@ -55,7 +55,7 @@ import UniformTypeIdentifiers
     }
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Home, Today, Notes, Tasks, Inbox). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Home, Today, Tasks, Notes, Inbox). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -71,8 +71,8 @@ struct PhoneTabs: View {
             if vault.state.dailyNote.enabled {      // while dailies are enabled in Settings on the Mac
                 Tab(value: PhoneNavigation.Place.today) { TodayScreen().searchPage() } label: { icon(.today) }
             }
-            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
             Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
+            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
             if vault.state.inbox.enabled {      // while the inbox is enabled in Settings on the Mac
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
             }
