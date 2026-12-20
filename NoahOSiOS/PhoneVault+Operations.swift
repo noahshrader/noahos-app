@@ -107,24 +107,30 @@ extension PhoneVault {
 
     /// What it takes to put `folder` somewhere else on disk, whichever way (`work` does it, and the links to its notes): the open note saved
     /// first, then what the vault's settings hold for the folder (its sort, its order among its folders, the pins and folds of its notes) moved
-    /// with it in a write to the file as it is now (`update` is given its new path), and the folder and note that are open following it to where they are now.
+    /// with it in a write to the file as it is now (`update` is given its new path), and the folder and note that are open following it to where
+    /// they are now, in the same step as the scan that has it is shown. Scans the watcher asks for meanwhile wait until then (`vaultChanged`).
     private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult,
                           update: @escaping @Sendable (inout VaultState, String) -> Void) {
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
+        isMovingFolder = true
         Task {
+            defer { endFolderMove() }
             await saveOpenNote()             // the open note, which may move or have its links rewritten
             await refreshIndex()             // so every note that links into the folder, as of now, is updated
             let before = index
-            guard let newPath = await perform(failure, { root in
+            _ = await perform(failure, work: { root in
                 let result = try work(root, before)
                 var notices = [linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
                 do { try VaultStateFile.update(in: root) { update(&$0, result.newPath) } }
                 catch { notices.append("\(done), but its settings could not be moved to the new place: \(error.localizedDescription)") }
                 let message = notices.compactMap { $0 }.joined(separator: "\n\n")
                 return Outcome(id: result.newPath, notice: message.isEmpty ? nil : message)
-            }) else { return }
-            if case .folder(let path)? = selectedFolder, sidebarSelection == selectedFolder { sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
-            if let note = selectedNote, noteSelection == note { noteSelection = FolderPath.afterMoving(note, from: folder, to: newPath) }
+            }, arriving: { newPath in
+                if case .folder(let path)? = selectedFolder, self.sidebarSelection == selectedFolder {
+                    self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath))
+                }
+                if let note = selectedNote, self.noteSelection == note { self.noteSelection = FolderPath.afterMoving(note, from: folder, to: newPath) }
+            })
         }
     }
 
@@ -160,12 +166,16 @@ extension PhoneVault {
     struct Outcome: Sendable { var id: String; var notice: String? = nil }
 
     /// Runs file work off the main actor and waits for the index to see it. Returns the note it made, or nil after telling the person
-    /// why it could not.
+    /// why it could not. `arriving` is given it just before the index that has it is shown (`refreshIndex(arriving:)`).
     private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome) async -> String? {
+        await perform(failure, work: work, arriving: nil)
+    }
+
+    private func perform(_ failure: String, work: @escaping @Sendable (URL) throws -> Outcome, arriving: ((String) -> Void)?) async -> String? {
         guard let root = url else { return nil }
         do {
             let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
-            await refreshIndex()
+            await refreshIndex(arriving: arriving.map { arriving in { arriving(outcome.id) } })
             if let message = outcome.notice { notice = [notice, message].compactMap { $0 }.joined(separator: "\n\n") }
             return outcome.id
         } catch {

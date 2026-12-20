@@ -41,6 +41,18 @@ nonisolated extension Array where Element == FolderNode {
         return ancestor.id == path ? ancestor.children ?? [] : (ancestor.children ?? []).folders(in: path)
     }
 
+    /// The tree with `folder` shown under `name`, as it will be called once it is renamed: used to show a rename at once, before the disk and
+    /// the index have caught up. It keeps its path until then, and so its place, its selection and whether it is open.
+    func naming(_ folder: String, _ name: String) -> [FolderNode] {
+        map { node in
+            if node.id == folder { return FolderNode(id: node.id, name: name, children: node.children, count: node.count, ownCount: node.ownCount) }
+            guard FolderPath.isWithin(folder, folder: node.id) else { return node }
+            var n = node
+            n.children = n.children?.naming(folder, name)
+            return n
+        }
+    }
+
     /// The tree as it will be once `folder` has moved into `parent` (`""` is the top level): used to show a move at once,
     /// before the disk and the index have caught up. Note counts follow, and the folder keeps the identity it will have.
     func moving(_ folder: String, into parent: String) -> [FolderNode] {

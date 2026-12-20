@@ -43,6 +43,11 @@ import Observation
     @ObservationIgnored private var scopedURL: URL?
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var reindexTask: Task<Void, Never>?
+    @ObservationIgnored private let conflicts = ConflictFlagCheck()
+    /// What `refreshIndex(arriving:)` was given, run by the next scan just before it is shown.
+    @ObservationIgnored private var beforeNextShow: [() -> Void] = []
+    /// The watcher saw a change while a folder was being moved: scanned once the move is shown.
+    @ObservationIgnored var reloadsAfterFolderMove = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
@@ -131,6 +136,8 @@ import Observation
         restoredPlace = remembering ? LastPlace.load(for: url) : nil
         selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
         index = .empty
+        beforeNextShow = []; reloadsAfterFolderMove = false   // for the vault that was open
+        conflicts.reset()                                // the first scan of a vault asks about every note
         loadState(from: url)
         dismissSearch()
         isHomeShown = false
@@ -144,10 +151,17 @@ import Observation
         }
     }
 
-    func reload() { _ = startReindex() }
+    /// A scan the watcher asks for. While a folder is being moved it waits until the move is shown, so that the disk half moved is never shown
+    /// (`relocate`).
+    func reload() {
+        if pendingFolderMove != nil { reloadsAfterFolderMove = true; return }
+        _ = startReindex()
+    }
 
-    /// Resolves once the index reflects the disk as of now, even if a newer re-scan replaced this one meanwhile.
-    func refreshIndex() async {
+    /// Resolves once the index reflects the disk as of now, even if a newer re-scan replaced this one meanwhile. `arriving` is run just before
+    /// that index is shown, in the same step: what must change with it, so that nothing is drawn in between.
+    func refreshIndex(arriving: (() -> Void)? = nil) async {
+        if let arriving { beforeNextShow.append(arriving) }
         var task = startReindex()
         while let t = task {
             await t.value
@@ -156,7 +170,7 @@ import Observation
         }
     }
 
-    /// Off-main full re-scan. A newer one cancels the one in flight; unchanged notes reuse what was parsed from them.
+    /// Off-main full re-scan. A newer one cancels the one in flight; unchanged notes reuse what was parsed from them, and keep their conflict flag.
     /// Selections are keyed by relative path, so they survive a re-scan.
     private func startReindex() -> Task<Void, Never>? {
         guard let root = vaultURL else { return nil }
@@ -166,19 +180,34 @@ import Observation
         let stateVersionAtStart = stateVersion, stateWasWritten = stateWriter.isIdle   // a file read while a save was waiting is older than the settings
         let task = Task {
             async let settings = Task.detached { VaultStateFile.onDisk(in: root) }.value
-            let result = await VaultIndexer.scan(root: root, previous: previous)
+            let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly)
             let onDisk = await settings
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
             if let onDisk, stateWasWritten, stateVersion == stateVersionAtStart { adoptSettings(onDisk) }
+            let arriving = beforeNextShow
+            beforeNextShow = []
+            arriving.forEach { $0() }
             let filesChanged = result.attachmentPaths != index.attachmentPaths
             if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             show(result)
             isIndexing = false
             if filesChanged { openEditors.forEach { $0.embedsChanged() } }
             if isSearching { searchChanged() }
+            checkConflictsIfDue(in: root)
         }
         reindexTask = task
         return task
+    }
+
+    /// Every note's conflict flag, asked about in the background (`ConflictFlagCheck`) once the scan has put the notes in.
+    private func checkConflictsIfDue(in root: URL) {
+        conflicts.runIfDue(root: root, notes: index.notes) { [self] flags in
+            guard vaultURL == root, let patched = index.applying(conflictFlags: flags) else { return }
+            let shown = index
+            index = patched
+            if remembersPlace { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
+            refreshList()
+        }
     }
 
     /// Makes `result` what the lists show, and, the first time a vault is shown, puts the person where they were (the folder, and the note
@@ -349,9 +378,11 @@ import Observation
     var firstFolderItem: SidebarItem? { folderTree.first.map { .folder($0.id) } }
 
     /// The sidebar's folder tree, in the order the person dragged it into, and with a move that is still being made already
-    /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up).
+    /// in its new place (the folder keeps the path it will have, so the sidebar does not redraw when the disk catches up), and a rename already
+    /// under its new name (keeping its path until the disk has it, so its place, selection and openness stay as they are).
     var folderTree: [FolderNode] {
         guard let move = pendingFolderMove else { return state.ordered(index.folders) }
+        if move.isRename { return state.ordered(index.folders.naming(move.folder, move.name)) }   // in its place, under its new name
         var shown = state
         shown.movedFolder(from: move.folder, to: move.newPath)
         if let place = move.placement { shown.placeFolder(move.name, in: move.parent, among: place.names, at: place.index) }
@@ -368,7 +399,7 @@ import Observation
 
     /// Whether a folder is open in the sidebar. A folder being moved keeps its openness at its new path at once, as the tree does.
     func isFolderExpanded(_ path: String) -> Bool {
-        guard let move = pendingFolderMove else { return state.isExpanded(path) }
+        guard let move = pendingFolderMove, !move.isRename else { return state.isExpanded(path) }
         var shown = state
         shown.movedFolder(from: move.folder, to: move.newPath)
         return shown.isExpanded(path)

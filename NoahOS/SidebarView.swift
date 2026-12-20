@@ -149,7 +149,7 @@ private struct FolderRow: View {
     private var isRenaming: Bool { store.renamingFolder == folder.id }
 
     var body: some View {
-        let isMoving = store.pendingFolderMove?.newPath == folder.id
+        let isMoving = store.pendingFolderMove.map { !$0.isRename && $0.newPath == folder.id } ?? false      // a rename shows at once, as it will be
         label
             .badge(folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)

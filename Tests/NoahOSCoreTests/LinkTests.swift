@@ -207,3 +207,26 @@ import Foundation
         #expect(WikiLinkURL.parse(URL(string: "https://example.com")!) == nil)
     }
 }
+
+@MainActor @Suite struct ConflictFlagCheckTests {
+    @Test func everyNoteIsAskedAboutOnceInTheIntervalAndAgainAfterAReset() async {
+        let v = ScratchVault()
+        v.write("A.md", "one")
+        let notes = VaultIndexer.build(root: v.root).notes
+        let check = ConflictFlagCheck()
+        var given: [[String: Bool]] = []
+        func ask() { check.runIfDue(root: v.root, notes: notes) { given.append($0) } }
+        func waitFor(_ count: Int) async { for _ in 0..<500 where given.count < count { try? await Task.sleep(for: .milliseconds(10)) } }
+
+        ask()
+        await waitFor(1)
+        #expect(given == [["A.md": false]])
+        ask()                                                  // not due yet
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(given.count == 1)
+        check.reset()                                          // another vault, or the same one opened again
+        ask()
+        await waitFor(2)
+        #expect(given.count == 2)
+    }
+}

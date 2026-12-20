@@ -132,10 +132,18 @@ extension VaultStore {
             check("a double click begins renaming it", await s.wait(3) { renamingFolder == "Areas" })
             check("with the name in a field that has the keyboard", await s.wait(3) { (window.firstResponder as? NSTextView)?.string == "Areas" })
             if let field = window.firstResponder as? NSTextView { field.selectAll(nil); field.insertText("Zone", replacementRange: field.selectedRange()) }      // typed
+            let placeBefore = folderTree.firstIndex { $0.id == "Areas" }
+            let returnedAt = Date()
             press("\r", code: 36)
+            let shownAtOnce = await s.wait(1) { folderTree.firstIndex { $0.name == "Zone" } == placeBefore }
+            let shownAfter = Date().timeIntervalSince(returnedAt)
+            check("the new name shows at once, in the folder's place, still selected (\(Int(shownAfter * 1000)) ms)",
+                  shownAtOnce && shownAfter < 0.1 && sidebarSelection == .folder("Areas") && renamingFolder == nil)
             check("Return renames it on disk and the field closes", await s.wait(10) { exists("Zone/c.md") } && !exists("Areas") && renamingFolder == nil)
-            check("and the sidebar follows it", await s.wait(5) { folderTree.map(\.name).contains("Zone") && !folderTree.map(\.name).contains("Areas") })
-            beginRenameFolder("Zone"); try? await Task.sleep(for: .milliseconds(300))
+            check("and the sidebar follows it, in the same place, still selected", await s.wait(5) { pendingFolderMove == nil }
+                  && folderTree.firstIndex { $0.id == "Zone" } == placeBefore && !folderTree.map(\.name).contains("Areas") && sidebarSelection == .folder("Zone"))
+            beginRenameFolder("Zone")
+            _ = await s.wait(3) { (window.firstResponder as? NSTextView)?.string == "Zone" }      // the field has the keyboard, which is where Escape goes
             press("\u{1B}", code: 53)
             check("Escape leaves the name as it was", await s.wait(3) { renamingFolder == nil } && exists("Zone/c.md"))
 

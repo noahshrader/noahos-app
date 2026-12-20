@@ -257,13 +257,13 @@ extension VaultStore {
 
     private func beginFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) -> Bool {
         guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil else { return false }
-        pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
+        pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, name: FolderPath.name(of: folder),
+                                              placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
         return true
     }
 
     private func finishFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) async {
         let name = FolderPath.name(of: folder)
-        defer { pendingFolderMove = nil }
         await relocate(folder, failure: "The folder could not be moved", done: "Moved", with: { root, index in try FolderMover.move(folder, into: parent, root: root, index: index) }) {
             $0.movedFolder(from: folder, to: $1)
             if let placement { $0.placeFolder(name, in: parent, among: placement.names, at: placement.index) }
@@ -273,11 +273,17 @@ extension VaultStore {
     /// The folder's name is edited in the sidebar, where its row has the field.
     func beginRenameFolder(_ folder: String) { renamingFolder = folder }
 
-    /// A folder renamed to `name`, with everything in it, links to its notes made to say so. Nothing happens if the name is as it was, or empty.
+    /// A folder renamed to `name`, with everything in it, links to its notes made to say so: the sidebar shows the new name at once, in the
+    /// folder's place, while the disk catches up. Nothing happens if the name is as it was, or empty.
     func renameFolder(_ folder: String, to name: String) {
         renamingFolder = nil
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name != FolderPath.name(of: folder), pendingFolderMove == nil else { return }
+        do { _ = try VaultOperations.validName(name) } catch {
+            errorMessage = "The folder could not be renamed. \(error.localizedDescription)"
+            return
+        }
+        pendingFolderMove = PendingFolderMove(folder: folder, parent: FolderPath.parent(of: folder), name: name, placement: nil)
         Task {
             await relocate(folder, failure: "The folder could not be renamed", done: "Renamed", with: { root, index in try FolderMover.rename(folder, to: name, root: root, index: index) }) {
                 $0.renamedFolder(from: folder, to: $1)
@@ -285,24 +291,35 @@ extension VaultStore {
         }
     }
 
-    /// What it takes to put `folder` somewhere else on disk, whichever way (`work` does it, and the links to its notes): the open notes saved
-    /// first, then the settings that name it, the windows and the selection made to follow it to where it is now (`update` is given its new path).
-    private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult, update: (inout VaultState, String) -> Void) async {
+    /// What it takes to put `folder` somewhere else on disk, whichever way (`work` does it, and the links to its notes), while
+    /// `pendingFolderMove` shows it there: the open notes saved first; then, in the one step that shows the vault as it is now, the settings that
+    /// name it (`update` is given its new path) and the selection follow it and the pending move ends, so the sidebar never shows the folder gone
+    /// from where it was before it is shown where it is. Scans the watcher asks for meanwhile wait until then (`reload`).
+    private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult,
+                          update: @escaping (inout VaultState, String) -> Void) async {
+        defer { endFolderMove() }
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
         await saveOpenEditors()          // the open notes, which may move or have their links rewritten
         await refreshIndex()
         let before = index
-        let newPath = await perform(failure) { root in
+        let newPath = await perform(failure, work: { root in
             let result = try work(root, before)
             return Outcome(id: result.newPath, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
-        }
-        guard let newPath else { return }
-        updateState { update(&$0, newPath) }
-        moveWindows { FolderPath.afterMoving($0, from: folder, to: newPath) }
-        if case .folder(let path)? = selectedFolder { sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath)) }
-        if let note = selectedNote, noteSelection == nil || noteSelection == note {
-            open(noteID: FolderPath.afterMoving(note, from: folder, to: newPath))
-        }
+        }, arriving: { newPath in
+            self.updateState { update(&$0, newPath) }
+            if case .folder(let path)? = selectedFolder, self.sidebarSelection == selectedFolder {
+                self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath))
+            }
+            if let note = selectedNote, self.noteSelection == note { self.noteSelection = FolderPath.afterMoving(note, from: folder, to: newPath) }
+            self.pendingFolderMove = nil
+        })
+        if let newPath { moveWindows { FolderPath.afterMoving($0, from: folder, to: newPath) } }
+    }
+
+    /// The folder is where it is going, or is not going: what the watcher saw meanwhile is scanned now.
+    private func endFolderMove() {
+        pendingFolderMove = nil
+        if reloadsAfterFolderMove { reloadsAfterFolderMove = false; reload() }
     }
 
     // MARK: Prompts
@@ -324,12 +341,16 @@ extension VaultStore {
     struct Outcome: Sendable { var id: String; var notice: String? = nil }
 
     /// Runs file work off the main actor and waits for the index to see it. Returns the note or folder it made, or nil after telling the
-    /// person why it could not.
+    /// person why it could not. `arriving` is given it just before the index that has it is shown (`refreshIndex(arriving:)`).
     private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome) async -> String? {
+        await perform(failure, work: work, arriving: nil)
+    }
+
+    private func perform(_ failure: String, work: @escaping @Sendable (URL) throws -> Outcome, arriving: ((String) -> Void)?) async -> String? {
         guard let root = vaultURL else { return nil }
         do {
             let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
-            await refreshIndex()
+            await refreshIndex(arriving: arriving.map { arriving in { arriving(outcome.id) } })
             if let notice = outcome.notice { addNotice(notice) }
             return outcome.id
         } catch {
@@ -349,7 +370,10 @@ struct PendingFolderMove: Equatable {
     struct Placement: Equatable { let names: [String]; let index: Int }
     let folder: String
     let parent: String
+    /// The name it will have: its own, or the new one of a rename.
+    let name: String
     let placement: Placement?
-    var name: String { FolderPath.name(of: folder) }
     var newPath: String { FolderPath.join(parent, name) }
+    /// A rename: the folder stays in its parent, under another name.
+    var isRename: Bool { parent == FolderPath.parent(of: folder) }
 }

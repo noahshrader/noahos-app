@@ -52,7 +52,14 @@ nonisolated enum NoteRenamer {
         var rewritten: [String] = [], skipped: [(id: String, reason: String)] = []
         var linking = Set(moves.keys.flatMap { index.backlinks[$0] ?? [] })
         linking.subtract(moves.keys)
-        for source in moves.keys.sorted() + linking.sorted(by: naturalOrder) {
+        // A note that moved is opened only if it links to one that moved too (a folder's notes linking to each other by path): reading
+        // every note of a large folder, each one coordinated with iCloud, is most of what moving it would otherwise take.
+        let movedLinking = moves.keys.filter { source in
+            guard let targets = index.links[source] else { return true }        // not read by the scan: whether it links is not known
+            let folder = index.notesByID[source]?.folder ?? ""
+            return targets.contains { if case .found(let id) = index.resolveNote($0, from: folder) { moves[id] != nil } else { false } }
+        }
+        for source in movedLinking.sorted() + linking.sorted(by: naturalOrder) {
             let current = moves[source] ?? source
             let url = root.appendingPathComponent(current)
             guard let (data, state) = NoteWriter.read(url) else { skipped.append((current, "it could not be read")); continue }

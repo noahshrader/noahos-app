@@ -104,12 +104,13 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     func sort(for place: SidebarItem?) -> NoteSort { sort(forFolder: (place ?? .allNotes).sortKey) }
     mutating func setSort(_ sort: NoteSort, for place: SidebarItem?) { setSort(sort, forFolder: (place ?? .allNotes).sortKey) }
 
-    /// `folders` (the scan's natural order) with every level in the order the person dragged it into.
+    /// `folders` (the scan's natural order) with every level in the order the person dragged it into. A folder is ranked by its path, not the
+    /// name it shows, so one shown under the name it is being renamed to keeps its place.
     func ordered(_ folders: [FolderNode], parent: String = "") -> [FolderNode] {
         let saved = folderOrder[parent] ?? []
         let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return folders.enumerated().sorted {   // listed folders by their saved position, the others after them as scanned
-            (rank[$0.element.name] ?? saved.count, $0.offset) < (rank[$1.element.name] ?? saved.count, $1.offset)
+            (rank[FolderPath.name(of: $0.element.id)] ?? saved.count, $0.offset) < (rank[FolderPath.name(of: $1.element.id)] ?? saved.count, $1.offset)
         }.map { var node = $0.element; node.children = node.children.map { ordered($0, parent: node.id) }; return node }
     }
 

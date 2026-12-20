@@ -49,13 +49,14 @@ import Observation
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
-    @ObservationIgnored private var conflictTask: Task<Void, Never>?
+    @ObservationIgnored private let conflicts = ConflictFlagCheck()
+    /// What `refreshIndex(arriving:)` was given, run by the next scan just before it is shown.
+    @ObservationIgnored private var beforeNextShow: [() -> Void] = []
+    /// A folder is being moved or renamed (`relocate`), and a change the watcher saw meanwhile is to be scanned once it is shown.
+    @ObservationIgnored var isMovingFolder = false
+    @ObservationIgnored private var rescansAfterFolderMove = false
     /// The priority of the scan in flight, which a quieter request for another does not lower.
     @ObservationIgnored private var scanPriority: TaskPriority?
-    @ObservationIgnored private var conflictsCheckedAt: Date?
-    /// How long the notes' conflict flags are trusted: a scan asks iCloud about the notes that changed, and the rest are asked again no
-    /// sooner than this (`checkConflictsIfDue`).
-    private static let conflictCheckInterval: TimeInterval = 60
     private let bookmarkKey = "vaultBookmark"
     /// Whether the scanned index is kept for the next launch (`VaultSnapshot`): not for the disposable vaults of the debug scenarios, which start the same every time.
     @ObservationIgnored private var savesSnapshot = true
@@ -138,7 +139,8 @@ import Observation
         savesSnapshot = false                             // what is set up now is not what the vault holds
         index = remembering ? VaultSnapshot.load(for: folder) ?? .empty : .empty    // what it had when it was last scanned, until it is scanned again
         state = VaultState()
-        conflictTask?.cancel(); conflictsCheckedAt = nil        // the first scan of a vault asks about every note
+        conflicts.reset()        // the first scan of a vault asks about every note
+        beforeNextShow = []; isMovingFolder = false; rescansAfterFolderMove = false   // for the vault that was open
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
         noteSelection = nil
         savesSnapshot = remembering
@@ -151,13 +153,24 @@ import Observation
             return
         }
         rescan()
-        watcher = VaultWatcher(root: folder) { [weak self] in Task { @MainActor [weak self] in self?.rescan(priority: .utility) } }
+        watcher = VaultWatcher(root: folder) { [weak self] in Task { @MainActor [weak self] in self?.vaultChanged() } }
+    }
+
+    /// The watcher saw a change. While a folder is being moved it is scanned once the move is shown, so that the disk half moved is never shown.
+    private func vaultChanged() {
+        if isMovingFolder { rescansAfterFolderMove = true } else { rescan(priority: .utility) }
+    }
+
+    /// The folder is where it is going, or is not going: what the watcher saw meanwhile is scanned now.
+    func endFolderMove() {
+        isMovingFolder = false
+        if rescansAfterFolderMove { rescansAfterFolderMove = false; rescan(priority: .utility) }
     }
 
     private func stopWatching() {
         watcher?.stop(); watcher = nil
         scanTask?.cancel()
-        conflictTask?.cancel()
+        conflicts.cancel()
         if scopeStarted { url?.stopAccessingSecurityScopedResource(); scopeStarted = false }
     }
 
@@ -182,6 +195,9 @@ import Observation
             if savesSnapshot { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             index = result
             if let loaded { state = loaded }
+            let arriving = beforeNextShow
+            beforeNextShow = []
+            arriving.forEach { $0() }
             if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
             isScanning = false
             leaveWhatIsGone(from: result)
@@ -190,18 +206,10 @@ import Observation
         }
     }
 
-    /// Asks iCloud which notes have conflicting versions, which is slower than everything else a scan does together, so a scan asks only
-    /// about the notes that changed. Here every note is asked about, in the background, at most once in `conflictCheckInterval`; what is
-    /// found goes into the list when it is known.
+    /// Every note's conflict flag, asked about in the background (`ConflictFlagCheck`) once the scan has put the notes in.
     private func checkConflictsIfDue(in root: URL) {
-        if let last = conflictsCheckedAt, Date().timeIntervalSince(last) < Self.conflictCheckInterval { return }
-        conflictsCheckedAt = Date()
-        conflictTask?.cancel()
-        let notes = index.notes
-        conflictTask = Task {
-            let flags = await VaultIndexer.conflictFlags(root: root, notes: notes)
-            guard !Task.isCancelled, url == root else { return }
-            guard let patched = index.applying(conflictFlags: flags) else { return }
+        conflicts.runIfDue(root: root, notes: index.notes) { [self] flags in
+            guard url == root, let patched = index.applying(conflictFlags: flags) else { return }
             let shown = index
             index = patched
             if savesSnapshot { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
@@ -261,8 +269,10 @@ import Observation
         }
     }
 
-    /// `rescan`, which returns once the index has seen the vault as it is now.
-    func refreshIndex() async {
+    /// `rescan`, which returns once the index has seen the vault as it is now. `arriving` is run just before that index is shown, in the same
+    /// step: what must change with it, so that nothing is drawn in between.
+    func refreshIndex(arriving: (() -> Void)? = nil) async {
+        if let arriving { beforeNextShow.append(arriving) }
         rescan()
         await scanTask?.value
     }

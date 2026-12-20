@@ -322,6 +322,17 @@ import CryptoKit
         #expect(tree.moving("C", into: "B")[1].children?.map(\.id) == ["B/C"] && tree.moving("C", into: "B").count == 2)
     }
 
+    @Test func theTreeShowsARenameBeforeTheDiskHasItInTheFoldersPlace() {
+        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
+        let named = tree.naming("A/x", "Zed")
+        #expect(named[0].children?.map(\.name) == ["Zed", "y"] && named[0].children?.map(\.id) == ["A/x", "A/y"])   // its path, so its place, until the disk has it
+        #expect(named[0].children?[0].children?.map(\.id) == ["A/x/deep"] && named[0].children?[0].count == 2)
+        #expect(tree.naming("C", "Alpha").map(\.name) == ["A", "B", "Alpha"] && tree.naming("nope", "Z") == tree)
+        var state = VaultState()
+        state.folderOrder[""] = ["C", "A", "B"]
+        #expect(state.ordered(tree.naming("C", "Zulu")).map(\.name) == ["Zulu", "A", "B"])           // ranked by its path, not the name it shows
+    }
+
     @Test func foldersAreSortedByNameEitherWayAndCanBeDraggedFromThere() {
         let tree = VaultIndexer.folderTree(counts: ["A": 4, "A/b": 1, "A/B2": 1, "A/a10": 1, "A/a9": 1])
         var state = VaultState()
