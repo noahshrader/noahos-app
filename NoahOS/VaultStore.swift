@@ -144,7 +144,7 @@ import Observation
         conflicts.reset()                                // the first scan of a vault asks about every note
         loadState(from: url)
         dismissSearch()
-        isHomeShown = false
+        isHomeShown = true                               // a vault opens on Home, whatever place it is restored to behind it
         sidebarSelection = .allNotes
         noteSelection = nil
         errorMessage = nil

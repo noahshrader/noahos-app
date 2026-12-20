@@ -115,7 +115,7 @@ private struct HabitBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(window.label).font(typography.font(.listDetail)).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+            Text(window.label).font(typography.font(.body)).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08))
@@ -130,7 +130,7 @@ private struct HabitBar: View {
                 }
             }
             .frame(height: 18)
-            Text("\(window.percent)%").font(typography.font(.listDetail)).monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+            Text("\(window.percent)%").font(typography.font(.body)).monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
         }
         .help("\(window.label): \(window.completed) of \(window.possible) habit days (\(window.percent)%)")
         .accessibilityElement(children: .ignore)
@@ -164,29 +164,38 @@ struct AreasSection: View {
     var body: some View {
         GoalsBlock(title: "Areas of Improvement", spacing: 12) {
             if areas.count >= PriorityChart.minimumAreas {
-                PriorityChart(areas: areas).frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(areas) { area in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(area.placement)").monospacedDigit().foregroundStyle(.secondary).frame(width: 16, alignment: .trailing)
-                            Text(area.area)
-                        }
-                    }
-                }
-                .font(typography.font(.listDetail))
+                ranking(areas)
             }
             ForEach(dashboard.categoryAlignmentCards ?? []) { card in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(card.title).font(typography.font(.listTitle)).fixedSize(horizontal: false, vertical: true)
+                        Text(card.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         if let status = card.status.flatMap(GoalsStatus.init(rawValue:)) { StatusPill(status: status) }
                     }
-                    Text(card.signal ?? "No strong signal this week.").font(typography.font(.listDetail)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(card.signal ?? "No strong signal this week.").noteText().foregroundStyle(.secondary)
                 }
                 .sidebarCard()
             }
+        }
+    }
+}
+
+extension AreasSection {
+    /// The chart with the ranking it numbers at its right, in the small size of the page's details; under it where the page is too narrow for both.
+    private func ranking(_ areas: [GoalsDashboard.Area]) -> some View {
+        let list = VStack(alignment: .leading, spacing: 4) {
+            ForEach(areas) { area in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(area.placement)").monospacedDigit().foregroundStyle(.secondary).frame(width: 16, alignment: .trailing)
+                    Text(area.area)
+                }
+            }
+        }
+        .font(typography.font(.listDetail))
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 24) { PriorityChart(areas: areas); list; Spacer(minLength: 0) }
+            VStack(spacing: 12) { PriorityChart(areas: areas); list }.frame(maxWidth: .infinity)
         }
     }
 }

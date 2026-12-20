@@ -16,8 +16,8 @@ struct FolderTab: View {
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
             NavigationStack(path: steps) {
-                FolderNotes(place: .folder(root), folder: $folder, note: $note)
-                    .navigationDestination(for: String.self) { FolderNotes(place: .folder($0), folder: $folder, note: $note) }
+                FolderNotes(place: .folder(root), open: { folder = .folder($0) }, note: $note)
+                    .navigationDestination(for: String.self) { FolderNotes(place: .folder($0), open: { folder = .folder($0) }, note: $note) }
             }
         } detail: {
             NoteDetail(id: note)
@@ -34,15 +34,15 @@ struct FolderTab: View {
     }
 }
 
-/// The notes of one folder of a tab, and the folders in it.
-private struct FolderNotes: View {
+/// The notes of one folder, and the folders in it, as a screen of a stack (the tabs of one folder's own, and the Notes tab for the folders opened from a list):
+/// `open` is what a folder tapped in it does.
+struct FolderNotes: View {
     @Environment(PhoneVault.self) private var vault
     let place: SidebarItem
-    @Binding var folder: SidebarItem?
+    let open: (_ folder: String) -> Void
     @Binding var note: String?
 
     var body: some View {
-        NoteListScreen(place: place, groups: vault.groups(for: place), childFolders: vault.folderTree.children(of: place),
-                       openFolder: { folder = .folder($0) }, selection: $note)      // the screens are made from `folder`: setting it opens that one
+        NoteListScreen(place: place, groups: vault.groups(for: place), childFolders: vault.folderTree.children(of: place), openFolder: open, selection: $note)
     }
 }

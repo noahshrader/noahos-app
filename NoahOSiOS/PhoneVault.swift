@@ -19,7 +19,9 @@ import Observation
 
     /// Where the person is: the sidebar's choice, and the note open in the reader. Both are paths relative to the vault, so they
     /// survive a re-scan.
-    var sidebarSelection: SidebarItem? { didSet { refreshList() } }
+    var sidebarSelection: SidebarItem? { didSet { sidebarSteps = []; refreshList() } }
+    /// The folders opened from the list of that choice, one inside the other: the Notes tab slides to each as it does to the first. A new choice starts again.
+    var sidebarSteps: [String] = []
     var noteSelection: String?
     /// Where the person is in a tab of one folder's own (the Inbox's, the Today's): the folder open in it, which is the tab's own (nil) or one of the
     /// folders in it, and the note open from it. Each has its own place from the Notes tab's, which they leave as they are.
@@ -294,6 +296,7 @@ import Observation
     private func leaveWhatIsGone(from index: VaultIndex) {
         if let place = sidebarSelection, !place.isAvailable(in: index, inbox: state.inbox) { sidebarSelection = nil }
         if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
+        if let gone = sidebarSteps.firstIndex(where: { !SidebarItem.folder($0).isAvailable(in: index, inbox: state.inbox) }) { sidebarSteps.removeSubrange(gone...) }
         if let place = inboxTab.folder, !place.isAvailable(in: index, inbox: state.inbox) { inboxTab.folder = nil }
         if let note = inboxTab.note, index.notesByID[note] == nil { inboxTab.note = nil }
         if let place = todayTab.folder, !place.isAvailable(in: index, inbox: state.inbox) { todayTab.folder = nil }
@@ -316,6 +319,13 @@ import Observation
     /// The headings folded in a note, which stay folded the next time it is opened (here, on the Mac, and on another device).
     func setFolds(_ keys: Set<String>, in id: String) {
         changeSettings("The folded headings could not be saved") { $0.setFoldedHeadings(keys, in: id) }
+    }
+
+    /// Rolls a section of Home up, or opens it: at once, and in the vault's settings, so that it stays so here, on the Mac and on another device.
+    func toggleHomeSection(_ title: String) {
+        let change: @Sendable (inout VaultState) -> Void = { $0.toggleHomeSection(title) }
+        change(&state)
+        changeSettings("The section could not be rolled up", change)
     }
 
     func setSort(_ new: NoteSort, for place: SidebarItem?) {

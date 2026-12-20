@@ -6,12 +6,13 @@ struct VaultSplitView: View {
 
     var body: some View {
         @Bindable var vault = vault
-        FolderBrowser(roots: vault.sidebarFolders, tags: vault.index.tags, folder: $vault.sidebarSelection, note: $vault.noteSelection, groups: vault.noteGroups)
+        FolderBrowser(roots: vault.sidebarFolders, tags: vault.index.tags, folder: $vault.sidebarSelection, steps: $vault.sidebarSteps, note: $vault.noteSelection, groups: vault.noteGroups)
     }
 }
 
 /// The Notes tab's screens: the vault's folders and tags, then the notes of the one chosen, then the note: three columns on an iPad, a stack of
-/// three screens on an iPhone. (The tabs of one folder's own are `FolderTab`.)
+/// three screens on an iPhone. A folder opened from the notes of another is one more screen, slid to as the others are, with the way back to the
+/// one it was opened from. (The tabs of one folder's own are `FolderTab`.)
 struct FolderBrowser: View {
     @Environment(PhoneVault.self) private var vault
     /// The folders it lists, and the tags.
@@ -19,6 +20,8 @@ struct FolderBrowser: View {
     let tags: [TagCount]
     /// What is chosen: the folder (or tag) whose notes are listed, and the note open.
     @Binding var folder: SidebarItem?
+    /// The folders opened from its notes, one inside the other (`PhoneVault.sidebarSteps`).
+    @Binding var steps: [String]
     @Binding var note: String?
     /// The chosen folder's notes in their groups.
     let groups: [NoteGroup]
@@ -28,8 +31,13 @@ struct FolderBrowser: View {
         NavigationSplitView(preferredCompactColumn: $column) {
             FolderSidebar(roots: roots, tags: tags, open: { folder = $0; column = .content })
         } content: {
-            NoteListScreen(place: folder, groups: groups, childFolders: vault.folderTree.children(of: folder),
-                           openFolder: { folder = .folder($0) }, selection: $note)
+            NavigationStack(path: $steps) {
+                NoteListScreen(place: folder, groups: groups, childFolders: vault.folderTree.children(of: folder),
+                               openFolder: { steps.append($0) }, selection: $note)
+                    .navigationDestination(for: String.self) { path in
+                        FolderNotes(place: .folder(path), open: { steps.append($0) }, note: $note)
+                    }
+            }
         } detail: {
             NoteDetail(id: note)
         }

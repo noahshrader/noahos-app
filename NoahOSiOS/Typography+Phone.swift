@@ -16,7 +16,7 @@ extension Font {
 enum PhoneLayout {
     /// The space above the heading of a section, from the end of the section before it: what a plain list (Tasks, the notes list) leaves, which a
     /// page of cards (Home, the Feed) is made to leave too, measured from a card's edge as a list's is from its last row's edge.
-    static let sectionGap: CGFloat = 32
+    static let sectionGap = SectionCard.gap
 }
 
 extension EdgeInsets {
