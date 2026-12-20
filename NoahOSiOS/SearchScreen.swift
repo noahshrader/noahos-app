@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The search button of a top-level screen's top bar: a magnifying glass that brings up the search page. It sits at the right of the bar, in the
-/// bubble of the buttons that are there (after the ellipsis, before a plus) or in a bubble of its own. There is nothing to search before the vault is chosen.
+/// The search button of a screen's top bar: a magnifying glass that brings up the search page, in a bubble of its own at the right of the bar. A
+/// screen puts it first, before its other buttons, which are then a bubble beside it (the spacer ends this one). There is nothing to search before
+/// the vault is chosen.
 struct SearchToolbarItem: ToolbarContent {
     @Environment(PhoneVault.self) private var vault
 
@@ -10,6 +11,7 @@ struct SearchToolbarItem: ToolbarContent {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Search", systemImage: "magnifyingglass") { vault.beginSearch() }
             }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
     }
 }

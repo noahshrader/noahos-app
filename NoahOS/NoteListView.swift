@@ -7,15 +7,25 @@ struct NoteListView: View {
     @Environment(\.typography) private var typography
     @Environment(\.openWindow) private var openWindow
     @State private var noteToDelete: NoteRecord?
+    @AppStorage(ChildFolders.showKey) private var showsChildFolders = false
+    @AppStorage(ChildFolders.collapsedKey) private var foldersCollapsed = false
+
+    /// The folders in the open folder, when they are shown (Settings > General).
+    private var childFolders: [FolderNode] { showsChildFolders ? store.folderTree.children(of: store.sidebarSelection) : [] }
 
     var body: some View {
         @Bindable var store = store
         List(selection: $store.noteSelection) {
+            if !childFolders.isEmpty {
+                Section {
+                    if !foldersCollapsed { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
+                } header: { SectionBadge(title: "Folders", isFirst: true, isCollapsed: $foldersCollapsed) }
+            }
             ForEach(Array(store.noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
                     rows(group.notes)
                 } else {
-                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
+                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0 && childFolders.isEmpty) }
                 }
             }
         }
@@ -30,7 +40,7 @@ struct NoteListView: View {
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
-            } else if store.noteCount == 0 {
+            } else if store.noteCount == 0 && childFolders.isEmpty {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
         }
@@ -65,6 +75,28 @@ struct NoteListView: View {
                 Button("Delete", systemImage: "trash", role: .destructive) { noteToDelete = note }
             }
         }
+    }
+}
+
+/// A folder in the open folder, listed above its notes: clicking it opens it, as in the sidebar (which has the folder's menu).
+private struct ChildFolderRow: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
+    let folder: FolderNode
+
+    var body: some View {
+        Button { store.choose(.folder(folder.id)) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "folder").foregroundStyle(.secondary)
+                Text(folder.name).lineLimit(1).font(typography.font(.listTitle))
+                Spacer(minLength: 8)
+                Text(folder.count.formatted()).font(typography.font(.listDetail)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(NoteRow.insets)
+        .listRowSeparator(.hidden)
     }
 }
 
@@ -157,6 +189,8 @@ struct ListHeader: View {
 private struct SectionBadge: View {
     let title: String
     var isFirst = false
+    /// For a title that rolls its section up: whether it is rolled up, which a click on the title flips, and which its chevron shows.
+    var isCollapsed: Binding<Bool>?
     @Environment(\.typography) private var typography
 
     /// What the list's minimum row and title heights are set to: under what a title's row comes to, so that they do not apply.
@@ -174,11 +208,18 @@ private struct SectionBadge: View {
     static let firstDrop: CGFloat = 3
 
     var body: some View {
-        Text(title)
+        HStack(spacing: 4) {
+            Text(title)
+            if let isCollapsed {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(isCollapsed.wrappedValue ? 0 : 90))
+            }
+        }
             .font(typography.font(.listDetail).weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, Self.bubblePadding).padding(.vertical, 4)
             .background(.thinMaterial, in: Capsule())
+            .contentShape(Capsule())
+            .onTapGesture { if let isCollapsed { withAnimation { isCollapsed.wrappedValue.toggle() } } }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
             .padding(.vertical, -Self.listPadding)

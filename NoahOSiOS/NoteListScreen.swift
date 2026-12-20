@@ -6,8 +6,9 @@ struct NoteListScreen: View {
     let place: SidebarItem?
     /// The place's notes in their groups (`PhoneVault.noteGroups`, `groups(for:)`).
     let groups: [NoteGroup]
-    /// The folders in the place, listed above its notes as rows that open them (`FolderTab`); none where the sidebar lists them.
-    var subfolders: [FolderNode] = []
+    /// The folders in the place, listed above its notes (`ChildFolderSection`), and what opens one; none where they are not shown.
+    var childFolders: [FolderNode] = []
+    var openFolder: (_ folder: String) -> Void = { _ in }
     /// The note open from the list.
     @Binding var selection: String?
     /// The folder a new folder is being named in.
@@ -20,8 +21,8 @@ struct NoteListScreen: View {
 
     var body: some View {
         List(selection: $selection) {
-            if !subfolders.isEmpty {
-                SubfolderRows(folders: subfolders, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
+            if !childFolders.isEmpty {
+                ChildFolderSection(childFolders: childFolders, open: openFolder, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
             }
             ForEach(groups) { group in
                 if group.title.isEmpty {      // a list with no sections
@@ -43,10 +44,10 @@ struct NoteListScreen: View {
         .onChange(of: collapsed) { collapsed.save() }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.delete($0.id) }
         .toolbar {
+            SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Sort By", systemImage: "ellipsis") { NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) })) }
             }
-            SearchToolbarItem()
             if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("New", systemImage: "plus") {
@@ -60,7 +61,7 @@ struct NoteListScreen: View {
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
         .overlay {
-            if groups.isEmpty && subfolders.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && childFolders.isEmpty && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 

@@ -40,8 +40,8 @@ struct NoteEditorScreen: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu } }
             SearchToolbarItem()
+            if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu } }
         }
         .alert("Clean Up Formatting", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", role: .cancel) {}

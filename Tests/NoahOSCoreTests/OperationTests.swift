@@ -137,6 +137,14 @@ import Foundation
         #expect(tree.shortcut(to: "Planner/2027") == nil && tree.shortcut(to: nil) == nil && tree.shortcut(to: "") == nil)   // no folder, no shortcut
     }
 
+    @Test func aFoldersChildrenAreTheFoldersDirectlyInIt() {
+        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/B": 2, "A/B/C": 1, "A/D": 1, "E": 1])
+        #expect(tree.children(of: .folder("A")).map(\.id) == ["A/B", "A/D"])      // not the ones in B
+        #expect(tree.children(of: .folder("A/B")).map(\.id) == ["A/B/C"])
+        #expect(tree.children(of: .folder("E")).isEmpty && tree.children(of: .folder("Z")).isEmpty)
+        #expect(tree.children(of: .allNotes).isEmpty && tree.children(of: .tag("x")).isEmpty && tree.children(of: nil).isEmpty)      // only a folder has any
+    }
+
     @Test func aFolderCanBeTakenOutOfTheTree() {
         let tree = VaultIndexer.folderTree(counts: ["Inbox": 1, "Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
         let (year, others) = tree.separatingFolder("Planner/2026")
