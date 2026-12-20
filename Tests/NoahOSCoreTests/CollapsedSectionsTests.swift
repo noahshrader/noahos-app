@@ -75,11 +75,11 @@ import Foundation
         #expect(ChildFolders.toggleTitle(hidden: false) == "Hide Folders" && ChildFolders.toggleTitle(hidden: true) == "Show Folders")
     }
 
-    @Test func aListWithNoSectionsGetsANotesHeadingUnderTheFolders() {
+    @Test func aListWithNoSectionsGetsANotesHeadingUnderAnotherSection() {
         let plain = [NoteGroup(title: "", notes: [])]
-        #expect(plain.underFolders().map(\.title) == ["Notes"])
+        #expect(plain.underSections().map(\.title) == ["Notes"])
         let sectioned = [NoteGroup(title: "Pinned", notes: []), NoteGroup(title: "Notes", notes: [])]
-        #expect(sectioned.underFolders().map(\.title) == ["Pinned", "Notes"])
+        #expect(sectioned.underSections().map(\.title) == ["Pinned", "Notes"])
     }
 
     @Test func aFoldersHeadingIsRolledUpInTheFolderItWasRolledUpIn() {

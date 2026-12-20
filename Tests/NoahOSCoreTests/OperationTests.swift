@@ -112,13 +112,35 @@ import Foundation
         #expect(DailyNote.strayYearFolders(among: folders, planner: "").isEmpty)       // the planner folder is the top: they are where they belong
     }
 
-    @Test func theYearsFolderIsShownApartWhileDailiesAreKeptAndOnlyThen() {
+    @Test func thePlannerFolderIsShownApartWhileDailiesAreKeptAndOnlyThen() {
         var s = VaultState()
-        #expect(s.yearFolder(on: date(2026, 12, 19)) == nil)
+        #expect(s.plannerFolder == nil)
         s.dailyNote.enabled = true
-        #expect(s.yearFolder(on: date(2026, 12, 19)) == "Planner/2026" && s.yearFolder(on: date(2027, 1, 1)) == "Planner/2027")
+        #expect(s.plannerFolder == "Planner")
         s.movedFolder(from: "Planner", to: "Areas/Planner")
-        #expect(s.yearFolder(on: date(2026, 12, 19)) == "Areas/Planner/2026")        // the planner folder is the setting, and follows its folder
+        #expect(s.plannerFolder == "Areas/Planner")        // the planner folder is the setting, and follows its folder
+        s.goals.plannerFolder = "../Planner/./"
+        #expect(s.plannerFolder == "Planner" && DailyNote.yearFolder(for: date(2026, 12, 19), planner: s.goals.plannerFolder) == "Planner/2026")      // it cannot lead out of the vault
+        s.goals.plannerFolder = "Journal/Daily"
+        #expect(s.plannerFolder == "Journal/Daily")        // whatever folder Settings has chosen, not a folder named Planner
+        s.goals.plannerFolder = ""
+        #expect(s.plannerFolder == nil)        // the top of the vault is not a folder to show
+    }
+
+    @Test func theDaysNoteIsListedOnlyInThePlannerFolderWhileDailiesAreKept() {
+        let day = date(2026, 12, 19)
+        var index = VaultIndex()
+        let note = NoteRecord(id: "Journal/2026/2026-12-19.md", title: "2026-12-19", folder: "Journal/2026", modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
+        index.notes = [note]
+        index.notesByID[note.id] = note
+        var s = VaultState()
+        s.goals.plannerFolder = "Journal"
+        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day) == nil)        // dailies are not kept
+        s.dailyNote.enabled = true
+        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day)?.id == "Journal/2026/2026-12-19.md")
+        #expect(s.dailyNoteListed(in: .folder("Journal/2026"), of: index, on: day) == nil)      // not in the year's folder, nor any other
+        #expect(s.dailyNoteListed(in: .allNotes, of: index, on: day) == nil && s.dailyNoteListed(in: nil, of: index, on: day) == nil)
+        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: date(2026, 12, 20)) == nil)      // until the day's note is made
     }
 
     @Test func aDaysNoteIsInTheYearsFolderInTheCurrentPlannerFolder() {
@@ -126,15 +148,6 @@ import Foundation
         #expect(s.dailyNotePath(on: date(2026, 12, 19)) == "Planner/2026/2026-12-19.md")
         s.movedFolder(from: "Planner", to: "Areas/Planner")      // the planner folder is the setting, and follows its folder
         #expect(s.dailyNotePath(on: date(2027, 1, 1)) == "Areas/Planner/2027/2027-01-01.md")
-    }
-
-    @Test func theYearsShortcutIsItsFolderWithoutTheFoldersInIt() {
-        let tree = VaultIndexer.folderTree(counts: ["Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
-        let year = tree.shortcut(to: "Planner/2026")
-        #expect(year?.id == "Planner/2026" && year?.children == nil && year?.count == year?.ownCount)
-        #expect(tree.first { $0.id == "Planner" }?.children?.map(\.id) == ["Planner/2025", "Planner/2026"])      // and it is still where it was
-        #expect(tree.folders(in: "Planner/2026").map(\.id) == ["Planner/2026/Trips"])
-        #expect(tree.shortcut(to: "Planner/2027") == nil && tree.shortcut(to: nil) == nil && tree.shortcut(to: "") == nil)   // no folder, no shortcut
     }
 
     @Test func aFoldersChildrenAreTheFoldersDirectlyInIt() {
@@ -147,11 +160,14 @@ import Foundation
 
     @Test func aFolderCanBeTakenOutOfTheTree() {
         let tree = VaultIndexer.folderTree(counts: ["Inbox": 1, "Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
-        let (year, others) = tree.separatingFolder("Planner/2026")
+        let (planner, others) = tree.separatingFolder("Planner")
+        #expect(planner?.id == "Planner" && planner?.children?.map(\.id) == ["Planner/2025", "Planner/2026"])      // with the years in it
+        #expect(others.map(\.id) == ["Inbox", "Resources"])
+        let (year, rest) = tree.separatingFolder("Planner/2026")
         #expect(year?.id == "Planner/2026" && year?.children?.map(\.id) == ["Planner/2026/Trips"])
-        #expect(others.map(\.id) == ["Inbox", "Planner", "Resources"] && others[1].children?.map(\.id) == ["Planner/2025"])
-        let (next, planner) = tree.separatingFolder("Planner/2027")          // next year's, before it has a note: nothing to show
-        #expect(next == nil && planner == tree)
+        #expect(rest.map(\.id) == ["Inbox", "Planner", "Resources"] && rest[1].children?.map(\.id) == ["Planner/2025"])
+        let (next, same) = tree.separatingFolder("Planner/2027")          // a folder that is not there yet: nothing to show
+        #expect(next == nil && same == tree)
         #expect(tree.separatingFolder(nil).folder == nil && tree.separatingFolder(nil).others == tree)
     }
 

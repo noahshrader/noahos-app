@@ -24,7 +24,8 @@ extension VaultStore: InboxGuarded {
     // MARK: Going to a note
 
     /// The sidebar was clicked (or moved through with the keys): the place is shown, and a folder opens on the first note of its list, the
-    /// first of those pinned if any, or on none if it has none, so that the note beside the list is always one of the list's.
+    /// first of those pinned if any, or on none if it has none, so that the note beside the list is always one of the list's. The planner folder
+    /// opens on the day's note, which its list has first.
     func choose(_ item: SidebarItem?) {
         isHomeShown = false
         sidebarSelection = item
@@ -36,7 +37,7 @@ extension VaultStore: InboxGuarded {
 
     /// The open folder's first note is the open note (see `choose`); nothing changes if what is shown is not a folder.
     func openFirstNote() {
-        if case .folder? = sidebarSelection { noteSelection = noteGroups.first?.notes.first?.id }
+        if case .folder? = sidebarSelection { noteSelection = (dailyNoteListed ?? noteGroups.first?.notes.first)?.id }
     }
 
     /// Shows a note: clears any search, switches the sidebar to a place where the note is listed, and selects it.

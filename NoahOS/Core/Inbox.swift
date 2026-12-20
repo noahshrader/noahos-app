@@ -37,7 +37,7 @@ nonisolated extension InboxSettings {
 
 nonisolated extension Array where Element == FolderNode {
     /// The folder at `path`, with the folders in it, taken out of the tree (nil if there is none), and the other folders as they were: a
-    /// folder left with no folders in it is a leaf. For the folders the sidebar shows apart from the rest.
+    /// folder left with no folders in it is a leaf. For the folders the sidebar shows apart from the rest (the inbox's, the planner's).
     func separatingFolder(_ path: String?) -> (folder: FolderNode?, others: [FolderNode]) {
         guard let path, !path.isEmpty else { return (nil, self) }
         var found: FolderNode?
@@ -53,15 +53,6 @@ nonisolated extension Array where Element == FolderNode {
         }
         let others = without(self)
         return (found, others)
-    }
-
-    /// A shortcut to the folder at `path`: its node without the folders in it, so that its row lists its own notes and nothing below them, and the
-    /// tree as it was (the folder stays where it is). Nil if there is no such folder. For the year's folder, shown under Home as well as in the planner's.
-    func shortcut(to path: String?) -> FolderNode? {
-        guard let path, !path.isEmpty, var node = folders(in: FolderPath.parent(of: path)).first(where: { $0.id == path }) else { return nil }
-        node.children = nil
-        node.count = node.ownCount
-        return node
     }
 
     /// The inbox folder as a node, with its folders in it, and the other folders as they were. A folder shows in the vault only once it holds

@@ -5,9 +5,8 @@ import Foundation
 nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
     /// Vault-relative path of the Markdown file a new daily note is copied from. A missing template means a blank note.
     var template: String? = "Resources/Templates/Day Template.md"
-    /// Whether a day's note is made, pinned and the last one unpinned by itself (`DailiesModel`), and the year's folder is shown under Home
-    /// (`VaultState.yearFolder`) as a shortcut until the next year, and is in the planner folder with the other years throughout. (⌘D makes today's note
-    /// whether or not this is on.)
+    /// Whether a day's note is made, pinned and the last one unpinned by itself (`DailiesModel`), and the planner folder, with the years in it, is shown
+    /// under Home (`VaultState.plannerFolder`). (⌘D makes today's note whether or not this is on.)
     var enabled = false
     /// The day (`2026-12-16`) whose note the app last pinned: the one to unpin when the day is over. Only that one: a daily note the
     /// person pinned themselves is never unpinned.
@@ -80,10 +79,12 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
 
-    /// The folder of the year `date` is in, which the sidebar shows under Home in place of where it is (in the planner folder), while that is
-    /// the year; nil while dailies are not kept.
-    func yearFolder(on date: Date = Date(), calendar: Calendar = .current) -> String? {
-        dailyNote.enabled ? DailyNote.yearFolder(for: date, planner: goals.plannerFolder, calendar: calendar) : nil
+    /// The planner folder, which the sidebar shows under Home in place of where it is, with the years in it (each year's daily notes are in a folder of
+    /// its own), while dailies are kept; nil while they are not, and where the planner folder is the top of the vault.
+    var plannerFolder: String? {
+        guard dailyNote.enabled else { return nil }
+        let folder = DailyNote.plannerFolder(goals.plannerFolder)
+        return folder.isEmpty ? nil : folder
     }
 
     /// Opens or closes a folder in the sidebar. Kept sorted, so the file only changes when the set does.
@@ -352,11 +353,15 @@ nonisolated enum DailyNote {
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 
-    /// The folder the year's daily notes are kept in, in the planner folder: `Planner/2026`. A planner folder cannot lead out of the vault:
-    /// empty, `.` and `..` parts are dropped (and with nothing left, the years are at the top of the vault).
+    /// The planner folder the setting names, as a path in the vault. It cannot lead out of the vault: empty, `.` and `..` parts are dropped (and with
+    /// nothing left, it is the top of the vault, `""`).
+    static func plannerFolder(_ setting: String) -> String {
+        setting.split(separator: "/").filter { $0 != "." && $0 != ".." }.joined(separator: "/")
+    }
+
+    /// The folder the year's daily notes are kept in, in the planner folder: `Planner/2026`.
     static func yearFolder(for date: Date, planner: String, calendar: Calendar = .current) -> String {
-        let parts = planner.split(separator: "/").filter { $0 != "." && $0 != ".." }.joined(separator: "/")
-        return FolderPath.join(parts, String(name(for: date, calendar: calendar).prefix(4)))
+        FolderPath.join(plannerFolder(planner), String(name(for: date, calendar: calendar).prefix(4)))
     }
 
     /// Vault-relative path of the daily note for `date`, e.g. `Planner/2026/2026-12-16.md`.

@@ -20,6 +20,15 @@ struct NoteListScreen: View {
 
     var body: some View {
         List(selection: $selection) {
+            if let dailyNote {
+                Section {
+                    rows(of: NoteGroup(title: "", notes: [dailyNote]))
+                } header: {
+                    FoldableHeader(name: DailyNote.listHeading, isCollapsed: false, canFold: false, tap: {}, fold: {}) {
+                        Text(DailyNote.listHeading).font(.sidebarHeading).foregroundStyle(Color.primary)
+                    }
+                }
+            }
             if showsFolders {
                 ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
             }
@@ -66,7 +75,7 @@ struct NoteListScreen: View {
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
         .overlay {
-            if groups.isEmpty && (childFolders.isEmpty || isHidingFolders) && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && !hasSectionAbove && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
@@ -77,9 +86,12 @@ struct NoteListScreen: View {
     }
 
     private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: place, heading: group.title) }
-    /// The notes' groups, with a heading for the notes where the folders have one above them.
-    private var shownGroups: [NoteGroup] { showsFolders ? groups.underFolders() : groups }
+    /// The notes' groups, with a heading for the notes where a section above them has one.
+    private var shownGroups: [NoteGroup] { hasSectionAbove ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
+    /// The day's note, above the folders, in the planner folder's list.
+    private var dailyNote: NoteRecord? { vault.state.dailyNoteListed(in: place, of: vault.index) }
+    private var hasSectionAbove: Bool { dailyNote != nil || showsFolders }
 
     private var foldersKey: String { ChildFolders.key(in: place) }
     private var isHidingFolders: Bool { vault.hiddenChildFolders.isCollapsed(key: foldersKey) }

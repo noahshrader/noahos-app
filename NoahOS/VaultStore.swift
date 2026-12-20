@@ -313,6 +313,8 @@ import Observation
 
     /// The folders directly in the open folder: none for All Notes or a tag.
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
+    /// The day's note, which the planner folder's list has above its folders (`VaultState.dailyNoteListed`).
+    var dailyNoteListed: NoteRecord? { state.dailyNoteListed(in: sidebarSelection, of: index) }
 
     /// Whether the open folder's child folders are hidden, which is its own choice (Hide Folders in the list's menu), and hides or shows them again.
     var childFoldersHidden: Bool { hiddenChildFolders.isCollapsed(key: ChildFolders.key(in: sidebarSelection)) }

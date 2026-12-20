@@ -13,8 +13,14 @@ struct NoteListView: View {
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
 
-    /// The notes' groups, with a heading for the notes where the folders have one above them.
-    private var noteGroups: [NoteGroup] { childFolders.isEmpty ? store.noteGroups : store.noteGroups.underFolders() }
+    /// The day's note, above the folders, in the planner folder's list.
+    private var dailyNote: NoteRecord? { store.dailyNoteListed }
+
+    /// Whether a section comes before the notes, so that they have a heading of their own.
+    private var hasSectionAbove: Bool { dailyNote != nil || !childFolders.isEmpty }
+
+    /// The notes' groups, with a heading for the notes where a section above them has one.
+    private var noteGroups: [NoteGroup] { hasSectionAbove ? store.noteGroups.underSections() : store.noteGroups }
 
     /// Whether the open folder's Folders heading is rolled up: its own, not the other folders'.
     private var foldersCollapsed: Binding<Bool> {
@@ -25,16 +31,19 @@ struct NoteListView: View {
     var body: some View {
         @Bindable var store = store
         List(selection: $store.noteSelection) {
+            if let dailyNote {
+                Section { rows([dailyNote]) } header: { SectionBadge(title: DailyNote.listHeading, isFirst: true) }
+            }
             if !childFolders.isEmpty {
                 Section {
                     if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-                } header: { SectionBadge(title: ChildFolders.heading, isFirst: true, isCollapsed: foldersCollapsed) }
+                } header: { SectionBadge(title: ChildFolders.heading, isFirst: dailyNote == nil, isCollapsed: foldersCollapsed) }
             }
             ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
                     rows(group.notes)
                 } else {
-                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0 && childFolders.isEmpty) }
+                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0 && !hasSectionAbove) }
                 }
             }
         }
@@ -50,7 +59,7 @@ struct NoteListView: View {
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
-            } else if store.noteCount == 0 && childFolders.isEmpty {
+            } else if store.noteCount == 0 && !hasSectionAbove {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
         }

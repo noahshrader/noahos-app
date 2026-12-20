@@ -2,9 +2,9 @@ import SwiftUI
 import Observation
 
 /// Dailies, kept: every day has its note in the year's folder in the planner folder (`Planner/2026`), made from the template and pinned at the
-/// top, and the note of the day before is unpinned. The sidebar shows the year's folder under Home as a shortcut (its notes, and no folders under
-/// it), and it is in the planner folder with the other years too; when the year ends the new year's folder, made in the planner folder, takes its
-/// place under Home. (Where the years were once kept, at the top of the vault, a year's folder is gathered into the planner folder.)
+/// top, and the note of the day before is unpinned. The sidebar shows the planner folder under Home (`VaultState.plannerFolder`), with the years in it;
+/// when the year ends the new year's folder is made in it. (Where the years were once kept, at the top of the vault, a year's folder is gathered into
+/// the planner folder.)
 ///
 /// It runs (`roll`) when a vault is opened, when it is turned on, when the day changes (macOS says so at midnight, and when the Mac wakes
 /// after it) and when the app is brought forward; each time it only does what is not done yet, so running it again changes nothing.

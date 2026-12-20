@@ -25,9 +25,9 @@ nonisolated extension Array where Element == FolderNode {
 }
 
 nonisolated extension Array where Element == NoteGroup {
-    /// The list as it is under a Folders heading: a list with no sections (sorted by title) gets a "Notes" one, so that the folders and the notes are
-    /// told apart. A list that has sections already is as it is.
-    func underFolders() -> [NoteGroup] {
+    /// The list as it is under another section (the folders', the day's note): a list with no sections (sorted by title) gets a "Notes" one, so that
+    /// they and the notes are told apart. A list that has sections already is as it is.
+    func underSections() -> [NoteGroup] {
         map { $0.title.isEmpty ? NoteGroup(title: NoteListing.notesTitle, notes: $0.notes) : $0 }
     }
 }

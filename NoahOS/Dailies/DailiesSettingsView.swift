@@ -6,7 +6,7 @@ struct DailiesSettingsSection: View {
 
     var body: some View {
         Section {
-            Text("Every day gets a note in the year's folder in the planner folder, made from the template and pinned at the top; the day before's is unpinned. The year's folder is shown under Home as a shortcut to its notes, as well as in the planner folder; when the year ends, the next year's takes its place.")
+            Text("Every day gets a note in the year's folder in the planner folder, made from the template and pinned at the top; the day before's is unpinned. The planner folder, with the years in it, is shown under Home with a book icon; each new year's folder is made in it.")
                 .font(.callout).foregroundStyle(.secondary)
 
             Toggle("Enable dailies", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
