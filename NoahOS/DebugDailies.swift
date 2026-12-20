@@ -3,9 +3,11 @@ import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devDailies` (with `-devVault` on a disposable vault holding `Unsorted/u.md`, `Planner/2025/p.md`,
-    /// `Planner/2024/p.md`, `2026/2026-12-16.md` and `Resources/Templates/Day Template.md`; add `-devHold` to look at the Settings window) runs
-    /// Dailies on the real store and files: today's note made from the template and pinned, the day before's unpinned, the new year moving
-    /// the old one into the planner folder and taking its place in the sidebar, and what turning it off, and running it twice, does.
+    /// `Planner/2024/p.md`, `2026/2026-12-16.md` (a year folder left at the top by an older version) and `Resources/Templates/Day Template.md`;
+    /// add `-devHold` to look at the Settings window) runs Dailies on the real store and files: the stray year folder gathered into the planner,
+    /// today's note made from the template in the planner's year folder and pinned, the day before's unpinned, the year's folder shown apart
+    /// from the planner's, the new year taking its place, a stray folder of a year the planner has merged in, and what turning it off, and
+    /// running it twice, does.
     func runDailiesScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -16,39 +18,59 @@ extension VaultStore {
             var calendar = Calendar.current
             calendar.timeZone = .current
             func day(_ year: Int, _ month: Int, _ date: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: date, hour: 12))! }
+            // The days are today and the new year after it: the app's own Dailies rolls for the real day whenever it comes to the front, and the days
+            // of the scenario must not be ones that it can undo.
+            let today = Date(), year = calendar.component(.year, from: today), nextYear = year + 1
+            let todayName = DailyNote.name(for: today), newYearDay = day(nextYear, 1, 1), newYearName = DailyNote.name(for: newYearDay)
+            @MainActor func shown(_ date: Date) -> [String] {      // what the sidebar lists apart from the folders: the year's, and what is in the planner's
+                let (found, others) = folderTree.separatingFolder(state.yearFolder(on: date))
+                return [found?.id ?? "-"] + (others.first { $0.id == "Planner" }?.children?.map(\.id) ?? [])
+            }
             let dailies = DailiesModel(store: self)
 
             updateState {
                 $0.pins = ["2026/2026-12-16.md", "Unsorted/u.md"]
                 $0.folderOrder = ["": ["Unsorted", "2026", "Planner", "Resources"]]
-                $0.dailyNote = DailyNoteSettings(folder: "{yyyy}", template: "Resources/Templates/Day Template.md", enabled: false, pinnedDay: "2026-12-16")
+                $0.dailyNote = DailyNoteSettings(template: "Resources/Templates/Day Template.md", enabled: false, pinnedDay: "2026-12-16")
             }
-            await dailies.roll(on: day(2026, 12, 17))
-            check("nothing happens while it is off", !exists("2026/2026-12-17.md") && state.pins.first == "2026/2026-12-16.md")
+            await dailies.roll(on: today)
+            check("nothing happens while it is off", !exists("Planner/\(year)/\(todayName).md") && exists("2026/2026-12-16.md") && state.pins.first == "2026/2026-12-16.md")
+            check("…and the year's folder is not shown apart", shown(today).first == "-")
 
-            dailies.setEnabled(true)
-            check("turning it on makes today's note from the template", await s.wait(10) { file("2026/2026-12-17.md") == file("Resources/Templates/Day Template.md") && file("2026/2026-12-17.md") != nil })
-            check("…pins it at the top and unpins the day before's", await s.wait(10) { state.pins == ["2026/2026-12-17.md", "Unsorted/u.md"] })
-            check("…and leaves the folders where they were", folderTree.map(\.name) == ["Unsorted", "2026", "Planner", "Resources"])
+            _ = await s.wait(10) { NSApp.isActive }          // the app's own Dailies rolls as it comes to the front: not while this one runs
+            try? await Task.sleep(for: .seconds(1))
+            updateState { $0.dailyNote.enabled = true }       // as turning it on does, but with the roll for the scenario's own model
+            await dailies.roll(on: today)
+            let thisYear = "Planner/\(year)"
+            check("turning it on gathers the year folder at the top into the planner", await s.wait(10) { exists("Planner/2026/2026-12-16.md") && !exists("2026") })
+            check("…makes today's note from the template in the year's folder", await s.wait(10) { file("\(thisYear)/\(todayName).md") == file("Resources/Templates/Day Template.md") && file("\(thisYear)/\(todayName).md") != nil })
+            check("…pins it at the top and unpins the day before's", await s.wait(10) { state.pins == ["\(thisYear)/\(todayName).md", "Unsorted/u.md"] })
+            check("…shows the year's folder apart, and not with the planner's", await s.wait(5) { shown(today).first == thisYear && !shown(today).dropFirst().contains(thisYear) && shown(today).contains("Planner/2025") })
 
-            await dailies.roll(on: day(2026, 12, 17))
-            updateState { $0.pins.removeAll { $0 == "2026/2026-12-17.md" } }
-            await dailies.roll(on: day(2026, 12, 17))
-            check("running again the same day changes nothing, and a note unpinned by hand stays so", state.pins == ["Unsorted/u.md"] && (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("2026").path))?.count == 2)
+            await dailies.roll(on: today)
+            updateState { $0.pins.removeAll { $0 == "\(thisYear)/\(todayName).md" } }
+            await dailies.roll(on: today)
+            check("running again the same day changes nothing, and a note unpinned by hand stays so", state.pins == ["Unsorted/u.md"] && exists("\(thisYear)/\(todayName).md"))
 
-            updateState { $0.pins.insert("2026/2026-12-17.md", at: 0) }
-            await dailies.roll(on: day(2027, 1, 1))
-            check("a new year moves the old year's folder into the planner folder", exists("Planner/2026/2026-12-17.md") && !exists("2026"))
-            check("…makes the new year's note from the template", file("2027/2027-01-01.md") == file("Resources/Templates/Day Template.md"))
-            check("…which is where the old year was in the sidebar", folderTree.map(\.name) == ["Unsorted", "2027", "Planner", "Resources"])
-            check("…and pins it, unpinning the last day's note in its new place", state.pins == ["2027/2027-01-01.md", "Unsorted/u.md"])
-            check("…the planner's own years stay", exists("Planner/2025/p.md") && exists("Planner/2024/p.md"))
+            updateState { $0.pins.insert("\(thisYear)/\(todayName).md", at: 0) }
+            await dailies.roll(on: newYearDay)
+            check("a new year makes its note in a folder of its own in the planner", file("Planner/\(nextYear)/\(newYearName).md") == file("Resources/Templates/Day Template.md"))
+            check("…leaves the old year where it is", exists("\(thisYear)/\(todayName).md") && !exists("\(year)") && !exists("\(nextYear)"))
+            check("…which the sidebar now lists with the planner's, and the new year's apart", await s.wait(5) { shown(newYearDay).first == "Planner/\(nextYear)" && shown(newYearDay).contains(thisYear) })
+            check("…and pins the new note, unpinning the last day's", state.pins == ["Planner/\(nextYear)/\(newYearName).md", "Unsorted/u.md"])
+
+            try? FileManager.default.createDirectory(at: root.appendingPathComponent("2025"), withIntermediateDirectories: true)
+            try? "old".write(to: root.appendingPathComponent("2025/old.md"), atomically: true, encoding: .utf8)
+            try? "clash".write(to: root.appendingPathComponent("2025/p.md"), atomically: true, encoding: .utf8)
+            await refreshIndex()
+            await dailies.roll(on: newYearDay)
+            check("a stray folder of a year the planner has is merged in, nothing replaced", exists("Planner/2025/old.md") && file("Planner/2025/p.md") != "clash" && file("2025/p.md") == "clash" && !exists("2025/old.md"))
 
             dailies.setEnabled(false)
-            await dailies.roll(on: day(2027, 1, 2))
-            check("off again, the next day makes nothing", !exists("2027/2027-01-02.md") && state.pins.first == "2027/2027-01-01.md")
+            await dailies.roll(on: day(nextYear, 1, 2))
+            check("off again, the next day makes nothing", !exists("Planner/\(nextYear)/\(DailyNote.name(for: day(nextYear, 1, 2))).md") && state.pins.first == "Planner/\(nextYear)/\(newYearName).md")
             flushState()
-            check("the settings are in the state file", (file(".noahos/state.json") ?? "").contains("\"pinnedDay\" : \"2027-01-01\""))
+            check("the settings are in the state file", (file(".noahos/state.json") ?? "").contains("\"pinnedDay\" : \"\(newYearName)\""))
             if CommandLine.arguments.contains("-devHold") {      // to look at the Settings window, opened through the app menu's item as ⌘, would
                 dailies.setEnabled(true)
                 NSApp.activate(ignoringOtherApps: true)

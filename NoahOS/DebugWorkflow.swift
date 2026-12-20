@@ -114,8 +114,8 @@ extension VaultStore {
             check("trash removes the note and its pin", await wait(10) { !exists("WF/Brand New.md") && !state.pins.contains("WF/Brand New.md") && noteSelection == nil })
 
             // daily note
-            updateState { $0.dailyNote = DailyNoteSettings(folder: "Daily Test/{yyyy}", template: "Resources/Templates/Day Template.md") }
-            let daily = DailyNote.path(for: Date(), settings: state.dailyNote)
+            updateState { $0.dailyNote = DailyNoteSettings(template: "Resources/Templates/Day Template.md"); $0.goals.plannerFolder = "Daily Test" }
+            let daily = DailyNote.path(for: Date(), planner: state.goals.plannerFolder)
             openDailyNote()
             check("the daily note is made from the template", await wait(10) { noteSelection == daily } && file(daily) == file("Resources/Templates/Day Template.md"))
             openDailyNote()

@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// Dailies: turn them on, and choose the template each day's note is made from and the folder the years go to when they end.
+/// Dailies: keep them, and choose the template each day's note is made from and the planner folder, where the years are kept.
 struct DailiesSettingsSection: View {
     @Environment(DailiesModel.self) private var model
 
     var body: some View {
         Section {
-            Text("Every day gets a note in the year's folder, made from the template and pinned at the top; the day before's is unpinned. When a year ends its folder moves into the planner folder, and the new year's takes its place.")
+            Text("Every day gets a note in the year's folder in the planner folder, made from the template and pinned at the top; the day before's is unpinned. The year's folder is shown under Home, and not in the planner folder until the year ends, when the next year's takes its place.")
                 .font(.callout).foregroundStyle(.secondary)
 
-            Toggle("Enable dailies", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
+            Toggle("Keep dailies", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
                 .disabled(!model.hasVault)
 
             LabeledContent("Template") {

@@ -148,19 +148,24 @@ extension VaultStore {
         Task { if let note = await ensureDailyNote() { open(noteID: note.path, focus: note.isNew) } }
     }
 
+    /// What a new daily note starts with: the text of the template note, or nothing where there is none, it is missing or it leads out of the vault.
+    func dailyNoteTemplate() -> Data {
+        guard let root = vaultURL else { return Data() }
+        return state.dailyNote.template.flatMap { path in
+            path.split(separator: "/").contains("..") ? nil : try? Data(contentsOf: root.appendingPathComponent(path))
+        } ?? Data()
+    }
+
     /// The daily note of `date`: made from the template if it is not there yet (a template that is missing or leads out of the vault
     /// means a blank note). Nil if it could not be made, which the person has been told.
     func ensureDailyNote(for date: Date = Date()) async -> (path: String, isNew: Bool)? {
         guard let root = vaultURL else { return nil }
-        let settings = state.dailyNote
-        let path = DailyNote.path(for: date, settings: settings)
+        let path = DailyNote.path(for: date, planner: state.goals.plannerFolder)
         if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
             if index.notesByID[path] == nil { await refreshIndex() }
             return (path, false)
         }
-        let template = settings.template.flatMap { path in
-            path.split(separator: "/").contains("..") ? nil : try? Data(contentsOf: root.appendingPathComponent(path))
-        } ?? Data()
+        let template = dailyNoteTemplate()
         let folder = (path as NSString).deletingLastPathComponent, name = DailyNote.name(for: date)
         let made = await perform("Today’s note could not be created") { root in
             do { return Outcome(id: try VaultOperations.createNote(titled: name, inFolder: folder, root: root, contents: template, uniquely: false)) }
@@ -289,6 +294,31 @@ extension VaultStore {
         }
     }
 
+    /// The notes of `folder` moved into `target`, a folder that is there already (see `FolderMover.merge`), and `folder` removed when that leaves
+    /// nothing in it. What the vault's settings hold for the notes follows them, and so do their windows and the selection. Returns the notes
+    /// that were left behind (ids as they were), for the caller to say.
+    func mergingFolder(_ folder: String, into target: String, blank: Data?) async -> [String] {
+        await saveOpenEditors()
+        await refreshIndex()
+        let before = index
+        var moved: [String: String] = [:], left: [String] = []
+        _ = await perform("The folder could not be merged", work: { root in
+            let result = try FolderMover.merge(folder, into: target, blank: blank, root: root, index: before)
+            return Outcome(id: folder, notice: linkUpdateNotice(done: "Moved", skipped: result.skipped, skippedContentCount: before.skippedContentCount),
+                           moves: result.moves, left: result.left, folderIsGone: result.isEmptied)
+        }, arriving: { outcome in
+            moved = outcome.moves
+            left = outcome.left
+            self.updateState { state in
+                for (old, new) in outcome.moves { state.renamed(old, to: new) }
+                if outcome.folderIsGone { state.removedFolder(folder) }
+            }
+            if let note = self.noteSelection, let new = outcome.moves[note] { self.noteSelection = new }
+        })
+        if !moved.isEmpty { moveWindows { moved[$0] ?? $0 } }
+        return left
+    }
+
     /// The folder's name is edited in the sidebar, where its row has the field.
     func beginRenameFolder(_ folder: String) { renamingFolder = folder }
 
@@ -324,7 +354,8 @@ extension VaultStore {
         let newPath = await perform(failure, work: { root in
             let result = try work(root, before)
             return Outcome(id: result.newPath, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
-        }, arriving: { newPath in
+        }, arriving: { outcome in
+            let newPath = outcome.id
             self.updateState { update(&$0, newPath) }
             if case .folder(let path)? = selectedFolder, self.sidebarSelection == selectedFolder {
                 self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath))
@@ -356,20 +387,21 @@ extension VaultStore {
 
     // MARK: Plumbing
 
-    /// What a piece of file work produced: the note it concerns, and anything the person should be told.
-    struct Outcome: Sendable { var id: String; var notice: String? = nil }
+    /// What a piece of file work produced: the note it concerns, and anything the person should be told. Work that moves notes about says which
+    /// (`moves`, old id to new), which it left where they were (`left`) and whether it removed the folder they were in.
+    struct Outcome: Sendable { var id: String; var notice: String? = nil; var moves: [String: String] = [:]; var left: [String] = []; var folderIsGone = false }
 
     /// Runs file work off the main actor and waits for the index to see it. Returns the note or folder it made, or nil after telling the
-    /// person why it could not. `arriving` is given it just before the index that has it is shown (`refreshIndex(arriving:)`).
+    /// person why it could not. `arriving` is given what it produced just before the index that has it is shown (`refreshIndex(arriving:)`).
     private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome) async -> String? {
         await perform(failure, work: work, arriving: nil)
     }
 
-    private func perform(_ failure: String, work: @escaping @Sendable (URL) throws -> Outcome, arriving: ((String) -> Void)?) async -> String? {
+    private func perform(_ failure: String, work: @escaping @Sendable (URL) throws -> Outcome, arriving: ((Outcome) -> Void)?) async -> String? {
         guard let root = vaultURL else { return nil }
         do {
             let outcome = try await Task.detached(priority: .userInitiated) { try work(root) }.value
-            await refreshIndex(arriving: arriving.map { arriving in { arriving(outcome.id) } })
+            await refreshIndex(arriving: arriving.map { arriving in { arriving(outcome) } })
             if let notice = outcome.notice { addNotice(notice) }
             return outcome.id
         } catch {

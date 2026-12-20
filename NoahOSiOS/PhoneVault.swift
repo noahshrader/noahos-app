@@ -23,10 +23,14 @@ import Observation
     var noteSelection: String?
     /// The note open in the Inbox tab, whose list is the inbox's folder and which has its own place from the Notes tab.
     var inboxNoteSelection: String?
+    /// The note open in the year's tab, whose list is the year's folder; its own place from the Notes tab, as the inbox's is.
+    var yearNoteSelection: String?
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
     /// The same for the inbox's folder.
     private(set) var inboxGroups: [NoteGroup] = []
+    /// The same for the year's folder.
+    private(set) var yearGroups: [NoteGroup] = []
 
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
     /// Whether the search page is up: from a screen's search field being tapped until a note is chosen from what it found or it is closed
@@ -71,6 +75,7 @@ import Observation
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
             if let note = Self.launchValue("-devInboxNote") { inboxNoteSelection = note }      // the same, for the Inbox tab
+            if let note = Self.launchValue("-devYearNote") { yearNoteSelection = note }        // and the year's
             if let text = Self.launchValue("-devSearch") { beginSearch(); searchText = text }   // an empty text: the search page, as it is when tapped
             launchAction("-devRenameFolder") { self.renameFolder($0, to: $1) }          // `old:new`
             launchAction("-devMoveNote") { self.moveNote($0, into: $1) }                // `note:into`
@@ -109,11 +114,23 @@ import Observation
     /// The sidebar's folders, in the order the vault's settings give them.
     var folderTree: [FolderNode] { state.ordered(index.folders) }
 
-    /// The folders the Notes tab lists: all of them but the inbox's folder, which has a tab of its own, with the folders in it (which that
-    /// tab's list does not show) first.
+    /// The folders the Notes tab lists: the folders in the year's folder and in the inbox's folder (each has a tab of its own, whose list does not
+    /// show them), then all the others, which have neither (the year's folder is not listed in the planner folder, as under Home on the Mac).
     var sidebarFolders: [FolderNode] {
-        let (inbox, others) = folderTree.separatingInbox(state.inbox)
-        return (inbox?.children ?? []) + others
+        let (year, rest) = folderTree.separatingFolder(yearPlace?.folderPath)
+        let (inbox, others) = rest.separatingInbox(state.inbox)
+        return (year?.children ?? []) + (inbox?.children ?? []) + others
+    }
+
+    /// The year's folder as a place, while dailies are kept and it has a note (it shows in the vault only then): the Year tab's list.
+    var yearPlace: SidebarItem? {
+        state.yearFolder().flatMap { index.folders.paths.contains($0) ? SidebarItem.folder($0) : nil }
+    }
+
+    /// Whether the note is in the year's folder itself, and so is read in the Year tab.
+    func isInYear(_ id: String) -> Bool {
+        guard let place = yearPlace, let note = index.notesByID[id] else { return false }
+        return SidebarItem(containing: note) == place
     }
 
     /// Whether the note is in the inbox's folder, and so is read in the Inbox tab.
@@ -178,6 +195,7 @@ import Observation
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
         noteSelection = nil
         inboxNoteSelection = nil
+        yearNoteSelection = nil
         savesSnapshot = remembering
         endSearch()
         errorMessage = nil
@@ -263,6 +281,7 @@ import Observation
         if let place = sidebarSelection, !place.isAvailable(in: index, inbox: state.inbox) { sidebarSelection = nil }
         if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
         if let note = inboxNoteSelection, index.notesByID[note] == nil { inboxNoteSelection = nil }
+        if let note = yearNoteSelection, index.notesByID[note] == nil { yearNoteSelection = nil }
     }
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
@@ -315,6 +334,7 @@ import Observation
     private func refreshList() {
         noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
         inboxGroups = state.inbox.place.map { NoteListing.groups(in: index, place: $0, state: state) } ?? []
+        yearGroups = yearPlace.map { NoteListing.groups(in: index, place: $0, state: state) } ?? []
     }
 
     private func searchChanged() {
@@ -333,12 +353,15 @@ import Observation
 
     // MARK: Opening notes
 
-    /// Opens a note: in the Inbox tab's own place if it is in the inbox's folder (`isInInbox`), else showing its folder in the list beside it.
+    /// Opens a note: in the Inbox tab's own place if it is in the inbox's folder (`isInInbox`), in the year's if it is in the year's folder
+    /// (`isInYear`), else showing its folder in the list beside it.
     func open(noteID id: String) {
         guard let note = index.notesByID[id] else { return }
         endSearch()
         if isInInbox(id) {
             inboxNoteSelection = id
+        } else if isInYear(id) {
+            yearNoteSelection = id
         } else {
             sidebarSelection = SidebarItem(containing: note)
             noteSelection = id

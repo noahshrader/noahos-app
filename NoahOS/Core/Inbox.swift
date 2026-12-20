@@ -23,15 +23,15 @@ nonisolated extension InboxSettings {
 }
 
 nonisolated extension Array where Element == FolderNode {
-    /// The inbox folder as a node, with its folders in it, and the other folders as they were. A folder shows in the vault only once it holds
-    /// a note, so an inbox that has none is an empty node. Nil when the inbox is the vault's top.
-    func separatingInbox(_ settings: InboxSettings) -> (inbox: FolderNode?, others: [FolderNode]) {
-        guard !settings.folder.isEmpty else { return (nil, self) }
+    /// The folder at `path`, with the folders in it, taken out of the tree (nil if there is none), and the other folders as they were: a
+    /// folder left with no folders in it is a leaf. For the folders the sidebar shows apart from the rest.
+    func separatingFolder(_ path: String?) -> (folder: FolderNode?, others: [FolderNode]) {
+        guard let path, !path.isEmpty else { return (nil, self) }
         var found: FolderNode?
         func without(_ nodes: [FolderNode]) -> [FolderNode] {
             nodes.compactMap { node in
-                if node.id == settings.folder { found = node; return nil }
-                guard FolderPath.isWithin(settings.folder, folder: node.id) else { return node }
+                if node.id == path { found = node; return nil }
+                guard FolderPath.isWithin(path, folder: node.id) else { return node }
                 var kept = node
                 let kids = without(node.children ?? [])
                 kept.children = kids.isEmpty ? nil : kids
@@ -39,6 +39,14 @@ nonisolated extension Array where Element == FolderNode {
             }
         }
         let others = without(self)
+        return (found, others)
+    }
+
+    /// The inbox folder as a node, with its folders in it, and the other folders as they were. A folder shows in the vault only once it holds
+    /// a note, so an inbox that has none is an empty node. Nil when the inbox is the vault's top.
+    func separatingInbox(_ settings: InboxSettings) -> (inbox: FolderNode?, others: [FolderNode]) {
+        guard !settings.folder.isEmpty else { return (nil, self) }
+        let (found, others) = separatingFolder(settings.folder)
         return (found ?? FolderNode(id: settings.folder, name: settings.name, children: nil, count: 0), others)
     }
 }

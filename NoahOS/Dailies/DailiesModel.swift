@@ -1,8 +1,10 @@
 import SwiftUI
 import Observation
 
-/// Dailies: with it on, every day has its note in the year's folder, made from the template and pinned at the top, and the note of the
-/// day before is unpinned; when a year ends, its folder goes into the planner folder and the new year's takes its place in the sidebar.
+/// Dailies, kept: every day has its note in the year's folder in the planner folder (`Planner/2026`), made from the template and pinned at the
+/// top, and the note of the day before is unpinned. The sidebar shows the year's folder under Home, and not in the planner folder; when the
+/// year ends it is left there with the other years, and the new year's takes its place under Home. (Where the years were once kept, at the
+/// top of the vault, a year's folder is gathered into the planner folder.)
 ///
 /// It runs (`roll`) when a vault is opened, when it is turned on, when the day changes (macOS says so at midnight, and when the Mac wakes
 /// after it) and when the app is brought forward; each time it only does what is not done yet, so running it again changes nothing.
@@ -12,6 +14,8 @@ import Observation
     @ObservationIgnored private var isRolling = false
     /// A roll was asked for while one was running: it may have started before what it was asked for (a new day, a changed setting).
     @ObservationIgnored private var rollIsDue = false
+    /// The notes a merge has left behind and the person has been told of: told once, not at every roll.
+    @ObservationIgnored private var toldOfLeft: Set<String> = []
 
     init(store: VaultStore) {
         self.store = store
@@ -43,8 +47,8 @@ import Observation
 
     func rollSoon() { Task { await roll() } }
 
-    /// Makes `date`'s note and pins it, unpins the last one, and moves the folders of past years into the planner folder, the new year's
-    /// folder taking the place of the last year's, for `day` (now unless a scenario says otherwise). Does nothing while off; one asked for while another is running follows it.
+    /// Gathers the year folders at the top of the vault into the planner folder, makes `day`'s note and pins it, and unpins the last one (`day`
+    /// is now unless a scenario says otherwise). Does nothing while off; one asked for while another is running follows it.
     func roll(on day: Date? = nil) async {
         guard settings.enabled, hasVault else { return }
         guard !isRolling else { rollIsDue = true; return }
@@ -58,20 +62,26 @@ import Observation
 
     private func rollOnce(on date: Date) async {
         await store.refreshIndex()
-        let settings = settings
-        let yearFolder = FolderPath.parent(of: DailyNote.path(for: date, settings: settings))
-        let level = FolderPath.parent(of: yearFolder)
-        let folders = store.index.folders.paths
-        let past = DailyNote.pastYearFolders(among: folders, settings: settings, on: date)
-        let isNewYear = !past.isEmpty && !folders.contains(yearFolder)
-        let shown = store.folderTree.folders(in: level).map(\.name)
-        let place = past.compactMap { shown.firstIndex(of: FolderPath.name(of: $0)) }.min()   // where the last year is in the sidebar
-        for folder in past { _ = await store.movingFolder(folder, into: plannerFolder) }
+        await gatherStrayYears()
         guard let note = await store.ensureDailyNote(for: date) else { return }
-        if let place, isNewYear {
-            let names = store.folderTree.folders(in: level).map(\.name)
-            store.updateState { $0.placeFolder(FolderPath.name(of: yearFolder), in: level, among: names, at: place) }
-        }
         store.updateState { $0.pinDay(DailyNote.name(for: date), note: note.path) }
+    }
+
+    /// A year folder at the top of the vault goes into the planner folder: moved as it is, or, where the planner folder has that year, its notes
+    /// moved in (`VaultStore.mergingFolder`; the person is told once of the notes left). Not while the planner folder is not there to go into: the daily note makes it, and the next roll does this.
+    private func gatherStrayYears() async {
+        let folders = store.index.folders.paths
+        guard folders.contains(plannerFolder) else { return }
+        for stray in DailyNote.strayYearFolders(among: folders, planner: plannerFolder) {
+            let year = FolderPath.join(plannerFolder, FolderPath.name(of: stray))
+            if folders.contains(year) {
+                let left = await store.mergingFolder(stray, into: year, blank: store.dailyNoteTemplate())
+                let new = left.filter { toldOfLeft.insert($0).inserted }
+                if !new.isEmpty {
+                    store.addNotice("These notes were left in “\(FolderPath.name(of: stray))”, because “\(FolderPath.name(of: year))” has a different note of the same name, or they are not downloaded from iCloud yet: "
+                                    + new.map { "“\(FolderPath.name(of: $0))”" }.joined(separator: ", ") + ".")
+                }
+            } else { _ = await store.movingFolder(stray, into: plannerFolder) }
+        }
     }
 }

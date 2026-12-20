@@ -47,14 +47,14 @@ import Foundation
 }
 
 @Suite struct DailyNoteTests {
-    @Test func pathUsesTheCurrentYear() {
+    @Test func pathIsInTheCurrentYearsFolderInThePlannerFolder() {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
         let date = cal.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 23, minute: 30))!
-        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(), calendar: cal) == "2027/2027-01-03.md")
-        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(folder: "Journal/{yyyy}", template: nil), calendar: cal) == "Journal/2027/2027-01-03.md")
-        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(folder: "", template: nil), calendar: cal) == "2027-01-03.md")
-        // a folder setting cannot lead out of the vault
-        #expect(DailyNote.path(for: date, settings: DailyNoteSettings(folder: "../../x/{yyyy}", template: nil), calendar: cal) == "x/2027/2027-01-03.md")
+        #expect(DailyNote.path(for: date, planner: "Planner", calendar: cal) == "Planner/2027/2027-01-03.md")
+        #expect(DailyNote.yearFolder(for: date, planner: "Areas/Planner", calendar: cal) == "Areas/Planner/2027")
+        #expect(DailyNote.path(for: date, planner: "", calendar: cal) == "2027/2027-01-03.md")          // the years at the top of the vault
+        // a planner folder cannot lead out of the vault
+        #expect(DailyNote.path(for: date, planner: "../../x", calendar: cal) == "x/2027/2027-01-03.md")
     }
 }
 
@@ -106,15 +106,29 @@ import Foundation
 @Suite struct DailiesTests {
     private func date(_ year: Int, _ month: Int, _ day: Int) -> Date { Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
 
-    @Test func aYearFolderIsPastWhenAnEarlierYearNamesIt() {
-        let folders = ["2025", "2026", "2027", "Planner", "Planner/2024", "Notes/2020", "20", "1999x"]
-        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(), on: date(2027, 1, 1)) == ["2025", "2026"])
-        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(), on: date(2026, 12, 31)) == ["2025"])   // only the folders next to the year's
-        #expect(DailyNote.pastYearFolders(among: folders, settings: DailyNoteSettings(folder: "Notes/{yyyy}"), on: date(2027, 1, 1)) == ["Notes/2020"])
+    @Test func aYearFolderAtTheTopOfTheVaultIsOneThatBelongsInThePlanner() {
+        let folders = ["2025", "2026", "Planner", "Planner/2026", "Notes/2020", "20", "1999x", "٢٠٢٦"]
+        #expect(DailyNote.strayYearFolders(among: folders, planner: "Planner") == ["2025", "2026"])
+        #expect(DailyNote.strayYearFolders(among: folders, planner: "").isEmpty)       // the planner folder is the top: they are where they belong
     }
 
-    @Test func aFolderSettingThatIsNotAYearHasNoPastYears() {
-        #expect(DailyNote.pastYearFolders(among: ["2025", "Daily"], settings: DailyNoteSettings(folder: "Daily"), on: date(2027, 1, 1)).isEmpty)
+    @Test func theYearsFolderIsShownApartWhileDailiesAreKeptAndOnlyThen() {
+        var s = VaultState()
+        #expect(s.yearFolder(on: date(2026, 12, 19)) == nil)
+        s.dailyNote.enabled = true
+        #expect(s.yearFolder(on: date(2026, 12, 19)) == "Planner/2026" && s.yearFolder(on: date(2027, 1, 1)) == "Planner/2027")
+        s.movedFolder(from: "Planner", to: "Areas/Planner")
+        #expect(s.yearFolder(on: date(2026, 12, 19)) == "Areas/Planner/2026")        // the planner folder is the setting, and follows its folder
+    }
+
+    @Test func theYearsFolderIsTakenOutOfThePlannersFolders() {
+        let tree = VaultIndexer.folderTree(counts: ["Inbox": 1, "Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
+        let (year, others) = tree.separatingFolder("Planner/2026")
+        #expect(year?.id == "Planner/2026" && year?.children?.map(\.id) == ["Planner/2026/Trips"])
+        #expect(others.map(\.id) == ["Inbox", "Planner", "Resources"] && others[1].children?.map(\.id) == ["Planner/2025"])
+        let (next, planner) = tree.separatingFolder("Planner/2027")          // next year's, before it has a note: nothing to show
+        #expect(next == nil && planner == tree)
+        #expect(tree.separatingFolder(nil).folder == nil && tree.separatingFolder(nil).others == tree)
     }
 
     @Test func aDaysNoteIsPinnedAtTheTopAndTheLastOnesUnpinned() {
@@ -126,16 +140,16 @@ import Foundation
         s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
         #expect(!s.pins.contains("2026/2026-12-16.md"))
         s.pins.insert("2026/2026-12-16.md", at: 0)
-        s.movedFolder(from: "2026", to: "Planner/2026")           // the year ended: the pin follows its folder, and is still found
-        s.pinDay("2026-12-17", note: "2027/2026-12-17.md")
-        #expect(s.pins == ["2027/2026-12-17.md", "Notes/Keep.md", "Planner/2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-17")
+        s.movedFolder(from: "2026", to: "Planner/2026")           // the folder moved (a year folder gathered into the planner): the pin follows, and is still found
+        s.pinDay("2026-12-17", note: "Planner/2026/2026-12-17.md")
+        #expect(s.pins == ["Planner/2026/2026-12-17.md", "Notes/Keep.md", "Planner/2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-17")
     }
 
     @Test func theSettingsDefaultToOffAndSurviveAFileThatLacksThem() throws {
         #expect(DailyNoteSettings().enabled == false && DailyNoteSettings().pinnedDay == nil)
-        let loaded = try JSONDecoder().decode(DailyNoteSettings.self, from: Data(#"{"folder":"Days"}"#.utf8))
-        #expect(loaded.folder == "Days" && !loaded.enabled && loaded.pinnedDay == nil)
-        let saved = DailyNoteSettings(folder: "Days", template: nil, enabled: true, pinnedDay: "2026-12-16")
+        let loaded = try JSONDecoder().decode(DailyNoteSettings.self, from: Data(#"{"folder":"Days"}"#.utf8))      // the folder setting of an older file is not read
+        #expect(loaded == DailyNoteSettings())
+        let saved = DailyNoteSettings(template: nil, enabled: true, pinnedDay: "2026-12-16")
         #expect(try JSONDecoder().decode(DailyNoteSettings.self, from: JSONEncoder().encode(saved)) == saved)
     }
 
@@ -178,11 +192,11 @@ import Foundation
 
     @Test func missingKeysAndUnknownSortsKeepTheRest() throws {
         let v = ScratchVault()
-        v.write(".noahos/state.json", #"{"pins":["A.md"],"sortByFolder":{"X":"title","Y":"someday"},"dailyNote":{"folder":"Days"}}"#)
+        v.write(".noahos/state.json", #"{"pins":["A.md"],"sortByFolder":{"X":"title","Y":"someday"},"dailyNote":{"enabled":true}}"#)
         let loaded = try VaultStateFile.load(from: v.root)
         #expect(!loaded.recovered)
         #expect(loaded.state.pins == ["A.md"] && loaded.state.sortByFolder == ["X": .title])
-        #expect(loaded.state.dailyNote.folder == "Days" && loaded.state.dailyNote.template == DailyNoteSettings().template)
+        #expect(loaded.state.dailyNote.enabled && loaded.state.dailyNote.template == DailyNoteSettings().template)
     }
 
     @Test func aFileThatCannotBeReadIsAnErrorNotDefaults() throws {
@@ -413,6 +427,57 @@ import Foundation
         #expect(VaultIndexer.build(root: v.root).backlinks["Areas/Alpha/Two.md"]?.count == 3)                // every link still resolves
     }
 
+    @Test func aFolderIsMergedIntoOneThatIsThereAndNothingIsReplaced() throws {
+        let v = ScratchVault()
+        v.write("2026/2026-12-18.md", "stray, [[2026/2026-12-19]]")
+        v.write("2026/2026-12-19.md", "stray, clashing")
+        v.write("2026/2026-12-20.md", "the same")
+        v.write("2026/Photo.png", "not a note")
+        v.write("Planner/2026/2026-12-19.md", "the planner's own")
+        v.write("Planner/2026/2026-12-20.md", "the same")
+        v.write("Areas/Link.md", "[[2026/2026-12-18]]")
+        let result = try FolderMover.merge("2026", into: "Planner/2026", root: v.root, index: VaultIndexer.build(root: v.root))
+        // the copy is trashed and counts as moved to the one that is there; the one that differs stays
+        #expect(result.moves == ["2026/2026-12-18.md": "Planner/2026/2026-12-18.md", "2026/2026-12-20.md": "Planner/2026/2026-12-20.md"] && result.left == ["2026/2026-12-19.md"] && result.skipped.isEmpty)
+        #expect(!v.exists("2026/2026-12-20.md") && v.read("Planner/2026/2026-12-20.md") == "the same")
+        #expect(v.read("Planner/2026/2026-12-18.md") == "stray, [[2026/2026-12-19]]" && v.read("Planner/2026/2026-12-19.md") == "the planner's own")
+        #expect(v.read("2026/2026-12-19.md") == "stray, clashing")        // what clashes, and what is not a note, stays where it is
+        #expect(v.exists("2026/Photo.png") && !result.isEmptied)
+        #expect(v.read("Areas/Link.md") == "[[2026/2026-12-18]]" && VaultIndexer.build(root: v.root).backlinks["Planner/2026/2026-12-18.md"] == ["Areas/Link.md"])   // the end of its path: still names it
+    }
+
+    @Test func aHiddenFileDoesNotHideTheNotesNextToIt() {
+        let v = ScratchVault()
+        for n in 1...30 { v.write("Folder/Note \(n).md", "n") }
+        v.write("Folder/.DS_Store", "")
+        v.write("Folder/.hidden/Inside.md", "in a hidden folder")
+        #expect(VaultIndexer.build(root: v.root).notes.count == 30)
+    }
+
+    @Test func ofTwoNotesThatDifferOneThatNobodyWroteInGivesWay() throws {
+        let v = ScratchVault()
+        v.write("2026/Mine.md", "what I wrote")                  // the one at the top is written in, the planner's is only the template
+        v.write("Planner/2026/Mine.md", "# Day\n")
+        v.write("2026/Blank.md", "# Day\n")                       // and here the other way about
+        v.write("Planner/2026/Blank.md", "what I wrote there")
+        v.write("2026/Both.md", "one")
+        v.write("Planner/2026/Both.md", "other")
+        let result = try FolderMover.merge("2026", into: "Planner/2026", blank: Data("# Day\n".utf8), root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(v.read("Planner/2026/Mine.md") == "what I wrote" && !v.exists("2026/Mine.md"))
+        #expect(v.read("Planner/2026/Blank.md") == "what I wrote there" && !v.exists("2026/Blank.md"))
+        #expect(v.read("Planner/2026/Both.md") == "other" && v.read("2026/Both.md") == "one" && result.left == ["2026/Both.md"])
+        #expect(result.moves["2026/Mine.md"] == "Planner/2026/Mine.md" && result.moves["2026/Blank.md"] == "Planner/2026/Blank.md")
+    }
+
+    @Test func aFolderThatIsMergedEmptyIsRemoved() throws {
+        let v = ScratchVault()
+        v.write("2025/a.md", "a")
+        v.write("2025/.DS_Store", "")
+        v.write("Planner/2025/b.md", "b")
+        let result = try FolderMover.merge("2025", into: "Planner/2025", root: v.root, index: VaultIndexer.build(root: v.root))
+        #expect(result.isEmptied && result.left.isEmpty && !v.exists("2025") && v.exists("Planner/2025/a.md") && v.exists("Planner/2025/b.md"))
+    }
+
     @Test func aFolderMovesToTheTopOfTheVault() throws {
         let v = vault()
         let result = try FolderMover.move("Projects/Alpha", into: "", root: v.root, index: VaultIndexer.build(root: v.root))
@@ -479,12 +544,12 @@ import Foundation
         s.pins = ["Projects/Alpha/One.md", "Archive/Old.md"]
         s.sortByFolder = ["Projects/Alpha": .title, "Projects/Alpha/Deep": .title, "": .modified]
         s.folderOrder = ["": ["Projects", "Areas"], "Projects": ["Alpha", "Beta"], "Projects/Alpha": ["Deep"]]
-        s.dailyNote = DailyNoteSettings(folder: "Projects/Alpha/{yyyy}", template: "Projects/Alpha/T.md")
+        s.dailyNote = DailyNoteSettings(template: "Projects/Alpha/T.md")
         s.movedFolder(from: "Projects/Alpha", to: "Areas/Alpha")
         #expect(s.pins == ["Areas/Alpha/One.md", "Archive/Old.md"])
         #expect(Set(s.sortByFolder.keys) == ["Areas/Alpha", "Areas/Alpha/Deep", ""])
         #expect(s.folderOrder["Projects"] == ["Beta"] && s.folderOrder["Areas/Alpha"] == ["Deep"] && s.folderOrder[""] == ["Projects", "Areas"])
-        #expect(s.dailyNote.folder == "Areas/Alpha/{yyyy}" && s.dailyNote.template == "Areas/Alpha/T.md")
+        #expect(s.dailyNote.template == "Areas/Alpha/T.md")
         s.placeFolder("Alpha", in: "Areas", among: ["Zed", "Alpha"], at: 0)
         #expect(s.folderOrder["Areas"] == ["Alpha", "Zed"])
     }

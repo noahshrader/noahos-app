@@ -252,7 +252,10 @@ nonisolated enum VaultIndexer {
                 name = real
                 isStub = true
                 if FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { continue }   // downloaded since: listed under its own name
-            } else if name.hasPrefix(".") { walker.skipDescendants(); continue }   // .obsidian, .git, .trash, .DS_Store
+            } else if name.hasPrefix(".") {      // .obsidian, .git, .trash, .DS_Store
+                if walker.fileAttributes?[.type] as? FileAttributeType == .typeDirectory { walker.skipDescendants() }      // on a file it would skip the rest of its folder
+                continue
+            }
             let url = root.appendingPathComponent(rel)
             let onDisk = isStub ? root.appendingPathComponent(found) : url      // what is there: the file, or its stub
             guard let values = try? onDisk.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }

@@ -194,6 +194,19 @@ nonisolated enum VaultOperations {
         if let error = coordError ?? failure { throw error }
     }
 
+    /// Removes the folder if nothing is in it (a `.DS_Store` does not count), and says whether it did. A folder with anything in it is left.
+    @discardableResult
+    static func removeFolderIfEmpty(_ folder: String, root: URL) -> Bool {
+        let url = root.appendingPathComponent(folder)
+        guard let contents = try? FileManager.default.contentsOfDirectory(atPath: url.path), contents.allSatisfy({ $0 == ".DS_Store" }) else { return false }
+        var coordError: NSError?
+        var removed = false
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { target in
+            removed = (try? FileManager.default.removeItem(at: target)) != nil
+        }
+        return removed
+    }
+
     private static func isFolder(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue

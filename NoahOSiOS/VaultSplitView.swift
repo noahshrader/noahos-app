@@ -66,6 +66,9 @@ private struct FolderSidebar: View {
             if let message = vault.errorMessage { Text(message).foregroundStyle(.red).padding() }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {      // left of search; the Feed has a back arrow to the notes
+                NavigationLink { FeedScreen() } label: { Label(RightSidebarTab.feed.title, systemImage: RightSidebarTab.feed.symbol) }
+            }
             SearchToolbarItem()
         }
     }

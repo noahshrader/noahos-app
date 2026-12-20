@@ -1,31 +1,34 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where the person is among the app's top-level screens: Home, the notes, Tasks, the inbox and the Feed (the Mac keeps Tasks and the Feed in
-/// its right sidebar, and the inbox below Home). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
+/// Where the person is among the app's top-level screens: Home, the year's folder (while dailies are kept), the notes, Tasks and the inbox (the
+/// Mac keeps Tasks in its right sidebar, the year's folder and the inbox below Home; the Feed, which it keeps there too, is a screen pushed from the
+/// notes, `FeedScreen`). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
         case home
+        case year
         case notes
+        case tasks
         case inbox
-        case side(RightSidebarTab)
 
         var name: String {
             switch self {
             case .home: "Home"
+            case .year: "This Year"
             case .notes: "Notes"
+            case .tasks: RightSidebarTab.tasks.title
             case .inbox: "Inbox"
-            case .side(let tab): tab.title
             }
         }
 
         var symbol: String {
             switch self {
             case .home: "house"
+            case .year: "calendar"
             case .notes: "folder"
+            case .tasks: "checklist"      // a list with checks, where the Mac's sidebar has a circle
             case .inbox: "tray"
-            case .side(.tasks): "checklist"      // a list with checks, where the Mac's sidebar has a circle
-            case .side(let tab): tab.symbol
             }
         }
     }
@@ -34,18 +37,25 @@ import UniformTypeIdentifiers
 
     /// A note was opened (`PhoneVault.open`): it is read in the tab it belongs to.
     func show(_ noteID: String, in vault: PhoneVault) {
-        place = vault.isInInbox(noteID) ? .inbox : .notes
+        place = vault.isInInbox(noteID) ? .inbox : vault.isInYear(noteID) ? .year : .notes
     }
 
     init() {
-        // Debug builds: `-devTab home|notes|inbox|tasks|feed` starts on that tab, for the simulator; opening a vault starts on the notes.
+        // Debug builds: `-devTab home|year|notes|tasks|inbox` starts on that tab, for the simulator; opening a vault starts on the notes.
         if let name = PhoneVault.launchValue("-devTab") {
-            if name == "home" { place = .home } else if name == "notes" { place = .notes } else if name == "inbox" { place = .inbox } else if let tab = RightSidebarTab(rawValue: name) { place = .side(tab) }
+            switch name {
+            case "home": place = .home
+            case "year": place = .year
+            case "notes": place = .notes
+            case "tasks": place = .tasks
+            case "inbox": place = .inbox
+            default: break
+            }
         } else if PhoneVault.launchValue("-devVault") != nil { place = .notes }
     }
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Home, Notes, Tasks, Inbox, Feed). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Home, the year's folder, Notes, Tasks, Inbox). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -58,12 +68,15 @@ struct PhoneTabs: View {
         @Bindable var vault = vault
         TabView(selection: $navigation.place) {
             Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { icon(.home) }
+            if vault.yearPlace != nil {      // while dailies are kept and the year's folder has a note
+                Tab(value: PhoneNavigation.Place.year) { YearScreen().searchPage() } label: { icon(.year) }
+            }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
-            Tab(value: PhoneNavigation.Place.side(.tasks)) { TasksScreen().searchPage() } label: { icon(.side(.tasks)) }
+            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
             Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
-            Tab(value: PhoneNavigation.Place.side(.feed)) { FeedScreen().searchPage() } label: { icon(.side(.feed)) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
+        .onChange(of: vault.yearPlace) { if vault.yearPlace == nil && navigation.place == .year { navigation.place = .home } }      // the tab is gone
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
         .task { vault.takeFolderRequestFromSettings() }
         .onChange(of: scenePhase) { if scenePhase == .active { vault.takeFolderRequestFromSettings() } }
