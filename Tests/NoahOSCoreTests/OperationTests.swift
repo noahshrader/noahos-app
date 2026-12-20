@@ -121,6 +121,13 @@ import Foundation
         #expect(s.yearFolder(on: date(2026, 12, 19)) == "Areas/Planner/2026")        // the planner folder is the setting, and follows its folder
     }
 
+    @Test func aDaysNoteIsInTheYearsFolderInTheCurrentPlannerFolder() {
+        var s = VaultState()
+        #expect(s.dailyNotePath(on: date(2026, 12, 19)) == "Planner/2026/2026-12-19.md")
+        s.movedFolder(from: "Planner", to: "Areas/Planner")      // the planner folder is the setting, and follows its folder
+        #expect(s.dailyNotePath(on: date(2027, 1, 1)) == "Areas/Planner/2027/2027-01-01.md")
+    }
+
     @Test func theYearsShortcutIsItsFolderWithoutTheFoldersInIt() {
         let tree = VaultIndexer.folderTree(counts: ["Planner": 2, "Planner/2025": 3, "Planner/2026": 4, "Planner/2026/Trips": 1, "Resources": 1])
         let year = tree.shortcut(to: "Planner/2026")

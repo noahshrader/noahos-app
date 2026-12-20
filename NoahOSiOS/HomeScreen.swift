@@ -1,10 +1,9 @@
 import SwiftUI
 
 /// Home, where the app opens: the weekly goals check's results, read from its note in the vault (the Mac's own `GoalsPage`), all of it in
-/// one scroll, under a greeting, each section a heading that rolls up over a card (`PageSectionStyle`). Nothing is written.
+/// one scroll, under a greeting, each section a card with its title inside it (`PageSectionStyle.titledCards`). Nothing is written.
 struct HomeScreen: View {
     @Environment(PhoneVault.self) private var vault
-    @State private var collapsed = CollapsedSections.load(.goals)
 
     var body: some View {
         NavigationStack {
@@ -17,12 +16,11 @@ struct HomeScreen: View {
                         VStack(spacing: 0) {
                             GreetingBanner()
                             GoalsPage(content: content, progressNote: vault.state.goals.progressNote)
-                                .environment(\.pageSectionStyle, .outlinedCards(page: "Goals", collapsed: $collapsed))
+                                .environment(\.pageSectionStyle, .titledCards)
                         }
                         .padding(.horizontal)
                         .padding(.bottom, 24)
                     }
-                    .onChange(of: collapsed) { collapsed.save() }
                     .refreshable { vault.rescan() }
                     .navigationBarTitleDisplayMode(.inline)
                 }

@@ -50,19 +50,36 @@ struct FoldableHeader<Label: View>: View {
 // MARK: Sections of a page
 
 extension PageSectionStyle {
-    /// The sections of Goals and of the Feed as the phone's lists have theirs: the heading of a list (`FoldableHeader`), rolled up or open, over
-    /// a card with an outline and no fill. `page` is what the page's sections are remembered under (`CollapsedSections`).
+    /// The sections of the Feed as the phone's lists have theirs: the heading of a list (`FoldableHeader`), rolled up or open, over a card with an
+    /// outline and no fill. `page` is what the page's sections are remembered under (`CollapsedSections`).
     static func outlinedCards(page: String, collapsed: Binding<CollapsedSections>) -> PageSectionStyle {
-        PageSectionStyle(inset: OutlinedSection.inset) { title, accessory, content in
-            AnyView(OutlinedSection(title: title, key: CollapsedSections.key(page: page, heading: title), collapsed: collapsed, accessory: accessory, content: content))
+        PageSectionStyle(inset: SectionCard.inset) { title, accessory, content in
+            AnyView(FoldingSection(title: title, key: CollapsedSections.key(page: page, heading: title), collapsed: collapsed, accessory: accessory, content: content))
         }
+    }
+
+    /// The sections of Home: the same card, always open, with the section's title inside it at the top as an H4 (what stands beside the title is on its line).
+    static let titledCards = PageSectionStyle(inset: SectionCard.inset) { title, accessory, content in
+        AnyView(TitledSection(title: title, accessory: accessory, content: content))
     }
 }
 
-private struct OutlinedSection: View {
+private enum SectionCard {
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
+}
 
+private extension View {
+    /// A section's body in its card: an outline and no fill, with room inside.
+    func sectionCard() -> some View {
+        padding(SectionCard.inset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(uiColor: .separator)))
+    }
+}
+
+/// A section that rolls up: its heading (`FoldableHeader`), over its card.
+private struct FoldingSection: View {
     let title: String
     let key: String
     @Binding var collapsed: CollapsedSections
@@ -79,13 +96,29 @@ private struct OutlinedSection: View {
                 accessory
             }
             .padding(.sectionHeading)
-            if !isCollapsed {
-                content
-                    .padding(Self.inset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(uiColor: .separator)))
-            }
+            if !isCollapsed { content.sectionCard() }
         }
+    }
+}
+
+/// A section that is always open: its title at the top of its card, which is set apart from the section above as a heading would set it.
+private struct TitledSection: View {
+    let title: String
+    let accessory: AnyView
+    let content: AnyView
+    @Environment(\.typography) private var typography
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(typography.font(.heading(4))).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                accessory
+            }
+            .padding(.bottom, typography.spaceAfter(heading: 4))
+            content
+        }
+        .sectionCard()
+        .padding(.top, PhoneLayout.sectionGap)      // the room a heading above a card leaves (`EdgeInsets.sectionHeading`)
     }
 }
 

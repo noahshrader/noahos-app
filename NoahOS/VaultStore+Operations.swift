@@ -165,7 +165,7 @@ extension VaultStore: InboxGuarded {
     /// means a blank note). Nil if it could not be made, which the person has been told.
     func ensureDailyNote(for date: Date = Date()) async -> (path: String, isNew: Bool)? {
         guard let root = vaultURL else { return nil }
-        let path = DailyNote.path(for: date, planner: state.goals.plannerFolder)
+        let path = state.dailyNotePath(on: date)
         if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
             if index.notesByID[path] == nil { await refreshIndex() }
             return (path, false)

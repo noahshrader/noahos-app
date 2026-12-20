@@ -115,7 +115,7 @@ extension VaultStore {
 
             // daily note
             updateState { $0.dailyNote = DailyNoteSettings(template: "Resources/Templates/Day Template.md"); $0.goals.plannerFolder = "Daily Test" }
-            let daily = DailyNote.path(for: Date(), planner: state.goals.plannerFolder)
+            let daily = state.dailyNotePath()
             openDailyNote()
             check("the daily note is made from the template", await wait(10) { noteSelection == daily } && file(daily) == file("Resources/Templates/Day Template.md"))
             openDailyNote()
