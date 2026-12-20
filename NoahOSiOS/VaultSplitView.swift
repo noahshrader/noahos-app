@@ -3,13 +3,12 @@ import SwiftUI
 /// Folders, then the notes of the folder, then the note: three columns on an iPad, a stack of three screens on an iPhone.
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
-    let choosesFolder: () -> Void
     @State private var column = NavigationSplitViewColumn.sidebar
 
     var body: some View {
         @Bindable var vault = vault
         NavigationSplitView(preferredCompactColumn: $column) {
-            FolderSidebar(choosesFolder: choosesFolder, open: { column = .content })
+            FolderSidebar(open: { column = .content })
         } content: {
             NoteListScreen(place: vault.sidebarSelection, groups: vault.noteGroups, selection: $vault.noteSelection)
         } detail: {
@@ -37,7 +36,6 @@ struct NoteDetail: View {
 /// The vault's folders in the order the vault keeps them, and the tags. (There is no list of every note, as on the Mac.)
 private struct FolderSidebar: View {
     @Environment(PhoneVault.self) private var vault
-    let choosesFolder: () -> Void
     /// Shows the notes of what was chosen.
     let open: () -> Void
     /// The folder a new folder is being named in.
@@ -68,12 +66,6 @@ private struct FolderSidebar: View {
             if let message = vault.errorMessage { Text(message).foregroundStyle(.red).padding() }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("Vault", systemImage: "ellipsis") {
-                    Button("Choose Another Folder…", systemImage: "folder", action: choosesFolder)
-                    Button("Reload", systemImage: "arrow.clockwise") { vault.rescan() }
-                }
-            }
             SearchToolbarItem()
         }
     }

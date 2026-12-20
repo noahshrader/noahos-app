@@ -124,6 +124,22 @@ import Observation
 
     // MARK: Choosing the folder
 
+    /// The system's folder picker is up (or is to come up): from the button of a screen that has no vault yet, or from the Settings app's
+    /// switch (`takeFolderRequestFromSettings`).
+    var isChoosingFolder = false
+
+    /// The system Settings app's page for NoahOS (`Settings.bundle`) has a switch, "Choose Another Folder", which cannot show a picker itself. If it
+    /// was turned on, the picker comes up now and the switch is turned off again. Called when the app opens and when it comes to the front.
+    func takeFolderRequestFromSettings() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: Self.chooseFolderSettingKey) else { return }
+        defaults.set(false, forKey: Self.chooseFolderSettingKey)
+        isChoosingFolder = true
+    }
+
+    /// The key of that switch in `Settings.bundle/Root.plist`.
+    private static let chooseFolderSettingKey = "chooseAnotherFolder"
+
     func choose(_ result: Result<URL, Error>) {
         switch result {
         case .failure(let error): errorMessage = error.localizedDescription

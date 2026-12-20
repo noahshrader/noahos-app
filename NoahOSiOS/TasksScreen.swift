@@ -311,7 +311,8 @@ private struct ReminderSheet: View {
                 if !Task.isCancelled { save() }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])                  // the one height, so that scrolling the details never lifts the sheet: it is swiped down to close
+        .presentationContentInteraction(.scrolls)
         .onDisappear(perform: save)   // down, or away for the calendar: what was changed in the last moment is not lost
     }
 

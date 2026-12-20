@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Where the person is among the app's top-level screens: Home, the notes, Tasks, the inbox and the Feed (the Mac keeps Tasks and the Feed in
 /// its right sidebar, and the inbox below Home). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
@@ -49,10 +50,12 @@ import SwiftUI
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
     @Environment(PhoneVault.self) private var vault
+    @Environment(\.scenePhase) private var scenePhase
     @State private var navigation = PhoneNavigation()
 
     var body: some View {
         @Bindable var navigation = navigation
+        @Bindable var vault = vault
         TabView(selection: $navigation.place) {
             Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { icon(.home) }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
@@ -61,6 +64,9 @@ struct PhoneTabs: View {
             Tab(value: PhoneNavigation.Place.side(.feed)) { FeedScreen().searchPage() } label: { icon(.side(.feed)) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
+        .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
+        .task { vault.takeFolderRequestFromSettings() }
+        .onChange(of: scenePhase) { if scenePhase == .active { vault.takeFolderRequestFromSettings() } }
         .environment(navigation)
     }
 

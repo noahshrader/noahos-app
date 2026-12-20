@@ -2,7 +2,7 @@ import UIKit
 
 /// The bar above the keyboard, as Apple Notes has it: a capsule of Liquid Glass floating over the keyboard, with a button for each of the
 /// Mac's toolbar and Format menu's actions (`FormatAction`) and the rest of what the phone does: the heading levels in the menu on "Aa", then
-/// bold, italic, strikethrough, code, a code block, a checklist, a bulleted and a numbered list, outdent and indent, a quote, a link. What the
+/// bold, italic, strikethrough, outdent and indent, a checklist, a bulleted and a numbered list, a quote, a link, code and a code block. What the
 /// caret is in shows as pressed. The controls are spread evenly where they fit and scroll where they do not. To its right, a bubble of its
 /// own puts the keyboard away (dragging down on the note does it too, as does leaving the note).
 final class FormatBar: UIView {
@@ -35,10 +35,12 @@ final class FormatBar: UIView {
         backgroundColor = .clear
 
         let capsule = glass()
-        let row = UIStackView(arrangedSubviews: [headingsMenu()] + FormatAction.inline.map(toggle) + [toggle(.codeBlock), toggle(.checklist), toggle(.bullet), toggle(.numbered),
+        let row = UIStackView(arrangedSubviews: [headingsMenu()] + FormatAction.emphasis.map(toggle) + [
                                                   button("Outdent", "decrease.indent") { [weak self] in self?.perform(.indent(.shallower)) },
                                                   button("Indent", "increase.indent") { [weak self] in self?.perform(.indent(.deeper)) },
-                                                  toggle(.quote), button("Insert Link", "link") { [weak self] in self?.perform(.link) }])
+                                                  toggle(.checklist), toggle(.bullet), toggle(.numbered), toggle(.quote),
+                                                  button("Insert Link", "link") { [weak self] in self?.perform(.link) },
+                                                  toggle(.code), toggle(.codeBlock)])
         row.axis = .horizontal
         row.distribution = .fillEqually
         row.alignment = .fill

@@ -1,22 +1,14 @@
 import SwiftUI
 
-/// The heading of a section of a phone list: the sidebar's own heading style, flush with the title above, and at the far right a chevron
-/// that rolls the section up or opens it. Tapping the heading itself does `tap`.
+/// The heading of a section of a phone list or page: the sidebar's own heading style, flush with the title above, and at the far right a chevron
+/// that rolls the section up or opens it. Tapping the heading itself does `tap`. A list sets the room around it itself, as the system does; a
+/// page sets it with `EdgeInsets.sectionHeading`, which is the same room.
 struct FoldableHeader<Label: View>: View {
-    /// Where a heading stands, which says who sets the room around it.
-    enum Setting {
-        /// A plain list, which sets the room around its headings itself, as the system does.
-        case plainList
-        /// A page of its own, with no list: the heading sets its room itself.
-        case page
-    }
-
     /// What the heading is called, for what is read out.
     let name: String
     let isCollapsed: Bool
     /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
     var canFold = true
-    var setting = Setting.plainList
     var hint = ""
     let tap: () -> Void
     let fold: () -> Void
@@ -51,7 +43,6 @@ struct FoldableHeader<Label: View>: View {
         }
         .textCase(nil)
         .listRowSeparator(.hidden)
-        .padding(setting == .page ? .sidebarHeading : EdgeInsets())
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -83,10 +74,11 @@ private struct OutlinedSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FoldableHeader(name: title, isCollapsed: isCollapsed, setting: .page, tap: toggle, fold: toggle) {
+            FoldableHeader(name: title, isCollapsed: isCollapsed, tap: toggle, fold: toggle) {
                 Text(title).font(.sidebarHeading)
                 accessory
             }
+            .padding(.sectionHeading)
             if !isCollapsed {
                 content
                     .padding(Self.inset)

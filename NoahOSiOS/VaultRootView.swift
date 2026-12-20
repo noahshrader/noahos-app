@@ -1,10 +1,8 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Asks for the vault folder until there is one, then shows its notes.
+/// Asks for the vault folder until there is one (`PhoneTabs` shows the picker), then shows its notes.
 struct VaultRootView: View {
     @Environment(PhoneVault.self) private var vault
-    @State private var isPicking = false
 
     var body: some View {
         Group {
@@ -14,13 +12,12 @@ struct VaultRootView: View {
                 } description: {
                     Text(vault.errorMessage ?? "Pick the folder in iCloud Drive that holds your notes. NoahOS remembers it.")
                 } actions: {
-                    Button("Choose Folder") { isPicking = true }.buttonStyle(.borderedProminent)
+                    Button("Choose Folder") { vault.isChoosingFolder = true }.buttonStyle(.borderedProminent)
                 }
             } else {
-                VaultSplitView(choosesFolder: { isPicking = true })
+                VaultSplitView()
             }
         }
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { vault.choose($0) }
         .alert("NoahOS", isPresented: Binding(get: { vault.notice != nil }, set: { if !$0 { vault.notice = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(vault.notice ?? "") }

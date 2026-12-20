@@ -122,6 +122,7 @@ final class SidebarController: UICollectionViewController {
         dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.setExpanded($0, true) }
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.setExpanded($0, false) }
 
+        collectionView.alwaysBounceVertical = true      // so that a short list can still be pulled down to reload
         collectionView.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
             self?.onRefresh()
             self?.collectionView.refreshControl?.endRefreshing()

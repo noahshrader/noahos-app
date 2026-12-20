@@ -5,9 +5,10 @@ import Foundation
 nonisolated enum FormatAction: CaseIterable, Sendable {
     case bold, italic, strike, code, bullet, numbered, checklist, quote, codeBlock
 
-    /// The inline styles, then the block styles, as the controls group them.
-    static let inline: [FormatAction] = [.bold, .italic, .strike, .code]
-    static let blocks: [FormatAction] = [.bullet, .numbered, .checklist, .quote, .codeBlock]
+    /// What the controls group: the emphasis styles (both platforms) and the lists and the quote (the Mac's toolbar, between its dividers). Code
+    /// and the code block, which the controls put last, are not in a group.
+    static let emphasis: [FormatAction] = [.bold, .italic, .strike]
+    static let blocks: [FormatAction] = [.bullet, .numbered, .checklist, .quote]
 
     var title: String {
         switch self {
