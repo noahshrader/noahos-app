@@ -1,6 +1,6 @@
 # NoahOS audit and cleanup plan
 
-A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0, 1, 2 and 3 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
+A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0, 1, 2, 3 and 4 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
 
 How sure each claim is: findings marked **(checked)** were confirmed by reading the code a second time; the rest come from a full read by two reviewers (one on responsiveness, one on dead code and duplication) and are as good as that read. Anything about how slow something is, is an estimate from reading the code; **Phase 0 measures it before anything is built on it.**
 
@@ -295,6 +295,37 @@ Applies rule 5.
 4. **Split observation (R9).** Separate observable pieces for the notes, the folder and tag structure, and settings; do not assign `index` or `state` when nothing changed; give rows a value model (title, date, thumbnail path computed once in the scan) so one changed note redraws one row.
 
 *Done when:* on the benchmark vault a folder switch and a sort change are under one frame budget of main-thread work, and a scan that changes one note redraws one row.
+
+#### Phase 4: done (2026-12-21)
+
+**The numbers** (`-devBench`, 2,000 notes, optimised build, medians of the main-thread work of each action, which is what the benchmark can see; a first, cold run of an action is a few milliseconds slower).
+
+| Action | Before | After |
+|---|---|---|
+| Switch to a list of every note | 12 ms | 3 ms |
+| Change the sort, by title | 24 ms | 9 ms |
+| Change the sort, by date | 11 ms | 9 ms |
+| Open or close a folder in the sidebar (the list does not change) | 14 ms | 2 ms |
+| Pin a note | 13 ms | 10 ms |
+| Switch folder (120 notes) | 3 ms | 2 to 3 ms |
+
+Every one is under a frame. In a real window (`-devChanges`), **one note changed by another device draws 2 of the 22 rows of its list again** (12 with the rows as they were), and a scan that finds nothing new draws none.
+
+**What was built.**
+
+1. *A list is made from its inputs* (R7, `NoteListing.Inputs`, `NoteListCache`; Core, both apps): the place, its notes without the planner's rows, the sort, which notes are pinned and the day are everything a list is made of, and the list is made from nothing else, so a setting that is not among them cannot be forgotten. A list is made again only when they differ from the ones it was last made from, and set only if it came out different, so a folder opened in the sidebar, a heading folded or a Granola setting no longer sorts the vault. The iPhone's screens ask the cache on each draw and no longer group inside `body` (R10); it keeps one list for each place shown.
+2. *Cheaper sorting* (R8): `DateBuckets` works the day boundaries out once for a list and finds a note's month from the one the last note was in, not from the calendar each time (tested against the old per-note rule across daylight-saving changes in four time zones; it also names months in the calendar it was given, which the old one ignored). A title sort ranks the titles once in natural order (`TitleOrder`, the same system comparison) and keeps the ranks while the titles are the same, so a pin, a note saved or a sort run the other way compares numbers. Pins are looked up once per note, not twice.
+3. *Rows are values* (R9, `NoteRowModel`, both apps): a row is given the title, date, folder, thumbnail and type scale it shows (and on the phone whether it is pinned), reads nothing from the store, and is drawn again only when those change.
+
+**The scenarios.** `-devChanges` checks that a folder opened in the sidebar makes no list, that a pin does, that a scan of an unchanged vault makes none and draws no row, and that one changed note draws one or two rows; it fails (twice) with a row that reads the store. `-devBench` has the new list actions. 717 tests; the other scenarios pass.
+
+**Measured and not done.**
+
+- *Caching `folderTree`, `childFolders`, the planner rows, `goalsContent`, `feedTopics`, `timelineSource` and `noteCount`* (R10): all seven together cost under 1 ms on the benchmark vault (twenty folders), so a cache would add a way to be stale for nothing.
+- *Making the lists off the main thread with a generation token:* with the work above a list of 2,000 notes is a few milliseconds, under a frame; and a list that arrives later would make every flow that reads `noteGroups` straight after a change (trash selecting the next note, a new note being selected) wait for it, which is what Phase 1 took out.
+- *Splitting `index` and `state` into separate observable objects* (rest of R9): rows no longer read them, which is what made one change redraw every row; the screens that remain read them whole, and splitting them is a change to every view for a saving that is not measured. The iPhone no longer sets `state` when a scan or a write finds it unchanged.
+
+**Left for later.** The first draw of a note's text view after a selection is still SwiftUI's (about 38 ms in the benchmark with no main-thread stall); a list of more than a few thousand notes would want the grouping off the main thread, and the plan to do it is above.
 
 ### Phase 5 — The iPhone catches up (M)
 

@@ -58,6 +58,14 @@ extension VaultStore {
             // folders and notes
             let folders = ["Areas/Health", "Projects/Alpha", "Meetings", "Resources/Reading", "Archives/2024"]
             await measure("switch folder, until its list shows", runs: folders.count) { i in sidebarSelection = .folder(folders[i]); return !noteGroups.isEmpty }
+            // the lists, as the main thread does them: what the person waits on for a place with every note in it, a sort, a pin, a folder opened in the sidebar
+            await measure("switch to every note (2,000), until its list shows", runs: 5) { i in
+                sidebarSelection = .folder(folders[i]); sidebarSelection = .allNotes; return noteGroups.count > 1
+            }
+            await measure("change the sort of every note, by title (the way it runs)", runs: 6) { i in updateState { $0.setSort(i.isMultiple(of: 2) ? .title : .titleDescending, for: .allNotes) }; return !noteGroups.isEmpty }
+            await measure("change the sort of every note, by date (the way it runs)", runs: 6) { i in updateState { $0.setSort(i.isMultiple(of: 2) ? .modified : .modifiedAscending, for: .allNotes) }; return !noteGroups.isEmpty }
+            await measure("open and close a folder in the sidebar (the list does not change)", runs: 6) { i in updateState { $0.setExpanded("Projects", i.isMultiple(of: 2)) }; return true }
+            await measure("pin and unpin a note", runs: 6) { i in togglePin(index.notes[40].id); return true }
             sidebarSelection = .folder("Areas/Health")
             let listed = noteGroups.flatMap(\.notes).map(\.id)
             guard listed.count >= 12 else { s.check("the folder has notes to work on", false); s.finish() }

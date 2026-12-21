@@ -56,6 +56,30 @@ extension VaultStore {
             s.check("a pin made elsewhere is taken up", await s.wait(5) { isPinned(pin) })
             s.check("…without a scan", scansStarted == scans)
 
+            // the lists are made again only when what they are made of has changed, and a row is drawn again only when what it shows has
+            _ = await s.wait(5) { !isIndexing }
+            try? await Task.sleep(for: .seconds(1))
+            var made = lists.madeCount
+            setFolderExpanded("Projects", !isFolderExpanded("Projects")); setFolderExpanded("Projects", !isFolderExpanded("Projects"))
+            s.check("a folder opened or closed in the sidebar does not make the list again", lists.madeCount == made)
+            togglePin(other); togglePin(other)
+            s.check("a pin does", lists.madeCount == made + 2)
+            made = lists.madeCount
+            let (started, drawnBeforeScans) = (scansStarted, DebugRows.drawn)
+            reload()
+            s.check("a scan of a vault that has not changed is shown", await s.wait(10) { scansStarted > started && !isIndexing })
+            made = lists.madeCount      // a note made elsewhere was put last by the patch and is where the scan finds it: that list comes out the same, once
+            reload()
+            s.check("…a second one makes no list again", await s.wait(10) { scansStarted > started + 1 && !isIndexing } && lists.madeCount == made)
+            try? await Task.sleep(for: .seconds(0.5))
+            s.check("…and neither draws a row again", DebugRows.drawn == drawnBeforeScans)
+            let drawn = DebugRows.drawn
+            try? Data("Changed once more. #elsewhere\n".utf8).write(to: file(other))
+            s.check("a note changed again shows as changed", await s.wait(5) { index.texts[other]?.contains("once more") == true })
+            try? await Task.sleep(for: .seconds(1))
+            FileHandle.standardError.write(Data("CHANGES rows drawn again for one note changed in a list of \(noteGroups.flatMap(\.notes).count): \(DebugRows.drawn - drawn)\n".utf8))
+            s.check("one note changed draws its row again and the others not", (1...2).contains(DebugRows.drawn - drawn))
+
             // what only a scan can account for
             try? fm.createDirectory(at: file("_attachments"), withIntermediateDirectories: true)
             try? Data("x".utf8).write(to: file("_attachments/new.png"))
@@ -64,4 +88,7 @@ extension VaultStore {
         }
     }
 }
+
+/// Debug builds: how many times the body of a note's row has been evaluated (the scenarios ask how many rows a change draws again).
+@MainActor enum DebugRows { static var drawn = 0 }
 #endif

@@ -67,7 +67,7 @@ nonisolated enum NoteSort: String, Codable, Sendable {
     func date(of note: NoteRecord) -> Date { field == .created ? note.created : note.modified }
 }
 
-nonisolated struct NoteGroup: Identifiable, Sendable {
+nonisolated struct NoteGroup: Identifiable, Equatable, Sendable {
     var id: String { title }
     let title: String      // "" for a list with no sections
     var notes: [NoteRecord]
@@ -122,39 +122,130 @@ nonisolated enum NoteListing {
         return at + 1 < ids.count ? ids[at + 1] : (at > 0 ? ids[at - 1] : nil)
     }
 
+    /// Everything a place's list is made of, and nothing else: the list is made from this alone, so two equal `Inputs` make the same list, and a change
+    /// to anything that is not here (a folder opened in the sidebar, a heading folded, the Granola settings) does not make it again (`NoteListCache`).
+    struct Inputs: Equatable, Sendable {
+        let place: SidebarItem
+        /// The place's notes, without the planner's first rows (`PlannerItem`), which the list has in a section of their own.
+        let notes: [NoteRecord]
+        let sort: NoteSort
+        let pinned: Set<String>
+        /// The day the list was made on: its date sections are relative to it.
+        let day: Date
+
+        init(index: VaultIndex, place: SidebarItem?, state: VaultState, now: Date = Date()) {
+            let item = place ?? .allNotes
+            let planners = Set(state.plannerItems(in: item, of: index).compactMap { $0.note?.id })
+            self.place = item
+            notes = index.notes(in: item).filter { !planners.contains($0.id) }
+            sort = state.sort(for: item)
+            pinned = Set(state.pins)      // which are pinned, not the order they were pinned in
+            day = Calendar.current.startOfDay(for: now)
+        }
+    }
+
     /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first (and
     /// in that sort too: a pin moves a note to the top, not out of the order). Not the notes that are the planner's first rows (`PlannerItem`).
     static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
-        let item = place ?? .allNotes
-        let planners = Set(state.plannerItems(in: item, of: index).compactMap { $0.note?.id })      // the planner's list has these in a section of their own
-        return groups(index.notes(in: item).filter { !planners.contains($0.id) }, sort: state.sort(for: item), pinned: state.pins)
+        groups(Inputs(index: index, place: place, state: state), titles: TitleOrder())
+    }
+
+    static func groups(_ inputs: Inputs, titles: TitleOrder) -> [NoteGroup] {
+        groups(inputs.notes, sort: inputs.sort, pins: inputs.pinned, now: inputs.day, titles: titles)
     }
 
     /// With no pinned notes, Apple Notes style date sections, the newest or the oldest first (or one plain section when sorted by title).
     /// With some, a "Pinned" section, then a "Notes" section that everything else falls under, both in the order of the sort, so that the two are told apart.
     /// A pin whose note is not among `notes` (another folder, or gone) is simply not shown.
-    static func groups(_ notes: [NoteRecord], sort: NoteSort, pinned: [String], now: Date = Date()) -> [NoteGroup] {
-        let pins = Set(pinned)
-        let pinnedNotes = sorted(notes.filter { pins.contains($0.id) }, by: sort)
-        let rest = notes.filter { !pins.contains($0.id) }
+    static func groups(_ notes: [NoteRecord], sort: NoteSort, pinned: [String], now: Date = Date(), titles: TitleOrder = TitleOrder()) -> [NoteGroup] {
+        groups(notes, sort: sort, pins: Set(pinned), now: now, titles: titles)
+    }
+
+    private static func groups(_ notes: [NoteRecord], sort: NoteSort, pins: Set<String>, now: Date, titles: TitleOrder) -> [NoteGroup] {
+        let order = Order(notes, sort: sort, titles: titles)
+        var pinnedAt: [Int] = [], restAt: [Int] = []      // one look at each note's id: hashing thousands of them is most of what a pin costs
+        for at in notes.indices { if !pins.isEmpty && pins.contains(notes[at].id) { pinnedAt.append(at) } else { restAt.append(at) } }
+        let pinnedNotes = order.sorted(pinnedAt), rest = order.sorted(restAt)
         if !pinnedNotes.isEmpty {
-            return [NoteGroup(title: pinnedTitle, notes: pinnedNotes), NoteGroup(title: notesTitle, notes: sorted(rest, by: sort))].filter { !$0.notes.isEmpty }
+            return [NoteGroup(title: pinnedTitle, notes: pinnedNotes), NoteGroup(title: notesTitle, notes: rest)].filter { !$0.notes.isEmpty }
         }
-        var groups: [NoteGroup] = []
-        if sort.isByTitle { return rest.isEmpty ? [] : [NoteGroup(title: "", notes: sorted(rest, by: sort))] }
+        if sort.isByTitle { return rest.isEmpty ? [] : [NoteGroup(title: "", notes: rest)] }
         // in date order, so a section's notes are together: a section title cannot repeat
-        for note in sorted(rest, by: sort) {
-            let title = DateBuckets.title(for: sort.date(of: note), now: now)
+        var buckets = DateBuckets(now: now), groups: [NoteGroup] = []
+        for note in rest {
+            let title = buckets.title(for: sort.date(of: note))
             if groups.last?.title == title { groups[groups.count - 1].notes.append(note) }
             else { groups.append(NoteGroup(title: title, notes: [note])) }
         }
         return groups
     }
 
-    /// By title in natural order, or by the sort's date.
-    private static func sorted(_ notes: [NoteRecord], by sort: NoteSort) -> [NoteRecord] {
-        let ascending = sort.direction == .ascending
-        if sort.isByTitle { return notes.sorted { ascending ? naturalOrder($0.title, $1.title) : naturalOrder($1.title, $0.title) } }
-        return notes.sorted { ascending ? sort.date(of: $0) < sort.date(of: $1) : sort.date(of: $0) > sort.date(of: $1) }
+    /// How a list's notes run: by title in natural order, or by the sort's date. Ties keep the order the notes came in, either way round.
+    private struct Order {
+        let notes: [NoteRecord], sort: NoteSort
+        /// For a sort by title: each note's place in natural order (`TitleOrder`), so a pin or a sort that runs the other way compares numbers.
+        let ranks: [Int]
+
+        init(_ notes: [NoteRecord], sort: NoteSort, titles: TitleOrder) {
+            self.notes = notes; self.sort = sort
+            ranks = sort.isByTitle ? titles.ranks(of: notes.map(\.title)) : []
+        }
+
+        func sorted(_ indices: [Int]) -> [NoteRecord] {
+            let ascending = sort.direction == .ascending
+            if sort.isByTitle {
+                return indices.sorted { a, b in ranks[a] == ranks[b] ? a < b : (ascending ? ranks[a] < ranks[b] : ranks[a] > ranks[b]) }.map { notes[$0] }
+            }
+            func date(_ at: Int) -> Date { sort.date(of: notes[at]) }
+            return indices.sorted { a, b in
+                let (x, y) = (date(a), date(b))
+                return x == y ? a < b : (ascending ? x < y : x > y)
+            }.map { notes[$0] }
+        }
+    }
+}
+
+/// The places' lists as they were last made, so that a list is made again only when its `Inputs` have changed (the sort of a vault of thousands of
+/// notes is the one thing a person feels in switching folders, and most changes to the settings or the index leave a list as it was).
+/// Used from one actor, as the shells do.
+nonisolated final class NoteListCache {
+    private var made: [SidebarItem: (inputs: NoteListing.Inputs, groups: [NoteGroup])] = [:]
+    private let titles = TitleOrder()
+    /// How many lists have been made (not found already made): a scenario and the tests ask.
+    private(set) var madeCount = 0
+    /// More places than a person has open at once: past it the lists are dropped, not kept without end.
+    private static let capacity = 16
+
+    func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState, now: Date = Date()) -> [NoteGroup] {
+        let inputs = NoteListing.Inputs(index: index, place: place, state: state, now: now)
+        if let kept = made[inputs.place], kept.inputs == inputs { return kept.groups }
+        let groups = NoteListing.groups(inputs, titles: titles)
+        madeCount += 1
+        if made.count >= Self.capacity { made.removeAll() }
+        made[inputs.place] = (inputs, groups)
+        return groups
+    }
+
+    /// Another vault is open: its lists are not these.
+    func reset() { made = [:] }
+}
+
+/// The order of titles in `naturalOrder`, kept from one list to the next: sorting thousands of titles in it is a few thousand comparisons each of
+/// which asks the system's collation, and a list made again for a pin, a note saved or a sort run the other way has the same titles as the one before.
+nonisolated final class TitleOrder {
+    private var titles: [String] = [], ranks: [Int] = []
+
+    /// Each title's rank in `naturalOrder` (titles that neither is before share one), for the titles as given.
+    func ranks(of given: [String]) -> [Int] {
+        if given == titles { return ranks }
+        let bridged = given.map { $0 as NSString }      // compared as the system's own strings: the same comparison, without converting each time
+        let order = given.indices.sorted { bridged[$0].localizedStandardCompare(given[$1]) == .orderedAscending }
+        var result = [Int](repeating: 0, count: given.count), rank = 0
+        for (place, at) in order.enumerated() where place > 0 {
+            if bridged[order[place - 1]].localizedStandardCompare(given[at]) != .orderedSame { rank += 1 }
+            result[at] = rank
+        }
+        titles = given; ranks = result
+        return result
     }
 }

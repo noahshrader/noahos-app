@@ -38,8 +38,17 @@ import Observation
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
 
+    /// The lists of the places shown, made again only when what they are made of has changed (the screens ask for theirs each time they are drawn).
+    @ObservationIgnored private let lists = NoteListCache()
+
     /// The note list of any place, as `noteGroups` is of the sidebar's choice: for the screens of a tab of one folder, which may hold several at once.
-    func groups(for place: SidebarItem) -> [NoteGroup] { NoteListing.groups(in: index, place: place, state: state) }
+    func groups(for place: SidebarItem) -> [NoteGroup] { lists.groups(in: index, place: place, state: state) }
+
+    /// What a note's row shows, as values, so that a row is drawn again when these change and not whenever the index or the settings do.
+    func rowModel(of note: NoteRecord, detail: String) -> NoteRowModel {
+        NoteRowModel(note: note, detail: detail, isPinned: isPinned(note.id),
+                     thumbnail: url.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } })
+    }
 
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
     /// Whether the search page is up: from a screen's search field being tapped until a note is chosen from what it found or it is closed
@@ -207,6 +216,7 @@ import Observation
         scopeStarted = started
         savesSnapshot = false                             // what is set up now is not what the vault holds
         index = .empty
+        lists.reset()
         state = remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState()    // as with the notes: the last scan's, until the file is read again
         conflicts.reset()        // the first scan of a vault asks about every note
         beforeNextShow = []; isMovingFolder = false; rescansAfterFolderMove = false   // for the vault that was open
@@ -282,7 +292,7 @@ import Observation
             index = result
             if let loaded {
                 if savesSnapshot { VaultSnapshot.saveSettings(loaded, unlessSameAs: state, for: root) }
-                state = loaded
+                if loaded != state { state = loaded }      // settings that are as they were are not set: nothing that reads them is drawn again
             }
             let arriving = beforeNextShow
             beforeNextShow = []
@@ -361,7 +371,7 @@ import Observation
             do {
                 let written = try await Task.detached(priority: .userInitiated) { try VaultStateFile.update(in: root, change) }.value
                 guard url == root else { return }
-                state = written
+                if written != state { state = written }
                 refreshList()
             } catch {
                 notice = "\(failure): \(error.localizedDescription)"
@@ -381,8 +391,10 @@ import Observation
         }
     }
 
+    /// A list that comes out as it was is not set, so nothing that shows it is drawn again.
     private func refreshList() {
-        noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
+        let made = lists.groups(in: index, place: sidebarSelection, state: state)
+        if made != noteGroups { noteGroups = made }
     }
 
     private func searchChanged() {

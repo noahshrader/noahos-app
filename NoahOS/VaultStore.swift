@@ -12,11 +12,7 @@ enum PlannerView { case timeline, progress }
     var isPickingFolder = false
     var sidebarSelection: SidebarItem? = .allNotes {
         didSet {
-            if case .folder(let path)? = sidebarSelection {      // its row is shown in the sidebar's tree: the list is made once, below, whatever that changes
-                selectionWillRefreshList = true
-                updateState { $0.expandAncestors(of: path) }
-                selectionWillRefreshList = false
-            }
+            if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
             plannerView = nil
             Signposts.measure("folder.switch") { refreshList() }
             rememberPlace()
@@ -51,7 +47,7 @@ enum PlannerView { case timeline, progress }
         didSet {
             guard state != oldValue else { return }
             stateVersion += 1
-            if !selectionWillRefreshList { refreshList() }
+            refreshList()
             if !isAdoptingState { saveState() }
             if stateCanSave, remembersPlace, let root = vaultURL { snapshots.keep(state, for: root) }      // for the next launch to show before the file is read
         }
@@ -89,8 +85,8 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored let snapshots = SnapshotKeeper()
     @ObservationIgnored private var rememberPlaceTask: Task<Void, Never>?
     @ObservationIgnored private var placeIsUnsaved = false
-    /// A change of the settings is being made by a change of the selection (`sidebarSelection`), which makes the list itself once it is done.
-    @ObservationIgnored private var selectionWillRefreshList = false
+    /// The lists of the places shown, made again only when what they are made of has changed.
+    @ObservationIgnored let lists = NoteListCache()
     /// The reading of changed notes that was last asked for: the next waits for it, so that what is read first is shown first.
     @ObservationIgnored var lastReconcile: Task<Void, Never>?
     /// How many scans of the whole vault have been started: the lists are kept up to date without one (`VaultStore+Changes`), and a scenario checks it.
@@ -202,7 +198,7 @@ enum PlannerView { case timeline, progress }
         index = .empty
         beforeNextShow = []; reloadsWhenSettled = false   // for the vault that was open
         noteOperations = NoteOperations(); notesBeingMade = []; resumeSettleWaiters()
-        snapshots.reset(); lastReconcile = nil
+        snapshots.reset(); lists.reset(); lastReconcile = nil
         conflicts.reset()                                // the first scan of a vault asks about every note
         loadState(from: url, remembering: remembering)
         dismissSearch()
@@ -318,7 +314,7 @@ enum PlannerView { case timeline, progress }
         index = patched
         let before = state
         if let change { updateState(change) }
-        if state == before { refreshList() }      // a change to the settings makes the list again; without one it is made here
+        if state == before { refreshList() }      // a change to the settings refreshes the list; without one it is refreshed here
     }
 
     /// Where the person is is kept for the next launch once they have stayed a moment: moving down a list with the arrow keys is not a write each.
@@ -458,8 +454,11 @@ enum PlannerView { case timeline, progress }
         }
     }
 
+    /// The list of the place shown. A change that leaves it as it was (a folder opened in the sidebar, a heading folded) neither makes it again nor
+    /// sets it, so nothing that shows it is drawn again.
     private func refreshList() {
-        noteGroups = NoteListing.groups(in: index, place: sidebarSelection, state: state)
+        let made = lists.groups(in: index, place: sidebarSelection, state: state)
+        if made != noteGroups { noteGroups = made }
     }
 
     // MARK: App-owned state

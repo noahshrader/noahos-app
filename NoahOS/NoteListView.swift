@@ -92,9 +92,15 @@ struct NoteListView: View {
         if let token = store.windowToken(for: id) { openWindow(id: NoteWindow.id, value: token) }
     }
 
+    /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
+    private func rowModel(of note: NoteRecord) -> NoteRowModel {
+        NoteRowModel(note: note, date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
+                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } })
+    }
+
     private func rows(_ notes: [NoteRecord]) -> some View {
         ForEach(notes) { note in
-            NoteRow(note: note)
+            NoteRow(model: rowModel(of: note)).equatable()
             .listRowInsets(NoteRow.insets)
             .tag(note.id)
             .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
@@ -144,18 +150,34 @@ private struct ChildFolderRow: View {
 /// One note in the list: its title and, under it, its date (and folder), and its first picture if it has one. Every row is
 /// as tall as the picture is, with or without one. The picture is held in from the selection's top, bottom and trailing
 /// edges by `inset`, and the text from its leading edge by `textInset`: the room the text has above and below it.
-private struct NoteRow: View {
+/// Everything a row shows, as values: a row is drawn again when these change, not whenever the index or the settings do (a scan that changes one note
+/// draws that note's row again, and the other rows are as they were).
+struct NoteRowModel: Equatable {
+    let note: NoteRecord
+    /// The date shown under the title: the one the list is sorted by.
+    let date: Date
+    /// Whether the folder is shown beside it (in a list that is not one folder's own).
+    let showsFolder: Bool
+    let typography: Typography
+    /// The picture of the note's thumbnail, if it has one.
+    let thumbnail: URL?
+}
+
+private struct NoteRow: View, Equatable {
     /// The selection is drawn this far inside the row's own edges at the sides, so the insets are measured from it.
     private static let selectionMargin: CGFloat = 6.5
     private static let inset: CGFloat = 4
     private static let textInset: CGFloat = 11.5
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
 
-    @Environment(VaultStore.self) private var store
-    @Environment(\.typography) private var typography
-    let note: NoteRecord
+    let model: NoteRowModel
+    private var note: NoteRecord { model.note }
+    private var typography: Typography { model.typography }
 
     var body: some View {
+        #if DEBUG
+        let _ = DebugRows.drawn += 1
+        #endif
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -163,16 +185,14 @@ private struct NoteRow: View {
                     if note.hasConflictingVersions { ConflictingVersionsBadge() }
                 }
                 HStack(spacing: 6) {
-                    Text(store.sort.date(of: note), format: .dateTime.month(.abbreviated).day().year())
-                    if !store.isFolderView && !note.folder.isEmpty { Text(note.folder).lineLimit(1) }
+                    Text(model.date, format: .dateTime.month(.abbreviated).day().year())
+                    if model.showsFolder { Text(note.folder).lineLimit(1) }
                 }
                 .font(typography.font(.listDetail))
                 .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let root = store.vaultURL, let picture = store.index.thumbnailAttachment(for: note.id) {
-                NoteThumbnail(url: root.appendingPathComponent(picture))
-            }
+            if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }
         }
         .frame(height: NoteThumbnail.side)
     }

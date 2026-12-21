@@ -111,7 +111,8 @@ struct NoteListScreen: View {
 
     private func rows(of group: NoteGroup) -> some View {
         ForEach(group.notes) { note in
-            NoteRow(note: note, detail: vault.sort(for: place).date(of: note).formatted(date: .abbreviated, time: .shortened), requestDelete: { noteToDelete = note }).tag(note.id)
+            NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(date: .abbreviated, time: .shortened)),
+                    requestDelete: { noteToDelete = note }).equatable().tag(note.id)
         }
     }
 
@@ -146,11 +147,25 @@ struct NoteListScreen: View {
     }
 }
 
-struct NoteRow: View {
-    @Environment(PhoneVault.self) private var vault
+/// Everything a row shows, as values (see `PhoneVault.rowModel`).
+struct NoteRowModel: Equatable {
     let note: NoteRecord
+    /// Under the title: the date the list is sorted by, or the snippet of a search.
     let detail: String
+    let isPinned: Bool
+    /// The picture of the note's thumbnail, if it has one.
+    let thumbnail: URL?
+}
+
+struct NoteRow: View, Equatable {
+    @Environment(PhoneVault.self) private var vault
+    let model: NoteRowModel
     let requestDelete: () -> Void
+    private var note: NoteRecord { model.note }
+    private var detail: String { model.detail }
+
+    /// A row is the same when what it shows is: what a tap does is the same too (`requestDelete` names the same note).
+    static func == (a: NoteRow, b: NoteRow) -> Bool { a.model == b.model }
 
     var body: some View {
         HStack(alignment: .center) {
@@ -163,11 +178,9 @@ struct NoteRow: View {
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let root = vault.url, let picture = vault.index.thumbnailAttachment(for: note.id) {
-                NoteThumbnail(url: root.appendingPathComponent(picture))
-            }
+            if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }
         }
-        .noteRowSwipeActions(isPinned: vault.isPinned(note.id), togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
+        .noteRowSwipeActions(isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },

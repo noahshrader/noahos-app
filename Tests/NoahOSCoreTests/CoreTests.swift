@@ -128,7 +128,7 @@ import CryptoKit
     @Test func buckets() {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 12))!
-        func title(_ daysAgo: Int) -> String { DateBuckets.title(for: cal.date(byAdding: .day, value: -daysAgo, to: now)!, now: now, calendar: cal) }
+        func title(_ daysAgo: Int) -> String { var buckets = DateBuckets(now: now, calendar: cal); return buckets.title(for: cal.date(byAdding: .day, value: -daysAgo, to: now)!) }
         #expect(title(0) == "Today")
         #expect(title(1) == "Yesterday")
         #expect(title(3) == "Previous 7 Days")
@@ -195,7 +195,8 @@ import CryptoKit
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12))!
         let future = cal.date(from: DateComponents(year: 2027, month: 1, day: 3))!
-        #expect(DateBuckets.title(for: future, now: now, calendar: cal) == "Today")
+        var buckets = DateBuckets(now: now, calendar: cal)
+        #expect(buckets.title(for: future) == "Today")
     }
     @Test func scanReusesTagsForUnchangedNotesAndStopsWhenCancelled() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("noahos-test-\(UUID().uuidString)")
