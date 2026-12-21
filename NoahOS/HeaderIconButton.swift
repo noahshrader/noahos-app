@@ -36,10 +36,12 @@ struct HeaderIconButton: View {
     let title: String
     let systemImage: String
     var help: String?
+    /// Whether what the button stands for is on (the timeline is shown).
+    var isOn = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { HeaderIcon(systemImage: systemImage) }
+        Button(action: action) { HeaderIcon(systemImage: systemImage, isOn: isOn) }
             .buttonStyle(HeaderIconButtonStyle())
             .help(help ?? title)
             .accessibilityLabel(title)

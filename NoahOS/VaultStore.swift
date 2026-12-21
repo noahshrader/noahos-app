@@ -10,13 +10,22 @@ import Observation
     var sidebarSelection: SidebarItem? = .allNotes {
         didSet {
             if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
+            isTimelineShown = false
             refreshList(); rememberPlace()
         }
     }
     /// The Home page is shown, in one column in place of the note list and the note. It is not a place of the vault's notes (the sidebar's
     /// selection is not it), and, for now, it is not remembered: the window opens on a folder as before.
     var isHomeShown = false
-    var noteSelection: String? { didSet { if noteSelection != oldValue { openEditor() }; rememberPlace() } }
+    var noteSelection: String? {
+        didSet {
+            if noteSelection != oldValue { openEditor() }
+            if noteSelection != nil { isTimelineShown = false }      // a note chosen is read in place of it
+            rememberPlace()
+        }
+    }
+    /// The planner's Timeline is shown in the note's place (`toggleTimeline`): nothing is selected while it is, and choosing a note or a folder ends it.
+    private(set) var isTimelineShown = false
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
@@ -313,6 +322,24 @@ import Observation
 
     /// The folders directly in the open folder: none for All Notes or a tag.
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
+    /// Whether the open folder is the planner folder, which has the Timeline of its pictures to show.
+    var showsTimelineButton: Bool { state.plannerFolder.map { sidebarSelection == .folder($0) } ?? false }
+
+    /// What the Timeline is made of, once there is a vault and a planner folder.
+    var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }
+
+    /// Shows the Timeline in the note's place, or goes back to the folder's first note. The list selects nothing while it is shown, so that a click on the
+    /// note it had selected is a choice again.
+    func toggleTimeline() {
+        if isTimelineShown {
+            isTimelineShown = false
+            openFirstNote()
+        } else {
+            noteSelection = nil
+            isTimelineShown = true
+        }
+    }
+
     /// The day's note, which the planner folder's list has above its folders (`VaultState.dailyNoteListed`).
     var dailyNoteListed: NoteRecord? { state.dailyNoteListed(in: sidebarSelection, of: index) }
 

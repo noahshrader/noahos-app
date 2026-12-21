@@ -10,6 +10,7 @@ struct SettingsView: View {
             GeneralSettingsSection()
             InboxSettingsSection()
             DailiesSettingsSection()
+            TimelineSettingsSection()
             GranolaSettingsSection()
         }
         .formStyle(.grouped)

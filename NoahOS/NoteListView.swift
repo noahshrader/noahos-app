@@ -195,6 +195,9 @@ struct ListHeader: View {
             .menuIndicator(.hidden)
             .fixedSize()
             Spacer(minLength: 0)
+            if store.showsTimelineButton {
+                HeaderIconButton(title: "Timeline", systemImage: TimelinePage.symbol, help: "Show the pictures of the daily notes as a timeline", isOn: store.isTimelineShown) { store.toggleTimeline() }
+            }
         }
         .padding(.leading, leadingInset).padding(.trailing, 12)
         .frame(height: WindowLayout.topStripHeight)

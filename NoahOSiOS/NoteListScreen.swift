@@ -17,6 +17,7 @@ struct NoteListScreen: View {
     @State private var folderToRename: String?
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
+    @State private var showsTimeline = false
 
     var body: some View {
         List(selection: $selection) {
@@ -62,6 +63,11 @@ struct NoteListScreen: View {
                     }
                 }
             }
+            if isPlannerFolder {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }      // between the menu and New
+                }
+            }
             if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("New", systemImage: "plus") {
@@ -71,6 +77,15 @@ struct NoteListScreen: View {
                 }
             }
         }
+        .navigationDestination(isPresented: $showsTimeline) {
+            TimelineScreen { id in
+                showsTimeline = false
+                vault.open(noteID: id)
+            }
+        }
+        #if DEBUG
+        .task { if CommandLine.arguments.contains("-devTimeline") && isPlannerFolder { showsTimeline = true } }      // Debug builds: opens the Timeline, for a screenshot
+        #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
@@ -92,6 +107,8 @@ struct NoteListScreen: View {
     /// The day's note, above the folders, in the planner folder's list.
     private var dailyNote: NoteRecord? { vault.state.dailyNoteListed(in: place, of: vault.index) }
     private var hasSectionAbove: Bool { dailyNote != nil || showsFolders }
+    /// Whether the list is the planner folder's, which has the Timeline of its pictures.
+    private var isPlannerFolder: Bool { vault.state.plannerFolder.map { place == .folder($0) } ?? false }
 
     private var foldersKey: String { ChildFolders.key(in: place) }
     private var isHidingFolders: Bool { vault.hiddenChildFolders.isCollapsed(key: foldersKey) }

@@ -10,7 +10,7 @@ extension VaultState {
     ///   the pin that was before it on this device (or first, if none), so the order the person made is kept.
     /// - Entries by key (a folder's sort, a folder's order, a note's folds): each entry `local` changed or removed is `local`'s, the
     ///   others are `remote`'s. Both changing the same entry is settled for the one writing now, who has just made the change.
-    /// - A block that one side owns (the daily note, Granola, the goals, the feed, the inbox): `local`'s if it changed it, else `remote`'s.
+    /// - A block that one side owns (the daily note, the timeline, Granola, the goals, the feed, the inbox): `local`'s if it changed it, else `remote`'s.
     ///
     /// Where `local` changed nothing, the result is `remote`; where `remote` changed nothing, it is `local`. A pin moved without being
     /// added or taken away is kept only when `remote` did not change the pins: two devices ordering them at once is not settled.
@@ -24,6 +24,7 @@ extension VaultState {
         result.folderOrder = mergedEntries(base: base.folderOrder, local: local.folderOrder, remote: remote.folderOrder)
         result.folds = mergedEntries(base: base.folds, local: local.folds, remote: remote.folds)
         result.dailyNote = chosen(base.dailyNote, local.dailyNote, remote.dailyNote)
+        result.timeline = chosen(base.timeline, local.timeline, remote.timeline)
         result.granola = chosen(base.granola, local.granola, remote.granola)
         result.goals = chosen(base.goals, local.goals, remote.goals)
         result.feed = chosen(base.feed, local.feed, remote.feed)

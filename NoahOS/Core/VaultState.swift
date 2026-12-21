@@ -52,6 +52,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// The folders opened in the sidebar, by path: they stay open the next time, here or on another device the vault syncs to.
     var expandedFolders: [String] = []
     var dailyNote = DailyNoteSettings()
+    var timeline = TimelineSettings()
     var granola = GranolaSettings()
     var goals = GoalsSettings()
     var feed = FeedSettings()
@@ -71,6 +72,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         folds = try c.decodeIfPresent([String: [String]].self, forKey: .folds) ?? folds
         expandedFolders = try c.decodeIfPresent([String].self, forKey: .expandedFolders) ?? expandedFolders
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
+        timeline = (try? c.decodeIfPresent(TimelineSettings.self, forKey: .timeline)) ?? timeline
         granola = (try? c.decodeIfPresent(GranolaSettings.self, forKey: .granola)) ?? granola
         goals = (try? c.decodeIfPresent(GoalsSettings.self, forKey: .goals)) ?? goals
         feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed

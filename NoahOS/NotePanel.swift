@@ -32,8 +32,14 @@ struct NotePanel: View {
                     .frame(width: listColumnWidth)
                 Rectangle().fill(.separator).frame(width: 1)
                     .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
-                NoteDetailView()   // runs up behind the header too, and starts below it
-                    .frame(maxWidth: .infinity)
+                Group {
+                    if store.isTimelineShown {
+                        TimelinePage(source: store.timelineSource, isCompact: false, background: Surface.panel) { store.open(noteID: $0) }
+                    } else {
+                        NoteDetailView()   // runs up behind the header too, and starts below it
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
             if rightSidebarVisible {
                 HStack(spacing: 0) {
@@ -72,7 +78,7 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            if !store.isHomeShown {
+            if !store.isHomeShown && !store.isTimelineShown {
                 DetailToolbar(editor: store.editor)
                     .padding(.leading, listColumnWidth + 1)
                     .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only

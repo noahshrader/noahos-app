@@ -16,7 +16,11 @@ extension VaultStore {
         if noteSelection != nil { isHomeShown = false }      // a vault opens on Home, and a note asked for is to be looked at
         if args.contains("-devHome") { showHome() }
         if let folder = value("-devFolder") {      // clicked in the sidebar once the vault has been read
-            Task { try? await Task.sleep(for: .seconds(3)); choose(.folder(folder)) }
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                choose(.folder(folder))
+                if args.contains("-devTimeline") { toggleTimeline() }      // the planner's Timeline, over the folder
+            }
         }
         if let query = value("-devSearch") { searchText = query; presentSearch() }
         if let points = value("-devScroll").flatMap(Double.init) { scrollDebugScrollViews(by: points) }
