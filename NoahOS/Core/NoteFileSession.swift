@@ -11,7 +11,8 @@ import Foundation
     enum Status: Equatable { case loading, ready, readOnly(String), failed }
     enum Conflict: Equatable { case changedOnDisk(Data), deletedOnDisk, otherVersion(ConflictingVersion) }
 
-    let url: URL
+    /// Where the note's file is. It changes only when the note has been moved or renamed (`release(at:)`).
+    private(set) var url: URL
     /// What the note is called: its file's name without the extension.
     var name: String { Self.name(of: url) }
     private(set) var status: Status = .loading
@@ -86,7 +87,7 @@ import Foundation
 
     private func scheduleAutosave() {
         autosave?.cancel()
-        guard conflict == nil else { return }
+        guard conflict == nil, !isHeld else { return }
         autosave = Task {
             try? await Task.sleep(for: Self.autosaveDelay)
             guard !Task.isCancelled else { return }
@@ -99,8 +100,8 @@ import Foundation
         await inSaveOrder { await self.performSave() }
     }
 
-    private func performSave() async {
-        guard status == .ready, isDirty, conflict == nil, let base, let snapshot = liveText() else { return }
+    private func performSave(ignoringHold: Bool = false) async {
+        guard ignoringHold || !isHeld, status == .ready, isDirty, conflict == nil, let base, let snapshot = liveText() else { return }
         let data = Data(snapshot.utf8), url = url, expected = base.sha256
         isSaving = true
         let result = await Task.detached(priority: .userInitiated) { Result { try NoteWriter.save(data, to: url, expecting: expected) } }.value
@@ -132,7 +133,7 @@ import Foundation
     func diskMayHaveChanged() async { await inSaveOrder { await self.checkDisk() } }
 
     private func checkDisk() async {
-        guard status == .ready, !isSaving, conflict == nil, let base else { return }
+        guard status == .ready, !isSaving, !isHeld, conflict == nil, let base else { return }
         await checkForOtherVersions()
         guard conflict == nil else { return }
         let url = url
@@ -286,6 +287,51 @@ import Foundation
         } catch { errorMessage = "Your edits could not be saved as a copy: \(error.localizedDescription)" }
     }
 
+    // MARK: While the file moves
+    //
+    // A rename, a move or a trash of the note is shown at once, and the file follows (`VaultStore`). Until it has, what is typed stays in the
+    // buffer, nothing is saved of the session's own accord, and the file is not looked at: it is not where it will be.
+
+    /// Whether the file is on its way somewhere (`hold`, `release`).
+    private(set) var isHeld = false
+    /// Edits that were left when the buffer was let go of while the file was held, to be written before it moves.
+    @ObservationIgnored private var leftEdits: (data: Data, expected: String, baseText: String)?
+
+    func hold() {
+        isHeld = true
+        autosave?.cancel()
+    }
+
+    /// Writes the unsaved edits to the file where it still is, though it is held: the edits in the buffer, and those it left when it was let go of.
+    func saveBeforeMove() async {
+        await inSaveOrder {
+            await self.performSave(ignoringHold: true)
+            await self.writeLeftEdits()
+        }
+    }
+
+    private func writeLeftEdits() async {
+        guard let (data, taken, baseText) = leftEdits else { return }
+        leftEdits = nil
+        let url = url, notify = notify, expected = base?.sha256 ?? taken      // an edit that was saved since may have moved the baseline
+        if let message = await Task.detached(operation: { Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) }).value { notify(message) }
+    }
+
+    /// The file is where it is going (`url`, or where it was if the move did not happen): what was typed since is saved there, soon.
+    func release(at newURL: URL? = nil) {
+        if let newURL { url = newURL }
+        isHeld = false
+        if isDirty, liveText() != nil { scheduleAutosave() }
+    }
+
+    /// The note is gone (trashed): the buffer is let go of and nothing in it is written.
+    func discard() {
+        autosave?.cancel()
+        isDirty = false
+        leftEdits = nil
+        liveText = { nil }
+    }
+
     // MARK: Leaving
     //
     // Unsaved edits are never dropped. If the note changed, vanished or could not be written, they go to a new
@@ -304,6 +350,7 @@ import Foundation
         let pending = saveChain
         let edits = takePendingEdits()
         liveText = { nil }
+        if isHeld { leftEdits = edits; return }       // the file is moving: they are written where it is when it has moved (`saveBeforeMove`)
         guard let (data, _, _) = edits else { return }
         let url = url, notify = notify
         Task {

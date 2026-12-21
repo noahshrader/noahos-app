@@ -19,9 +19,12 @@ extension VaultStore {
             s.check("…with its editor loaded from the new file", await s.wait(5) { windowEditors[a]?.status == .ready })
             s.check("…and the other window is as it was", windowEditors[b]?.noteID == "Notes/B.md")
 
+            await operationsSettled()               // a folder is not moved while a note is
+            try? FileManager.default.createDirectory(at: vaultURL!.appendingPathComponent("Archive"), withIntermediateDirectories: true)     // the folder to move into
             moveFolder("Notes", into: "Archive")
             s.check("a moved folder's notes' windows follow them", await s.wait(5) { windowEditors[a]?.noteID == "Archive/Notes/Renamed.md" && windowEditors[b]?.noteID == "Archive/Notes/B.md" })
 
+            _ = await s.wait(5) { pendingFolderMove == nil }
             trash("Archive/Notes/B.md")
             s.check("a trashed note's window is closed", await s.wait(5) { windowEditors[b] == nil && windowEditors[a] != nil })
             closeWindow(a)

@@ -60,6 +60,57 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         #expect(f.session.baseText == "Mine\n")                 // the save that follows is of the text typed
     }
 
+    @Test func whileTheFileMovesEditsStayInTheBufferAndAreSavedWhereTheFileIsOnceItHasMoved() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.type("Hello there\n")
+        f.session.hold()
+        await f.session.save()                                    // a save of its own accord waits: the file is about to move
+        #expect(f.disk == "Hello\n" && f.session.isDirty)
+        await f.session.saveBeforeMove()                          // what is typed is written first, where the file still is
+        #expect(f.disk == "Hello there\n" && !f.session.isDirty)
+        f.type("Hello there, again\n")                           // typed while it moves
+        let moved = f.folder.appendingPathComponent("Renamed.md")
+        try FileManager.default.moveItem(at: f.url, to: moved)
+        await f.session.diskMayHaveChanged()                      // not looked at: the file is not where it was, and that is not a deletion
+        #expect(f.session.conflict == nil)
+        f.session.release(at: moved)
+        #expect(f.session.url == moved && !f.session.isHeld)
+        #expect(await eventually { (try? String(contentsOf: moved, encoding: .utf8)) == "Hello there, again\n" })   // autosave, to the new place
+        #expect(f.session.conflict == nil)
+    }
+
+    @Test func editsLeftWhenABufferIsLetGoOfWhileTheFileMovesAreWrittenBeforeItMoves() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.type("Typed, then the note was switched away from\n")
+        f.session.hold()
+        f.session.close()                                         // the editor is let go of while the file is on its way
+        #expect(f.disk == "Hello\n")
+        await f.session.saveBeforeMove()
+        #expect(f.disk == "Typed, then the note was switched away from\n" && f.messages.isEmpty)
+    }
+
+    @Test func aTrashedNoteLetsGoOfItsBufferAndWritesNothing() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.type("Typed\n")
+        f.session.hold()
+        f.session.discard()
+        await f.session.saveBeforeMove()
+        #expect(f.disk == "Hello\n" && !f.session.isDirty)
+    }
+
+    @Test func aReleaseWithoutAMoveLeavesTheFileWhereItWas() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.session.hold()
+        f.type("Typed\n")
+        f.session.release()                                       // the move was refused
+        #expect(f.session.url == f.url)
+        #expect(await eventually { f.disk == "Typed\n" })
+    }
+
     @Test func aNoteIsLoadedAndNotDirty() async throws {
         let f = try Fixture("Hello\n")
         await f.open()

@@ -865,3 +865,20 @@ private final class LockedFlag: @unchecked Sendable {
         #expect(state.expandedFolders == ["Keep"])
     }
 }
+
+@Suite struct NeighbourTests {
+    private func groups(_ ids: [[String]]) -> [NoteGroup] { ids.map { NoteGroup(title: "", notes: $0.map { NoteRecord.stub($0) }) } }
+
+    @Test func theNoteAfterIsTheNeighbourElseTheOneBefore() {
+        let list = groups([["a.md", "b.md"], ["c.md"]])      // sections are one list, top to bottom
+        #expect(NoteListing.neighbour(of: "a.md", in: list) == "b.md")
+        #expect(NoteListing.neighbour(of: "b.md", in: list) == "c.md")
+        #expect(NoteListing.neighbour(of: "c.md", in: list) == "b.md")
+    }
+
+    @Test func thereIsNoneForTheOnlyNoteOrOneThatIsNotListed() {
+        #expect(NoteListing.neighbour(of: "a.md", in: groups([["a.md"]])) == nil)
+        #expect(NoteListing.neighbour(of: "x.md", in: groups([["a.md", "b.md"]])) == nil)
+        #expect(NoteListing.neighbour(of: "a.md", in: []) == nil)
+    }
+}

@@ -12,6 +12,9 @@ nonisolated enum FolderPath {
     /// The last part of `path`.
     static func name(of path: String) -> String { (path as NSString).lastPathComponent }
 
+    /// The title of the note with this id: its file's name without `.md`.
+    static func noteTitle(of id: String) -> String { String(name(of: id).dropLast(3)) }
+
     /// `path` is `folder` itself or something inside it.
     static func isWithin(_ path: String, folder: String) -> Bool { path == folder || path.hasPrefix(folder + "/") }
 

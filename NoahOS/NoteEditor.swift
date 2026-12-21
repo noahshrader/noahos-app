@@ -8,12 +8,17 @@ import AppKit
     typealias Status = NoteFileSession.Status
     typealias Conflict = NoteFileSession.Conflict
 
-    let noteID: String
-    let url: URL
+    /// The note's id (its path in the vault). It changes when the note is renamed or moved, which the editor goes through as the same editor: its
+    /// text, caret, scroll and undo are kept. The file's own place follows when the file has moved (`NoteFileSession.release`).
+    private(set) var noteID: String
+    /// The note's title and folder, which are its id's.
+    var title: String { FolderPath.noteTitle(of: noteID) }
+    var folder: String { FolderPath.parent(of: noteID) }
+    var url: URL { file.url }
     /// The note's life on disk, whose alerts the screen shows.
     @ObservationIgnored let file: NoteFileSession
-    /// Where the files this note embeds are, for showing them in the text.
-    let embeds: EmbedSource?
+    /// Where the files this note embeds are, for showing them in the text. Set once the editor is made, by what knows where the vault's files are.
+    @ObservationIgnored var embeds: EmbedSource?
     /// Counts the times the vault's files changed, so that what shows of them is made again.
     private(set) var embedsVersion = 0
 
@@ -36,8 +41,8 @@ import AppKit
 
     @ObservationIgnored weak var textView: NSTextView?
     @ObservationIgnored private let notify: @MainActor (String) -> Void
-    @ObservationIgnored private let followLink: @MainActor (_ target: String, _ heading: String?) -> Void
-    @ObservationIgnored private let foldsChanged: @MainActor (Set<String>) -> Void
+    @ObservationIgnored private let followLink: @MainActor (_ noteID: String, _ target: String, _ heading: String?) -> Void
+    @ObservationIgnored private let foldsChanged: @MainActor (_ noteID: String, _ keys: Set<String>) -> Void
     /// The headings folded in this note (`FoldableHeading.key`), as they were saved and as the person has changed them since.
     @ObservationIgnored private(set) var folds: Set<String>
     @ObservationIgnored private var pendingHeading: String?
@@ -47,14 +52,15 @@ import AppKit
     /// - Parameters:
     ///   - heading: scroll here once the note is shown (`[[Note#Heading]]`)
     ///   - focus: put the caret in the note once it is shown (a note just created)
-    ///   - folds: the headings that are folded when the note is shown; `foldsChanged` hears of every change
+    ///   - folds: the headings that are folded when the note is shown; `foldsChanged` hears of every change, with the note's id as it is then
+    ///   - followLink: given the note's id as it is then, so that a rename does not leave it with the old one
     init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false, properties: PropertiesChange? = nil,
-         folds: Set<String> = [], foldsChanged: @escaping @MainActor (Set<String>) -> Void = { _ in }, embeds: EmbedSource? = nil,
+         folds: Set<String> = [], foldsChanged: @escaping @MainActor (_ noteID: String, _ keys: Set<String>) -> Void = { _, _ in },
          notify: @escaping @MainActor (String) -> Void,
-         followLink: @escaping @MainActor (_ target: String, _ heading: String?) -> Void) {
-        self.noteID = noteID; self.url = url; self.pendingHeading = heading; self.focusOnLoad = focus; self.pendingProperties = properties
+         followLink: @escaping @MainActor (_ noteID: String, _ target: String, _ heading: String?) -> Void) {
+        self.noteID = noteID; self.pendingHeading = heading; self.focusOnLoad = focus; self.pendingProperties = properties
         self.notify = notify; self.followLink = followLink
-        self.folds = folds; self.foldsChanged = foldsChanged; self.embeds = embeds
+        self.folds = folds; self.foldsChanged = foldsChanged
         file = NoteFileSession(url: url, permissionMessage:
             "NoahOS does not have permission to change files in this folder. Choose the vault folder again (File > Open Vault Folder) to allow it.",
                                notify: notify)
@@ -105,7 +111,22 @@ import AppKit
     func setFolds(_ new: Set<String>) {
         guard new != folds else { return }
         folds = new
-        foldsChanged(new)
+        foldsChanged(noteID, new)
+    }
+
+    // MARK: Renaming and moving
+
+    /// The note is being renamed or moved: it is now `newID`, at once, and what is shown stays as it is. Nothing is written until the file is where
+    /// it is going (`finishMove`), and what is typed meanwhile stays in the buffer.
+    func beginMove(to newID: String) {
+        noteID = newID
+        file.hold()
+    }
+
+    /// The file is where it is going (`url`), or, if the move was refused, where it was (nil: the caller has put the id back with `beginMove`).
+    func finishMove(at url: URL?) {
+        file.release(at: url)
+        Task { await file.diskMayHaveChanged() }      // the links in the note itself may have been rewritten with it
     }
 
     // MARK: Loading and saving, which are the file session's
@@ -156,13 +177,13 @@ import AppKit
     /// A click on a link in the text, or "Open Link" with the caret in one. `[[#Heading]]` stays in this note.
     func follow(_ url: URL) -> Bool {
         guard let (target, heading) = WikiLinkURL.parse(url) else { return false }
-        followLink(target, heading)
+        followLink(noteID, target, heading)
         return true
     }
 
     func followLinkAtCaret() {
         guard let tv = textView, let link = WikiLinkFinder.link(at: tv.selectedRange().location, in: tv.string), !link.isEmbed else { return }
-        followLink(link.target, link.heading)
+        followLink(noteID, link.target, link.heading)
     }
 
     // MARK: Editing

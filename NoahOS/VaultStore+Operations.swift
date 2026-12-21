@@ -128,19 +128,6 @@ extension VaultStore: InboxGuarded {
     /// Whether the open folder can have a note or folder made in it (not the inbox's): what a menu item for that is enabled by.
     var canAddHere: Bool { state.inbox.allowsAdding(to: currentFolder) }
 
-    func newNote(title: String = "Untitled", inFolder folder: String? = nil, contents: Data = Data()) {
-        let folder = folder ?? currentFolder
-        guard permitsAdding(to: folder) else { return }
-        Task {
-            await Signposts.measuring("note.create") {
-                guard let id = await perform("The note could not be created", { root in
-                    Outcome(id: try VaultOperations.createNote(titled: title, inFolder: folder, root: root, contents: contents))
-                }) else { return }
-                open(noteID: id, focus: true)
-            }
-        }
-    }
-
     func newFolder(named name: String, inFolder parent: String) {
         guard permitsAdding(to: parent) else { return }
         perform("The folder could not be created") { root in
@@ -191,7 +178,8 @@ extension VaultStore: InboxGuarded {
     func ensureScratchpad() async {
         guard Scratchpad.note(in: index) == nil else { return }
         if let planner = state.plannerFolder, let old = Scratchpad.inPlanner(planner, in: index) {
-            await relocatingNote(old.id, failure: "The Scratchpad could not be moved", done: "Moved", with: { root, index in try NoteRenamer.moveToTop(old.id, root: root, index: index) }) { _ in }
+            await movingNote(old.id, to: FolderPath.join("", FolderPath.name(of: old.id)), failure: "The Scratchpad could not be moved", done: "Moved",
+                             with: { root, index in try NoteRenamer.moveToTop(old.id, root: root, index: index) }).value
         } else {
             await createNote(titled: Scratchpad.name, in: "")
         }
@@ -222,27 +210,11 @@ extension VaultStore: InboxGuarded {
         prompt = .rename(id: id)
     }
 
-    func trash(_ id: String) {
-        let name = (id as NSString).lastPathComponent
-        Task {
-            await Signposts.measuring("note.trash") {
-                await saveOpenEditors()          // keeps the edits of the note being trashed, so “Put Back” brings them too
-                guard await perform("“\(name)” could not be moved to the Trash", { root in
-                    try VaultOperations.trash(id, root: root)
-                    return Outcome(id: id)
-                }) != nil else { return }
-                updateState { $0.removed(id) }
-                moveWindows { $0 == id ? nil : $0 }
-                if noteSelection == id { noteSelection = nil }
-            }
-        }
-    }
-
     /// Moves the folder, with everything in it, to the Trash, after the open notes are saved (so “Put Back” brings their edits too). What the vault's
     /// settings hold for it goes (`VaultState.removedFolder`), and so do the windows and the selection that were in it; the sidebar leaves the folder
     /// by itself when the scan shows it gone (`selectionAfterScan`). Nothing happens while a folder is being moved.
     func trashFolder(_ folder: String) {
-        guard pendingFolderMove == nil, permitsChanging(folder) else { return }
+        guard pendingFolderMove == nil, !isOperating, permitsChanging(folder) else { return }
         let name = FolderPath.name(of: folder)
         Task {
             await saveOpenEditors()
@@ -254,48 +226,6 @@ extension VaultStore: InboxGuarded {
                 self.moveWindows { FolderPath.isWithin($0, folder: folder) ? nil : $0 }
                 if let note = self.noteSelection, FolderPath.isWithin(note, folder: folder) { self.noteSelection = nil }
             }
-        }
-    }
-
-    func rename(_ id: String, to title: String) {
-        relocateNote(id, failure: "The note could not be renamed", done: "Renamed", with: { root, index in try NoteRenamer.rename(id, to: title, root: root, index: index) }) { newID in
-            if self.noteSelection == id || self.noteSelection == nil { self.open(noteID: newID) }      // it is shown where it is now, wherever that is listed
-        }
-    }
-
-    /// Moves the note into `folder` (never the top of the vault), and keeps the links to it working. Nothing happens where it already is. A note
-    /// that is open and leaves the list that is shown is closed, as a trashed one is, and the list stays where it is (to move the notes of a folder one
-    /// after another); one that is still in the list (All Notes, a tag) stays open.
-    func moveNote(_ id: String, into folder: String) {
-        guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty, permitsAdding(to: folder) else { return }
-        let wasOpen = noteSelection == id      // asked now: by the time it is moved, the scan has already left a note that is gone from its place
-        relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
-            guard wasOpen, self.noteSelection == nil || self.noteSelection == id else { return }      // not if another note was chosen meanwhile
-            self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
-        }
-    }
-
-    /// What it takes to rename a note or move it, whichever way (`work` does it, and the links to it): every open editor saved first, then what the
-    /// vault's settings hold for the note moved with it and its window following it; `selecting` is then to say what is selected (given its new id).
-    private func relocateNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
-                              selecting: @escaping (String) -> Void) {
-        Task { await relocatingNote(id, failure: failure, done: done, with: work, selecting: selecting) }
-    }
-
-    private func relocatingNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
-                                selecting: @escaping (String) -> Void) async {
-        await Signposts.measuring("note.relocate", done) {
-            await saveOpenEditors()          // this note, or one whose links are about to be rewritten
-            await refreshIndex()             // so every note that links here, as of now, is updated
-            let before = index
-            let newID = await perform(failure) { root in
-                let result = try work(root, before)
-                return Outcome(id: result.newID, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
-            }
-            guard let newID else { return }
-            updateState { $0.renamed(id, to: newID) }
-            moveWindows { $0 == id ? newID : $0 }
-            selecting(newID)
         }
     }
 
@@ -318,7 +248,7 @@ extension VaultStore: InboxGuarded {
     }
 
     private func beginFolderMove(_ folder: String, into parent: String, placement: (names: [String], index: Int)?) -> Bool {
-        guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil, permitsChanging(folder), permitsAdding(to: parent) else { return false }
+        guard FolderPath.canMove(folder, into: parent), pendingFolderMove == nil, !isOperating, permitsChanging(folder), permitsAdding(to: parent) else { return false }
         pendingFolderMove = PendingFolderMove(folder: folder, parent: parent, name: FolderPath.name(of: folder),
                                               placement: placement.map { PendingFolderMove.Placement(names: $0.names, index: $0.index) })
         return true
@@ -336,6 +266,7 @@ extension VaultStore: InboxGuarded {
     /// nothing in it. What the vault's settings hold for the notes follows them, and so do their windows and the selection. Returns the notes
     /// that were left behind (ids as they were), for the caller to say.
     func mergingFolder(_ folder: String, into target: String, blank: Data?) async -> [String] {
+        await operationsSettled()
         await saveOpenEditors()
         await refreshIndex()
         let before = index
@@ -365,7 +296,7 @@ extension VaultStore: InboxGuarded {
     func renameFolder(_ folder: String, to name: String) {
         renamingFolder = nil
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != FolderPath.name(of: folder), pendingFolderMove == nil, permitsChanging(folder) else { return }
+        guard !name.isEmpty, name != FolderPath.name(of: folder), pendingFolderMove == nil, !isOperating, permitsChanging(folder) else { return }
         do { _ = try VaultOperations.validName(name) } catch {
             errorMessage = "The folder could not be renamed. \(error.localizedDescription)"
             return
@@ -407,7 +338,7 @@ extension VaultStore: InboxGuarded {
     /// The folder is where it is going, or is not going: what the watcher saw meanwhile is scanned now.
     private func endFolderMove() {
         pendingFolderMove = nil
-        if reloadsAfterFolderMove { reloadsAfterFolderMove = false; reload() }
+        reloadIfSettled()
     }
 
     // MARK: Prompts

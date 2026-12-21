@@ -15,9 +15,11 @@ extension VaultStore {
             @MainActor func until(_ done: () -> Bool) async -> Bool { await s.waitClosely(60, done) }
             /// How long the main thread went without answering: a tick every millisecond, and the worst gap between two.
             final class Watchdog { var worst = 0.0; var running = true }
-            func measure(_ name: String, runs: Int = 3, _ action: (Int) async -> Bool) async {
+            /// `setup` is what is done before, and not timed (opening the note that is then renamed).
+            func measure(_ name: String, runs: Int = 3, setup: ((Int) async -> Void)? = nil, _ action: (Int) async -> Bool) async {
                 var times: [Double] = [], stall = 0.0, ok = true
                 for run in 0..<runs {
+                    await setup?(run)
                     let dog = Watchdog()
                     let watch = Task { @MainActor in
                         var last = clock.now
@@ -69,22 +71,20 @@ extension VaultStore {
                 newNote(title: name)
                 return await until { noteSelection == id && noteGroups.contains { $0.notes.contains { $0.id == id } } }
             }
-            await measure("rename note, until it shows under its new name") { i in
+            @MainActor func opening(_ id: String) async { noteSelection = id; _ = await until { editor?.noteID == id && editor?.status == .ready } }
+            await measure("rename note, until it shows under its new name", setup: { await opening(listed[5 + $0]) }) { i in
                 let id = listed[5 + i], new = "Areas/Health/Bench renamed \(i).md"
-                noteSelection = id; _ = await until { editor?.noteID == id && editor?.status == .ready }
                 rename(id, to: "Bench renamed \(i)")
                 return await until { noteSelection == new && editor?.noteID == new && noteGroups.contains { $0.notes.contains { $0.id == new } } }
             }
-            await measure("trash note, until it has left the list") { i in
+            await measure("trash note, until it has left the list", setup: { await opening(listed[8 + $0]) }) { i in
                 let id = listed[8 + i]
-                noteSelection = id; _ = await until { editor?.noteID == id && editor?.status == .ready }
                 trash(id)
                 return await until { !noteGroups.contains { $0.notes.contains { $0.id == id } } }
             }
             sidebarSelection = .allNotes
-            await measure("move note into another folder, until the index has it there") { i in
+            await measure("move note into another folder, until the index has it there", setup: { await opening(listed[2 + $0]) }) { i in
                 let id = listed[2 + i], new = "Archives/2023/" + (id as NSString).lastPathComponent
-                noteSelection = id; _ = await until { editor?.noteID == id && editor?.status == .ready }
                 moveNote(id, into: "Archives/2023")
                 return await until { index.notesByID[new] != nil && index.notesByID[id] == nil && noteSelection == new }
             }

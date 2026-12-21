@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A note in a window of its own: the note's column of the main window and nothing else, with the formatting controls in the top
 /// strip, beside the traffic lights. Its editor is the store's (`VaultStore+Windows`), found by the window's token; the window
-/// closes when its note is trashed or the vault changes, and follows it when it is renamed or moved.
+/// closes when its note is trashed or the vault changes, and goes on showing it when it is renamed or moved.
 struct NoteWindow: View {
     static let id = "note"
 
@@ -16,7 +16,7 @@ struct NoteWindow: View {
         Group {
             if let editor {
                 NoteEditorScreen(editor: editor)
-                    .id(editor.noteID)   // a renamed note is another editor: its text view is bound again
+                    .id(ObjectIdentifier(editor))   // a renamed note is the same editor: its text view stays bound
             } else {
                 Color.clear   // closing (its note is gone, or this is a window left from the last run)
             }
@@ -36,7 +36,7 @@ struct NoteWindow: View {
         }
         .ignoresSafeArea(.container, edges: .top)   // no toolbar: the top strip is laid out here
         .background(TrafficLights())
-        .navigationTitle(editor.map { $0.url.deletingPathExtension().lastPathComponent } ?? "")
+        .navigationTitle(editor?.title ?? "")
         .focusedSceneValue(\.noteEditor, editor)
         .showsVaultMessages()
         .usesTypographySetting()

@@ -72,8 +72,15 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored private let conflicts = ConflictFlagCheck()
     /// What `refreshIndex(arriving:)` was given, run by the next scan just before it is shown.
     @ObservationIgnored private var beforeNextShow: [() -> Void] = []
-    /// The watcher saw a change while a folder was being moved: scanned once the move is shown.
-    @ObservationIgnored var reloadsAfterFolderMove = false
+    /// The watcher asked for a scan while a folder was being moved or a note renamed, moved, trashed or made (shown already, the disk still
+    /// catching up): the scan is made once they are done, and the scan that shows the disk half way is never shown.
+    @ObservationIgnored var reloadsWhenSettled = false
+    /// The notes that have an operation on the way to disk (`VaultStore+NoteOperations`), and those being made, whose editors wait for their files.
+    @ObservationIgnored var noteOperations = NoteOperations()
+    @ObservationIgnored var notesBeingMade = Set<String>()
+    /// How many scans have been shown, for `refreshIndex` to know that one has been since it asked.
+    @ObservationIgnored private var scansShown = 0
+    @ObservationIgnored var settleWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
@@ -169,7 +176,8 @@ enum PlannerView { case timeline, progress }
         selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
         keepsScratchpadAfterScan = true
         index = .empty
-        beforeNextShow = []; reloadsAfterFolderMove = false   // for the vault that was open
+        beforeNextShow = []; reloadsWhenSettled = false   // for the vault that was open
+        noteOperations = NoteOperations(); notesBeingMade = []; resumeSettleWaiters()
         conflicts.reset()                                // the first scan of a vault asks about every note
         loadState(from: url)
         dismissSearch()
@@ -186,7 +194,7 @@ enum PlannerView { case timeline, progress }
     /// A scan the watcher asks for. While a folder is being moved it waits until the move is shown, so that the disk half moved is never shown
     /// (`relocate`).
     func reload() {
-        if pendingFolderMove != nil { reloadsAfterFolderMove = true; return }
+        if pendingFolderMove != nil || isOperating { reloadsWhenSettled = true; return }
         _ = startReindex()
     }
 
@@ -194,11 +202,14 @@ enum PlannerView { case timeline, progress }
     /// that index is shown, in the same step: what must change with it, so that nothing is drawn in between.
     func refreshIndex(arriving: (() -> Void)? = nil) async {
         if let arriving { beforeNextShow.append(arriving) }
+        await operationsSettled()               // the disk is not as it will be while a note is being moved, trashed or made
+        let shown = scansShown
         var task = startReindex()
         while let t = task {
             await t.value
-            if reindexTask == t { return }
-            task = reindexTask
+            await operationsSettled()           // a scan that landed during a note's file work was not shown: the one that settling asks for is
+            if scansShown != shown { return }   // one that began after the request has been shown: this one, or a newer one that took its place
+            task = reindexTask == t ? startReindex() : reindexTask
         }
     }
 
@@ -217,6 +228,7 @@ enum PlannerView { case timeline, progress }
             let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly)
             let onDisk = await settings
             guard !Task.isCancelled, vaultURL == root else { return }   // superseded by a newer reload or another vault
+            guard !isOperating else { reloadsWhenSettled = true; return }   // the disk was caught half way through a rename, a move or a trash: not shown
             if let onDisk, stateWasWritten, stateVersion == stateVersionAtStart { adoptSettings(onDisk) }
             let arriving = beforeNextShow
             beforeNextShow = []
@@ -224,6 +236,7 @@ enum PlannerView { case timeline, progress }
             let filesChanged = result.attachmentPaths != index.attachmentPaths
             if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             show(result)
+            scansShown += 1
             isIndexing = false
             if keepsScratchpadAfterScan { keepsScratchpadAfterScan = false; Task { await ensureScratchpad() } }
             if filesChanged { openEditors.forEach { $0.embedsChanged() } }
@@ -276,6 +289,15 @@ enum PlannerView { case timeline, progress }
         }
     }
 
+    /// Shows an index made from the one shown (`VaultIndexPatching`) and, in the same step, the change it brings to the vault's settings (a pin that
+    /// follows its note): the list is made once, from both.
+    func show(patched: VaultIndex, settings change: ((inout VaultState) -> Void)? = nil) {
+        index = patched
+        let before = state
+        if let change { updateState(change) }
+        if state == before { refreshList() }      // a change to the settings makes the list again; without one it is made here
+    }
+
     private func rememberPlace() {
         guard remembersPlace, !selectsFirstFolderOnLoad, let root = vaultURL else { return }
         LastPlace(sidebar: sidebarSelection, note: noteSelection).save(for: root)
@@ -306,6 +328,7 @@ enum PlannerView { case timeline, progress }
     var isFolderView: Bool { if case .folder = sidebarSelection { true } else { false } }
 
     private func openEditor() {
+        if let id = noteSelection, editor?.noteID == id { return }      // the open note was renamed or moved: this is its own editor, under its new name
         Signposts.measure("note.switch") {
             editor?.close()                                  // switching notes saves; it never discards
             guard let id = noteSelection else { editor = nil; return }
@@ -317,16 +340,18 @@ enum PlannerView { case timeline, progress }
     /// A loading editor for the note `id`, wired to this vault: its links, folds, embedded files and notices.
     func makeEditor(for id: String, heading: String? = nil, focus: Bool = false, properties: PropertiesChange? = nil) -> NoteEditor? {
         guard let root = vaultURL else { return nil }
-        let folder = (id as NSString).deletingLastPathComponent
         let editor = NoteEditor(
             noteID: id, url: root.appendingPathComponent(id), heading: heading, focus: focus, properties: properties,
             folds: state.foldedHeadings(in: id),
-            foldsChanged: { [weak self] keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
-            embeds: EmbedSource(root: root, locate: { [weak self] ref in self.flatMap { EmbedResolver.locate(ref, noteFolder: folder, index: $0.index) } },
-                                filesAdded: { [weak self] in self?.reload() }),
+            foldsChanged: { [weak self] id, keys in self?.updateState { $0.setFoldedHeadings(keys, in: id) } },
             notify: { [weak self] message in self?.addNotice(message) },
-            followLink: { [weak self] target, heading in self?.follow(target: target, heading: heading, fromFolder: folder, noteID: id) })
-        editor.load()
+            followLink: { [weak self] id, target, heading in self?.follow(target: target, heading: heading, fromFolder: FolderPath.parent(of: id), noteID: id) })
+        // where its files are is asked of the editor each time, for the folder it is in now
+        editor.embeds = EmbedSource(root: root, locate: { [weak self, weak editor] ref in
+            guard let self, let editor else { return nil }
+            return EmbedResolver.locate(ref, noteFolder: editor.folder, index: self.index)
+        }, filesAdded: { [weak self] in self?.reload() })
+        if !notesBeingMade.contains(id) { editor.load() }      // a note being made has no file yet: `VaultStore+NoteOperations` loads it when it has
         return editor
     }
 

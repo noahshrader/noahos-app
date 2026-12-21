@@ -111,7 +111,7 @@ extension VaultStore {
             // trash
             togglePin("WF/Brand New.md")
             trash("WF/Brand New.md")
-            check("trash removes the note and its pin", await wait(10) { !exists("WF/Brand New.md") && !state.pins.contains("WF/Brand New.md") && noteSelection == nil })
+            check("trash removes the note and its pin, and moves on to another note", await wait(10) { !exists("WF/Brand New.md") && !state.pins.contains("WF/Brand New.md") && noteSelection != "WF/Brand New.md" })
 
             // daily note
             updateState { $0.dailyNote = DailyNoteSettings(template: "Resources/Templates/Day Template.md"); $0.goals.plannerFolder = "Daily Test" }

@@ -4,8 +4,6 @@ import AppKit
 extension VaultStore {
     /// Debug builds only. `-devSequences` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes 240 notes in it) drives the
     /// sequences that `AUDIT-PLAN.md` says Phase 1 changes, through the real store and editor, and prints `SCENARIO` lines to stderr.
-    /// A check that fails today for a finding the plan names (C2, C6, C7) is an `openIssue`: it shows as OPEN, and when its phase makes it pass the
-    /// scenario fails until it is made a `check`, so that the plan's "done when" is something that runs.
     func runSequenceScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -35,10 +33,12 @@ extension VaultStore {
             editor?.textView?.setSelectedRange(NSRange(location: caretAt, length: 0))
             rename(a, to: "Sequence renamed")
             s.check("a rename shows the note under its new name, open", await s.wait(10) { noteSelection == renamed && editor?.noteID == renamed && listed(renamed) })
-            s.check("…and moves the file, with what was typed saved in it", exists(renamed) && !exists(a)
-                    && (try? String(contentsOf: root.appendingPathComponent(renamed), encoding: .utf8))?.contains("KEPT ") == true)
+            @MainActor func holdsTyped() -> Bool {      // the file work is in the background: it follows what is shown
+                exists(renamed) && !exists(a) && (try? String(contentsOf: root.appendingPathComponent(renamed), encoding: .utf8))?.contains("KEPT ") == true
+            }
+            s.check("…and moves the file, with what was typed saved in it", await s.wait(10) { holdsTyped() })
             _ = await s.wait(10) { editor?.status == .ready }
-            s.openIssue("a rename keeps the same editor open, with its caret and undo", plan: "C2",
+            s.check("a rename keeps the same editor open, with its caret and undo",
                    editor === editorBefore && editor?.textView?.selectedRange() == NSRange(location: caretAt, length: 0) && editor?.textView?.undoManager?.canUndo == true)
 
             // a scan landing during an operation never leaves the selection (it is what the person is looking at)
@@ -52,7 +52,7 @@ extension VaultStore {
             let trail = debugSelectionTrail ?? []
             debugSelectionTrail = nil
             s.check("it ends on the note under its new name", noteSelection == raced)
-            s.openIssue("the selection is never empty on the way there", plan: "C6", !trail.contains { $0 == nil })
+            s.check("the selection is never empty on the way there", !trail.contains { $0 == nil })
 
             // trash: the neighbour is selected (as Apple Notes does), and the note is gone
             sidebarSelection = .folder(folder)
@@ -63,7 +63,7 @@ extension VaultStore {
             trash(victim)
             s.check("a trashed note leaves the list and the disk", await s.wait(10) { !listed(victim) && !exists(victim) })
             _ = await s.wait(2) { noteSelection != nil }
-            s.openIssue("a trash selects the neighbouring note", plan: "C7", noteSelection == neighbour && editor?.noteID == neighbour)
+            s.check("a trash selects the neighbouring note", noteSelection == neighbour && editor?.noteID == neighbour)
 
             // move: a note that is still in the list stays open
             sidebarSelection = .allNotes
@@ -73,7 +73,7 @@ extension VaultStore {
             moveNote(c, into: "Archives/2023")
             s.check("a move leaves the note open where it stays in the list", await s.wait(10) { noteSelection == moved && index.notesByID[moved] != nil })
             _ = await s.wait(10) { editor?.noteID == moved && editor?.status == .ready }
-            s.openIssue("…in the same editor", plan: "C2", editor === editorMoved)
+            s.check("…in the same editor", editor === editorMoved)
 
             // a note that leaves the list that is shown is closed, and the list stays where it is
             sidebarSelection = .folder(folder)
@@ -82,6 +82,44 @@ extension VaultStore {
             moveNote(d, into: "Archives/2024")
             s.check("a move out of the folder shown closes the note", await s.wait(10) { index.notesByID["Archives/2024/" + (d as NSString).lastPathComponent] != nil && noteSelection == nil })
             s.check("…and the list stays in the folder", sidebarSelection == .folder(folder))
+
+            // a disk that refuses puts back what was shown: the folder is made read-only, so that neither the file move nor the trash can be done
+            let refused = inFolder[4]
+            let folderURL = root.appendingPathComponent(folder)
+            sidebarSelection = .folder(folder)
+            s.check("the note the disk will refuse opened", await opened(refused))
+            let editorRefused = editor
+            try? fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folderURL.path)
+            rename(refused, to: "Sequence refused")
+            s.check("a refused rename is told", await s.wait(10) { errorMessage?.contains("could not be renamed") == true })
+            s.check("…and the note is back under its name, in the same editor, still open", noteSelection == refused && editor === editorRefused
+                    && editor?.noteID == refused && index.notesByID[refused] != nil && index.notesByID["\(folder)/Sequence refused.md"] == nil && listed(refused))
+            _ = await s.wait(5) { !isOperating }
+            errorMessage = nil
+            trash(refused)
+            s.check("a refused trash is told", await s.wait(10) { errorMessage?.contains("could not be moved to the Trash") == true })
+            s.check("…and the note is back in the list and on the disk", index.notesByID[refused] != nil && listed(refused) && exists(refused))
+            errorMessage = nil
+            newNote(title: "Sequence made", inFolder: folder)
+            s.check("a note is shown open the moment it is made", noteSelection == "\(folder)/Sequence made.md" && index.notesByID["\(folder)/Sequence made.md"] != nil)
+            s.check("a refused new note is told", await s.wait(10) { errorMessage?.contains("could not be created") == true })
+            s.check("…and is gone again, with nothing left open", index.notesByID["\(folder)/Sequence made.md"] == nil && noteSelection == nil && !exists("\(folder)/Sequence made.md"))
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folderURL.path)
+            _ = await s.wait(5) { !isOperating }
+            errorMessage = nil
+
+            // operations asked for one after the other are done one after the other, each already shown when it was asked for
+            let burst = index.notes.filter { $0.folder == folder && !isPinned($0.id) }.map(\.id)
+            guard burst.count >= 3 else { s.check("the folder has notes for three operations", false); s.finish() }
+            let (first, second, third) = (burst[0], burst[1], burst[2])
+            rename(first, to: "Burst one")
+            rename(second, to: "Burst two")
+            trash(third)
+            s.check("all three are shown at once", index.notesByID["\(folder)/Burst one.md"] != nil && index.notesByID["\(folder)/Burst two.md"] != nil && index.notesByID[third] == nil)
+            s.check("…and are then all on the disk", await s.wait(10) { !isOperating && exists("\(folder)/Burst one.md") && exists("\(folder)/Burst two.md") && !exists(first) && !exists(second) && !exists(third) })
+            _ = await s.wait(10) { !isIndexing }
+            s.check("…and a scan agrees", index.notesByID["\(folder)/Burst one.md"] != nil && index.notesByID["\(folder)/Burst two.md"] != nil && index.notesByID[third] == nil
+                    && index.notesByID[first] == nil && index.notesByID[second] == nil)
 
             // a pin written while a scan is running is not lost to it
             let pin = noteGroups.flatMap(\.notes).map(\.id).first { !isPinned($0) } ?? ""

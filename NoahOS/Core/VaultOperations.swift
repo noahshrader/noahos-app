@@ -37,6 +37,27 @@ nonisolated enum VaultOperations {
         return name
     }
 
+    /// The id a new note titled `title` in `folder` would get now (“Name”, or “Name 2”, “Name 3”… where that is taken), nothing made. It is what
+    /// `createNote` returns unless another writer takes the name first, which `create(noteWithID:)` then refuses.
+    static func availableNoteID(titled title: String, inFolder folder: String, root: URL) throws -> String {
+        let name = try validNoteName(title)
+        for n in 1...200 {
+            let id = FolderPath.join(folder, n == 1 ? "\(name).md" : "\(name) \(n).md")
+            if !FileManager.default.fileExists(atPath: root.appendingPathComponent(id).path) { return id }
+        }
+        throw OperationError.alreadyExists(name)
+    }
+
+    /// Makes the note `id` (from `availableNoteID`) with `contents`, and the folder it is in if need be. Nothing is overwritten: a name taken
+    /// since is an error.
+    static func create(noteWithID id: String, root: URL, contents: Data = Data()) throws {
+        let url = root.appendingPathComponent(id)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do { try contents.write(to: url, options: .withoutOverwriting) }
+        catch let e as CocoaError where e.code == .fileWriteFileExists { throw OperationError.alreadyExists(FolderPath.name(of: String(id.dropLast(3)))) }
+        catch { throw OperationError.failed("The note could not be created: \(error.localizedDescription)") }
+    }
+
     /// A new, empty-by-default note in `folder`. A name that is taken becomes “Name 2”, “Name 3”… (or, with `uniquely`
     /// off, is an error, for notes that must have exactly that name); nothing is overwritten.
     static func createNote(titled title: String, inFolder folder: String, root: URL, contents: Data = Data(), uniquely: Bool = true) throws -> String {
@@ -136,20 +157,32 @@ nonisolated enum VaultOperations {
         return x.isEqual(y)
     }
 
-    /// Renames a note's file within its folder and returns its new id. Only the file is renamed; see `NoteRenamer`
-    /// for what else has to follow.
-    static func rename(_ id: String, to newTitle: String, root: URL) throws -> String {
+    /// What renaming a note takes, checked and not done: its new id, and whether the new name is the note's own under another spelling (only the
+    /// case differs), which a file system that ignores case refuses to move directly. Throws what `rename` would, so that a rename can be shown
+    /// at once and still be known to be allowed.
+    private static func renamePlan(_ id: String, to newTitle: String, root: URL) throws -> (newID: String, sameFile: Bool) {
         let title = try validNoteName(newTitle)
         let folder = (id as NSString).deletingLastPathComponent
         let newID = (folder.isEmpty ? "" : folder + "/") + title + ".md"
-        if newID == id { return id }
+        if newID == id { return (id, false) }
         let from = root.appendingPathComponent(id), to = root.appendingPathComponent(newID)
         guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound((id as NSString).lastPathComponent) }
         // a name that already exists is refused, unless it is this very file under another spelling (only the case changed)
         let taken = FileManager.default.fileExists(atPath: to.path)
         let sameFile = taken && isSameFile(from, to)
         if taken && !sameFile { throw OperationError.alreadyExists(title) }
-        do { try coordinatedMove(from: from, to: to, viaTemporaryName: sameFile) }
+        return (newID, sameFile)
+    }
+
+    /// The id a note will have once renamed to `newTitle`: the name is checked and the file is known to be there and the new name free.
+    static func renamedID(_ id: String, to newTitle: String, root: URL) throws -> String { try renamePlan(id, to: newTitle, root: root).newID }
+
+    /// Renames a note's file within its folder and returns its new id. Only the file is renamed; see `NoteRenamer`
+    /// for what else has to follow.
+    static func rename(_ id: String, to newTitle: String, root: URL) throws -> String {
+        let (newID, sameFile) = try renamePlan(id, to: newTitle, root: root)
+        if newID == id { return id }
+        do { try coordinatedMove(from: root.appendingPathComponent(id), to: root.appendingPathComponent(newID), viaTemporaryName: sameFile) }
         catch { throw OperationError.failed("The note could not be renamed: \(error.localizedDescription)") }
         return newID
     }
@@ -164,15 +197,27 @@ nonisolated enum VaultOperations {
     /// Moves a note's file to the top of the vault, which a person cannot do (`moveNote`): for the note the app itself keeps there (`Scratchpad`).
     static func moveNoteToTop(_ id: String, root: URL) throws -> String { try move(id, into: "", root: root) }
 
-    private static func move(_ id: String, into folder: String, root: URL) throws -> String {
+    /// What moving a note into `folder` takes, checked and not done: its new id. Throws what `moveNote` would.
+    private static func movePlan(_ id: String, into folder: String, root: URL) throws -> String {
         let name = (id as NSString).lastPathComponent
         let newID = FolderPath.join(folder, name)
         if newID == id { return id }
-        let from = root.appendingPathComponent(id), to = root.appendingPathComponent(newID)
-        guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound(name) }
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent(id).path) else { throw OperationError.notFound(name) }
         guard folder.isEmpty || isFolder(root.appendingPathComponent(folder)) else { throw OperationError.notFound(FolderPath.name(of: folder)) }
-        if FileManager.default.fileExists(atPath: to.path) { throw OperationError.alreadyExists(name) }
-        do { try coordinatedMove(from: from, to: to) }
+        if FileManager.default.fileExists(atPath: root.appendingPathComponent(newID).path) { throw OperationError.alreadyExists(name) }
+        return newID
+    }
+
+    /// The id a note will have once moved into `folder`, as `rename`'s `renamedID`: refused where `moveNote` is.
+    static func movedID(_ id: String, into folder: String, root: URL) throws -> String {
+        if folder.isEmpty { throw OperationError.invalidName("A note can’t be moved to the top level of the vault.") }
+        return try movePlan(id, into: folder, root: root)
+    }
+
+    private static func move(_ id: String, into folder: String, root: URL) throws -> String {
+        let newID = try movePlan(id, into: folder, root: root)
+        if newID == id { return id }
+        do { try coordinatedMove(from: root.appendingPathComponent(id), to: root.appendingPathComponent(newID)) }
         catch { throw OperationError.failed("The note could not be moved: \(error.localizedDescription)") }
         return newID
     }

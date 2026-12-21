@@ -38,8 +38,8 @@ struct NoteEditorScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TitleField(editor: editor, name: title, typography: typography, commit: { store.rename(editor.noteID, to: $0) })
-                .id(editor.noteID)
+            TitleField(editor: editor, name: editor.title, typography: typography, commit: { store.rename(editor.noteID, to: $0) })
+                .id(ObjectIdentifier(editor))      // one field for each editor, which a rename does not change
             if case .readOnly(let why) = editor.status {
                 Label(why, systemImage: "lock").font(typography.font(.listDetail)).foregroundStyle(.secondary)
             } else if editor.changedOnDisk {
@@ -53,8 +53,6 @@ struct NoteEditorScreen: View {
         .environment(\.typography, typography)   // the text view hosts this on its own, outside the window's environment
         .textSelection(.enabled)
     }
-
-    private var title: String { editor.url.deletingPathExtension().lastPathComponent }
 }
 
 /// The right column's header: the formatting controls, in line with the note's text, and at the far right the right sidebar's button.

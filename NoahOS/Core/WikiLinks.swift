@@ -92,16 +92,25 @@ nonisolated enum LinkResolution: Hashable, Sendable {
 }
 
 nonisolated extension VaultIndex {
+    /// What a link target is looked up by: normalized, without `.md` or a leading slash.
+    static func linkKey(_ target: String) -> String {
+        var key = PathKey.normalize(target)
+        if key.hasSuffix(".md") { key.removeLast(3) }
+        while key.hasPrefix("/") { key.removeFirst() }
+        return key
+    }
+
+    /// The note name a link key ends in: what the notes of that name are found by when the key is not a whole path.
+    static func linkName(ofKey key: String) -> String { key.split(separator: "/").last.map(String.init) ?? key }
+
     /// Finds the note a link target names, the way Obsidian-style vaults write them: a full path (`Folder/Note`), a path
     /// ending (`Sub/Note`) or just a name (`Note`), with or without `.md`. Several notes sharing a name resolve to the one
     /// beside the linking note, else the one nearest the vault root; a tie is `ambiguous`.
     func resolveNote(_ target: String, from sourceFolder: String) -> LinkResolution {
-        var key = PathKey.normalize(target)
-        if key.hasSuffix(".md") { key.removeLast(3) }
-        while key.hasPrefix("/") { key.removeFirst() }
+        let key = Self.linkKey(target)
         guard !key.isEmpty else { return .missing }
         if let id = noteIDsByPathKey[key] { return .found(id) }
-        let name = key.split(separator: "/").last.map(String.init) ?? key
+        let name = Self.linkName(ofKey: key)
         var candidates = noteIDsByName[name] ?? []
         if key.contains("/") { candidates = candidates.filter { PathKey.normalize($0).dropLast(3).hasSuffix("/" + key) } }
         if candidates.count <= 1 { return candidates.first.map(LinkResolution.found) ?? .missing }

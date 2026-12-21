@@ -1,6 +1,6 @@
 # NoahOS audit and cleanup plan
 
-A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phase 0 is done (see it below); nothing else in it has been changed yet. The MCP work is outside it.
+A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0 and 1 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
 
 How sure each claim is: findings marked **(checked)** were confirmed by reading the code a second time; the rest come from a full read by two reviewers (one on responsiveness, one on dead code and duplication) and are as good as that read. Anything about how slow something is, is an estimate from reading the code; **Phase 0 measures it before anything is built on it.**
 
@@ -205,6 +205,33 @@ Applies rules 1 and 4.
 6. Mac first, behind the shared core (Phase 3 completes iPhone parity; start by writing the logic where both can use it, so it is not written twice).
 
 *Done when:* in the benchmark vault, rename, trash, move and create show their result in one frame (under 16 ms), the editor keeps its caret and undo through a rename, and the Phase 0 scenarios pass.
+
+#### Phase 1: done (2026-12-21)
+
+**The numbers (after).** The same benchmark, vault and build as Phase 0, two runs. One correction first: Phase 0's rename, trash and move figures started their clock before the benchmark opened the note it then renamed, trashed or moved, so each included a note switch (about 50 ms). The benchmark now opens the note first and times only the action, so the "before" figures for those three are about 50 ms lower than the table above says (about 300 to 345, 150 to 180 and 410 to 480 ms); the conclusion is the same.
+
+| What the person waits for | Before (Phase 0) | After | Worst after |
+|---|---|---|---|
+| New note, until it is open | 154 to 170 ms | 12 to 13 ms | 17 ms |
+| Rename, until it shows under its new name | 350 to 395 ms | 7 to 8 ms | 11 ms |
+| Trash, until it has left the list | 202 to 230 ms | 7 ms | 13 ms |
+| Move to another folder, until the index has it there | 461 to 533 ms | 10 to 12 ms | 15 ms |
+
+The medians are all under a frame; one run in six of a new note was over (17 ms). The file work and the confirming scan now happen after the result is shown, and no longer before it.
+
+**What was built.**
+
+1. *Index patching* (`VaultIndexPatching.swift`, Core): `moving`, `removing`, `adding`, pure, each tested against a real operation followed by a scan of the same vault (rename, move, name collisions and the path links they cause, case-only renames, a link that was missing and is found, the shallowest of two notes of a name, one of two trashed, names written in another form of the same letters). The backlinks are not made again from every link: only the notes whose links could resolve differently (a note of the name they end in came, went or moved, or the note that holds them did) are resolved again; the rest of the lists are carried over. That, and a fast path in `PathKey.normalize` for plain ASCII (also used by the scan), is what took the patch from 35 ms to 3.
+2. *One record per operation* (`NoteOperations`, `VaultStore+NoteOperations.swift`): a second operation on a note that has one is refused with a notice, the file work of operations is done in the order they were asked for, a scan that lands while one is on the way is not shown (the vault is scanned once when they are done, to confirm), and a folder is not moved meanwhile. Pins and folds follow in the same step as the index (`VaultStore.show(patched:settings:)`).
+3. *Stable editor identity*: `NoteEditor.noteID` is mutable, and `beginMove`/`finishMove` retarget the same editor. While the file moves `NoteFileSession` holds: edits stay in the buffer, and are saved at the new place once it is there (and, for a note that is closed meanwhile, as `leftEdits`). Views are keyed by the editor, not the id, so a rename keeps text, caret, scroll and undo. Windows follow in the same way.
+4. *Rename, move, trash, create* are as step 4 and 5 describe. A refused operation is put back (same editor, same name, the note in the list) and said, for all four, and scenarios make the disk refuse each (a read-only folder). Trash selects the neighbouring note; the note's edits are saved before it goes, so Put Back brings them.
+5. Written in Core where it could be shared (`NoteListing.neighbour`, `VaultOperations.renamedID/movedID/availableNoteID/create(noteWithID:)`, the session hold), so the iPhone can use it in Phase 3 / 5.
+
+**The scenarios.** The four Mac checks that were OPEN (C2 twice, C6, C7) are checks, and pass; new ones cover a refused rename, trash and new note, and three operations asked for in a row. `-devWindows` and `-devSequences` pass; `-devPhoneOps` is as it was (C3 stays OPEN: it is the iPhone's, for Phase 3). 686 tests pass.
+
+**Two things found.** `-devWindows` moved a folder into one that did not exist (refused, and so the scenario failed before this phase too); it now makes the folder. `-devWorkflow`'s heading-link check fails (the caret lands at 9, after the `## `, not at 6) on the code before this phase as well; not changed here.
+
+**Left for later.** The iPhone still scans before and after. A folder operation asked for while a note's file work is on its way is refused without a word (the work takes tens of milliseconds); Phase 2 makes folder operations optimistic too, and should queue them instead.
 
 ### Phase 2 — Stop scanning after your own writes (M)
 

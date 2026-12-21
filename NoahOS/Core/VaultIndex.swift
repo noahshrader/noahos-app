@@ -126,19 +126,44 @@ nonisolated extension VaultIndex {
     /// Lists a note: in the index by its id, its path and its name, and in the counts of its folders and tags.
     fileprivate mutating func add(_ record: NoteRecord, to tally: inout VaultIndexer.Tally) {
         notes.append(record)
+        list(record)
+        tally.count(record)
+    }
+
+    /// Puts a note in the maps that find it: by its id, its path, its name and its title as searched.
+    mutating func list(_ record: NoteRecord) {
         notesByID[record.id] = record
         foldedTitles[record.id] = Array(NoteSearch.fold(record.title).utf8)
         noteIDsByPathKey[PathKey.normalize(String(record.id.dropLast(3)))] = record.id
         noteIDsByName[PathKey.normalize(record.title), default: []].append(record.id)
-        var path = ""
-        for dir in record.id.split(separator: "/").dropLast() { path = path.isEmpty ? String(dir) : path + "/" + dir; tally.folders[path, default: 0] += 1 }
-        if !record.folder.isEmpty { tally.ownFolders[record.folder, default: 0] += 1 }
-        for tag in record.tags { tally.tags[tag, default: 0] += 1 }
+    }
+
+    /// Takes a note out of those maps. What was read of it (`read`) is not touched.
+    mutating func unlist(_ record: NoteRecord) {
+        notesByID[record.id] = nil
+        foldedTitles[record.id] = nil
+        noteIDsByPathKey[PathKey.normalize(String(record.id.dropLast(3)))] = nil
+        noteIDsByName[PathKey.normalize(record.title), default: []].removeAll { $0 == record.id }
+    }
+
+    /// Reads a note's text into the index (what it links to, its pictures, the text to search) and returns its tags.
+    mutating func read(_ text: String, ofNote id: String) -> [String] {
+        let wikiLinks = WikiLinkFinder.find(in: text)
+        links[id] = wikiLinks.map(\.target)
+        imageRefs[id] = EmbedFinder.images(in: text, wikiLinks: wikiLinks)
+        texts[id] = text
+        foldedTexts[id] = Array(NoteSearch.fold(text).utf8)
+        return TagParser.tags(in: text)
     }
 
     /// Once every note is added: what is made from all of them.
     fileprivate mutating func finishListing(_ tally: VaultIndexer.Tally) {
         backlinks = VaultIndexer.backlinks(in: self)
+        listCounts(tally)
+    }
+
+    /// The folder tree and the tags, from the counts of the notes.
+    mutating func listCounts(_ tally: VaultIndexer.Tally) {
         folders = VaultIndexer.folderTree(counts: tally.folders, ownCounts: tally.ownFolders)
         tags = tally.tags.map { TagCount(name: $0.key, count: $0.value) }.sorted { naturalOrder($0.name, $1.name) }
     }
@@ -201,7 +226,10 @@ nonisolated func naturalOrder(_ a: String, _ b: String) -> Bool { a.localizedSta
 
 nonisolated enum PathKey {
     /// Case-insensitive, Unicode-normalized key. File names on disk can be decomposed (NFD) while links are typed composed (NFC).
-    static func normalize(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+    static func normalize(_ s: String) -> String {
+        // ASCII is its own canonical form: skipping the Foundation round trip is what makes resolving every link of a vault cheap
+        s.utf8.allSatisfy { $0 < 0x80 } ? s.lowercased() : s.precomposedStringWithCanonicalMapping.lowercased()
+    }
 }
 
 nonisolated enum VaultIndexer {
@@ -277,12 +305,7 @@ nonisolated enum VaultIndexer {
                     index.foldedTexts[rel] = previous?.foldedTexts[rel]
                 } else if !skipped, let data = try? Data(contentsOf: url) {
                     let text = String(decoding: data, as: UTF8.self)
-                    tags = TagParser.tags(in: text)
-                    let wikiLinks = WikiLinkFinder.find(in: text)
-                    index.links[rel] = wikiLinks.map(\.target)
-                    index.imageRefs[rel] = EmbedFinder.images(in: text, wikiLinks: wikiLinks)
-                    index.texts[rel] = text
-                    index.foldedTexts[rel] = Array(NoteSearch.fold(text).utf8)
+                    tags = index.read(text, ofNote: rel)
                 }
                 if skipped { index.skippedContentCount += 1 }
                 let record = NoteRecord(
@@ -335,7 +358,23 @@ nonisolated enum VaultIndexer {
 
     /// The counts a listing is made of, as notes are added to it.
     struct Tally {
-        var folders: [String: Int] = [:], ownFolders: [String: Int] = [:], tags: [String: Int] = [:]
+        var ownFolders: [String: Int] = [:], tags: [String: Int] = [:]
+
+        /// Counts a note in the folder it is directly in, and its tags.
+        mutating func count(_ record: NoteRecord) {
+            if !record.folder.isEmpty { ownFolders[record.folder, default: 0] += 1 }
+            for tag in record.tags { tags[tag, default: 0] += 1 }
+        }
+
+        /// The notes in each folder, with those in the folders below it: every folder a note is in counts it.
+        var folders: [String: Int] {
+            var counts: [String: Int] = [:]
+            for (folder, count) in ownFolders {
+                var path = ""
+                for dir in folder.split(separator: "/") { path = path.isEmpty ? String(dir) : path + "/" + dir; counts[path, default: 0] += count }
+            }
+            return counts
+        }
     }
 
     /// Who links to whom, from the links each note holds. A note's own links to itself do not count.

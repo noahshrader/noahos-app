@@ -114,6 +114,14 @@ nonisolated enum NoteListing {
     static let pinnedTitle = "Pinned"
     static let notesTitle = "Notes"
 
+    /// The note to show once `id` has left the list `groups`: the one after it, else the one before it (as Apple Notes does), or nil if it was the
+    /// only one or is not in it.
+    static func neighbour(of id: String, in groups: [NoteGroup]) -> String? {
+        let ids = groups.flatMap(\.notes).map(\.id)
+        guard let at = ids.firstIndex(of: id) else { return nil }
+        return at + 1 < ids.count ? ids[at + 1] : (at > 0 ? ids[at - 1] : nil)
+    }
+
     /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first (and
     /// in that sort too: a pin moves a note to the top, not out of the order). Not the notes that are the planner's first rows (`PlannerItem`).
     static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
