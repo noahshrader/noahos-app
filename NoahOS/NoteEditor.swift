@@ -133,7 +133,8 @@ import AppKit
 
     // MARK: Loading and saving, which are the file session's
 
-    func load() { file.load() }
+    /// `known`: the text the vault's index holds of the note, shown at once and confirmed by the read (`NoteFileSession.load`).
+    func load(seededWith known: String? = nil) { file.load(seededWith: known) }
     func save() async { await file.save() }
     func flush() { file.flush() }
     func diskMayHaveChanged() async { await file.diskMayHaveChanged() }

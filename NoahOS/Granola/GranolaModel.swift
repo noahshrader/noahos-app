@@ -64,7 +64,7 @@ import os
     func setTimeRange(_ range: GranolaTimeRange) { change { $0.timeRange = range } }
     func setMeetingsFolder(_ folder: String) { change { $0.meetingsFolder = folder } }
 
-    private func change(_ edit: (inout GranolaSettings) -> Void) { store.updateState { edit(&$0.granola) } }
+    private func change(_ edit: @escaping (inout GranolaSettings) -> Void) { store.updateState { edit(&$0.granola) } }
 
     /// The folders a meetings folder can be (the one chosen even if it has no notes yet: the sync makes it when it writes the first).
     var folderChoices: [String] { store.folderChoices(including: settings.folderPath) }

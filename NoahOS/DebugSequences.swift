@@ -13,7 +13,7 @@ extension VaultStore {
             @MainActor func listed(_ id: String) -> Bool { noteGroups.contains { $0.notes.contains { $0.id == id } } }
             @MainActor func opened(_ id: String) async -> Bool {
                 noteSelection = id
-                return await s.wait(10) { editor?.noteID == id && editor?.status == .ready && editor?.textView?.string.isEmpty == false }
+                return await s.wait(10) { editorShows(id) }
             }
             @MainActor func type(_ text: String, at location: Int) {
                 guard let editor, let tv = editor.textView else { return }

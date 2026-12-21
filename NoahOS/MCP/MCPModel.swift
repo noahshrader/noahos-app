@@ -105,7 +105,7 @@ import os
         resourceBox.set(publicEndpoint.flatMap { endpoint in MCPOAuth.normalized(oauth.issuer).map { MCPHTTPRouter.Resource(resource: endpoint, issuer: $0) } })
     }
 
-    func change(_ edit: (inout MCPSettings) -> Void) { store.updateState { edit(&$0.mcp) } }
+    func change(_ edit: @escaping (inout MCPSettings) -> Void) { store.updateState { edit(&$0.mcp) } }
 
     // MARK: Running
 

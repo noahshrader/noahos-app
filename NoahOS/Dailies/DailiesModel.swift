@@ -76,7 +76,7 @@ import Observation
         for stray in DailyNote.strayYearFolders(among: folders, planner: plannerFolder) {
             let year = FolderPath.join(plannerFolder, FolderPath.name(of: stray))
             if folders.contains(year) {
-                let left = await store.mergingFolder(stray, into: year, blank: store.dailyNoteTemplate())
+                let left = await store.mergingFolder(stray, into: year, blank: await store.dailyNoteTemplate())
                 let new = left.filter { toldOfLeft.insert($0).inserted }
                 if !new.isEmpty {
                     store.addNotice("These notes were left in “\(FolderPath.name(of: stray))”, because “\(FolderPath.name(of: year))” has a different note of the same name, or they are not downloaded from iCloud yet: "

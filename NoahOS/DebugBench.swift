@@ -63,7 +63,7 @@ extension VaultStore {
             guard listed.count >= 12 else { s.check("the folder has notes to work on", false); s.finish() }
             await measure("switch note, until its text is shown", runs: 5) { i in
                 noteSelection = listed[i]
-                return await until { editor?.noteID == listed[i] && editor?.status == .ready }
+                return await until { editorShows(listed[i]) }
             }
 
             await measure("new note, until it is open") { i in
@@ -71,7 +71,7 @@ extension VaultStore {
                 newNote(title: name)
                 return await until { noteSelection == id && noteGroups.contains { $0.notes.contains { $0.id == id } } }
             }
-            @MainActor func opening(_ id: String) async { noteSelection = id; _ = await until { editor?.noteID == id && editor?.status == .ready } }
+            @MainActor func opening(_ id: String) async { noteSelection = id; _ = await until { editorShows(id) } }
             await measure("rename note, until it shows under its new name", setup: { await opening(listed[5 + $0]) }) { i in
                 let id = listed[5 + i], new = "Areas/Health/Bench renamed \(i).md"
                 rename(id, to: "Bench renamed \(i)")

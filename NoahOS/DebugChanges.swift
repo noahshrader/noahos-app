@@ -19,7 +19,7 @@ extension VaultStore {
             let (typed, other, gone) = (notes[0], notes[1], notes[2])
 
             noteSelection = typed
-            s.check("the note opened", await s.wait(10) { editor?.noteID == typed && editor?.status == .ready && editor?.textView?.string.isEmpty == false })
+            s.check("the note opened", await s.wait(10) { editorShows(typed) })
             _ = await s.wait(10) { !isIndexing }
             try? await Task.sleep(for: .seconds(2))              // the scans the watcher asked for while the vault was made have settled
             let scans = scansStarted

@@ -12,7 +12,11 @@ enum PlannerView { case timeline, progress }
     var isPickingFolder = false
     var sidebarSelection: SidebarItem? = .allNotes {
         didSet {
-            if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
+            if case .folder(let path)? = sidebarSelection {      // its row is shown in the sidebar's tree: the list is made once, below, whatever that changes
+                selectionWillRefreshList = true
+                updateState { $0.expandAncestors(of: path) }
+                selectionWillRefreshList = false
+            }
             plannerView = nil
             Signposts.measure("folder.switch") { refreshList() }
             rememberPlace()
@@ -47,8 +51,9 @@ enum PlannerView { case timeline, progress }
         didSet {
             guard state != oldValue else { return }
             stateVersion += 1
-            refreshList()
+            if !selectionWillRefreshList { refreshList() }
             if !isAdoptingState { saveState() }
+            if stateCanSave, remembersPlace, let root = vaultURL { snapshots.keep(state, for: root) }      // for the next launch to show before the file is read
         }
     }
     var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
@@ -82,6 +87,10 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored private var scansShown = 0
     /// The snapshot for the next launch, written once the index has been still for a while.
     @ObservationIgnored let snapshots = SnapshotKeeper()
+    @ObservationIgnored private var rememberPlaceTask: Task<Void, Never>?
+    @ObservationIgnored private var placeIsUnsaved = false
+    /// A change of the settings is being made by a change of the selection (`sidebarSelection`), which makes the list itself once it is done.
+    @ObservationIgnored private var selectionWillRefreshList = false
     /// The reading of changed notes that was last asked for: the next waits for it, so that what is read first is shown first.
     @ObservationIgnored var lastReconcile: Task<Void, Never>?
     /// How many scans of the whole vault have been started: the lists are kept up to date without one (`VaultStore+Changes`), and a scenario checks it.
@@ -90,6 +99,11 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     /// False while a vault's state is being loaded (so loading does not write it back) and for a vault whose file could not be read.
     @ObservationIgnored private var stateCanSave = false
+    /// While the settings file is being read (`loadState`): which reading it is, so that a late one for a vault left is ignored. What is shown meanwhile
+    /// is the copy the last scan kept, and the changes made meanwhile wait, to be made again over what the file holds.
+    @ObservationIgnored private var stateLoad: UUID?
+    @ObservationIgnored private var editsWhileLoadingState: [(inout VaultState) -> Void] = []
+    var isLoadingState: Bool { stateLoad != nil }
     @ObservationIgnored private let stateWriter = VaultStateWriter()
     /// Counts the changes made to the settings here, and whether one that was read from the file is being taken up (which is not saved back).
     @ObservationIgnored private var stateVersion = 0
@@ -121,10 +135,10 @@ enum PlannerView { case timeline, progress }
     init() {
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.openEditors.forEach { $0.flush() }; self?.flushState(); self?.snapshots.flush() }
+            MainActor.assumeIsolated { self?.openEditors.forEach { $0.flush() }; self?.flushState(); self?.saveLastPlace(); self?.snapshots.flush() }
         }
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let store = self { Task { await store.saveOpenEditors() }; store.snapshots.flush() } }   // leaving for another app: persist now
+            MainActor.assumeIsolated { if let store = self { Task { await store.saveOpenEditors() }; store.saveLastPlace(); store.snapshots.flush() } }   // leaving for another app: persist now
         }
         center.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -175,6 +189,7 @@ enum PlannerView { case timeline, progress }
         let interval = Signposts.begin("vault.open")
         defer { interval.end() }
         watcher?.stop(); watcher = nil
+        saveLastPlace()                                  // of the old vault
         openEditors.forEach { $0.flush() }               // while the old vault is still accessible
         closeAllWindows()
         if let old = scopedURL, old != url { old.stopAccessingSecurityScopedResource() }
@@ -189,7 +204,7 @@ enum PlannerView { case timeline, progress }
         noteOperations = NoteOperations(); notesBeingMade = []; resumeSettleWaiters()
         snapshots.reset(); lastReconcile = nil
         conflicts.reset()                                // the first scan of a vault asks about every note
-        loadState(from: url)
+        loadState(from: url, remembering: remembering)
         dismissSearch()
         sidebarSelection = .allNotes
         noteSelection = nil
@@ -306,7 +321,22 @@ enum PlannerView { case timeline, progress }
         if state == before { refreshList() }      // a change to the settings makes the list again; without one it is made here
     }
 
+    /// Where the person is is kept for the next launch once they have stayed a moment: moving down a list with the arrow keys is not a write each.
     private func rememberPlace() {
+        guard remembersPlace, !selectsFirstFolderOnLoad else { return }
+        placeIsUnsaved = true
+        rememberPlaceTask?.cancel()
+        rememberPlaceTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { saveLastPlace() }
+        }
+    }
+
+    /// Keeps where the person is, if it has not been kept yet (leaving the app, or the vault).
+    func saveLastPlace() {
+        rememberPlaceTask?.cancel()
+        guard placeIsUnsaved else { return }
+        placeIsUnsaved = false
         guard remembersPlace, !selectsFirstFolderOnLoad, let root = vaultURL else { return }
         LastPlace(sidebar: sidebarSelection, note: noteSelection).save(for: root)
     }
@@ -360,7 +390,8 @@ enum PlannerView { case timeline, progress }
             guard let self, let editor else { return nil }
             return EmbedResolver.locate(ref, noteFolder: editor.folder, index: self.index)
         }, filesAdded: { [weak self] in self?.reload() })
-        if !notesBeingMade.contains(id) { editor.load() }      // a note being made has no file yet: `VaultStore+NoteOperations` loads it when it has
+        // a note being made has no file yet: `VaultStore+NoteOperations` loads it when it has
+        if !notesBeingMade.contains(id) { editor.load(seededWith: index.texts[id]) }
         return editor
     }
 
@@ -436,16 +467,41 @@ enum PlannerView { case timeline, progress }
     /// Waits until every settings change made so far is in the file (quitting, and a scenario that reads the file back).
     func flushState() { stateWriter.flush() }
 
-    private func loadState(from root: URL) {
-        flushState()                      // a change still on its way to the file would otherwise be read back as old
+    /// Shows the settings the last scan read (`VaultSnapshot`), or the defaults, at once, and reads the file behind them: reading it can take seconds in
+    /// iCloud Drive, and the window is not to wait for that. Nothing is written until it has been read (it would replace what is in it with what is
+    /// only a copy), and a change made meanwhile is made again over what it holds (`updateState`).
+    private func loadState(from root: URL, remembering: Bool) {
         stateCanSave = false
-        do {
-            let (loaded, recovered) = try VaultStateFile.load(from: root)
-            state = loaded
+        editsWhileLoadingState = []
+        let loading = UUID()
+        stateLoad = loading
+        state = remembering ? VaultSnapshot.loadSettings(for: root) ?? VaultState() : VaultState()
+        let writer = stateWriter
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<(state: VaultState, recovered: Bool), Error> in
+                writer.flush()                      // a change still on its way to the file would otherwise be read back as old
+                return Result { try VaultStateFile.load(from: root) }
+            }.value
+            guard stateLoad == loading else { return }       // another vault was opened, or this one again
+            finishLoadingState(result)
+        }
+    }
+
+    private func finishLoadingState(_ result: Result<(state: VaultState, recovered: Bool), Error>) {
+        let edits = editsWhileLoadingState
+        editsWhileLoadingState = []
+        stateLoad = nil
+        switch result {
+        case .success((let loaded, let recovered)):
             stateWriter.startFrom(loaded)
             stateCanSave = true
+            var settings = loaded
+            edits.forEach { $0(&settings) }
+            isAdoptingState = settings == loaded      // what is in the file is not written back; what was changed meanwhile is
+            state = settings
+            isAdoptingState = false
             if recovered { addNotice("The app’s settings for this vault (pins and sort orders) could not be read, so they were reset. The old file was kept beside it in .noahos.") }
-        } catch {
+        case .failure(let error):
             state = VaultState()      // stateCanSave stays false: the file is there but unreadable, so never replace it with defaults
             addNotice("The app’s settings for this vault (pins and sort orders) could not be read (\(error.localizedDescription)), so they are not used or changed in this session.")
         }
@@ -489,7 +545,10 @@ enum PlannerView { case timeline, progress }
     }
 
     /// Changes the settings and saves them.
-    func updateState(_ change: (inout VaultState) -> Void) { var s = state; change(&s); state = s }
+    func updateState(_ change: @escaping (inout VaultState) -> Void) {
+        if isLoadingState { editsWhileLoadingState.append(change) }      // made again once the file has been read
+        var s = state; change(&s); state = s
+    }
 
     /// Where the app starts, and where it falls back to when the place being shown goes away: the first folder as the sidebar
     /// lists it. (The list of every note is still the fallback for a vault with no folders.)

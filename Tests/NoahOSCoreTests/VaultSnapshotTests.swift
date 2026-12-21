@@ -150,4 +150,21 @@ import Foundation
         keeper.flush()
         #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date == Date(timeIntervalSince1970: 1000))
     }
+
+    @Test func theSettingsAreKeptWithTheNotesAndOnlyWhenTheyDifferFromWhatWasShown() throws {
+        let v = vault(), directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let keeper = SnapshotKeeper(directory: directory, quiet: 60)
+        var settings = VaultState(); settings.pins = ["Top.md"]
+        keeper.keep(settings, unlessSameAs: VaultState(), for: v.root)
+        #expect(VaultSnapshot.loadSettings(for: v.root, in: directory) == nil)         // on the quiet timer, like the notes
+        keeper.flush()
+        #expect(VaultSnapshot.loadSettings(for: v.root, in: directory)?.pins == ["Top.md"])
+
+        let file = try #require(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file.path)
+        keeper.keep(settings, unlessSameAs: settings, for: v.root)                    // what was shown from the copy, and the file agrees
+        keeper.flush()
+        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date == Date(timeIntervalSince1970: 1000))
+    }
 }

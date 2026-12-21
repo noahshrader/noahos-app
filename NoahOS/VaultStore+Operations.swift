@@ -142,11 +142,10 @@ extension VaultStore: InboxGuarded {
     }
 
     /// What a new daily note starts with: the text of the template note, or nothing where there is none, it is missing or it leads out of the vault.
-    func dailyNoteTemplate() -> Data {
+    func dailyNoteTemplate() async -> Data {
         guard let root = vaultURL else { return Data() }
-        return state.dailyNote.template.flatMap { path in
-            path.split(separator: "/").contains("..") ? nil : try? Data(contentsOf: root.appendingPathComponent(path))
-        } ?? Data()
+        let path = state.dailyNote.template
+        return await Task.detached { DailyNote.template(at: path, in: root) }.value
     }
 
     /// The daily note of `date`: made from the template if it is not there yet (a template that is missing or leads out of the vault
@@ -154,11 +153,12 @@ extension VaultStore: InboxGuarded {
     func ensureDailyNote(for date: Date = Date()) async -> (path: String, isNew: Bool)? {
         guard let root = vaultURL else { return nil }
         let path = state.dailyNotePath(on: date)
-        if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
+        let isThere = await Task.detached { FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) }.value
+        if isThere {
             if index.notesByID[path] == nil { await refreshIndex() }
             return (path, false)
         }
-        let template = dailyNoteTemplate()
+        let template = await dailyNoteTemplate()
         let folder = (path as NSString).deletingLastPathComponent, name = DailyNote.name(for: date)
         let made = await perform("Today’s note could not be created") { root in
             do { return Outcome(id: try VaultOperations.createNote(titled: name, inFolder: folder, root: root, contents: template, uniquely: false)) }

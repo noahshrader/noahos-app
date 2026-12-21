@@ -44,6 +44,12 @@ extension VaultStore {
         }
     }
 
+    /// Debug builds: the note `id` (the open one when nil) is open, and its text view, in a window, shows its text: what a person could type into.
+    func editorShows(_ id: String? = nil) -> Bool {
+        guard let editor, id == nil || editor.noteID == id else { return false }
+        return editor.status == .ready && editor.textView?.string.isEmpty == false && editor.textView?.window != nil
+    }
+
     /// Debug builds only. `-devScenario` drives the real editor (and its real NSTextView) through edit, format, save, autosave,
     /// undo, conflict, external-change and deletion cases inside the sandbox, prints PASS/FAIL lines to stderr, and exits.
     /// Run it with `-devVault` and `-devNote` pointing at a disposable copy: it overwrites that note.
@@ -52,6 +58,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devBench") { runBenchScenario(); return }
         if CommandLine.arguments.contains("-devSequences") { runSequenceScenario(); return }
         if CommandLine.arguments.contains("-devChanges") { runChangesScenario(); return }
+        if CommandLine.arguments.contains("-devLaunch") { runLaunchScenario(); return }
         if CommandLine.arguments.contains("-devSharedState") { runSharedStateScenario(); return }
         if CommandLine.arguments.contains("-devRemember") { runRememberScenario(); return }
         if CommandLine.arguments.contains("-devFolds") { runFoldScenario(); return }

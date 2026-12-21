@@ -1,6 +1,6 @@
 # NoahOS audit and cleanup plan
 
-A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0, 1 and 2 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
+A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0, 1, 2 and 3 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
 
 How sure each claim is: findings marked **(checked)** were confirmed by reading the code a second time; the rest come from a full read by two reviewers (one on responsiveness, one on dead code and duplication) and are as good as that read. Anything about how slow something is, is an estimate from reading the code; **Phase 0 measures it before anything is built on it.**
 
@@ -268,6 +268,22 @@ Applies rule 2.
 4. **Cheap hash (R12).**
 
 *Done when:* the Mac window is usable before `state.json` is read; a note shows its text on the first frame on a vault the app has already scanned.
+
+#### Phase 3: done (2026-12-21)
+
+**The numbers** (`-devBench`, 2,000 notes, optimised build, the note's text counted as shown when the text view holds it). Switching note: **54 ms before, 38 ms now** until the text view shows the note; the editor itself has the text **1 ms** after the selection (it was 48 to 61 ms until the read finished and it was told), and the main thread is not stalled in either (the rest of the 38 ms is SwiftUI making the view over the next frames). New note, rename, trash and move are as in Phase 1 (10 to 14 ms). The Mac's window no longer waits for `state.json`: it shows the copy of the settings the last scan kept at once and the file is read behind it; on this vault the read is too quick to see (opening with a snapshot returns in 8 to 28 ms), on an iCloud vault it is the seconds the plan counted.
+
+**What was built.**
+
+1. *The settings load behind the window* (R4, `VaultStore.loadState`): the Mac shows `VaultSnapshot.loadSettings` (kept by `SnapshotKeeper` with the notes, on the same quiet timer) and reads `state.json` in the background. Nothing is written until it has been read; a change made before then (`updateState` keeps it) is made again over what the file holds, and saved with it; a file that is read and has no such change is not written back; one that cannot be read is not replaced, as before. A vault opened again meanwhile ignores a late read of the first.
+2. *A note opens from the index* (R5, `NoteFileSession.load(seededWith:)`): `makeEditor` gives the editor the text the lists hold, so it is `.ready` with text in the same turn as the selection. The file is read behind it, and the result is the existing rules: the same bytes change nothing (and the view is not told to show the text again, so the caret and undo are not touched), a file that is not what was shown replaces it when nothing was typed, and is merged by the usual rules when something was. Text that cannot be edited as it is (CR, NUL, not UTF-8) and notes being made are not seeded.
+3. *Off the main thread* (R11): the daily note's `fileExists` and its template read (`DailyNote.template`), and the iPhone's snapshot load (the first scan follows it, so it still starts from the snapshot and reads only what changed).
+4. *One batch for a selection change* (R6): the sidebar's expansion and the list are one refresh, not two; the last place is written a second after the person stops (and at once on leaving the app, the vault, or reopening it, only if one is pending).
+5. *Cheap hash* (R12): `DiskState` builds its hex from the digest's bytes with a lookup, not `String(format:)` per byte.
+
+**The scenario.** `-devLaunch` (240 notes) checks the settings shown first and replaced by the file, a pin made before it arrives made again over it and saved, nothing written back when there was none, a note shown with its text at once with the read changing nothing, and a note whose file is newer than the lists showing the old text and then the new; it fails (two checks) with seeding turned off. `-devBench` now waits for the text view, since "ready" is immediate. The other scenarios pass (`-devWorkflow`'s heading-link check is still the one that failed before this phase); 709 tests.
+
+**Left for later.** The iPhone opens a note by reading it (Phase 5 gives it the same seeding, with the shared state writer). The first frame of the text view is still SwiftUI's: making it faster is a question for the list and view work in Phase 4.
 
 ### Phase 4 — Lists that scale (M)
 

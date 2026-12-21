@@ -350,6 +350,13 @@ nonisolated final class VaultStateWriter: @unchecked Sendable {
 }
 
 nonisolated enum DailyNote {
+    /// What a new daily note starts with: the text of the template note at `path`, or nothing where there is none, it is missing or it leads out of the vault.
+    static func template(at path: String?, in root: URL) -> Data {
+        path.flatMap { path in
+            path.split(separator: "/").contains("..") ? nil : try? Data(contentsOf: root.appendingPathComponent(path))
+        } ?? Data()
+    }
+
     /// `2026-12-16`
     static func name(for date: Date, calendar: Calendar = .current) -> String {
         var gregorian = Calendar(identifier: .gregorian)

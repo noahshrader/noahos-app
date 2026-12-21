@@ -427,6 +427,12 @@ import CryptoKit
     }
     func hash(_ s: String) -> String { DiskState.hash(Data(s.utf8)) }
 
+    @Test func theHashIsTheLowercaseHexSHA256() {
+        #expect(hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(hash("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        #expect(hash("héllo\n").count == 64)
+    }
+
     @Test func contentDecode() {
         #expect(NoteContent.decode(Data("héllo\n".utf8)) == .editable("héllo\n"))
         #expect(NoteContent.decode(Data()) == .editable(""))

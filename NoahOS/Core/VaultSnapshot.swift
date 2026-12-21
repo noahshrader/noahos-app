@@ -63,15 +63,17 @@ nonisolated enum VaultSnapshot {
     }
 }
 
-/// Keeps a vault's snapshot (`VaultSnapshot`) without writing it for every change to the index: a note saved every second or so while it is typed in
-/// changes a record each time, and the snapshot is only a copy for the next launch. What is asked to be kept is written once nothing more has been
-/// asked for `quiet` seconds, or at once on `flush` (leaving the app), and not at all if it is what was written or shown from the snapshot before.
+/// Keeps a vault's snapshot (`VaultSnapshot`), its notes and its settings, without writing it for every change: a note saved every second or so while
+/// it is typed in changes a record each time, and the snapshot is only a copy for the next launch. What is asked to be kept is written once nothing more
+/// has been asked for `quiet` seconds, or at once on `flush` (leaving the app), and not at all if it is what was written or shown from the snapshot before.
 nonisolated final class SnapshotKeeper: @unchecked Sendable {
     private let directory: URL, quiet: TimeInterval
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "SnapshotKeeper", qos: .utility)
     private var pending: (index: VaultIndex, root: URL)?
+    private var pendingSettings: (state: VaultState, root: URL)?
     private var written: VaultIndex?          // what the snapshot holds, as far as is known
+    private var writtenSettings: VaultState?
     private var generation = 0                // each request starts a new quiet period; only the last one writes
 
     init(directory: URL = VaultSnapshot.defaultDirectory, quiet: TimeInterval = 5) { self.directory = directory; self.quiet = quiet }
@@ -81,10 +83,17 @@ nonisolated final class SnapshotKeeper: @unchecked Sendable {
         lock.lock()
         if written == nil { written = shown }
         pending = (index, root)
-        generation += 1
-        let mine = generation
         lock.unlock()
-        queue.asyncAfter(deadline: .now() + quiet) { [weak self] in self?.write(ifLatest: mine) }
+        scheduled()
+    }
+
+    /// The settings, in the same way.
+    func keep(_ settings: VaultState, unlessSameAs shown: VaultState? = nil, for root: URL) {
+        lock.lock()
+        if writtenSettings == nil { writtenSettings = shown }
+        pendingSettings = (settings, root)
+        lock.unlock()
+        scheduled()
     }
 
     /// Writes what is waiting now, and returns when it is on disk.
@@ -95,16 +104,23 @@ nonisolated final class SnapshotKeeper: @unchecked Sendable {
 
     /// Another vault is open: nothing is known of what its snapshot holds, and nothing is waiting.
     func reset() {
-        lock.lock(); pending = nil; written = nil; generation += 1; lock.unlock()
+        lock.lock(); pending = nil; pendingSettings = nil; written = nil; writtenSettings = nil; generation += 1; lock.unlock()
+    }
+
+    private func scheduled() {
+        lock.lock(); generation += 1; let mine = generation; lock.unlock()
+        queue.asyncAfter(deadline: .now() + quiet) { [weak self] in self?.write(ifLatest: mine) }
     }
 
     private func write(ifLatest mine: Int?) {
         lock.lock()
-        guard mine == nil || mine == generation, let (index, root) = pending else { lock.unlock(); return }
-        pending = nil
-        let shown = written
-        written = index
+        guard mine == nil || mine == generation else { lock.unlock(); return }
+        let notes = pending, settings = pendingSettings, shownNotes = written, shownSettings = writtenSettings
+        pending = nil; pendingSettings = nil
+        if let notes { written = notes.index }
+        if let settings { writtenSettings = settings.state }
         lock.unlock()
-        VaultSnapshot.save(index, unlessSameAs: shown, for: root, in: directory)
+        if let (index, root) = notes { VaultSnapshot.save(index, unlessSameAs: shownNotes, for: root, in: directory) }
+        if let (state, root) = settings { VaultSnapshot.saveSettings(state, unlessSameAs: shownSettings, for: root, in: directory) }
     }
 }

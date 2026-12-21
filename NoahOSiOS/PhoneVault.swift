@@ -206,7 +206,7 @@ import Observation
         url = folder
         scopeStarted = started
         savesSnapshot = false                             // what is set up now is not what the vault holds
-        index = remembering ? VaultSnapshot.load(for: folder) ?? .empty : .empty    // what it had when it was last scanned, until it is scanned again
+        index = .empty
         state = remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState()    // as with the notes: the last scan's, until the file is read again
         conflicts.reset()        // the first scan of a vault asks about every note
         beforeNextShow = []; isMovingFolder = false; rescansAfterFolderMove = false   // for the vault that was open
@@ -223,7 +223,17 @@ import Observation
             url = nil
             return
         }
-        rescan()
+        if remembering {
+            isScanning = true
+            Task {      // what it had when it was last scanned is shown until it is scanned again, and the scan starts from it: it reads only what changed
+                let snapshot = await Task.detached(priority: .userInitiated) { VaultSnapshot.load(for: folder) }.value
+                guard url == folder else { return }
+                if let snapshot, index.notes.isEmpty { index = snapshot }
+                rescan()
+            }
+        } else {
+            rescan()
+        }
         watcher = VaultWatcher(root: folder) { [weak self] changes in
             guard changes.needsScan || !changes.notes.isEmpty else { return }      // settings alone: nothing here to scan for yet
             Task { @MainActor [weak self] in self?.vaultChanged() }

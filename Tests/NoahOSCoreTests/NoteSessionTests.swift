@@ -38,10 +38,58 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
             _ = await eventually { session.status != .loading }
             box.buffer = session.text
         }
+        /// Opens with what the index holds of the note: shown before anything is read.
+        func open(seededWith known: String) async {
+            session.load(seededWith: known)
+            box.buffer = session.text
+            _ = await eventually { !session.isSeeded }
+        }
         func type(_ text: String) { box.buffer = text; session.textDidChange() }
         /// What the text view does when the session loads text again.
         func show() { box.buffer = session.text }
         func changeOnDisk(_ text: String) throws { try Data(text.utf8).write(to: url) }
+    }
+
+    // MARK: Opened from the index
+
+    @Test func aNoteOpenedWithTheIndexsTextIsShownBeforeTheFileIsRead() async throws {
+        let f = try Fixture("Hello\n")
+        f.session.load(seededWith: "Hello\n")
+        #expect(f.session.status == .ready && f.session.text == "Hello\n" && f.session.loadCount == 1 && f.session.isSeeded)
+    }
+
+    @Test func aFileThatIsWhatWasShownChangesNothing() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open(seededWith: "Hello\n")
+        #expect(f.session.loadCount == 1 && f.session.status == .ready && !f.session.changedOnDisk)      // the view is not told to show the text again
+        f.type("Hello there\n")
+        await f.session.save()
+        #expect(f.disk == "Hello there\n")                       // and what was shown can be saved over the file
+    }
+
+    @Test func aFileThatIsNotWhatWasShownReplacesItWhenNothingWasTyped() async throws {
+        let f = try Fixture("Newer\n")
+        await f.open(seededWith: "Older\n")
+        #expect(await eventually { f.session.text == "Newer\n" && f.session.loadCount == 2 })
+        #expect(!f.session.changedOnDisk)
+    }
+
+    @Test func editsTypedOnTheSeededTextAreMergedWithAFileThatIsNotWhatWasShown() async throws {
+        let f = try Fixture("one\ntwo\nthree\nfour\n")
+        f.session.load(seededWith: "one\ntwo\nthree\n")           // the index was behind: the file has a line more
+        f.show()
+        f.type("ONE\ntwo\nthree\n")
+        #expect(await eventually { f.session.changedOnDisk })     // the read did not replace what was typed
+        await f.session.save()
+        #expect(f.disk == "ONE\ntwo\nthree\nfour\n")              // saved by the rules for a file that changed under edits
+    }
+
+    @Test func textThatCannotBeEditedAsItIsIsNotShownBeforeTheRead() async throws {
+        let f = try Fixture("a\r\nb\r\n")
+        f.session.load(seededWith: "a\r\nb\r\n")
+        #expect(f.session.status == .loading && !f.session.isSeeded)
+        _ = await eventually { f.session.status != .loading }
+        #expect(f.session.status != .ready)
     }
 
     @Test func theBaseTextIsWhatTheNoteWasWhenLastLoadedSavedOrOverwritten() async throws {

@@ -192,6 +192,7 @@ extension VaultStore {
             VaultSnapshot.save(scanned, for: root)
             VaultSnapshot.flush()
 
+            saveLastPlace()                                  // what the last step left to be kept is kept before this place is
             LastPlace(sidebar: .folder("Other"), note: "Other/C.md").save(for: root)
             open(root)
             s.check("a vault shows what it had when it was last scanned, before it is scanned again", index.notes.count == 3 && isIndexing)
@@ -204,11 +205,13 @@ extension VaultStore {
             open(root)
             s.check("where the person went since is where it opens", sidebarSelection == .folder("Notes") && noteSelection == "Notes/B.md")
 
+            saveLastPlace()                                  // what the last step left to be kept is kept before this place is
             LastPlace(sidebar: .folder("Gone"), note: "Gone/X.md").save(for: root)
             open(root)
             s.check("a folder that is gone falls back to the first folder and its first note", await s.wait(10) { !isIndexing }
                     && sidebarSelection == .folder(firstFolderItem.map { if case .folder(let p) = $0 { p } else { "" } } ?? "") && noteSelection != nil && noteSelection != "Gone/X.md")
 
+            saveLastPlace()                                  // what the last step left to be kept is kept before this place is
             LastPlace(sidebar: .folder("Other"), note: "Other/Missing.md").save(for: root)
             open(root)
             s.check("a note that is gone is replaced by the folder's first", await s.wait(10) { !isIndexing } && sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")

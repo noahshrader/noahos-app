@@ -35,6 +35,8 @@ import Foundation
     /// Called when a load put a note's text in `text`: with the text if it can be edited, nil if it is shown read-only.
     @ObservationIgnored var didLoad: (String?) -> Void = { _ in }
     @ObservationIgnored private var base: DiskState?
+    /// Whether what is shown was not read from the file but taken from the index (`load(seededWith:)`), and the file has not yet been read to confirm it.
+    @ObservationIgnored private(set) var isSeeded = false
     /// The text `base` stands for: what the note was when it was last loaded or saved, which is what a merge of the person's edits
     /// with a change made to the file elsewhere starts from (`TextMerge`). Only an editable note has one.
     @ObservationIgnored private(set) var baseText = ""
@@ -55,18 +57,36 @@ import Foundation
 
     // MARK: Loading
 
-    func load() { Task { await reload(keepingPosition: false) } }
+    /// Reads the note. `known` is what the caller already holds of the file's text (the vault's index): it is shown at once, as if it had been read,
+    /// and the file is read after it to confirm it (`reload`), so that the note is on the screen at the first frame and not after the read. Text that
+    /// could not be edited as it is (it has carriage returns) is not shown that way: it waits for the read.
+    func load(seededWith known: String? = nil) {
+        if let known, status == .loading, case .editable(let seed) = NoteContent.decode(Data(known.utf8)) {
+            adopt(.editable(seed), state: DiskState(data: Data(seed.utf8)), keepingPosition: false)
+            isSeeded = true
+        }
+        Task { await reload(keepingPosition: false) }
+    }
 
     /// Replaces the buffer with what is on disk. Unless `force` (the user chose to discard their edits), text typed while
-    /// the file was being read is never replaced.
+    /// the file was being read is never replaced. A file that is what was seeded changes nothing: what is shown, and the caret in it, stay.
     private func reload(keepingPosition: Bool, force: Bool = false) async {
         let url = url
+        let seeded = isSeeded
+        isSeeded = false
         guard let (data, state) = await Task.detached(priority: .userInitiated) { NoteWriter.read(url) }.value else {
             if status == .loading { status = .failed }
             return
         }
+        if seeded, !force, state == base { await checkForOtherVersions(); return }
         if !force && isDirty { changedOnDisk = true; return }
-        switch NoteContent.decode(data) {
+        adopt(NoteContent.decode(data), state: state, keepingPosition: keepingPosition)
+        await checkForOtherVersions()
+    }
+
+    /// Makes `content`, as the file holds it (`state`), the buffer's text and its baseline.
+    private func adopt(_ content: NoteContent, state: DiskState, keepingPosition: Bool) {
+        switch content {
         case .editable(let t): text = t; baseText = t; status = .ready; didLoad(t)
         case .readOnly(let t, let reason): text = t; baseText = ""; status = .readOnly(reason.message); didLoad(nil)
         }
@@ -75,7 +95,6 @@ import Foundation
         keepsPositionOnLoad = keepingPosition
         positionMap = nil
         loadCount += 1
-        await checkForOtherVersions()
     }
 
     // MARK: Saving

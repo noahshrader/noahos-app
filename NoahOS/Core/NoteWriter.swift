@@ -5,7 +5,13 @@ import CryptoKit
 nonisolated struct DiskState: Equatable, Sendable {
     let sha256: String
 
-    static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    static func hash(_ data: Data) -> String {
+        var hex = [UInt8]()
+        hex.reserveCapacity(SHA256.byteCount * 2)
+        for byte in SHA256.hash(data: data) { hex.append(digits[Int(byte >> 4)]); hex.append(digits[Int(byte & 15)]) }
+        return String(decoding: hex, as: UTF8.self)
+    }
+    private static let digits = Array("0123456789abcdef".utf8)
     init(data: Data) { sha256 = Self.hash(data) }
 }
 
