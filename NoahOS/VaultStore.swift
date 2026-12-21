@@ -80,6 +80,8 @@ enum PlannerView { case timeline, progress }
     /// (not for the disposable vaults of the debug scenarios, which must start the same every time).
     @ObservationIgnored private var restoredPlace: LastPlace?
     @ObservationIgnored private var remembersPlace = true
+    /// Set when a vault is opened, cleared when its first scan is shown, which is when it is known whether it has a Scratchpad (`ensureScratchpad`).
+    @ObservationIgnored private var keepsScratchpadAfterScan = false
     /// A folder being moved: shown in its new place at once, with a progress mark, until the move is on disk and indexed.
     var pendingFolderMove: PendingFolderMove?
     /// The folder whose name is being edited in the sidebar, by path (`beginRenameFolder`).
@@ -155,6 +157,7 @@ enum PlannerView { case timeline, progress }
         remembersPlace = remembering
         restoredPlace = remembering ? LastPlace.load(for: url) : nil
         selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
+        keepsScratchpadAfterScan = true
         index = .empty
         beforeNextShow = []; reloadsAfterFolderMove = false   // for the vault that was open
         conflicts.reset()                                // the first scan of a vault asks about every note
@@ -210,6 +213,7 @@ enum PlannerView { case timeline, progress }
             if remembersPlace { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             show(result)
             isIndexing = false
+            if keepsScratchpadAfterScan { keepsScratchpadAfterScan = false; Task { await ensureScratchpad() } }
             if filesChanged { openEditors.forEach { $0.embedsChanged() } }
             if isSearching { searchChanged() }
             checkConflictsIfDue(in: root)

@@ -10,6 +10,8 @@ struct NoteEditorScreen: View {
     @Environment(PhoneNavigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
     let note: NoteRecord
+    /// A title of the screen's own, above the text in the place of the note's, which is then not edited there (the Scratchpad's).
+    var screenTitle: String?
     @State private var session: NoteFileSession?
     @State private var formatting = FormattingSession()
     @State private var downloading = false
@@ -27,7 +29,7 @@ struct NoteEditorScreen: View {
                 if session.status == .failed {
                     ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.triangle", description: Text("The file could not be read."))
                 } else {
-                    NoteTextView(title: note.title, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
+                    NoteTextView(title: screenTitle ?? note.title, titleIsEditable: screenTitle == nil, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
                                  focusOnLoad: focusOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
                                  openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea([.container, .keyboard])   // the text scrolls under the bars, the home indicator and the keyboard with its bar, as in Apple Notes

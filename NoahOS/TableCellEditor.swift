@@ -271,7 +271,6 @@ final class InlineEditTextView: NSTextView {
     /// The menu of the column or row the handle is at.
     func menu(for grip: TableGrip) -> NSMenu? {
         guard let active, let table = currentBlock()?.table else { return nil }
-        let (row, column) = (active.cell.row, active.cell.column)
         let menu = NSMenu()
         menu.autoenablesItems = false
         func add(_ title: String, enabled: Bool = true, checked: Bool = false, _ action: @escaping () -> Void) {
@@ -281,29 +280,10 @@ final class InlineEditTextView: NSTextView {
             item.isEnabled = enabled; item.state = checked ? .on : .off
             menu.addItem(item)
         }
-        switch grip.axis {
-        case .column:
-            add("Insert Column Left") { self.change({ $0.insertingColumn(at: column) }, thenEdit: { _ in Cell(row: row, column: column) }) }
-            add("Insert Column Right") { self.change({ $0.insertingColumn(at: column + 1) }, thenEdit: { _ in Cell(row: row, column: column + 1) }) }
-            menu.addItem(.separator())
-            for (title, alignment) in [("Align Left", MarkdownTable.Alignment.left), ("Align Center", .center), ("Align Right", .right)] {
-                let isOn = table.alignments[column] == alignment
-                add(title, checked: isOn) { self.change({ $0.aligning(column: column, to: isOn ? .natural : alignment) }, thenEdit: { _ in Cell(row: row, column: column) }) }
-            }
-            menu.addItem(.separator())
-            add("Move Column Left", enabled: column > 0) { self.change({ $0.movingColumn(from: column, to: column - 1) }, thenEdit: { _ in Cell(row: row, column: column - 1) }) }
-            add("Move Column Right", enabled: column + 1 < table.columnCount) { self.change({ $0.movingColumn(from: column, to: column + 1) }, thenEdit: { _ in Cell(row: row, column: column + 1) }) }
-            menu.addItem(.separator())
-            add("Delete Column", enabled: table.columnCount > 1) { self.change({ $0.deletingColumn(at: column) }, thenEdit: { Cell(row: row, column: min(column, $0.columnCount - 1)) }) }
-        case .row:
-            // the header stays the first row: nothing goes above it, and it neither moves nor is deleted
-            add("Insert Row Above", enabled: row > 0) { self.change({ $0.insertingRow(at: row) }, thenEdit: { _ in Cell(row: row, column: column) }) }
-            add("Insert Row Below") { self.change({ $0.insertingRow(at: row + 1) }, thenEdit: { _ in Cell(row: row + 1, column: column) }) }
-            menu.addItem(.separator())
-            add("Move Row Up", enabled: row > 1) { self.change({ $0.movingRow(from: row, to: row - 1) }, thenEdit: { _ in Cell(row: row - 1, column: column) }) }
-            add("Move Row Down", enabled: row > 0 && row + 1 < table.rowCount) { self.change({ $0.movingRow(from: row, to: row + 1) }, thenEdit: { _ in Cell(row: row + 1, column: column) }) }
-            menu.addItem(.separator())
-            add("Delete Row", enabled: row > 0) { self.change({ $0.deletingRow(at: row) }, thenEdit: { Cell(row: min(row, $0.rowCount - 1), column: column) }) }
+        let groups = grip.axis == .column ? TableCommands.column(of: active.cell, in: table) : TableCommands.row(of: active.cell, in: table)
+        for (index, group) in groups.enumerated() {
+            if index > 0 { menu.addItem(.separator()) }
+            for command in group { add(command.title, enabled: command.isEnabled, checked: command.isChecked) { self.change(command.change, thenEdit: command.thenEdit) } }
         }
         menu.addItem(.separator())
         add("Delete Table") { let start = active.table; self.close(); self.removeTable(start) }

@@ -4,9 +4,11 @@ import UIKit
 /// A note's text, styled by the same `LivePreviewStyler` and drawn by the same `PreviewFragment` as the Mac editor, in a text view that
 /// edits it. The text view holds the note's exact Markdown; headings, lists, quotes and the rest are attributes on it, and the
 /// Markdown shows where the caret is, as on the Mac. Tables, the properties box and embedded pictures and files are drawn in the room
-/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it.
+/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it. A screen's own title (the Scratchpad's) is there in
+/// its place, as a large title, and is not edited.
 struct NoteTextView: UIViewRepresentable {
     let title: String
+    let titleIsEditable: Bool
     let session: NoteFileSession
     let formatting: FormattingSession
     /// Where the note's embedded files are; without it they are shown as written.
@@ -20,6 +22,9 @@ struct NoteTextView: UIViewRepresentable {
     let openLink: (URL) -> Void
     /// The title was changed and left: the note is to be renamed.
     let rename: (String) -> Void
+
+    /// The look of a large title, as the other screens have: the title of a screen that is a note.
+    private static let screenTitleFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .largeTitle).pointSize, weight: .bold)
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session, formatting: formatting) }
 
@@ -39,7 +44,11 @@ struct NoteTextView: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         guard let view = view as? NoteUITextView else { return }
-        if !view.noteTitleView.isFirstResponder, view.noteTitleView.text != title { view.noteTitleView.text = title }   // renamed elsewhere
+        let titleView = view.noteTitleView
+        titleView.isEditable = titleIsEditable
+        titleView.isUserInteractionEnabled = titleIsEditable
+        titleView.font = titleIsEditable ? context.coordinator.typography.platformFont(.noteTitle) : Self.screenTitleFont
+        if !titleView.isFirstResponder, titleView.text != title { titleView.text = title }   // renamed elsewhere
         let coordinator = context.coordinator
         coordinator.openLink = openLink
         coordinator.rename = rename
@@ -104,9 +113,35 @@ struct NoteTextView: UIViewRepresentable {
             view.formatBar.perform = { [weak self] in self?.perform($0) }
             session.liveText = { [weak view] in view?.text }
             formatting.text = { [weak view] in view }
+            formatting.cell = { [weak view] in view?.cells.editingView }
+            attachCells(of: view)
             formatting.canEdit = { [weak self] in self?.session.status == .ready }
             formatting.pendingChanged = { [weak self] _ in self?.showFormat() }
             observeEdits(of: view)
+        }
+
+        /// What the editing of a table's cells needs of the note: its tables, a way to change its text, and the cell it is editing to be marked and to
+        /// have its row and column menu in the bar above the keyboard.
+        private func attachCells(of view: NoteUITextView) {
+            let cells = view.cells
+            cells.host = view
+            cells.typography = typography
+            cells.tables = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.tables } }
+            cells.apply = { [weak self, weak view] edit in
+                guard let self, let view else { return }
+                view.apply(edit, selection: nil)
+                if modelIsStale { textChanged(view) }      // the text view did not say it changed (it is not the one being typed in)
+            }
+            cells.removeTable = { [weak self, weak view] start in
+                guard let self, let view, !modelIsStale else { return }
+                view.apply(styler.model.removal(ofObject: styler.model.lineIndex(at: start)), selection: nil)
+                if modelIsStale { textChanged(view) }
+            }
+            cells.activeCellChanged = { [weak self, weak view] active in
+                guard let self, let view else { return }
+                styler.setActiveCell(active, in: view.textStorage)
+                view.formatBar.tableMenu = active == nil ? nil : { [weak view] in view?.cells.menuElements() ?? [] }
+            }
         }
 
         /// A change that the text view's delegate is not told of (undo and redo) still passes through the text storage, which announces
@@ -139,6 +174,7 @@ struct NoteTextView: UIViewRepresentable {
                 manager.invalidateLayout(for: manager.documentRange)       // a picture has been decoded: it is drawn again
             }
             let keptCaret = session.keepsPositionOnLoad ? NSRange(location: session.position(afterLoad: view.selectedRange.location), length: 0) : NSRange(location: 0, length: 0)
+            view.cells.close(undoable: false)      // the text is not the one it was in
             isLoading = true
             let storage = view.textStorage
             storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: session.text)
@@ -197,7 +233,7 @@ struct NoteTextView: UIViewRepresentable {
         /// Backspace at the very start of the text (under the properties, if the note has them): an empty first line is removed, then the
         /// caret is in the title, at its end, as on the Mac. False if the caret is not there, which is an ordinary Backspace.
         private func backspaceIntoTitle() -> Bool {
-            guard let view, session.status == .ready, !modelIsStale, !view.isComposing else { return false }
+            guard let view, view.noteTitleView.isEditable, session.status == .ready, !modelIsStale, !view.isComposing else { return false }
             let selection = view.selectedRange, start = styler.model.textStart
             guard selection.length == 0, selection.location == start else { return false }
             if let edit = Formatting.removingEmptyLineBelowTitle(in: view.text, textStart: start) { view.apply(edit, selection: nil) }
@@ -277,6 +313,7 @@ struct NoteTextView: UIViewRepresentable {
             session.textDidChange()
             formatting.textChanged(to: tv.text)
             selectionDidChange(tv)
+            tv.cells.tablesDidChange()
         }
 
         /// Styles what changed. Never mid-composition: the marked text must stay as the input method has it.
@@ -350,13 +387,20 @@ struct NoteTextView: UIViewRepresentable {
             case .heading(let level): formatting.toggle(level.map { .heading($0) } ?? .body)
             case .indent(let direction): indent(direction)
             case .link: insertLink()
-            case .closeKeyboard: view.resignFirstResponder()
+            case .table: insertTable()
+            case .closeKeyboard: (view.cells.editingView ?? view).resignFirstResponder()
             }
             showFormat()
         }
 
+        /// A table of two rows and two columns after the caret's line, as the Mac's Table button makes it.
+        private func insertTable() {
+            guard let view, session.status == .ready, !modelIsStale, !view.isComposing else { return }
+            view.apply(Formatting.insertingTable(rows: 2, columns: 2, in: view.text, at: view.selectedRange.location), selection: nil)
+        }
+
         private func indent(_ direction: Formatting.IndentDirection) {
-            guard let view, session.status == .ready, !modelIsStale, let edit = Formatting.indent(direction, in: view.text, selection: view.selectedRange) else { return }
+            guard let view, view.cells.active == nil, session.status == .ready, !modelIsStale, let edit = Formatting.indent(direction, in: view.text, selection: view.selectedRange) else { return }
             view.apply(edit, selection: nil)
         }
 
@@ -364,29 +408,31 @@ struct NoteTextView: UIViewRepresentable {
         /// offered as the address.
         private func insertLink() {
             guard let view, session.status == .ready, let presenter = view.window?.rootViewController?.topPresented else { return }
-            let range = view.selectedRange
-            let selected = (view.text as NSString).substring(with: range)
+            let target: any UITextView & EditableText = view.cells.editingView ?? view      // in a table's cell, the link goes in the cell
+            let range = target.selectedRange
+            let selected = (target.text as NSString).substring(with: range)
             let fields = Formatting.linkFields(forSelection: selected)
             let alert = UIAlertController(title: "Insert Link", message: nil, preferredStyle: .alert)
             alert.addTextField { $0.placeholder = "Text"; $0.text = fields.text; $0.autocapitalizationType = .none }
             alert.addTextField { $0.placeholder = "Address"; $0.text = fields.address; $0.keyboardType = .URL; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Insert", style: .default) { [weak view] _ in
-                guard let view, NSMaxRange(range) <= (view.text as NSString).length,
+            alert.addAction(UIAlertAction(title: "Insert", style: .default) { [weak target] _ in
+                guard let target, NSMaxRange(range) <= (target.text as NSString).length,
                       let address = Formatting.linkAddress(alert.textFields?[1].text ?? "") else { return }
-                view.apply(Formatting.link(text: alert.textFields?[0].text ?? "", address: address, replacing: range), selection: nil)
+                target.apply(Formatting.link(text: alert.textFields?[0].text ?? "", address: address, replacing: range), selection: nil)
             })
             presenter.present(alert, animated: true)
         }
 
         // MARK: Taps
 
-        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, a link, or the room beside a heading, which
-        /// folds it.
-        enum TapTarget { case checkbox(lineStart: Int), link(URL), fold(key: String) }
+        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, a link, the room beside a heading, which folds it, or
+        /// a table's cell, which is edited.
+        enum TapTarget { case checkbox(lineStart: Int), link(URL), fold(key: String), tableCell(table: Int, cell: TableLook.Cell, point: CGPoint) }
 
         private func tapTarget(at point: CGPoint) -> TapTarget? {
             guard let view, !modelIsStale else { return nil }
+            if let hit = tableCell(at: point, in: view) { return .tableCell(table: hit.table, cell: hit.cell, point: point) }
             if let lineStart = checkboxLineStart(at: point, in: view) { return .checkbox(lineStart: lineStart) }
             if let key = foldKey(at: point, in: view) { return .fold(key: key) }
             return linkURL(at: point, in: view).map { .link($0) }
@@ -396,9 +442,21 @@ struct NoteTextView: UIViewRepresentable {
             switch target {
             case .checkbox(let lineStart): formatting.toggleChecked(atLineStart: lineStart)
             case .fold(let key): toggleFold(key)
+            case .tableCell(let table, let cell, let point): view?.cells.edit(cell, ofTableAt: table, caret: .point(point))
             case .link(let url):
                 if url.scheme == "noahos-link" { openLink(url) } else { UIApplication.shared.open(url) }
             }
+        }
+
+        /// The cell of a table under the point, and the offset of its table's first character: not the cell that is being edited, whose text view
+        /// takes its own taps, and not while the note cannot be changed.
+        private func tableCell(at point: CGPoint, in view: NoteUITextView) -> (table: Int, cell: TableLook.Cell)? {
+            guard view.isEditable, view.cells.editingView?.frame.contains(point) != true,
+                  let content = view.textLayoutManager?.textContentManager as? NSTextContentStorage,
+                  let fragment = view.previewFragment(at: point), let look = fragment.tableLook, let box = fragment.tableRect else { return nil }
+            let frame = fragment.layoutFragmentFrame, p = view.textContainerPoint(point)
+            guard let cell = look.cell(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)) else { return nil }
+            return (content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), cell)
         }
 
         /// The heading that can be folded whose line is at the point, when the point is in the room to the left of its text.
@@ -447,12 +505,17 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     var targetAt: ((CGPoint) -> NoteTextView.Coordinator.TapTarget?)?
     var onTap: ((NoteTextView.Coordinator.TapTarget) -> Void)?
     private var columnWidth: CGFloat = 0
+    /// Where a screen's own title is, as the system puts the large title of the other screens (the Planner's, Tasks', the Inbox's): from the left edge and
+    /// from the top of the room under the bar.
+    private static let largeTitleLeft: CGFloat = 16, largeTitleTop: CGFloat = 2
     /// The room above the text, once the title and its spacing are over.
     private static let textTop: CGFloat = 8
     /// Whether an edit of the formatting controls is being made, which is not the person's typing.
     private(set) var isApplying = false
 
     lazy var formatBar = FormatBar()
+    /// The editing of a table's cells, in a text view over the cell being edited.
+    lazy var cells = TableCellEditing()
 
     /// The note's title, which is its file's name: edited here, and the note renamed when it is left.
     /// Lazy, because `UITextView(usingTextLayoutManager:)` does not run this class's own initializers.
@@ -481,10 +544,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 
     /// Plain text with Markdown in it: nothing is rewritten as it is typed (quotes, dashes), and the bar is above the keyboard.
     func configureForMarkdown() {
-        smartQuotesType = .no
-        smartDashesType = .no
-        smartInsertDeleteType = .no
-        autocapitalizationType = .sentences
+        configureMarkdownTyping()
         inputAccessoryView = formatBar
         _ = tap
     }
@@ -516,7 +576,8 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {   // with the keyboard, not after it
             self.contentInset.bottom = inset
             self.verticalScrollIndicatorInsets.bottom = inset
-            if self.isFirstResponder, let caret = self.selectedTextRange?.end { self.scrollRectToVisible(self.caretRect(for: caret).insetBy(dx: 0, dy: -8), animated: false) }
+            if let cell = self.cells.editingView { self.scrollRectToVisible(cell.frame.insetBy(dx: 0, dy: -8), animated: false) }
+            else if self.isFirstResponder, let caret = self.selectedTextRange?.end { self.scrollRectToVisible(self.caretRect(for: caret).insetBy(dx: 0, dy: -8), animated: false) }
         }
     }
 
@@ -529,12 +590,9 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 
     /// Replaces the characters of the edit as one undoable change (through the text input, which the system's undo watches).
     func apply(_ edit: TextEdit, selection: NSRange?) {
-        guard let start = position(from: beginningOfDocument, offset: edit.range.location),
-              let end = position(from: start, offset: edit.range.length), let range = textRange(from: start, to: end) else { return }
         isApplying = true
-        replace(range, withText: edit.replacement)
+        applyEdit(edit, selection: selection)
         isApplying = false
-        selectedRange = selection ?? edit.selection
     }
 
     override func layoutSubviews() {
@@ -543,11 +601,14 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         let width = (bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding).rounded(.down)
         if width > 0 {
             let height = noteTitleView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-            noteTitleView.frame = CGRect(x: left, y: NoteTitleSpacing.top, width: width, height: height)
-            let top = NoteTitleSpacing.top + height + NoteTitleSpacing.bottom + Self.textTop
+            let isScreenTitle = !noteTitleView.isEditable
+            let titleX = isScreenTitle ? Self.largeTitleLeft : left, titleY = isScreenTitle ? Self.largeTitleTop : NoteTitleSpacing.top
+            noteTitleView.frame = CGRect(x: titleX, y: titleY, width: isScreenTitle ? bounds.width - 2 * titleX : width, height: height)
+            let top = titleY + height + NoteTitleSpacing.bottom + Self.textTop
             if textContainerInset.top != top { textContainerInset.top = top }
         }
         if width > 0, width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
+        cells.reposition()
     }
 
     // MARK: Keys
@@ -590,6 +651,25 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 
     func previewFragment(at point: CGPoint) -> PreviewFragment? {
         textLayoutManager?.textLayoutFragment(for: textContainerPoint(point)) as? PreviewFragment
+    }
+}
+
+extension UITextView {
+    /// Plain text with Markdown in it: nothing is rewritten as it is typed (quotes, dashes).
+    func configureMarkdownTyping() {
+        smartQuotesType = .no
+        smartDashesType = .no
+        smartInsertDeleteType = .no
+        autocapitalizationType = .sentences
+    }
+
+    /// Replaces the characters of the edit as one undoable change (through the text input, which the system's undo watches). The selection
+    /// afterwards is the edit's, unless `selection` says otherwise.
+    func applyEdit(_ edit: TextEdit, selection: NSRange?) {
+        guard let start = position(from: beginningOfDocument, offset: edit.range.location),
+              let end = position(from: start, offset: edit.range.length), let range = textRange(from: start, to: end) else { return }
+        replace(range, withText: edit.replacement)
+        selectedRange = selection ?? edit.selection
     }
 }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where the person is among the app's top-level screens: the planner (while dailies are enabled), the notes, Tasks and the inbox (the
+/// Where the person is among the app's top-level screens: the planner (while dailies are enabled), the notes, Tasks, the inbox and the Scratchpad (the
 /// Mac keeps Tasks in its right sidebar, the planner folder and the inbox above its folders; the Feed, which it keeps there too, is a screen pushed from the
 /// notes, `FeedScreen`). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
         case notes
         case tasks
         case inbox
+        case scratchpad
 
         var name: String {
             switch self {
@@ -17,6 +18,7 @@ import UniformTypeIdentifiers
             case .notes: "Notes"
             case .tasks: RightSidebarTab.tasks.title
             case .inbox: "Inbox"
+            case .scratchpad: Scratchpad.name
             }
         }
 
@@ -26,6 +28,7 @@ import UniformTypeIdentifiers
             case .notes: "folder"
             case .tasks: "checklist"      // a list with checks, where the Mac's sidebar has a circle
             case .inbox: "tray"
+            case .scratchpad: Scratchpad.symbol
             }
         }
     }
@@ -34,24 +37,25 @@ import UniformTypeIdentifiers
 
     /// A note was opened (`PhoneVault.open`): it is read in the tab it belongs to.
     func show(_ noteID: String, in vault: PhoneVault) {
-        place = vault.isInInbox(noteID) ? .inbox : vault.isInPlanner(noteID) ? .planner : .notes
+        place = vault.isScratchpad(noteID) ? .scratchpad : vault.isInInbox(noteID) ? .inbox : vault.isInPlanner(noteID) ? .planner : .notes
     }
 
     init() {
-        // Debug builds: `-devTab planner|tasks|notes|inbox` starts on that tab, for the simulator.
+        // Debug builds: `-devTab planner|tasks|notes|inbox|scratchpad` starts on that tab, for the simulator.
         if let name = PhoneVault.launchValue("-devTab") {
             switch name {
             case "planner": place = .planner
             case "notes": place = .notes
             case "tasks": place = .tasks
             case "inbox": place = .inbox
+            case "scratchpad": place = .scratchpad
             default: break
             }
         }
     }
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Planner, Notes, Tasks, Inbox). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Planner, Notes, Tasks, Inbox, Scratchpad). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -70,6 +74,7 @@ struct PhoneTabs: View {
             if isShown(.inbox) {      // while the inbox is enabled in Settings on the Mac
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
             }
+            Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { icon(.scratchpad) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
@@ -87,7 +92,7 @@ struct PhoneTabs: View {
         switch place {
         case .planner: vault.state.dailyNote.enabled
         case .inbox: vault.state.inbox.enabled
-        case .notes, .tasks: true
+        case .notes, .tasks, .scratchpad: true
         }
     }
 

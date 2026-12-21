@@ -158,12 +158,19 @@ nonisolated enum VaultOperations {
     /// of the same name; see `NoteRenamer` for what else has to follow.
     static func moveNote(_ id: String, into folder: String, root: URL) throws -> String {
         if folder.isEmpty { throw OperationError.invalidName("A note can’t be moved to the top level of the vault.") }
+        return try move(id, into: folder, root: root)
+    }
+
+    /// Moves a note's file to the top of the vault, which a person cannot do (`moveNote`): for the note the app itself keeps there (`Scratchpad`).
+    static func moveNoteToTop(_ id: String, root: URL) throws -> String { try move(id, into: "", root: root) }
+
+    private static func move(_ id: String, into folder: String, root: URL) throws -> String {
         let name = (id as NSString).lastPathComponent
         let newID = FolderPath.join(folder, name)
         if newID == id { return id }
         let from = root.appendingPathComponent(id), to = root.appendingPathComponent(newID)
         guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound(name) }
-        guard isFolder(root.appendingPathComponent(folder)) else { throw OperationError.notFound(FolderPath.name(of: folder)) }
+        guard folder.isEmpty || isFolder(root.appendingPathComponent(folder)) else { throw OperationError.notFound(FolderPath.name(of: folder)) }
         if FileManager.default.fileExists(atPath: to.path) { throw OperationError.alreadyExists(name) }
         do { try coordinatedMove(from: from, to: to) }
         catch { throw OperationError.failed("The note could not be moved: \(error.localizedDescription)") }

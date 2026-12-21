@@ -175,18 +175,27 @@ extension VaultStore: InboxGuarded {
         return made.map { ($0, true) }
     }
 
-    /// The notes the planner keeps in its folder, the Scratchpad and the development plan, each made empty if it is not there (one there is left
-    /// as it is). Nothing while dailies are not kept.
+    /// The development plan the planner keeps in its folder, made empty if there is none (one there is left as it is). Nothing while dailies are not kept.
     func ensurePlannerNotes() async {
-        guard let planner = state.plannerFolder else { return }
-        if state.scratchpad(in: index) == nil { await createPlannerNote(titled: Planner.scratchpadName, in: planner) }
-        if state.developmentPlan(in: index) == nil { await createPlannerNote(titled: Planner.developmentPlanName, in: planner) }
+        guard let planner = state.plannerFolder, state.developmentPlan(in: index) == nil else { return }
+        await createNote(titled: Planner.developmentPlanName, in: planner)
     }
 
-    private func createPlannerNote(titled title: String, in planner: String) async {
+    /// The Scratchpad, at the top of the vault (`Scratchpad`): made empty if there is none, where the one an older version kept in the planner folder is
+    /// moved there instead. One that is there is left as it is.
+    func ensureScratchpad() async {
+        guard Scratchpad.note(in: index) == nil else { return }
+        if let planner = state.plannerFolder, let old = Scratchpad.inPlanner(planner, in: index) {
+            await relocatingNote(old.id, failure: "The Scratchpad could not be moved", done: "Moved", with: { root, index in try NoteRenamer.moveToTop(old.id, root: root, index: index) }) { _ in }
+        } else {
+            await createNote(titled: Scratchpad.name, in: "")
+        }
+    }
+
+    private func createNote(titled title: String, in folder: String) async {
         _ = await perform("“\(title)” could not be created") { root in
-            do { return Outcome(id: try VaultOperations.createNote(titled: title, inFolder: planner, root: root, contents: Data(), uniquely: false)) }
-            catch OperationError.alreadyExists { return Outcome(id: FolderPath.join(planner, title + ".md")) }      // there already, however the index has it
+            do { return Outcome(id: try VaultOperations.createNote(titled: title, inFolder: folder, root: root, contents: Data(), uniquely: false)) }
+            catch OperationError.alreadyExists { return Outcome(id: FolderPath.join(folder, title + ".md")) }      // there already, however the index has it
         }
     }
 
@@ -263,19 +272,22 @@ extension VaultStore: InboxGuarded {
     /// vault's settings hold for the note moved with it and its window following it; `selecting` is then to say what is selected (given its new id).
     private func relocateNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
                               selecting: @escaping (String) -> Void) {
-        Task {
-            await saveOpenEditors()          // this note, or one whose links are about to be rewritten
-            await refreshIndex()             // so every note that links here, as of now, is updated
-            let before = index
-            perform(failure) { root in
-                let result = try work(root, before)
-                return Outcome(id: result.newID, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
-            } then: { newID in
-                self.updateState { $0.renamed(id, to: newID) }
-                self.moveWindows { $0 == id ? newID : $0 }
-                selecting(newID)
-            }
+        Task { await relocatingNote(id, failure: failure, done: done, with: work, selecting: selecting) }
+    }
+
+    private func relocatingNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
+                                selecting: @escaping (String) -> Void) async {
+        await saveOpenEditors()          // this note, or one whose links are about to be rewritten
+        await refreshIndex()             // so every note that links here, as of now, is updated
+        let before = index
+        let newID = await perform(failure) { root in
+            let result = try work(root, before)
+            return Outcome(id: result.newID, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
         }
+        guard let newID else { return }
+        updateState { $0.renamed(id, to: newID) }
+        moveWindows { $0 == id ? newID : $0 }
+        selecting(newID)
     }
 
     /// A folder dragged into another folder (`parent`, `""` for the top level), with everything in it. `placement` is where

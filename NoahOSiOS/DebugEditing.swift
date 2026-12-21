@@ -72,6 +72,16 @@ enum EditScenario {
         await tick()
         s.check("body takes it off", tv.text == original)
 
+        // a table after the caret's line, in one undo step
+        put(range(of: "see text").location + 2)
+        bar(.table)
+        await tick()
+        let table = MarkdownTable.blank(rows: 2, columns: 2).formatted()
+        s.check("the table button makes a table of two rows and columns after the line", tv.text.contains("see text now\n\n" + table))
+        tv.undoManager?.undo()
+        await tick()
+        s.check("undo takes the table away at once", tv.text == original)
+
         // a block style on a line, and the indent of a list item
         put(range(of: "- two").location + 3)
         bar(.indent(.deeper))
@@ -197,7 +207,7 @@ enum EditScenario {
     }
 
     /// The text view in the window whose text satisfies `matches`, once there is one.
-    @MainActor private static func find(_ s: Scenario, where matches: (String) -> Bool) async -> NoteUITextView? {
+    @MainActor static func find(_ s: Scenario, where matches: (String) -> Bool) async -> NoteUITextView? {
         func search(_ view: UIView) -> NoteUITextView? {
             (view as? NoteUITextView) ?? view.subviews.lazy.compactMap(search).first
         }

@@ -25,7 +25,7 @@ struct NoteListScreen: View {
             if !items.isEmpty {
                 Section {
                     ForEach(items) { item in
-                        PlannerItemRow(item: item, titleFont: .headline, detailFont: .subheadline).tag(item.id)
+                        PlannerItemRow(item: item, titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(item.id)
                     }
                 } header: {
                     FoldableHeader(name: Planner.sectionTitle(), isCollapsed: false, canFold: false, tap: {}, fold: {}) {
@@ -119,7 +119,7 @@ struct NoteListScreen: View {
     /// The notes' groups, with a heading for the notes where a section above them has one.
     private var shownGroups: [NoteGroup] { hasOtherSections ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress, the development plan and the Scratchpad.
+    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the development plan.
     private var items: [PlannerItem] { vault.state.plannerItems(in: place, of: vault.index) }
     /// The planner folder's list has its folders after its notes, the others' before.
     private var foldersLast: Bool { isPlannerFolder }

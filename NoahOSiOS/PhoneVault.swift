@@ -143,6 +143,9 @@ import Observation
         return isNote(id, within: path)
     }
 
+    /// Whether the note is the Scratchpad, and so is read in the Scratchpad tab.
+    func isScratchpad(_ id: String) -> Bool { Scratchpad.note(in: index)?.id == id }
+
     /// Whether the note is in the planner folder or one of its folders, and so is read in the Planner tab.
     func isInPlanner(_ id: String) -> Bool { isNote(id, within: plannerFolderNode?.id) }
 
@@ -376,11 +379,13 @@ import Observation
 
     // MARK: Opening notes
 
-    /// Opens a note: in the Inbox tab if it is in the inbox's folder (`isInInbox`), in the Planner tab if it is in the planner folder (`isInPlanner`),
-    /// showing the folder it is in, else in the Notes tab, showing its folder in the list beside it.
+    /// Opens a note: in the Scratchpad tab if it is the Scratchpad (which shows it, `ScratchpadScreen`), in the Inbox tab if it is in the inbox's folder
+    /// (`isInInbox`), in the Planner tab if it is in the planner folder (`isInPlanner`), showing the folder it is in, else in the Notes tab, showing its
+    /// folder in the list beside it.
     func open(noteID id: String) {
         guard let note = index.notesByID[id] else { return }
         endSearch()
+        guard !isScratchpad(id) else { return }      // the Scratchpad tab shows it
         if isInInbox(id) {
             inboxTab = TabPlace(folder: SidebarItem(containing: note), note: id)
         } else if isInPlanner(id) {

@@ -48,10 +48,18 @@ extension VaultStore {
             check("…shows the planner folder above the folders, with the year's folder in it and the other years", await s.wait(5) { shown().first == "Planner" && shown().contains(thisYear) && shown().contains("Planner/2025") })
 
             let plan = "Planner/\(Planner.developmentPlanName).md"
-            check("…keeps an empty Scratchpad and a development plan in the planner folder", await s.wait(10) { file("Planner/Scratchpad.md") == "" && file(plan) == "" })
-            for path in ["Planner/Scratchpad.md", plan] { try? "my notes".write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
+            check("…keeps an empty development plan in the planner folder", await s.wait(10) { file(plan) == "" })
+            try? "my notes".write(to: root.appendingPathComponent(plan), atomically: true, encoding: .utf8)
             await dailies.roll(on: today)
-            check("…and leaves ones that are there as they are", file("Planner/Scratchpad.md") == "my notes" && file(plan) == "my notes")
+            check("…and leaves one that is there as it is", file(plan) == "my notes")
+            check("The Scratchpad was made empty at the top of the vault when the vault was opened, whether or not dailies were on", file("Scratchpad.md") == "")
+            try? FileManager.default.removeItem(at: root.appendingPathComponent("Scratchpad.md"))
+            try? "kept here".write(to: root.appendingPathComponent("Planner/Scratchpad.md"), atomically: true, encoding: .utf8)
+            await refreshIndex()
+            await ensureScratchpad()
+            check("…and one an older version kept in the planner folder is moved there", file("Scratchpad.md") == "kept here" && !exists("Planner/Scratchpad.md"))
+            await ensureScratchpad()
+            check("…and left as it is", file("Scratchpad.md") == "kept here")
             updateState { $0.pins.removeAll { $0 == "\(thisYear)/\(todayName).md" } }
             await dailies.roll(on: today)
             check("running again the same day changes nothing, and a note unpinned by hand stays so", state.pins == ["Unsorted/u.md"] && exists("\(thisYear)/\(todayName).md"))
