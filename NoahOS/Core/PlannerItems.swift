@@ -1,24 +1,26 @@
 import Foundation
 
-/// The first section of the planner folder's list, under the current year: the day's note, Progress (a view, not a note: the goals' results) and the
-/// Scratchpad. The notes among them are not among the list's notes (`NoteListing.groups`).
+/// The first section of the planner folder's list, under the current year: the day's note, Progress (a view, not a note: the goals' results), the
+/// development plan and the Scratchpad. The notes among them are not among the list's notes (`NoteListing.groups`).
 nonisolated enum PlannerItemKind: Sendable {
-    case dailyNote, progress, scratchpad
+    case dailyNote, progress, developmentPlan, scratchpad
 
     /// The icon before the row's title.
     var symbol: String {
         switch self {
         case .dailyNote: "note.text"
         case .progress: "target"
+        case .developmentPlan: "star"
         case .scratchpad: "pencil.and.scribble"
         }
     }
 
-    /// The row's title: what the note is (the Scratchpad by its name, however the note is spelt).
+    /// The row's title: what the note is (the Scratchpad and the plan by their names, however the note is spelt).
     var title: String {
         switch self {
         case .dailyNote: "Daily Note"
         case .progress: Planner.progressTitle()
+        case .developmentPlan: Planner.developmentPlanName
         case .scratchpad: Planner.scratchpadName
         }
     }
@@ -39,8 +41,12 @@ nonisolated enum Planner {
     /// The planner's icon, wherever it is shown (the sidebar's row, the phone's tab): a closed book with lines on its cover, a notebook.
     static let symbol = "text.book.closed"
 
-    /// The note the planner always keeps in its folder: made if it is not there, and used as it is where it is.
+    /// The notes the planner always keeps in its folder: each is made, empty, if it is not there, and used as it is where it is.
     static let scratchpadName = "Scratchpad"
+
+    /// The development plan: the note Progress reads its areas from (`GoalsPlan`), which the planner keeps as it keeps the Scratchpad. The name of one that
+    /// is made; one that is there is called what it is called.
+    static let developmentPlanName = "Development Plan"
 
     /// What a list selects the Progress row by (not a path, so no note has it).
     static let progressID = "planner-progress"
@@ -59,12 +65,25 @@ nonisolated extension VaultState {
         return index.noteIDsByPathKey[PathKey.normalize(FolderPath.join(planner, Planner.scratchpadName))].flatMap { index.notesByID[$0] }
     }
 
+    /// The development plan of `year`: the planner folder's note that `GoalsPlan` takes for it (a pinned one before any other, then the year's). What Progress
+    /// reads its areas from, and what the planner's row opens, so that they are the same note.
+    func planNote(in index: VaultIndex, year: Int) -> NoteRecord? {
+        let folder = DailyNote.plannerFolder(goals.plannerFolder)
+        return GoalsPlan.note(among: index.notes.filter { $0.folder == folder }, year: year, pinned: Set(pins))
+    }
+
+    /// The planner's development plan: `planNote` for this year; nil while dailies are not kept, and until there is one.
+    func developmentPlan(in index: VaultIndex, on date: Date = Date(), calendar: Calendar = .current) -> NoteRecord? {
+        plannerFolder == nil ? nil : planNote(in: index, year: calendar.component(.year, from: date))
+    }
+
     /// The rows of the first section of the list of `place`: those of the planner folder (the day's note, where there is one, then Progress, then the
-    /// Scratchpad, where there is one), and none anywhere else.
+    /// development plan and the Scratchpad, where there are ones), and none anywhere else.
     func plannerItems(in place: SidebarItem?, of index: VaultIndex) -> [PlannerItem] {
         guard isPlanner(place) else { return [] }
         let day = dailyNoteListed(in: place, of: index).map { PlannerItem(kind: .dailyNote, note: $0) }
+        let plan = developmentPlan(in: index).map { PlannerItem(kind: .developmentPlan, note: $0) }
         let scratchpad = scratchpad(in: index).map { PlannerItem(kind: .scratchpad, note: $0) }
-        return [day, PlannerItem(kind: .progress, note: nil), scratchpad].compactMap { $0 }
+        return [day, PlannerItem(kind: .progress, note: nil), plan, scratchpad].compactMap { $0 }
     }
 }

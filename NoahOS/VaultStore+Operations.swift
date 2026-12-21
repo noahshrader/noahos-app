@@ -175,12 +175,18 @@ extension VaultStore: InboxGuarded {
         return made.map { ($0, true) }
     }
 
-    /// The planner's Scratchpad, made empty in the planner folder if it is not there (one there is left as it is). Nothing while dailies are not kept.
-    func ensureScratchpad() async {
-        guard let planner = state.plannerFolder, state.scratchpad(in: index) == nil else { return }
-        _ = await perform("The Scratchpad could not be created") { root in
-            do { return Outcome(id: try VaultOperations.createNote(titled: Planner.scratchpadName, inFolder: planner, root: root, contents: Data(), uniquely: false)) }
-            catch OperationError.alreadyExists { return Outcome(id: FolderPath.join(planner, Planner.scratchpadName + ".md")) }      // there already, however the index has it
+    /// The notes the planner keeps in its folder, the Scratchpad and the development plan, each made empty if it is not there (one there is left
+    /// as it is). Nothing while dailies are not kept.
+    func ensurePlannerNotes() async {
+        guard let planner = state.plannerFolder else { return }
+        if state.scratchpad(in: index) == nil { await createPlannerNote(titled: Planner.scratchpadName, in: planner) }
+        if state.developmentPlan(in: index) == nil { await createPlannerNote(titled: Planner.developmentPlanName, in: planner) }
+    }
+
+    private func createPlannerNote(titled title: String, in planner: String) async {
+        _ = await perform("“\(title)” could not be created") { root in
+            do { return Outcome(id: try VaultOperations.createNote(titled: title, inFolder: planner, root: root, contents: Data(), uniquely: false)) }
+            catch OperationError.alreadyExists { return Outcome(id: FolderPath.join(planner, title + ".md")) }      // there already, however the index has it
         }
     }
 

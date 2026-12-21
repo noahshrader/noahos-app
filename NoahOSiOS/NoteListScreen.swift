@@ -119,7 +119,7 @@ struct NoteListScreen: View {
     /// The notes' groups, with a heading for the notes where a section above them has one.
     private var shownGroups: [NoteGroup] { hasOtherSections ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the Scratchpad.
+    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress, the development plan and the Scratchpad.
     private var items: [PlannerItem] { vault.state.plannerItems(in: place, of: vault.index) }
     /// The planner folder's list has its folders after its notes, the others' before.
     private var foldersLast: Bool { isPlannerFolder }

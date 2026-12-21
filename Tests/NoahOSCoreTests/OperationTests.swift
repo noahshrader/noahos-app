@@ -145,27 +145,34 @@ import Foundation
         #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: date(2026, 12, 20)) == nil)      // until the day's note is made
     }
 
-    @Test func thePlannerFoldersListHasRowsForTheDaysNoteProgressAndTheScratchpadAndTheirNotesAreNotAmongItsNotes() {
-        func record(_ id: String) -> NoteRecord {
-            NoteRecord(id: id, title: ((id as NSString).lastPathComponent as NSString).deletingPathExtension, folder: (id as NSString).deletingLastPathComponent,
-                       modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
-        }
-        let notes = ["Journal/2026/2026-12-19.md", "Journal/scratchpad.md", "Journal/Loose.md", "Other/Scratchpad.md"].map(record)
+    @Test func thePlannerFoldersListHasRowsForTheDaysNoteProgressThePlanAndTheScratchpadAndTheirNotesAreNotAmongItsNotes() {
+        let year = Calendar.current.component(.year, from: Date())
+        let plan = "Journal/\(year) Development Plan.md"
+        let notes = ["Journal/2026/2026-12-19.md", "Journal/scratchpad.md", "Journal/Loose.md", "Other/Scratchpad.md", plan,
+                     "Journal/\(year - 1) Development Plan.md", "Journal/\(year) Daily Regimen Development Plan.md", "Other/\(year) Development Plan.md"].map(NoteRecord.stub)
         let index = VaultIndexer.listing(of: notes)
         var s = VaultState()
         s.goals.plannerFolder = "Journal"
-        #expect(s.scratchpad(in: index) == nil && s.plannerItems(in: .folder("Journal"), of: index).isEmpty)      // dailies are not kept
+        #expect(s.scratchpad(in: index) == nil && s.developmentPlan(in: index) == nil && s.plannerItems(in: .folder("Journal"), of: index).isEmpty)      // dailies are not kept
         s.dailyNote.enabled = true
         #expect(s.scratchpad(in: index)?.id == "Journal/scratchpad.md")      // in any case, and only directly in the planner folder
+        #expect(s.developmentPlan(in: index)?.id == plan)      // the year's before another's, in the planner folder only, and not the daily regimen's
+        func planOf(_ ids: String...) -> String? { s.developmentPlan(in: VaultIndexer.listing(of: ids.map(NoteRecord.stub)))?.id }
+        #expect(planOf("Journal/Development Plan.md") == "Journal/Development Plan.md")      // a plan with no year is the plan
+        #expect(planOf("Journal/\(year - 1) Development Plan.md") == "Journal/\(year - 1) Development Plan.md")      // so is another year's, until there is this year's
+        #expect(planOf("Journal/\(year) Daily Regimen Development Plan.md", "Other/Development Plan.md") == nil)
+        s.pins = ["Journal/Development Plan.md"]
+        #expect(planOf("Journal/Development Plan.md", "Journal/\(year) Development Plan.md") == "Journal/Development Plan.md")      // the pinned one, not one made after it for the year
+        s.pins = []
         let items = s.plannerItems(in: .folder("Journal"), of: index)
-        #expect(items.map(\.kind).filter { $0 != .dailyNote } == [.progress, .scratchpad])      // Progress between the day's note and the Scratchpad
-        #expect(items.first { $0.kind == .scratchpad }?.note?.id == "Journal/scratchpad.md")
+        #expect(items.map(\.kind).filter { $0 != .dailyNote } == [.progress, .developmentPlan, .scratchpad])      // the day's note, Progress, the plan, the Scratchpad
+        #expect(items.first { $0.kind == .developmentPlan }?.note?.id == plan && items.first { $0.kind == .scratchpad }?.note?.id == "Journal/scratchpad.md")
         let progress = items.first { $0.kind == .progress }
         #expect(progress?.note == nil && progress?.id == Planner.progressID)      // a view, not a note
         #expect(s.plannerItems(in: .folder("Other"), of: index).isEmpty && s.plannerItems(in: .allNotes, of: index).isEmpty)
         let listed = NoteListing.groups(in: index, place: .folder("Journal"), state: s).flatMap(\.notes).map(\.id)
-        #expect(listed == ["Journal/Loose.md"])      // the Scratchpad is in the planner's own section, not among the notes
-        #expect(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id) == ["Other/Scratchpad.md"])
+        #expect(Set(listed) == ["Journal/Loose.md", "Journal/\(year - 1) Development Plan.md", "Journal/\(year) Daily Regimen Development Plan.md"])      // the rows' notes are in the first section, not among the notes
+        #expect(Set(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id)) == ["Other/Scratchpad.md", "Other/\(year) Development Plan.md"])
     }
 
     @Test func aDaysNoteIsInTheYearsFolderInTheCurrentPlannerFolder() {

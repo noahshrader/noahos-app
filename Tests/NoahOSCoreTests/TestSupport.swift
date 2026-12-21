@@ -1,4 +1,13 @@
 import Foundation
+@testable import NoahOSCore
+
+extension NoteRecord {
+    /// A note at `path` in an index built by hand: its title and folder are the path's, and nothing else is known of it.
+    static func stub(_ path: String) -> NoteRecord {
+        NoteRecord(id: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, folder: (path as NSString).deletingLastPathComponent,
+                   modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
+    }
+}
 
 /// A throwaway vault in the temporary directory, removed when the value goes away.
 final class ScratchVault {

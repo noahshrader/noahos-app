@@ -6,7 +6,7 @@ struct DailiesSettingsSection: View {
 
     var body: some View {
         Section {
-            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year's folder, made from the day template and pinned at the top; the day before's is unpinned; each new year's folder is made in it. The planner always has a note called Scratchpad in its folder, made if it is not there.")
+            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year's folder, made from the day template and pinned at the top; the day before's is unpinned; each new year's folder is made in it. The planner always has a note called Scratchpad and one called Development Plan in its folder, made if they are not there.")
                 .font(.callout).foregroundStyle(.secondary)
 
             Toggle("Enable Planner", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))

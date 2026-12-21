@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A row of the first section of the planner folder's list (`PlannerItem`: the day's note, Progress, the Scratchpad): the kind's icon, vertically centred before the
-/// row's title ("Daily Note", "Progress", "Scratchpad") and, under it, where it has more, what it adds (the day, for the day's note). Otherwise as the list's notes
+/// A row of the first section of the planner folder's list (`PlannerItem`: the day's note, Progress, the development plan, the Scratchpad): the kind's icon, vertically centred before the
+/// row's title ("Daily Note", "2026 Progress", "Development Plan", "Scratchpad") and, under it, where it has more, what it adds (the day, for the day's note). Otherwise as the list's notes
 /// are, which the hosts set it in: a row of the list, the Mac's selecting the note or the view.
 struct PlannerItemRow: View {
     let item: PlannerItem

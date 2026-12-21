@@ -9,12 +9,12 @@ nonisolated enum GoalsPlan {
     private static let placementColumns: Set = ["placement", "rank", "priority", "focus", "focus number", "focus #"]
     private static let notesColumns: Set = ["notes", "note", "why", "reason", "rationale"]
 
-    /// The plan to use out of the notes in the planner folder, by title: one for `year` before any other, then the first by name.
-    /// A note about the daily regimen is not a plan.
-    static func note(among titles: [String], year: Int) -> String? {
-        let plans = titles.filter { $0.localizedCaseInsensitiveContains("development plan") && !$0.localizedCaseInsensitiveContains("daily regimen") }
-        func isOfYear(_ title: String) -> Bool { title.contains(String(year)) }
-        return plans.sorted { (isOfYear($0) ? 0 : 1, $0) < (isOfYear($1) ? 0 : 1, $1) }.first
+    /// The plan to use out of the notes in the planner folder: a pinned one before any other (the person has marked it as theirs), then one for `year`, then
+    /// the first by title. A note about the daily regimen is not a plan.
+    static func note(among notes: [NoteRecord], year: Int, pinned: Set<String>) -> NoteRecord? {
+        let plans = notes.filter { $0.title.localizedCaseInsensitiveContains("development plan") && !$0.title.localizedCaseInsensitiveContains("daily regimen") }
+        func rank(_ note: NoteRecord) -> (Int, Int, String) { (pinned.contains(note.id) ? 0 : 1, note.title.contains(String(year)) ? 0 : 1, note.title) }
+        return plans.min { rank($0) < rank($1) }
     }
 
     /// The rows of the first table under the plan's "Areas of Improvement" heading, best first. An area's weight is how many areas
@@ -89,10 +89,7 @@ nonisolated enum GoalsContent: Equatable, Sendable {
     /// What Progress shows for a vault: the progress note and the development plan as the index last read them.
     static func make(index: VaultIndex, state: VaultState) -> GoalsContent {
         make(progress: index.texts[state.goals.progressNote]) { year in
-            let plans = index.notes.filter { $0.folder == state.goals.plannerFolder }
-            return GoalsPlan.note(among: plans.map(\.title), year: year)
-                .flatMap { title in plans.first { $0.title == title } }
-                .flatMap { index.texts[$0.id] }
+            state.planNote(in: index, year: year).flatMap { index.texts[$0.id] }
         }
     }
 }

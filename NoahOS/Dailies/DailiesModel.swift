@@ -65,7 +65,7 @@ import Observation
         await gatherStrayYears()
         guard let note = await store.ensureDailyNote(for: date) else { return }
         store.updateState { $0.pinDay(DailyNote.name(for: date), note: note.path) }
-        await store.ensureScratchpad()
+        await store.ensurePlannerNotes()
     }
 
     /// A year folder at the top of the vault goes into the planner folder: moved as it is, or, where the planner folder has that year, its notes

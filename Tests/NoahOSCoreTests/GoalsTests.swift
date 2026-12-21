@@ -110,11 +110,14 @@ import Foundation
         #expect(GoalsPlan.areas(in: "| Area | Placement |\n| - | - |\n| A | 1 |").isEmpty)   // not under the heading
     }
 
-    @Test func thePlanOfTheYearIsChosenBeforeOthers() {
-        let titles = ["2025 Development Plan", "2026 Development Plan", "2026 Daily Regimen Development Plan", "Journal"]
-        #expect(GoalsPlan.note(among: titles, year: 2026) == "2026 Development Plan")
-        #expect(GoalsPlan.note(among: titles, year: 2027) == "2025 Development Plan")
-        #expect(GoalsPlan.note(among: ["Journal"], year: 2026) == nil)
+    @Test func aPinnedPlanIsChosenBeforeThePlanOfTheYearAndThatBeforeOthers() {
+        let notes = ["2025 Development Plan", "2026 Development Plan", "2026 Daily Regimen Development Plan", "Journal", "Development Plan"].map { NoteRecord.stub("Planner/\($0).md") }
+        func chosen(_ year: Int, pinned: Set<String> = []) -> String? { GoalsPlan.note(among: notes, year: year, pinned: pinned)?.title }
+        #expect(chosen(2026) == "2026 Development Plan")
+        #expect(chosen(2027) == "2025 Development Plan")
+        #expect(chosen(2026, pinned: ["Planner/Development Plan.md"]) == "Development Plan")      // the one the person pinned, whatever its name
+        #expect(chosen(2026, pinned: ["Planner/2026 Daily Regimen Development Plan.md", "Planner/Journal.md"]) == "2026 Development Plan")      // pinned, but not a plan
+        #expect(GoalsPlan.note(among: [.stub("Planner/Journal.md")], year: 2026, pinned: []) == nil)
     }
 
     @Test func theViewsContentFollowsThePlanAndFallsBackToTheNote() throws {

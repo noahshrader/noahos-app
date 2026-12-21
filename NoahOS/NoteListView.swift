@@ -13,7 +13,7 @@ struct NoteListView: View {
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
 
-    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the Scratchpad.
+    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress, the development plan and the Scratchpad.
     private var items: [PlannerItem] { store.plannerItems }
 
     /// The planner folder's list has its folders after its notes, the others' before.
