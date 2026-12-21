@@ -5,6 +5,7 @@ import SwiftUI
     @State private var tasks = NoahOSApp.makeTasks()
     @State private var granola: GranolaModel
     @State private var dailies: DailiesModel
+    @State private var mcp: MCPModel
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
 
@@ -22,6 +23,7 @@ import SwiftUI
         _store = State(initialValue: store)
         _granola = State(initialValue: GranolaModel.makeDefault(store: store))
         _dailies = State(initialValue: DailiesModel(store: store))
+        _mcp = State(initialValue: MCPModel(store: store))
     }
 
     /// The note of the focused window: the main window's open note, or a note window's. The Note and Format menus act on it.
@@ -34,8 +36,9 @@ import SwiftUI
                 .environment(store)
                 .environment(tasks)
                 .environment(granola)
-                .task { granola.vaultOpened(); dailies.rollSoon() }
-                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon() }
+                .task { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened() }
+                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened() }
+                .onChange(of: store.state.mcp) { mcp.settingsChanged() }
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
@@ -110,6 +113,7 @@ import SwiftUI
                 .environment(store)
                 .environment(granola)
                 .environment(dailies)
+                .environment(mcp)
         }
     }
 }

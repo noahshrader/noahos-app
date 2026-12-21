@@ -12,6 +12,7 @@ struct SettingsView: View {
             DailiesSettingsSection()
             TimelineSettingsSection()
             GranolaSettingsSection()
+            MCPSettingsSection()
         }
         .formStyle(.grouped)
         .frame(width: 520, height: Self.height)

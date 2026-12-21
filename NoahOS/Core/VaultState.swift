@@ -57,6 +57,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     var goals = GoalsSettings()
     var feed = FeedSettings()
     var inbox = InboxSettings()
+    var mcp = MCPSettings()
 
     init() {}
 
@@ -77,6 +78,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         goals = (try? c.decodeIfPresent(GoalsSettings.self, forKey: .goals)) ?? goals
         feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed
         inbox = (try? c.decodeIfPresent(InboxSettings.self, forKey: .inbox)) ?? inbox
+        mcp = (try? c.decodeIfPresent(MCPSettings.self, forKey: .mcp)) ?? mcp
     }
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
@@ -152,6 +154,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         goals.plannerFolder = follow(goals.plannerFolder)
         feed.folder = follow(feed.folder)
         inbox.folder = follow(inbox.folder)
+        mcp.movedFolder(from: old, to: new)
     }
 
     /// A folder renamed (`new` is `old`'s path with another last part): as when it is moved, and it keeps its place among its folders.
