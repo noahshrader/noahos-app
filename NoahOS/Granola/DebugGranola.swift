@@ -119,7 +119,7 @@ extension GranolaModel {
 
         // settings are the vault's: they are in its state file, and a later launch finds them
         setInterval(.every60Minutes); setTimeRange(.lastWeek); setMeetingsFolder("Work/Calls")
-        store.flushState()
+        store.settings.flush()
         let saved = (try? String(contentsOf: VaultStateFile.url(in: root), encoding: .utf8)) ?? ""
         check("the choices are saved in the vault's state file", saved.contains("\"60m\"") && saved.contains("\"last_week\"") && saved.contains("Work/Calls"))
         check("a folder that does not exist yet is still the one chosen", chosenFolder == "Work/Calls" && folderChoices.contains("Work/Calls"))

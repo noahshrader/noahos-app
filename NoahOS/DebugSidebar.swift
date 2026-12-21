@@ -65,7 +65,7 @@ extension VaultStore {
             sortFolders(in: "Projects", names: ["Alpha", "Beta"], ascending: false)
             try? await Task.sleep(for: .milliseconds(500))
             check("and Z to A", await rows().map(\.item) == reordered)
-            flushState()
+            settings.flush()
             check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
                   && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
 

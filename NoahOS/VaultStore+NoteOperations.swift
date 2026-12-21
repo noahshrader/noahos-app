@@ -1,23 +1,5 @@
 import Foundation
 
-/// The notes that have an operation on the way to disk, which the screen already shows as done: the ids each is about (a rename's old and new).
-/// While any is, a scan is held back (it would show the disk half way) and a folder is not moved.
-struct NoteOperations {
-    private var inFlight: [UUID: Set<String>] = [:]
-    /// The file work last asked for: the next waits for it, so that the disk is as the index it goes by says (a rewrite of links reads the notes where
-    /// that index has them).
-    fileprivate var lastWork: Task<Void, Never>?
-
-    var isEmpty: Bool { inFlight.isEmpty }
-    func isBusy(_ id: String) -> Bool { inFlight.values.contains { $0.contains(id) } }
-    mutating func begin(_ ids: Set<String>) -> UUID {
-        let token = UUID()
-        inFlight[token] = ids
-        return token
-    }
-    mutating func end(_ token: UUID) { inFlight[token] = nil }
-}
-
 /// Creating, renaming, moving and trashing a note, as the person does it. The result is shown in the same turn: the index is patched
 /// (`VaultIndex.moving`, `removing`, `adding`), and the selection, the pins and folds, the windows and the open editor follow, the editor being
 /// the same one under its new name, with its text, caret, scroll and undo. The file work follows in the background, with the edits typed meanwhile
@@ -25,7 +7,7 @@ struct NoteOperations {
 /// shown is put back and the person is told why. Nothing is scanned before the file work: the index already has what the link rewriting needs.
 extension VaultStore {
     /// Whether a note operation is on the way: a scan, or an operation on a folder, would meet the disk half way.
-    var isOperating: Bool { !noteOperations.isEmpty }
+    var isOperating: Bool { noteOperations.isOperating }
 
     // MARK: Creating
 
@@ -45,7 +27,7 @@ extension VaultStore {
             show(patched: index.adding(record, text: text))
             open(noteID: id, focus: true)
         }
-        queue { [self] in
+        noteOperations.queue { [self] in
             await Signposts.measuring("note.create") {
                 do {
                     try await Task.detached(priority: .userInitiated) { try VaultOperations.create(noteWithID: id, root: root, contents: contents) }.value
@@ -101,7 +83,7 @@ extension VaultStore {
             applyMoves([id: newID])
             if closesWhenUnlisted, wasOpen, !noteGroups.contains(where: { $0.notes.contains { $0.id == newID } }) { noteSelection = nil }
         }
-        return queue { [self] in
+        return noteOperations.queue { [self] in
             await Signposts.measuring("note.relocate", done) {
                 await saveEditors(held: editors)
                 do {
@@ -142,7 +124,7 @@ extension VaultStore {
             show(patched: index.removing([id])) { $0.removed(id) }
             if noteSelection == id { noteSelection = neighbour }
         }
-        queue { [self] in
+        noteOperations.queue { [self] in
             await Signposts.measuring("note.trash") {
                 await saveEditors(held: editors)                    // so “Put Back” brings the edits too
                 do {
@@ -161,15 +143,6 @@ extension VaultStore {
     }
 
     // MARK: What the operations share
-
-    /// Has the file work of an operation done after the file work of those asked for before it, each shown as done when it was asked for.
-    @discardableResult
-    private func queue(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
-        let before = noteOperations.lastWork
-        let task = Task { await before?.value; await work() }
-        noteOperations.lastWork = task
-        return task
-    }
 
     /// Whether the note may be changed now: not while a folder is being moved, and not while it is itself being changed.
     private func canChange(_ id: String) -> Bool {
@@ -194,7 +167,6 @@ extension VaultStore {
         noteOperations.end(token)
         reloadsWhenSettled = true
         reloadIfSettled()
-        if !isOperating { resumeSettleWaiters() }
     }
 
     /// The scan that was held back while a folder or a note was being changed, if one was.
@@ -202,17 +174,5 @@ extension VaultStore {
         guard reloadsWhenSettled, pendingFolderMove == nil, !isOperating else { return }
         reloadsWhenSettled = false
         reload()
-    }
-
-    /// Returns when no note operation is on the way.
-    func operationsSettled() async {
-        guard isOperating else { return }
-        await withCheckedContinuation { settleWaiters.append($0) }
-    }
-
-    func resumeSettleWaiters() {
-        let waiting = settleWaiters
-        settleWaiters = []
-        waiting.forEach { $0.resume() }
     }
 }

@@ -37,13 +37,13 @@ extension VaultStore {
             togglePin(pinned)
             check("a pin is listed first", await wait(5) { noteGroups.first?.title == "Pinned" && noteGroups.first?.notes.map(\.id) == [pinned] })
             check("everything else is under a Notes section after it", noteGroups.map(\.title) == ["Pinned", "Notes"])
-            flushState()
+            settings.flush()
             check("the pin is saved in the vault", file(".noahos/state.json")?.contains(pinned) == true)
             sort = .title
             sidebarSelection = .folder("Projects")
             check("another folder keeps its own sort", sort == .modified)
             sidebarSelection = .folder("Meetings")
-            flushState()
+            settings.flush()
             check("a folder remembers its sort", sort == .title && (try? VaultStateFile.load(from: root))?.state.sort(forFolder: "Meetings") == .title)
             togglePin(pinned)
             check("unpinning removes the section", await wait(5) { noteGroups.first?.title != "Pinned" })
@@ -146,14 +146,14 @@ extension VaultStore {
             try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone pins a note
             reload()
             s.check("a pin written by another device is shown", await s.wait(10) { state.pins == ["Notes/A.md"] })
-            flushState()
+            settings.flush()
             s.check("…and is not written back as a change of the app's own", onDisk()?.pins == ["Notes/A.md"])
 
             updateState { $0.togglePin("Notes/B.md") }                                                   // a change here, not yet in the file
             reload()
             await refreshIndex()
             s.check("a change not yet written is not replaced by the older file", state.pins == ["Notes/A.md", "Notes/B.md"])
-            flushState()
+            settings.flush()
             s.check("…and is written", await s.wait(10) { onDisk()?.pins == ["Notes/A.md", "Notes/B.md"] })
 
             try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone unpins the first
@@ -162,13 +162,13 @@ extension VaultStore {
 
             updateState { $0.togglePin("Notes/A.md") }                                                   // a change here …
             try? VaultStateFile.update(in: root) { $0.setSort(.title, forFolder: "Notes") }              // … and the phone's, whichever is written first
-            flushState()
+            settings.flush()
             s.check("a change here and another device's are both in the file", await s.wait(10) {
                 onDisk().map { $0.pins == ["Notes/B.md", "Notes/A.md"] && $0.sort(forFolder: "Notes") == .title } == true })
             reload()
             s.check("…and both are shown", await s.wait(10) { state.pins == ["Notes/B.md", "Notes/A.md"] && state.sort(forFolder: "Notes") == .title })
             updateState { $0.togglePin("Notes/A.md") }
-            flushState()
+            settings.flush()
 
             try? Data("{ not json".utf8).write(to: VaultStateFile.url(in: root))
             reload()

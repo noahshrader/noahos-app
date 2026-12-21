@@ -346,6 +346,12 @@ import Foundation
         if isDirty, liveText() != nil { scheduleAutosave() }
     }
 
+    /// The move is over: `release`, and the file is looked at again, since the links in the note itself may have been rewritten with it.
+    func finishMove(at newURL: URL?) {
+        release(at: newURL)
+        Task { await diskMayHaveChanged() }
+    }
+
     /// The note is gone (trashed): the buffer is let go of and nothing in it is written.
     func discard() {
         autosave?.cancel()

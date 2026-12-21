@@ -4,9 +4,9 @@ import Observation
 /// The vault folder the person picked, and what is in it: the notes, the app's settings read from the vault (pins, sort orders,
 /// folder order) and what the sidebar, the note list and the search show. The folder is chosen once with the system picker and
 /// remembered as a bookmark. Everything is re-read when the app comes to the front and whenever iCloud reports a change.
-/// What is written to the vault from here is the notes the person edits (`NoteFileSession`), and the pins and sort orders in the app's settings
-/// (`.noahos/state.json`: pins and sort orders, `changeSettings`, and a deleted note's pin going with it); the rest of the settings are not written from the phone
-/// until 5.4 settles how the devices share them.
+/// What is written to the vault from here is the notes the person edits (`NoteFileSession`), what the person does to them (`PhoneVault+NoteOperations`,
+/// `PhoneVault+Operations`: shown at once, the files following), and the pins, sort orders and folds in the app's settings (`.noahos/state.json`,
+/// `VaultSettings`, which the Mac keeps the same way).
 @MainActor @Observable final class PhoneVault {
     private(set) var url: URL?
     private(set) var index = VaultIndex.empty
@@ -14,8 +14,9 @@ import Observation
     var errorMessage: String?
     /// Something to tell the person that is not an error of the vault: edits that went to a copy beside their note.
     var notice: String?
-    /// The app's settings for this vault, as the last scan found them.
-    private(set) var state = VaultState()
+    /// The app's settings for this vault (`VaultSettings`): what the person changed here is shown at once and written behind it.
+    var state: VaultState { settings.state }
+    @ObservationIgnored let settings = VaultSettings(setsAsideUnreadable: false)      // the phone does not move a file of the vault aside
 
     /// Where the person is: the sidebar's choice, and the note open in the reader. Both are paths relative to the vault, so they
     /// survive a re-scan.
@@ -68,8 +69,6 @@ import Observation
 
     /// The note just made, which the editor puts the caret in when it opens.
     var noteToFocus: String?
-    /// Saves what is typed in the open note; set by its screen. A rename saves first, as on the Mac.
-    @ObservationIgnored var saveOpenNote: () async -> Void = {}
 
     @ObservationIgnored private var scopeStarted = false
     @ObservationIgnored private var watcher: VaultWatcher?
@@ -78,9 +77,18 @@ import Observation
     @ObservationIgnored private let conflicts = ConflictFlagCheck()
     /// What `refreshIndex(arriving:)` was given, run by the next scan just before it is shown.
     @ObservationIgnored private var beforeNextShow: [() -> Void] = []
-    /// A folder is being moved or renamed (`relocate`), and a change the watcher saw meanwhile is to be scanned once it is shown.
-    @ObservationIgnored var isMovingFolder = false
-    @ObservationIgnored private var rescansAfterFolderMove = false
+    /// The notes that have an operation on the way to disk (`PhoneVault+NoteOperations`), and those being made, whose reader waits for their files.
+    @ObservationIgnored let noteOperations = NoteOperations()
+    @ObservationIgnored var notesBeingMade = Set<String>()
+    /// A folder being moved or renamed: shown in its new place at once, until the move is on disk and indexed (`PhoneVault+Operations`).
+    var pendingFolderMove: PendingFolderMove?
+    /// A scan was asked for while a folder was being moved or a note renamed, moved, trashed or made (shown already, the disk still catching up): it is made once
+    /// they are done, and the scan that shows the disk half way is never shown.
+    @ObservationIgnored var reloadsWhenSettled = false
+    /// How many scans have been shown, for `refreshIndex` to know that one has been since it asked.
+    @ObservationIgnored private var scansShown = 0
+    /// The notes open in the reader screens (`OpenReaders`).
+    @ObservationIgnored let readers = OpenReaders()
     /// The priority of the scan in flight, which a quieter request for another does not lower.
     @ObservationIgnored private var scanPriority: TaskPriority?
     private let bookmarkKey = "vaultBookmark"
@@ -88,6 +96,10 @@ import Observation
     @ObservationIgnored private var savesSnapshot = true
 
     init() {
+        settings.didChange = { [weak self] in self?.settingsChanged() }
+        settings.tell = { [weak self] trouble in
+            if case .saveFailed = trouble { self?.errorMessage = trouble.message } else { self?.addNotice(trouble.message) }      // as on the Mac: one message, not one for every change
+        }
         if let path = Self.launchValue("-devVault") {
             #if DEBUG
             BenchVault.generateIfRequested(at: URL(fileURLWithPath: path))
@@ -103,7 +115,10 @@ import Observation
             if Self.launchValue("-devShowSearch") != nil { Task { try? await Task.sleep(for: .seconds(2)); beginSearch() } }   // the field tapped, two seconds in
         } else { restore() }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rescan(priority: .utility) }   // changes made by a writer that skips file coordination are not announced
+            MainActor.assumeIsolated {
+                self?.rescan(priority: .utility)   // changes made by a writer that skips file coordination are not announced
+                self?.settings.refresh()           // and another device may have changed the settings while this app was in the background
+            }
         }
     }
 
@@ -120,7 +135,7 @@ import Observation
     var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
 
     /// Which lines of the sidebar (its headings and folders, by the sidebar's own names for them) the person left open, if they have opened
-    /// or closed one. Kept on this device for this vault, since the phone writes nothing to the vault.
+    /// or closed one. Kept on this device for this vault (the Mac keeps its own in the vault's settings: `AUDIT-PLAN.md` I2).
     var savedSidebarExpansion: Set<String>? {
         url.flatMap { UserDefaults.standard.stringArray(forKey: Self.expansionKey($0)) }.map(Set.init)
     }
@@ -131,8 +146,8 @@ import Observation
 
     private static func expansionKey(_ vault: URL) -> String { "sidebarExpansion:\(vault.path)" }
 
-    /// The sidebar's folders, in the order the vault's settings give them.
-    var folderTree: [FolderNode] { state.ordered(index.folders) }
+    /// The sidebar's folders, in the order the vault's settings give them, with a move or a rename that is still being made already shown.
+    var folderTree: [FolderNode] { state.orderedFolders(of: index, pending: pendingFolderMove) }
 
     /// The vault's folders as the tabs show them: the inbox's, with the folders in it, for the tab of its own (it is there before it has a note,
     /// `separatingInbox`), the planner folder's, with the years in it, for the tab of its own (while dailies are kept, `VaultState.plannerFolder`), and
@@ -217,9 +232,10 @@ import Observation
         savesSnapshot = false                             // what is set up now is not what the vault holds
         index = .empty
         lists.reset()
-        state = remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState()    // as with the notes: the last scan's, until the file is read again
+        settings.open(folder, startingWith: remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState())    // as with the notes: the last scan's, until the file is read
         conflicts.reset()        // the first scan of a vault asks about every note
-        beforeNextShow = []; isMovingFolder = false; rescansAfterFolderMove = false   // for the vault that was open
+        beforeNextShow = []; pendingFolderMove = nil; reloadsWhenSettled = false   // for the vault that was open
+        noteOperations.reset(); notesBeingMade = []; readers.reset()
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
         noteSelection = nil
         inboxTab = TabPlace()
@@ -231,6 +247,7 @@ import Observation
             errorMessage = "NoahOS cannot read that folder. It may have been moved or deleted, or iCloud Drive may be off. Choose it again."
             stopWatching()
             url = nil
+            settings.open(nil, startingWith: VaultState())
             return
         }
         if remembering {
@@ -245,20 +262,22 @@ import Observation
             rescan()
         }
         watcher = VaultWatcher(root: folder) { [weak self] changes in
-            guard changes.needsScan || !changes.notes.isEmpty else { return }      // settings alone: nothing here to scan for yet
-            Task { @MainActor [weak self] in self?.vaultChanged() }
+            Task { @MainActor [weak self] in self?.vaultChanged(changes) }
         }
     }
 
-    /// The watcher saw a change. While a folder is being moved it is scanned once the move is shown, so that the disk half moved is never shown.
-    private func vaultChanged() {
-        if isMovingFolder { rescansAfterFolderMove = true } else { rescan(priority: .utility) }
+    /// The watcher saw a change: the settings file is read again if it was that, and the vault is scanned if it was anything else. (A scan asked for while a
+    /// folder is being moved or a note changed waits until it is shown, `rescan`.)
+    private func vaultChanged(_ changes: VaultChanges) {
+        if changes.settings { settings.refresh() }
+        if changes.needsScan || !changes.notes.isEmpty { rescan(priority: .utility) }
     }
 
-    /// The folder is where it is going, or is not going: what the watcher saw meanwhile is scanned now.
-    func endFolderMove() {
-        isMovingFolder = false
-        if rescansAfterFolderMove { rescansAfterFolderMove = false; rescan(priority: .utility) }
+    /// The scan that was held back while a folder or a note was being changed, if one was.
+    func reloadIfSettled() {
+        guard reloadsWhenSettled, pendingFolderMove == nil, !isOperating else { return }
+        reloadsWhenSettled = false
+        rescan()
     }
 
     private func stopWatching() {
@@ -270,39 +289,45 @@ import Observation
 
     // MARK: Reading the vault
 
-    /// Off-main re-scan of the notes and the settings; a newer one replaces the one in flight. Unchanged notes are not read again. What the
-    /// person asked for (the default: opening a vault, pulling to refresh, a change they made) is scanned at once; what the system reports
-    /// (a file changed, the app came forward) at `.utility`, which the phone spends less energy on, unless a scan asked for sooner is in flight.
+    /// Off-main re-scan of the notes; a newer one replaces the one in flight. Unchanged notes are not read again. What the person asked for (the default:
+    /// opening a vault, pulling to refresh, a change they made) is scanned at once; what the system reports (a file changed, the app came forward) at
+    /// `.utility`, which the phone spends less energy on, unless a scan asked for sooner is in flight. While a folder is being moved or a note changed it
+    /// waits until that is shown (`reloadIfSettled`): the scan would show the disk half way.
     func rescan(priority: TaskPriority = .userInitiated) {
-        guard let root = url else { return }
+        if pendingFolderMove != nil || isOperating { reloadsWhenSettled = true; return }
+        startScan(priority: priority)
+    }
+
+    @discardableResult
+    private func startScan(priority: TaskPriority) -> Task<Void, Never>? {
+        guard let root = url else { return nil }
         scanTask?.cancel()
         isScanning = true
+        settings.refresh()                    // the scan does not wait for them: they are shown when they arrive
         let previous = index
         let priority = max(priority, scanPriority ?? .background)
         scanPriority = priority
-        scanTask = Task {
+        let task = Task {
             let interval = Signposts.begin("index.scan")
             defer { interval.end() }
-            async let settings = Task.detached { try? VaultStateFile.load(from: root, setsAsideUnreadable: false).state }.value
             let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly, priority: priority)
-            let loaded = await settings
-            guard !Task.isCancelled, url == root else { return }
+            guard !Task.isCancelled, url == root else { return }      // superseded by a newer scan or another vault
             scanPriority = nil
+            guard !isOperating else { reloadsWhenSettled = true; return }      // the disk was caught half way through a rename, a move or a trash: not shown
             if savesSnapshot { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             index = result
-            if let loaded {
-                if savesSnapshot { VaultSnapshot.saveSettings(loaded, unlessSameAs: state, for: root) }
-                if loaded != state { state = loaded }      // settings that are as they were are not set: nothing that reads them is drawn again
-            }
             let arriving = beforeNextShow
             beforeNextShow = []
             arriving.forEach { $0() }
             if result.folders.isEmpty, sidebarSelection == nil { sidebarSelection = .allNotes }   // a vault with no folders: its notes are all there is, as on the Mac
             isScanning = false
+            scansShown += 1
             leaveWhatIsGone(from: result)
             indexChanged()
             checkConflictsIfDue(in: root)
         }
+        scanTask = task
+        return task
     }
 
     /// Every note's conflict flag, asked about in the background (`ConflictFlagCheck`) once the scan has put the notes in.
@@ -335,48 +360,34 @@ import Observation
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
 
+    // MARK: Changing the settings
+    //
+    // Each is shown at once (`VaultSettings`), and written behind it, with what another device wrote to the file meanwhile kept.
+
     /// Pins the note, or takes its pin away.
-    func togglePin(_ id: String) { changeSettings("The pin could not be changed") { $0.togglePin(id) } }
+    func togglePin(_ id: String) { settings.update { $0.togglePin(id) } }
 
     /// Puts a folder's folders in name order, A to Z or Z to A.
     func sortFolders(in parent: String, names: [String], ascending: Bool) {
-        changeSettings("The order could not be changed") { $0.sortFolders(in: parent, names: names, ascending: ascending) }
+        settings.update { $0.sortFolders(in: parent, names: names, ascending: ascending) }
     }
 
     /// How the notes of a place are sorted.
     func sort(for place: SidebarItem?) -> NoteSort { state.sort(for: place) }
 
+    func setSort(_ new: NoteSort, for place: SidebarItem?) { settings.update { $0.setSort(new, for: place) } }
+
     /// The headings folded in a note, which stay folded the next time it is opened (here, on the Mac, and on another device).
-    func setFolds(_ keys: Set<String>, in id: String) {
-        changeSettings("The folded headings could not be saved") { $0.setFoldedHeadings(keys, in: id) }
-    }
+    func setFolds(_ keys: Set<String>, in id: String) { settings.update { $0.setFoldedHeadings(keys, in: id) } }
 
-    /// Rolls a section of Progress up, or opens it: at once, and in the vault's settings, so that it stays so here, on the Mac and on another device.
-    func toggleProgressSection(_ title: String) {
-        let change: @Sendable (inout VaultState) -> Void = { $0.toggleProgressSection(title) }
-        change(&state)
-        changeSettings("The section could not be rolled up", change)
-    }
+    /// Rolls a section of Progress up, or opens it, so that it stays so here, on the Mac and on another device.
+    func toggleProgressSection(_ title: String) { settings.update { $0.toggleProgressSection(title) } }
 
-    func setSort(_ new: NoteSort, for place: SidebarItem?) {
-        changeSettings("The sort could not be changed") { $0.setSort(new, for: place) }
-    }
-
-    /// The phone's changes to `.noahos/state.json` (pins and sort orders; apart from `delete`, which takes a deleted note's pin out) are made
-    /// to the file as it is on disk now (`VaultStateFile.update`), so that nothing the Mac changed since the last scan is lost, and never
-    /// to a file that cannot be read. The list is made again from what was written.
-    private func changeSettings(_ failure: String, _ change: @escaping @Sendable (inout VaultState) -> Void) {
-        guard let root = url else { return }
-        Task {
-            do {
-                let written = try await Task.detached(priority: .userInitiated) { try VaultStateFile.update(in: root, change) }.value
-                guard url == root else { return }
-                if written != state { state = written }
-                refreshList()
-            } catch {
-                notice = "\(failure): \(error.localizedDescription)"
-            }
-        }
+    /// The settings changed (here, or by what another device left in the file): the list is made again, and a copy is kept for the next launch to show before
+    /// the file is read.
+    private func settingsChanged() {
+        refreshList()
+        if settings.canSave, savesSnapshot, let root = url { VaultSnapshot.saveSettings(state, for: root) }
     }
 
     /// `rescan`, which returns once the index has seen the vault as it is now, even if a newer scan replaced this one meanwhile (the watcher, the
@@ -384,12 +395,20 @@ import Observation
     /// just before that index is shown, in the same step: what must change with it, so that nothing is drawn in between.
     func refreshIndex(arriving: (() -> Void)? = nil) async {
         if let arriving { beforeNextShow.append(arriving) }
-        rescan()
-        while let task = scanTask {
-            await task.value
-            if scanTask == task { return }
-        }
+        await noteOperations.untilScanned(shown: { scansShown }, current: { scanTask }, start: { startScan(priority: .userInitiated) })
     }
+
+    /// Shows an index made from the one shown (`VaultIndexPatching`) and, in the same step, the change it brings to the vault's settings (a pin that
+    /// follows its note): the list is made once, from both. The scan that follows confirms it.
+    func show(patched: VaultIndex, settings change: ((inout VaultState) -> Void)? = nil) {
+        index = patched
+        let before = state
+        if let change { settings.update(change) }
+        if state == before { refreshList() }      // a change to the settings refreshes the list; without one it is refreshed here
+        if isSearching { searchChanged() }
+    }
+
+    func addNotice(_ message: String) { notice = [notice, message].compactMap { $0 }.joined(separator: "\n\n") }
 
     /// A list that comes out as it was is not set, so nothing that shows it is drawn again.
     private func refreshList() {

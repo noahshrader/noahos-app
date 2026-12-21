@@ -126,10 +126,7 @@ import AppKit
     }
 
     /// The file is where it is going (`url`), or, if the move was refused, where it was (nil: the caller has put the id back with `beginMove`).
-    func finishMove(at url: URL?) {
-        file.release(at: url)
-        Task { await file.diskMayHaveChanged() }      // the links in the note itself may have been rewritten with it
-    }
+    func finishMove(at url: URL?) { file.finishMove(at: url) }
 
     // MARK: Loading and saving, which are the file session's
 

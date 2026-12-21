@@ -81,7 +81,7 @@ extension VaultStore {
             dailies.setEnabled(false)
             await dailies.roll(on: day(nextYear, 1, 2))
             check("off again, the next day makes nothing", !exists("Planner/\(nextYear)/\(DailyNote.name(for: day(nextYear, 1, 2))).md") && state.pins.first == "Planner/\(nextYear)/\(newYearName).md")
-            flushState()
+            settings.flush()
             check("the settings are in the state file", (file(".noahos/state.json") ?? "").contains("\"pinnedDay\" : \"\(newYearName)\""))
             if CommandLine.arguments.contains("-devHold") {      // to look at the Settings window, opened through the app menu's item as ⌘, would
                 dailies.setEnabled(true)

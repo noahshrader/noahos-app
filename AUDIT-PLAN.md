@@ -335,6 +335,32 @@ Every one is under a frame. In a real window (`-devChanges`), **one note changed
 
 *Done when:* the iPhone matches the Mac's timings in the benchmark, and the C1 to C3 scenarios pass on the iPhone.
 
+#### Phase 5: done (2026-12-21)
+
+**The numbers** (`-devPhoneOps`, 2,000 notes, a Debug build in the simulator, so they compare the phone with itself and not with the Mac's optimised figures: the time from the action until the screen shows its result).
+
+| Action | Before | After |
+|---|---|---|
+| Rename a note | 504 ms | 38 ms |
+| Move a note | 426 ms | 19 ms |
+| Make a new note | 210 ms | 30 ms |
+| Delete a note | a scan (the simulator has no Trash, so it could not be timed) | 10 ms |
+| Pin a note | 40 ms | 0.6 ms |
+| Sort a folder | 13 ms | 1.4 ms |
+| Rename a folder | 918 ms | 0.1 ms |
+
+What is left in the 10 to 40 ms of a note operation is the main thread patching the index (`VaultIndex.moving`, `removing`, `adding`), as on the Mac; the file work and the scan that confirms it follow behind.
+
+**What was built.**
+
+1. *One keeper of the settings for both apps* (I4, C3, `VaultSettings`, Core): what is shown, the file it is kept in, and the serial writer (`VaultStateWriter`) with its version guard, which was inline in `VaultStore`. A change is shown at once and written behind it, on top of what another device wrote meanwhile; the file is read behind the copy the last scan kept and never written until it has been; a change made while it is read is made again over it; a file that cannot be read is never replaced (the phone also never moves an invalid one aside: `setsAsideUnreadable`). The phone's pins, sorts, folds and Progress sections are optimistic, a scan no longer reads the settings itself or overwrites a newer pin, and what another device wrote is taken up when the watcher reports it, a scan runs and the app comes forward.
+2. *The operations ledger and the folder-move state are Core's too* (`NoteOperations`, `PendingFolderMove`, `VaultState.orderedFolders`): which notes have file work on the way, the order it is done in, who waits for it, and how the folder tree is shown while a folder moves.
+3. *The phone's note operations are the Mac's* (R1, C1, C2, C6, `PhoneVault+NoteOperations`): new note, rename, move and delete patch the index, the selections, the pins and folds, and show the result in the same turn; the file work follows in the background with the edits typed meanwhile kept (`NoteFileSession.hold`), and a refusal puts back what was shown and says why. The reader screen is the same screen through a rename or a move, with its text, caret and undo (`OpenReaders`; `NoteEditorScreen` gives its reader an identity that is not the note's id). Scans are held while any of it is on the way (`reloadsWhenSettled`), and `refreshIndex` waits for the scan that has the change (`NoteOperations.untilScanned`, shared with the Mac). A folder rename or move shows at once through `pendingFolderMove`, and what the settings hold for the folder follows it in the same step as the scan that shows it. A note opens from what the index holds of its text (the Phase 3 seeding).
+
+**The scenarios.** `-devPhoneOps` has the C1, C2 and C3 checks as checks (C3 no longer an `OPEN`), that each operation shows its result before any file has moved, that a scan asked for meanwhile does not undo it, that a refused delete is put back with a notice, and the timings above. `-devEdit` checks that a note renamed while it is open stays in the same text view, and that text typed before and during the rename is saved in the note where it has gone. `VaultSettingsTests`, `NoteOperationsTests` and `PendingFolderMoveTests` are the Core's own checks (735 tests). The Mac's scenarios pass as before.
+
+**Left for later.** The phone still scans for every change to a note (it has no reading of single notes: its watcher reports the folder along with the file); a vault switched in the middle of an operation lets the old vault's file work finish against its own root but its rollback patch the new index (the Mac too; the ledger wants a generation number); `reloadsWhenSettled`, `reloadIfSettled`, `canChange`, `show(patched:settings:)` and the way a store wires `VaultSettings` are still written in both stores, for Phase 6's `VaultCore`; I1, I2, I3 and I7 are still to settle there.
+
 ### Phase 6 — One core, two shells (L). Can run alongside 1 to 5
 
 Do this as the code for each earlier phase is written, not afterwards, or it is written twice. In order of value:

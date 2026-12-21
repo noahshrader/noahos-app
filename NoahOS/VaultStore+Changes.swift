@@ -7,7 +7,7 @@ import Foundation
 extension VaultStore {
     /// What the watcher saw, after a quiet period.
     func vaultChanged(_ changes: VaultChanges) {
-        if changes.settings { refreshSettings() }
+        if changes.settings { settings.refresh() }
         if changes.readsNotesAlone { reconcile(changes.notes) }
         else if changes.needsScan || !changes.notes.isEmpty { reload() }
     }

@@ -11,7 +11,7 @@ struct ScratchpadScreen: View {
             if vault.url == nil {
                 NeedsVault()
             } else if let note = Scratchpad.note(in: vault.index) {
-                NoteEditorScreen(note: note, screenTitle: Scratchpad.name).id(note.id)      // as in the other tabs: a note of its own for each note
+                NoteEditorScreen(note: note, screenTitle: Scratchpad.name)
             } else {
                 ContentUnavailableView("No Scratchpad yet", systemImage: Scratchpad.symbol, description: Text("NoahOS on the Mac makes it, at the top of the vault."))
                     .navigationTitle(Scratchpad.name)

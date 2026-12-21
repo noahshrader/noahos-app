@@ -127,7 +127,7 @@ extension VaultStore {
             togglePin(pin)
             _ = await s.wait(10) { !isIndexing }
             try? await Task.sleep(for: .milliseconds(500))
-            flushState()
+            settings.flush()
             s.check("a pin made during a scan is still pinned when the scan has landed", isPinned(pin))
             s.check("…and is in the file", (try? VaultStateFile.load(from: root))?.state.pins.contains(pin) == true)
             s.finish()

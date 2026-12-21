@@ -57,7 +57,7 @@ struct NoteDetail: View {
 
     var body: some View {
         if let id, let note = vault.index.notesByID[id] {
-            NoteEditorScreen(note: note).id(note.id)      // a note of its own for each note: its text, its undo, its session
+            NoteEditorScreen(note: note)
         } else {
             ContentUnavailableView("No note selected", systemImage: "doc.text")
         }

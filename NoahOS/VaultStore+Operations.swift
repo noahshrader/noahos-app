@@ -266,7 +266,7 @@ extension VaultStore: InboxGuarded {
     /// nothing in it. What the vault's settings hold for the notes follows them, and so do their windows and the selection. Returns the notes
     /// that were left behind (ids as they were), for the caller to say.
     func mergingFolder(_ folder: String, into target: String, blank: Data?) async -> [String] {
-        await operationsSettled()
+        await noteOperations.settled()
         await saveOpenEditors()
         await refreshIndex()
         let before = index
@@ -383,17 +383,4 @@ extension VaultStore: InboxGuarded {
     private func perform(_ failure: String, _ work: @escaping @Sendable (URL) throws -> Outcome, then next: @escaping (String) -> Void) {
         Task { if let id = await perform(failure, work) { next(id) } }
     }
-}
-
-/// A folder move that has been asked for and is being carried out.
-struct PendingFolderMove: Equatable {
-    struct Placement: Equatable { let names: [String]; let index: Int }
-    let folder: String
-    let parent: String
-    /// The name it will have: its own, or the new one of a rename.
-    let name: String
-    let placement: Placement?
-    var newPath: String { FolderPath.join(parent, name) }
-    /// A rename: the folder stays in its parent, under another name.
-    var isRename: Bool { parent == FolderPath.parent(of: folder) }
 }

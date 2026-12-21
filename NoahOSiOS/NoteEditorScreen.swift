@@ -7,11 +7,24 @@ import UIKit
 /// again; with unsaved edits it is left, and the person is told.
 struct NoteEditorScreen: View {
     @Environment(PhoneVault.self) private var vault
-    @Environment(PhoneNavigation.self) private var navigation
-    @Environment(\.scenePhase) private var scenePhase
     let note: NoteRecord
     /// A title of the screen's own, above the text in the place of the note's, which is then not edited there (the Scratchpad's).
     var screenTitle: String?
+
+    var body: some View {
+        // the screen is the same one through a rename or a move of the note: its text, caret, undo and session stay (`OpenReaders`)
+        let key = vault.readers.key(of: note.id)
+        NoteReader(note: note, screenTitle: screenTitle, key: key).id(key)
+    }
+}
+
+private struct NoteReader: View {
+    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneNavigation.self) private var navigation
+    @Environment(\.scenePhase) private var scenePhase
+    let note: NoteRecord
+    let screenTitle: String?
+    let key: UUID
     @State private var session: NoteFileSession?
     @State private var formatting = FormattingSession()
     @State private var downloading = false
@@ -52,7 +65,7 @@ struct NoteEditorScreen: View {
         .task { await open() }
         .task(id: Version(note)) { await session?.diskMayHaveChanged() }   // the index saw the file change
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveNow() } }
-        .onDisappear { session?.close() }
+        .onDisappear { session?.close(); vault.readers.closed(key: key) }
     }
 
     /// The note's menu (`NoteMenuItems`, which the notes in a list have too), made on the text as it is typed. (Adding and removing a single
@@ -83,22 +96,27 @@ struct NoteEditorScreen: View {
 
     private func open() async {
         guard let root = vault.url else { return }
-        let file = root.appendingPathComponent(note.id)
         do {
-            if ICloudFile.availability(of: file) != .local {
+            let first = root.appendingPathComponent(vault.readers.id(of: key) ?? note.id)
+            if ICloudFile.availability(of: first) != .local {
                 downloading = true
-                try await ICloudFile.download(file)
+                try await ICloudFile.download(first)
                 vault.rescan()      // it is on the device now: the list stops marking it
             }
+            // a note being made has no file until it is made, and one being renamed is not yet where it is shown: where it is now is read once they are done
+            let id = vault.readers.id(of: key) ?? note.id
+            await vault.noteOperations.settled(id)
+            let file = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
             let opened = NoteFileSession(url: file, permissionMessage:
                 "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
             #if DEBUG
             opened.useLaunchVersions()
             #endif
             session = opened
-            vault.saveOpenNote = { [weak opened] in await opened?.save() }
-            if vault.noteToFocus == note.id { vault.noteToFocus = nil; focusOnLoad = true }
-            opened.load()
+            let current = vault.readers.id(of: key) ?? note.id
+            vault.readers.opened(opened, key: key, of: current)
+            if vault.noteToFocus == current { vault.noteToFocus = nil; focusOnLoad = true }
+            opened.load(seededWith: vault.index.texts[current])      // what the index holds is shown at once, and the file read to confirm it
         } catch is CancellationError {
         } catch {
             failure = error.localizedDescription

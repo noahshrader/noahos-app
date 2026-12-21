@@ -21,18 +21,18 @@ extension VaultStore {
             VaultSnapshot.flush()
             _ = try? VaultStateFile.update(in: root) { $0.pins = [inFile] }
             open(root, remembering: true)
-            s.check("a vault opens with the settings the last scan kept, before the file is read", isLoadingState && isPinned(cached) && !isPinned(inFile))
+            s.check("a vault opens with the settings the last scan kept, before the file is read", settings.isLoading && isPinned(cached) && !isPinned(inFile))
             togglePin(madeMeanwhile)
             s.check("a pin made before the file is read shows", isPinned(madeMeanwhile))
-            s.check("…then the file's settings replace the copy", await s.wait(10) { !isLoadingState && isPinned(inFile) && !isPinned(cached) })
+            s.check("…then the file's settings replace the copy", await s.wait(10) { !settings.isLoading && isPinned(inFile) && !isPinned(cached) })
             s.check("…and the pin made meanwhile is made again over them", isPinned(madeMeanwhile))
             s.check("…and saved with them", await s.wait(10) { (try? VaultStateFile.load(from: root))?.state.pins.sorted() == [inFile, madeMeanwhile].sorted() })
 
             // with no change meanwhile nothing is written back
             let written = (try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(".noahos/state.json").path)[.modificationDate]) as? Date
             open(root, remembering: true)
-            s.check("…a reopened vault is shown the copy", isLoadingState)
-            _ = await s.wait(10) { !isLoadingState }
+            s.check("…a reopened vault is shown the copy", settings.isLoading)
+            _ = await s.wait(10) { !settings.isLoading }
             try? await Task.sleep(for: .seconds(1.5))
             let after = (try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(".noahos/state.json").path)[.modificationDate]) as? Date
             s.check("what was read is not written back", written == after)

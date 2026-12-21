@@ -203,6 +203,19 @@ enum EditScenario {
         open.noteTitleView.text = "Retitled"
         open.noteTitleView.resignFirstResponder()
         s.check("leaving a changed title renames the note", await s.wait(10) { exists("Fresh/Retitled.md") && !exists("Fresh/Untitled.md") })
+        _ = await s.wait(10) { !vault.isOperating }
+        let reopened = await find(s, where: { _ in true })
+        s.check("the note stays open in the same text view through its rename", reopened === open && vault.noteSelection == "Fresh/Retitled.md")
+
+        // what is typed while a rename is on its way is kept, and saved where the note has gone
+        _ = open.becomeFirstResponder()
+        open.selectedRange = NSRange(location: (open.text as NSString).length, length: 0)
+        open.insertText("before ")
+        vault.rename("Fresh/Retitled.md", to: "Again")
+        s.check("the title and the open note change at once, the text is as it was", vault.index.notesByID["Fresh/Again.md"] != nil && vault.noteSelection == "Fresh/Again.md" && open.text.hasSuffix("before "))
+        open.insertText("during")
+        s.check("…and what is typed after goes on in the same note", await s.wait(10) { !vault.isOperating && exists("Fresh/Again.md") && !exists("Fresh/Retitled.md") })
+        s.check("…both are saved in the note where it is now", await s.wait(10) { (try? String(contentsOf: vaultRoot.appendingPathComponent("Fresh/Again.md"), encoding: .utf8))?.hasSuffix("before during") == true })
         s.finish()
     }
 

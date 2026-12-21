@@ -10,6 +10,14 @@ enum PhoneOperationScenario {
         guard await s.wait(60, { vault.index.notes.count >= 1500 && !vault.isScanning }) else { s.check("the vault was read", false); s.finish() }
         let fm = FileManager.default
         func exists(_ id: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(id).path) }
+        /// What the person waits for: the time from the action until the screen shows its result (in a Debug build in the simulator, so for comparing before and after).
+        func timed(_ name: String, _ action: () -> Void, until shown: () -> Bool) async {
+            let start = ContinuousClock.now
+            action()
+            while !shown() { try? await Task.sleep(for: .milliseconds(1)) }
+            let time = ContinuousClock.now - start
+            FileHandle.standardError.write(Data("SCENARIO BENCH \(name): \(String(format: "%.1f", Double(time.components.attoseconds) / 1e15)) ms\n".utf8))
+        }
         let folder = "Areas/Health"
         vault.sidebarSelection = .folder(folder)
         let ids = vault.noteGroups.flatMap(\.notes).map(\.id).filter { !vault.isPinned($0) }
@@ -27,35 +35,93 @@ enum PhoneOperationScenario {
         s.check("refreshIndex returns when the index has the change, though a newer scan replaced the one it waited for", await waiter.value)
         _ = await s.wait(10) { !vault.isScanning }
 
-        // rename: the note is open under its new name, whatever scans land meanwhile
+        // rename: shown at once, as the Mac shows it, whatever scans are asked for meanwhile, and the file follows
         let a = ids[0], renamed = "\(folder)/Phone renamed.md"
         vault.noteSelection = a
-        vault.rename(a, to: "Phone renamed")
-        vault.rescan(priority: .utility)
-        s.check("a rename ends with the note open under its new name", await s.wait(10) { vault.noteSelection == renamed && vault.index.notesByID[renamed] != nil })
-        s.check("…and the file moved", exists(renamed) && !exists(a))
+        await timed("rename a note", { vault.rename(a, to: "Phone renamed") }, until: { vault.noteSelection == renamed && vault.index.notesByID[renamed] != nil })
+        s.check("a rename shows at once: the note is open under its new name before the file has moved", vault.noteSelection == renamed && vault.index.notesByID[renamed] != nil && vault.index.notesByID[a] == nil && exists(a))
+        vault.rescan(priority: .utility)         // held back while the disk is half way
+        s.check("…and a scan asked for meanwhile does not undo it", vault.noteSelection == renamed && vault.index.notesByID[renamed] != nil)
+        s.check("…and the file moved", await s.wait(10) { !vault.isOperating && exists(renamed) && !exists(a) })
+        _ = await s.wait(10) { !vault.isScanning }
+        s.check("…and the scan that follows has it as it was shown", vault.noteSelection == renamed && vault.index.notesByID[renamed] != nil)
 
-        // move: a note that is still in the list stays open; one that leaves the list shown is closed
+        // move (C2): a note that is still in the list stays open; one that leaves the list shown is closed; both at once
         vault.sidebarSelection = .allNotes
         let b = ids[1], moved = "Archives/2023/" + (b as NSString).lastPathComponent
         vault.noteSelection = b
-        vault.moveNote(b, into: "Archives/2023")
-        s.check("a move leaves the note open where it stays in the list", await s.wait(10) { vault.noteSelection == moved && vault.index.notesByID[moved] != nil })
+        await timed("move a note", { vault.moveNote(b, into: "Archives/2023") }, until: { vault.noteSelection == moved && vault.index.notesByID[moved] != nil })
+        s.check("a move shows at once and leaves the note open where it stays in the list", vault.noteSelection == moved && vault.index.notesByID[moved] != nil && exists(b))
+        s.check("…and the file moved", await s.wait(10) { !vault.isOperating && exists(moved) && !exists(b) })
         vault.sidebarSelection = .folder(folder)
         let c = ids[2]
         vault.noteSelection = c
         vault.moveNote(c, into: "Archives/2024")
-        s.check("a move out of the folder shown closes the note", await s.wait(10) { vault.index.notesByID["Archives/2024/" + (c as NSString).lastPathComponent] != nil && vault.noteSelection == nil })
+        let movedC = "Archives/2024/" + (c as NSString).lastPathComponent
+        s.check("a move out of the folder shown closes the note at once", vault.index.notesByID[movedC] != nil && vault.noteSelection == nil)
+        s.check("…and the file moved", await s.wait(10) { !vault.isOperating && exists(movedC) && !exists(c) })
 
-        // C3: a pin written while a scan is running is not undone by the scan landing
+        // delete: gone from the list at once; the simulator has no Trash, so the disk may refuse, and then it is back and the person is told
+        let d = ids[4]
+        vault.noteSelection = d
+        await timed("delete a note", { vault.delete(d) }, until: { vault.index.notesByID[d] == nil })
+        s.check("a delete shows at once: the note is gone from the index and not selected", vault.index.notesByID[d] == nil && vault.noteSelection == nil && !vault.noteGroups.flatMap(\.notes).contains { $0.id == d })
+        _ = await s.wait(10) { !vault.isOperating }
+        s.check("…and then it is gone from the disk, or it is back and the person was told", (!exists(d) && vault.index.notesByID[d] == nil) || (exists(d) && vault.index.notesByID[d] != nil && vault.notice != nil))
+        vault.notice = nil
+
+        // a new note: in the list and open at once, its file made behind it
+        vault.noteSelection = nil
+        await timed("make a new note", { vault.newNote(inFolder: folder) }, until: { vault.noteSelection.map { vault.index.notesByID[$0] != nil } == true })
+        let made = vault.noteSelection
+        s.check("a new note is in the list and open at once, before its file is made", made != nil && made.map { vault.index.notesByID[$0] != nil && !exists($0) } == true)
+        s.check("…and its file is made", await s.wait(10) { !vault.isOperating && made.map(exists) == true })
+
+        // settings: shown at once, and written
+        let sorted = vault.sort(for: .folder(folder)) == .title ? NoteSort.modified : NoteSort.title
+        await timed("sort a folder", { vault.setSort(sorted, for: .folder(folder)) }, until: { vault.sort(for: .folder(folder)) == sorted })
+        s.check("a sort shows at once", vault.sort(for: .folder(folder)) == sorted)
+        let fold = ids[5]
+        vault.setFolds(["Heading"], in: fold)
+        s.check("a fold is kept at once", vault.state.foldedHeadings(in: fold) == ["Heading"])
+        let early = ids[6]
+        await timed("pin a note", { vault.togglePin(early) }, until: { vault.isPinned(early) })
+        s.check("a pin shows at once, in the pinned part of the list", vault.isPinned(early) && vault.noteGroups.first?.notes.contains { $0.id == early } == true)
+        vault.settings.flush()
+        let written = VaultStateFile.onDisk(in: root)
+        s.check("…and all three are in the file", written?.sort(for: .folder(folder)) == sorted && written?.foldedHeadings(in: fold) == ["Heading"] && written?.pins.contains(early) == true)
+        vault.togglePin(early)
+
+        // a folder renamed or moved shows its new place at once, and what the settings hold for it follows
+        func nodes(_ tree: [FolderNode]) -> [FolderNode] { tree.flatMap { [$0] + nodes($0.children ?? []) } }
+        let renaming = { nodes(vault.folderTree).contains { $0.name == "Twenty24" } }
+        await timed("rename a folder", { vault.renameFolder("Archives/2024", to: "Twenty24") }, until: renaming)
+        s.check("a folder rename shows at once under its new name, in its place", vault.pendingFolderMove != nil && nodes(vault.folderTree).contains { $0.id == "Archives/2024" && $0.name == "Twenty24" })
+        vault.rescan(priority: .utility)
+        s.check("…and is on the disk when it is done", await s.wait(20) { vault.pendingFolderMove == nil && !vault.isOperating && exists("Archives/Twenty24") && !exists("Archives/2024") })
+        _ = await s.wait(10) { !vault.isScanning }
+        s.check("…and the index has it", vault.folderTree.paths.contains("Archives/Twenty24") && !vault.folderTree.paths.contains("Archives/2024"))
+        vault.moveFolder("Archives/Twenty24", into: "Projects")
+        s.check("a folder move shows at once in its new place", vault.pendingFolderMove != nil && vault.folderTree.paths.contains("Projects/Twenty24"))
+        s.check("…and is on the disk when it is done", await s.wait(20) { vault.pendingFolderMove == nil && !vault.isOperating && exists("Projects/Twenty24") && !exists("Archives/Twenty24") })
+
+        // C3: a pin made while a scan is running is not undone by the scan landing
         let pin = ids[3]
         vault.rescan()
         try? await Task.sleep(for: .milliseconds(30))      // the scan has read the settings by now, and is still reading the notes
         vault.togglePin(pin)
         _ = await s.wait(10) { !vault.isScanning }
         try? await Task.sleep(for: .milliseconds(500))
-        s.openIssue("a pin made during a scan is still pinned when the scan has landed", plan: "C3", vault.isPinned(pin))
-        s.check("…and is in the file", (try? VaultStateFile.load(from: root))?.state.pins.contains(pin) == true)
+        s.check("a pin made during a scan is still pinned when the scan has landed", vault.isPinned(pin))
+        vault.settings.flush()
+        s.check("…and is in the file", VaultStateFile.onDisk(in: root)?.pins.contains(pin) == true)
+
+        // C3, the other way: what another device writes to the file reaches the phone, and does not undo what it has not written yet
+        var other = VaultStateFile.onDisk(in: root) ?? VaultState()
+        other.togglePin(ids[7])
+        try? VaultStateFile.save(other, to: root)
+        vault.settings.refresh()
+        s.check("a pin another device wrote is taken up", await s.wait(10) { vault.isPinned(ids[7]) })
         s.finish()
     }
 }
