@@ -125,7 +125,9 @@ private struct WindowMaterial: NSViewRepresentable {
 
 /// Puts the window's traffic lights where the headers are: centred in the top strip, 20 points in from the left, so that the
 /// sidebar's title lines up with them. A window without a toolbar draws them higher, and AppKit puts them back whenever the
-/// window is laid out again, so they are placed again after each of those.
+/// window is laid out again (the title bar is, whenever the title changes, which it does with the folder), so they are placed again at once after
+/// each of those: as the title is set, in the layout pass of a move AppKit makes some other time, and on the window's own changes. A frame drawn
+/// with them where AppKit put them shows them flashing up and back down (`-devTrafficLights`).
 struct TrafficLights: NSViewRepresentable {
     static let leftInset: CGFloat = 20
 
@@ -134,12 +136,14 @@ struct TrafficLights: NSViewRepresentable {
 
     private final class Anchor: NSView {
         private var observers: [NSObjectProtocol] = []
+        private var titleObservation: NSKeyValueObservation?
         private var spacing: CGFloat?       // between the buttons, as AppKit first laid them out
         private var isPlacing = false       // moving a button posts a frame notification, which comes back here
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             observers.forEach(NotificationCenter.default.removeObserver)
+            titleObservation = nil
             guard let window else { return }
             let names: [Notification.Name] = [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didExitFullScreenNotification,
                                               NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
@@ -153,15 +157,23 @@ struct TrafficLights: NSViewRepresentable {
                 guard let button = window.standardWindowButton(type) else { continue }
                 button.postsFrameChangedNotifications = true
                 observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: button, queue: .main) { [weak self] _ in
-                    // after AppKit has finished moving them, which can be all three at once; this settles once they are where they belong
-                    DispatchQueue.main.async { self?.place() }
+                    // not placed here, inside AppKit's own move (the last of the three is moved within a call that undoes what is done to it), but in the layout
+                    // pass this is part of, which is after AppKit has finished moving them and before the window is drawn
+                    MainActor.assumeIsolated { self?.needsLayout = true }
                 })
             }
+            // AppKit lays the title bar out inside the call that sets the title: undone as soon as it returns, so that nothing is drawn between
+            titleObservation = window.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.place() } }
             place()
             DispatchQueue.main.async { [weak self] in self?.place() }   // after the first layout, which would undo it
         }
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+        override func layout() {
+            super.layout()
+            place()
+        }
 
         private func place() {
             guard !isPlacing, let window, !window.styleMask.contains(.fullScreen),
@@ -173,11 +185,17 @@ struct TrafficLights: NSViewRepresentable {
             defer { isPlacing = false }
             let spacing = self.spacing ?? mini.frame.minX - close.frame.minX
             self.spacing = spacing
-            for (index, button) in [close, mini, zoom].enumerated() {
-                // the title bar view is at the top of the window, and its origin is at its bottom left
-                let y = titlebar.bounds.height - WindowLayout.topStripHeight / 2 - button.frame.height / 2
-                let origin = NSPoint(x: TrafficLights.leftInset + CGFloat(index) * spacing, y: y)
-                if button.frame.origin != origin { button.setFrameOrigin(origin) }   // only when it moved: no loop with the notification
+            // AppKit can move a button again while one is being placed (and what it says of that is not heard, `isPlacing`), so they are looked at again
+            // until none is moved: a frame is never drawn with one of them where AppKit put it
+            for _ in 0..<4 {
+                var moved = false
+                for (index, button) in [close, mini, zoom].enumerated() {
+                    // the title bar view is at the top of the window, and its origin is at its bottom left
+                    let y = titlebar.bounds.height - WindowLayout.topStripHeight / 2 - button.frame.height / 2
+                    let origin = NSPoint(x: TrafficLights.leftInset + CGFloat(index) * spacing, y: y)
+                    if button.frame.origin != origin { button.setFrameOrigin(origin); moved = true }   // only when it moved: no loop with the notification
+                }
+                if !moved { break }
             }
         }
     }
