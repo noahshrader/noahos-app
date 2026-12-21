@@ -224,7 +224,10 @@ import Observation
             return
         }
         rescan()
-        watcher = VaultWatcher(root: folder) { [weak self] in Task { @MainActor [weak self] in self?.vaultChanged() } }
+        watcher = VaultWatcher(root: folder) { [weak self] changes in
+            guard changes.needsScan || !changes.notes.isEmpty else { return }      // settings alone: nothing here to scan for yet
+            Task { @MainActor [weak self] in self?.vaultChanged() }
+        }
     }
 
     /// The watcher saw a change. While a folder is being moved it is scanned once the move is shown, so that the disk half moved is never shown.

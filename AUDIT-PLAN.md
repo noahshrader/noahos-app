@@ -1,6 +1,6 @@
 # NoahOS audit and cleanup plan
 
-A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0 and 1 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
+A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phases 0, 1 and 2 are done (see them below); nothing else in it has been changed yet. The MCP work is outside it.
 
 How sure each claim is: findings marked **(checked)** were confirmed by reading the code a second time; the rest come from a full read by two reviewers (one on responsiveness, one on dead code and duplication) and are as good as that read. Anything about how slow something is, is an estimate from reading the code; **Phase 0 measures it before anything is built on it.**
 
@@ -243,6 +243,22 @@ Applies rule 2.
 4. **Make the snapshot incremental** (R13), or write it only on a quiet timer, so autosave does not rewrite the whole file.
 
 *Done when:* typing in a note for a minute causes no full scans (the signposts show it), and a file changed by another device appears within the same second as before.
+
+#### Phase 2: done (2026-12-21)
+
+**The numbers.** `-devChanges` (a 240-note vault, through the real store and editor): typing in a note for 5.6 seconds, and the 2.5 seconds after, started **0** scans of the vault; with every watcher report meaning a scan, as before, it started **2** (one every four seconds or so, as the watcher batches saves; a minute of typing is about fifteen scans of a vault that took 300 to 400 ms each to read at 2,000 notes). A note changed, made or removed by another device shows within the watcher's one second as before, and so does a pin made on the phone, with no scan.
+
+**What was built.**
+
+1. *The watcher says what changed* (`VaultChanges`, Core; both watchers use it): the notes whose own files changed, the settings file, or "scan". One tested policy: a `.md` file is read alone, `.noahos/state.json` is the settings, and a folder, an attachment, an iCloud stub, an event the system dropped, or more than 20 notes at once is a scan. It is also where the "full scan for launch and directory-level events" of the plan is decided.
+2. *A note is read alone* (`VaultIndexer.readNote`, sharing the scan's reading of a file through `FileFacts`, and `VaultIndex.replacing`/`reconciling`): the file is stat-ed first and read only if it differs from what the index holds, and the result is patched in with the Phase 1 patches (so a note made or removed elsewhere is `adding`/`removing`, no scan). Tested against a scan of the same vault, for a note changed, made, removed and held in iCloud.
+3. *Patch after save*: a save calls the same reading at once (`NoteFileSession.didSave`), so the lists have what was written before the watcher's report of it, and that report finds nothing new (same size, same date) and shows nothing. There is one path, not a second one for saves.
+4. *Settings are decoupled* (R3): a scan no longer waits for the settings read. `refreshSettings()` reads them on its own and takes them up when they arrive (the same checks as before for what is changed here and not yet written), and is asked for by a scan, by the settings file's own change, and when the app comes to the front.
+5. *The snapshot is written on a quiet timer* (`SnapshotKeeper`, R13): five seconds after the index last changed, or at once on leaving the app; not at all if it is what was written or shown from the snapshot.
+
+**The scenario.** `-devChanges` passes, and fails (three checks) with the old behaviour put back. The earlier scenarios, the windows scenario and the phone scenario pass; 702 tests.
+
+**Left for later.** The iPhone still scans for every note change (it only ignores a settings-only report); Phase 5 gives it the same reading. File presentation (the phone's watcher) says the folder itself changed along with the file, so on the phone every report is a scan until it is looked at with a device; FSEvents (the Mac) does not.
 
 ### Phase 3 — Fast open and fast switching (M)
 

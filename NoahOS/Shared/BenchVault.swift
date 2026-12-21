@@ -15,7 +15,7 @@ nonisolated enum BenchVault {
     /// For a launch with `-devVault <path>`: the vault the scenario flag asks for (`-devBench` 2,000 notes, `-devPhoneOps` 2,000, `-devSequences`
     /// 240), made at the path if there is nothing there. Any other launch is left alone.
     static func generateIfRequested(at root: URL, arguments: [String] = ProcessInfo.processInfo.arguments) {
-        let sizes = ["-devBench": 2000, "-devPhoneOps": 2000, "-devSequences": 240]
+        let sizes = ["-devBench": 2000, "-devPhoneOps": 2000, "-devSequences": 240, "-devChanges": 240]
         if let count = sizes.first(where: { arguments.contains($0.key) })?.value { generateIfEmpty(at: root, notes: count) }
     }
 

@@ -34,6 +34,7 @@ import Foundation
         #expect(a.noteIDsByPathKey == b.noteIDsByPathKey, sourceLocation: sourceLocation)
         #expect(names(a) == names(b), sourceLocation: sourceLocation)
         #expect(a.backlinks == b.backlinks, sourceLocation: sourceLocation)
+        #expect(a.skippedContentCount == b.skippedContentCount, sourceLocation: sourceLocation)
         #expect(a.folders == b.folders, sourceLocation: sourceLocation)
         #expect(a.tags == b.tags, sourceLocation: sourceLocation)
     }
@@ -186,5 +187,53 @@ import Foundation
         expectSame(before.moving(["A/Caf\u{E9}.md": result.newID]), VaultIndexer.build(root: v.root))
         let (patched, scanned, _) = try made("Cafe\u{301}", inFolder: "B", text: "Another.\n", in: v)
         expectSame(patched, scanned)
+    }
+
+    // MARK: Notes read alone
+
+    private func read(_ ids: [String], in v: ScratchVault, from index: VaultIndex) -> [String: VaultIndexer.NoteReading] {
+        Dictionary(uniqueKeysWithValues: ids.map { ($0, VaultIndexer.readNote($0, root: v.root, known: index.notesByID[$0])) })
+    }
+
+    @Test func aNoteChangedInPlaceIsWhatAScanThenFinds() throws {
+        let v = vault()
+        let before = VaultIndexer.build(root: v.root)
+        v.write("Areas/Health/Running.md", "Now it links to [[Top]] and [[Nowhere]], not to [[Sleep]]. #fitness\n")
+        let patched = try #require(before.reconciling(read(["Areas/Health/Running.md"], in: v, from: before)))
+        expectSame(patched, VaultIndexer.build(root: v.root))
+        #expect(patched.tags.contains { $0.name == "fitness" } && patched.backlinks["Top.md"]?.contains("Areas/Health/Running.md") == true)
+    }
+
+    @Test func aNoteMadeAndANoteRemovedByAnotherDeviceAreWhatAScanThenFinds() throws {
+        let v = vault()
+        let before = VaultIndexer.build(root: v.root)
+        v.write("Areas/Health/Fresh.md", "Fresh. [[Sleep]] #health\n")
+        try FileManager.default.removeItem(at: v.root.appendingPathComponent("Archive/Old.md"))
+        let ids = ["Areas/Health/Fresh.md", "Archive/Old.md"]
+        expectSame(try #require(before.reconciling(read(ids, in: v, from: before))), VaultIndexer.build(root: v.root))
+    }
+
+    @Test func aNoteNotOnThisDeviceIsListedWithoutItsText() throws {
+        let v = vault()
+        let before = VaultIndexer.build(root: v.root)
+        v.write("Areas/Health/.Cloud.md.icloud", "stub")
+        let patched = try #require(before.reconciling(read(["Areas/Health/Cloud.md"], in: v, from: before)))
+        expectSame(patched, VaultIndexer.build(root: v.root))
+        #expect(patched.notesByID["Areas/Health/Cloud.md"]?.contentSkipped == true && patched.texts["Areas/Health/Cloud.md"] == nil)
+    }
+
+    @Test func notesThatAreAsTheIndexHasThemAreNothingToShow() throws {
+        let v = vault()
+        let before = VaultIndexer.build(root: v.root)
+        #expect(before.reconciling(read(["Top.md", "Areas/Plan.md"], in: v, from: before)) == nil)
+        #expect(before.reconciling(read(["Never/There.md"], in: v, from: before)) == nil)
+    }
+
+    @Test func aSaveThatTheIndexHasSeenIsNothingToShowWhenTheWatcherReportsIt() throws {
+        let v = vault()
+        let before = VaultIndexer.build(root: v.root)
+        v.write("Top.md", "Rewritten at the top. [[Sleep]] #new\n")
+        let seen = try #require(before.reconciling(read(["Top.md"], in: v, from: before)))
+        #expect(seen.reconciling(read(["Top.md"], in: v, from: seen)) == nil)
     }
 }

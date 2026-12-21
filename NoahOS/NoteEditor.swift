@@ -57,6 +57,7 @@ import AppKit
     init(noteID: String, url: URL, heading: String? = nil, focus: Bool = false, properties: PropertiesChange? = nil,
          folds: Set<String> = [], foldsChanged: @escaping @MainActor (_ noteID: String, _ keys: Set<String>) -> Void = { _, _ in },
          notify: @escaping @MainActor (String) -> Void,
+         saved: @escaping @MainActor (_ noteID: String) -> Void = { _ in },
          followLink: @escaping @MainActor (_ noteID: String, _ target: String, _ heading: String?) -> Void) {
         self.noteID = noteID; self.pendingHeading = heading; self.focusOnLoad = focus; self.pendingProperties = properties
         self.notify = notify; self.followLink = followLink
@@ -67,6 +68,7 @@ import AppKit
         #if DEBUG
         file.useLaunchVersions()
         #endif
+        file.didSave = { [weak self] in if let self { saved(self.noteID) } }
         file.liveText = { [weak self] in self?.textView?.string }
         formatting.text = { [weak self] in self?.textView }
         formatting.cell = { [weak self] in self?.cell }

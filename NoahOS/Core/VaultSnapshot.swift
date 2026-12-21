@@ -62,3 +62,49 @@ nonisolated enum VaultSnapshot {
         return directory.appendingPathComponent(kind.map { "\(name).\($0).json" } ?? "\(name).json")
     }
 }
+
+/// Keeps a vault's snapshot (`VaultSnapshot`) without writing it for every change to the index: a note saved every second or so while it is typed in
+/// changes a record each time, and the snapshot is only a copy for the next launch. What is asked to be kept is written once nothing more has been
+/// asked for `quiet` seconds, or at once on `flush` (leaving the app), and not at all if it is what was written or shown from the snapshot before.
+nonisolated final class SnapshotKeeper: @unchecked Sendable {
+    private let directory: URL, quiet: TimeInterval
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "SnapshotKeeper", qos: .utility)
+    private var pending: (index: VaultIndex, root: URL)?
+    private var written: VaultIndex?          // what the snapshot holds, as far as is known
+    private var generation = 0                // each request starts a new quiet period; only the last one writes
+
+    init(directory: URL = VaultSnapshot.defaultDirectory, quiet: TimeInterval = 5) { self.directory = directory; self.quiet = quiet }
+
+    /// `shown` is what the lists showed before this (perhaps from the snapshot itself): the first time, it is what the snapshot is taken to hold.
+    func keep(_ index: VaultIndex, unlessSameAs shown: VaultIndex? = nil, for root: URL) {
+        lock.lock()
+        if written == nil { written = shown }
+        pending = (index, root)
+        generation += 1
+        let mine = generation
+        lock.unlock()
+        queue.asyncAfter(deadline: .now() + quiet) { [weak self] in self?.write(ifLatest: mine) }
+    }
+
+    /// Writes what is waiting now, and returns when it is on disk.
+    func flush() {
+        write(ifLatest: nil)
+        VaultSnapshot.flush()
+    }
+
+    /// Another vault is open: nothing is known of what its snapshot holds, and nothing is waiting.
+    func reset() {
+        lock.lock(); pending = nil; written = nil; generation += 1; lock.unlock()
+    }
+
+    private func write(ifLatest mine: Int?) {
+        lock.lock()
+        guard mine == nil || mine == generation, let (index, root) = pending else { lock.unlock(); return }
+        pending = nil
+        let shown = written
+        written = index
+        lock.unlock()
+        VaultSnapshot.save(index, unlessSameAs: shown, for: root, in: directory)
+    }
+}

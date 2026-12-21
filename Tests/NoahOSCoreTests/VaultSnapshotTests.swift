@@ -108,4 +108,46 @@ import Foundation
         VaultSnapshot.save(VaultIndexer.build(root: v.root), unlessSameAs: shown, for: v.root, in: directory); VaultSnapshot.flush()
         #expect(try modified(file) != Date(timeIntervalSince1970: 1000))
     }
+
+    // MARK: The keeper
+
+    @Test func changesAskedForInQuickSuccessionAreWrittenOnceWhenTheyStop() async {
+        let v = vault(), directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let keeper = SnapshotKeeper(directory: directory, quiet: 0.3)
+        let first = VaultIndexer.build(root: v.root)
+        v.write("Top.md", "# Top\nchanged #idea and [[Deep Note]]")
+        v.write("Late.md", "Late")
+        let last = VaultIndexer.build(root: v.root)
+        keeper.keep(first, for: v.root)
+        keeper.keep(last, for: v.root)
+        VaultSnapshot.flush()
+        #expect(VaultSnapshot.load(for: v.root, in: directory) == nil)          // not yet: the quiet period has not passed
+        try? await Task.sleep(for: .seconds(0.8))
+        VaultSnapshot.flush()
+        #expect(VaultSnapshot.load(for: v.root, in: directory)?.notes == last.notes)
+    }
+
+    @Test func aFlushWritesWhatWaitsAtOnce() {
+        let v = vault(), directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let keeper = SnapshotKeeper(directory: directory, quiet: 60)
+        let scanned = VaultIndexer.build(root: v.root)
+        keeper.keep(scanned, for: v.root)
+        keeper.flush()
+        #expect(VaultSnapshot.load(for: v.root, in: directory)?.notes == scanned.notes)
+    }
+
+    @Test func whatTheSnapshotHoldsAlreadyIsNotWrittenAgain() throws {
+        let v = vault(), directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scanned = VaultIndexer.build(root: v.root)
+        VaultSnapshot.save(scanned, for: v.root, in: directory); VaultSnapshot.flush()
+        let file = try #require(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file.path)
+        let keeper = SnapshotKeeper(directory: directory, quiet: 60)
+        keeper.keep(scanned, unlessSameAs: scanned, for: v.root)       // what the lists showed from the snapshot, and the scan agrees
+        keeper.flush()
+        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date == Date(timeIntervalSince1970: 1000))
+    }
 }

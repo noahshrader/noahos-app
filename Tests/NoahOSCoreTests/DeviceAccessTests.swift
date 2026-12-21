@@ -122,8 +122,18 @@ import Foundation
     final class Reports: @unchecked Sendable {
         private let lock = NSLock()
         private var n = 0
+        private var seen = VaultChanges()
         var count: Int { lock.lock(); defer { lock.unlock() }; return n }
-        func add() { lock.lock(); n += 1; lock.unlock() }
+        /// Everything reported so far, together.
+        var changes: VaultChanges { lock.lock(); defer { lock.unlock() }; return seen }
+        func add(_ changes: VaultChanges = VaultChanges()) { lock.lock(); n += 1; seen.formUnion(changes); lock.unlock() }
+        /// Waits until what has been reported, together, is something `done` accepts (file presentation also delivers events that were still on their way
+        /// from before the watcher was made, so the first report is not always the one that is wanted).
+        func wait(until done: (VaultChanges) -> Bool, seconds: Double = 5) async -> Bool {
+            let end = Date().addingTimeInterval(seconds)
+            while !done(changes), Date() < end { try? await Task.sleep(for: .milliseconds(50)) }
+            return done(changes)
+        }
         func wait(for n: Int, seconds: Double = 5) async -> Bool {
             let end = Date().addingTimeInterval(seconds)
             while count < n, Date() < end { try? await Task.sleep(for: .milliseconds(50)) }
@@ -146,7 +156,7 @@ import Foundation
         vault.write("A.md", "one")
         vault.write("Deep/Down/B.md", "one")
         let reports = Reports()
-        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add() }
+        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add($0) }
         defer { watcher.stop() }
         coordinatedWrite(vault, "A.md", "two")
         #expect(await reports.wait(for: 1))
@@ -158,7 +168,7 @@ import Foundation
         let vault = ScratchVault()
         vault.write("A.md", "0")
         let reports = Reports()
-        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.4) { reports.add() }
+        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.4) { reports.add($0) }
         defer { watcher.stop() }
         for i in 1...5 { coordinatedWrite(vault, "A.md", "\(i)") }
         #expect(await reports.wait(for: 1))
@@ -168,23 +178,38 @@ import Foundation
 
     @Test func hiddenFoldersAreIgnoredAndStubsAreNot() async {
         let vault = ScratchVault()
-        vault.write(".noahos/state.json", "{}")
+        vault.write(".obsidian/app.json", "{}")
         vault.write("Keep.md", "x")
         let reports = Reports()
-        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add() }
+        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add($0) }
         defer { watcher.stop() }
-        coordinatedWrite(vault, ".noahos/state.json", "{\"a\":1}")
+        coordinatedWrite(vault, ".obsidian/app.json", "{\"a\":1}")
         try? await Task.sleep(for: .seconds(1))
         #expect(reports.count == 0)
         coordinatedWrite(vault, ".Keep.md.icloud", "stub")
-        #expect(await reports.wait(for: 1))
+        #expect(await reports.wait(until: { $0.needsScan }))       // a stub is no note's file: the vault is scanned for it
+    }
+
+    /// What file presentation says is less exact than what FSEvents does (it also says the folder itself changed, which a report takes as a call for a scan),
+    /// so the report is only checked for what it names.
+    @Test func aReportNamesTheNoteAndTheSettingsThatChanged() async {
+        let vault = ScratchVault()
+        vault.write(".noahos/state.json", "{}")
+        vault.write("Deep/Down/B.md", "one")
+        let reports = Reports()
+        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add($0) }
+        defer { watcher.stop() }
+        coordinatedWrite(vault, "Deep/Down/B.md", "two")
+        #expect(await reports.wait(until: { $0.notes.contains("Deep/Down/B.md") }))
+        coordinatedWrite(vault, ".noahos/state.json", "{\"a\":1}")
+        #expect(await reports.wait(until: { $0.settings }))
     }
 
     @Test func nothingIsReportedAfterStop() async {
         let vault = ScratchVault()
         vault.write("A.md", "one")
         let reports = Reports()
-        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add() }
+        let watcher = FilePresenterWatcher(root: vault.root, latency: 0.2) { reports.add($0) }
         watcher.stop()
         coordinatedWrite(vault, "A.md", "two")
         try? await Task.sleep(for: .seconds(1))

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reports that something under a folder changed, after a quiet period, through file presentation: the way iOS hears about
+/// Reports what changed under a folder (`VaultChanges`), after a quiet period, through file presentation: the way iOS hears about
 /// changes iCloud delivers (there is no FSEvents there). It sees changes made with file coordination, which is what iCloud and
 /// well-behaved apps use, but not a plain write by an app that skips coordination: callers rescan when the app comes to the front.
 /// Compiled on every platform so its tests run with the rest of Core; the Mac app uses `VaultWatcher`'s FSEvents instead.
@@ -14,14 +14,15 @@ nonisolated final class FilePresenterWatcher: NSObject, NSFilePresenter, @unchec
 
     private let rootComponents: Int
     private let latency: TimeInterval
-    private let onChange: @Sendable () -> Void
+    private let onChange: @Sendable (VaultChanges) -> Void
     private let queue = DispatchQueue(label: "FilePresenterWatcher")
     private let lock = NSLock()
     private var generation = 0      // each change starts a new quiet period; only the last one reports
+    private var pending = VaultChanges()      // what was seen since the last report
     private var stopped = false
 
-    /// Only changes the index would list reach `onChange` (`VaultIndexer.isListed`).
-    init(root: URL, latency: TimeInterval = 1.0, onChange: @escaping @Sendable () -> Void) {
+    /// Only changes the index would list reach `onChange` (`VaultIndexer.isListed`), and the settings file's.
+    init(root: URL, latency: TimeInterval = 1.0, onChange: @escaping @Sendable (VaultChanges) -> Void) {
         let root = root.standardizedFileURL
         presentedItemURL = root
         rootComponents = root.pathComponents.count
@@ -38,16 +39,27 @@ nonisolated final class FilePresenterWatcher: NSObject, NSFilePresenter, @unchec
     deinit { stop() }
 
     private func changed(_ url: URL?) {
-        if let url, !VaultIndexer.isListed(Array(url.standardizedFileURL.pathComponents.dropFirst(rootComponents))) { return }
+        var change = VaultChanges()
+        if let url {
+            let url = url.standardizedFileURL
+            change.add(components: Array(url.pathComponents.dropFirst(rootComponents)), isFolder: (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+        } else {
+            change.needsScan = true       // the folder itself, with no word of what in it
+        }
+        guard !change.isEmpty else { return }
         lock.lock()
+        pending.formUnion(change)
         generation += 1
         let mine = generation, live = !stopped
         lock.unlock()
         guard live else { return }
         queue.asyncAfter(deadline: .now() + latency) { [weak self] in
             guard let self else { return }
-            lock.lock(); let report = mine == generation && !stopped; lock.unlock()
-            if report { onChange() }
+            lock.lock()
+            let report = mine == generation && !stopped ? pending : nil
+            if report != nil { pending = VaultChanges() }
+            lock.unlock()
+            if let report { onChange(report) }
         }
     }
 

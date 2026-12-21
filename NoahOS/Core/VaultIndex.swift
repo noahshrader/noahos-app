@@ -262,7 +262,6 @@ nonisolated enum VaultIndexer {
     /// reuse their tags instead of being read again. If `isCancelled` turns true the partial result must be discarded.
     static func build(root: URL, previous: VaultIndex? = nil, conflicts: ConflictCheck = .all, isCancelled: () -> Bool = { false }) -> VaultIndex {
         let start = Date()
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
         var index = VaultIndex()
         var tally = Tally()
 
@@ -286,16 +285,13 @@ nonisolated enum VaultIndexer {
             }
             let url = root.appendingPathComponent(rel)
             let onDisk = isStub ? root.appendingPathComponent(found) : url      // what is there: the file, or its stub
-            guard let values = try? onDisk.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
-            let parts = rel.split(separator: "/").map(String.init)
+            guard let values = try? onDisk.resourceValues(forKeys: fileKeys), values.isRegularFile == true else { continue }
             if url.pathExtension.lowercased() == "md" {
-                let skipped = isStub || ICloudFile.isDataless(url)
-                let modified = values.contentModificationDate ?? .distantPast
-                let byteCount = isStub ? 0 : (values.fileSize ?? 0)   // a stub's own size says nothing about the note
+                let facts = FileFacts(values, isStub: isStub, url: url)
                 var tags: [String] = []
-                let old = previous?.notesByID[rel].flatMap { $0.modified == modified && $0.byteCount == byteCount ? $0 : nil }   // the note as it was, if the file is the same
+                let old = previous?.notesByID[rel].flatMap { facts.matches($0) ? $0 : nil }   // the note as it was, if the file is the same
                 let hasConflicts: Bool
-                if conflicts == .changedOnly, let old, old.contentSkipped == skipped { hasConflicts = old.hasConflictingVersions }
+                if conflicts == .changedOnly, let old { hasConflicts = old.hasConflictingVersions }
                 else { hasConflicts = hasConflictingVersions(onDisk) }
                 if let old, !old.contentSkipped, previous?.texts[rel] != nil {          // a note whose first read failed is read again
                     tags = old.tags
@@ -303,17 +299,12 @@ nonisolated enum VaultIndexer {
                     index.imageRefs[rel] = previous?.imageRefs[rel]
                     index.texts[rel] = previous?.texts[rel]
                     index.foldedTexts[rel] = previous?.foldedTexts[rel]
-                } else if !skipped, let data = try? Data(contentsOf: url) {
+                } else if !facts.skipped, let data = try? Data(contentsOf: url) {
                     let text = String(decoding: data, as: UTF8.self)
                     tags = index.read(text, ofNote: rel)
                 }
-                if skipped { index.skippedContentCount += 1 }
-                let record = NoteRecord(
-                    id: rel, title: String(name.dropLast(3)), folder: parts.dropLast().joined(separator: "/"),
-                    modified: modified, created: values.creationDate ?? modified,
-                    byteCount: byteCount, tags: tags, contentSkipped: skipped,
-                    hasConflictingVersions: hasConflicts)
-                index.add(record, to: &tally)
+                if facts.skipped { index.skippedContentCount += 1 }
+                index.add(facts.record(id: rel, tags: tags, hasConflicts: hasConflicts), to: &tally)
             } else {
                 index.attachmentPaths[PathKey.normalize(rel)] = rel
                 index.attachmentsByName[PathKey.normalize(name), default: []].append(rel)
@@ -323,6 +314,56 @@ nonisolated enum VaultIndexer {
         index.finishListing(tally)
         index.indexSeconds = Date().timeIntervalSince(start)
         return index
+    }
+
+    private static let fileKeys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
+
+    /// What a note's file says of itself without reading it: when it changed and how large it is, and whether its text is not on this device
+    /// (an iCloud stub, or a file not downloaded), in which case it is listed without being read.
+    private struct FileFacts {
+        let modified: Date, created: Date, byteCount: Int, skipped: Bool
+
+        init(_ values: URLResourceValues, isStub: Bool, url: URL) {
+            skipped = isStub || ICloudFile.isDataless(url)
+            modified = values.contentModificationDate ?? .distantPast
+            created = values.creationDate ?? modified
+            byteCount = isStub ? 0 : (values.fileSize ?? 0)       // a stub's own size says nothing about the note
+        }
+
+        /// Whether the note is the file as it is: the same size, changed when it last was, and on this device or not as it is now.
+        func matches(_ note: NoteRecord) -> Bool { note.modified == modified && note.byteCount == byteCount && note.contentSkipped == skipped }
+
+        func record(id: String, tags: [String], hasConflicts: Bool) -> NoteRecord {
+            NoteRecord(id: id, title: FolderPath.noteTitle(of: id), folder: FolderPath.parent(of: id), modified: modified, created: created, byteCount: byteCount,
+                       tags: tags, contentSkipped: skipped, hasConflictingVersions: hasConflicts)
+        }
+    }
+
+    /// A note as its file is now, read alone (a scan reads them all).
+    struct NoteOnDisk: Sendable {
+        var record: NoteRecord
+        /// Its text, nil when it is not on this device.
+        var text: String?
+    }
+
+    enum NoteReading: Sendable {
+        /// There is no such file.
+        case absent
+        /// It is the file the index has: same size, changed when it last was.
+        case unchanged
+        case changed(NoteOnDisk)
+    }
+
+    /// Reads the note `id` alone, unless it is the file `known` describes. Never coordinated, as the scan does not.
+    static func readNote(_ id: String, root: URL, known: NoteRecord?) -> NoteReading {
+        let url = root.appendingPathComponent(id)
+        let stub = url.deletingLastPathComponent().appendingPathComponent(ICloudFile.stubName(for: url.lastPathComponent))
+        let isStub = !FileManager.default.fileExists(atPath: url.path)
+        guard let values = try? (isStub ? stub : url).resourceValues(forKeys: fileKeys), values.isRegularFile == true else { return .absent }
+        let facts = FileFacts(values, isStub: isStub, url: url)
+        if let known, facts.matches(known) { return .unchanged }
+        let text = facts.skipped ? nil : (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) }
+        return .changed(NoteOnDisk(record: facts.record(id: id, tags: [], hasConflicts: hasConflictingVersions(isStub ? stub : url)), text: text))
     }
 
     /// Whether iCloud holds another version of the file that it could not choose between (a change made on two devices at once).

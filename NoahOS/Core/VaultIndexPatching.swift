@@ -45,6 +45,7 @@ nonisolated extension VaultIndex {
         guard !gone.isEmpty else { return self }
         var index = self
         index.notes.removeAll { gone.contains($0.id) }
+        index.skippedContentCount -= gone.filter { notesByID[$0]?.contentSkipped == true }.count
         for id in gone {
             index.unlist(notesByID[id]!)
             index.links[id] = nil; index.imageRefs[id] = nil; index.texts[id] = nil; index.foldedTexts[id] = nil; index.keptThumbnails[id] = nil
@@ -61,8 +62,36 @@ nonisolated extension VaultIndex {
         if let text { record = record.withTags(index.read(text, ofNote: record.id)) }
         index.notes.append(record)
         index.list(record)
+        if record.contentSkipped { index.skippedContentCount += 1 }
         index.relist(from: previous, moves: [:], gone: [], names: [PathKey.normalize(record.title)], reset: [record.id])
         return index
+    }
+
+    /// A note whose file changed in place (the same id), with its text now (nil for one that is not on this device). A note that is not here is added.
+    func replacing(_ record: NoteRecord, text: String?) -> VaultIndex {
+        guard let old = notesByID[record.id], let at = notes.firstIndex(where: { $0.id == record.id }) else { return adding(record, text: text) }
+        var index = self, record = record
+        if let text { record = record.withTags(index.read(text, ofNote: record.id)) }
+        else { index.links[record.id] = nil; index.imageRefs[record.id] = nil; index.texts[record.id] = nil; index.foldedTexts[record.id] = nil }
+        index.notes[at] = record
+        index.notesByID[record.id] = record
+        index.skippedContentCount += (record.contentSkipped ? 1 : 0) - (old.contentSkipped ? 1 : 0)
+        index.relist(from: self, moves: [:], gone: [], names: [], reset: [record.id])      // its title is its id's: only what it links to may differ
+        return index
+    }
+
+    /// The notes as their files are (`VaultIndexer.readNote`, read alone), or nil if the index has them so already, and there is nothing to show.
+    /// What a scan would find, for these notes, without the walk.
+    func reconciling(_ readings: [String: VaultIndexer.NoteReading]) -> VaultIndex? {
+        var index = self, changed = false
+        for (id, reading) in readings.sorted(by: { $0.key < $1.key }) {
+            switch reading {
+            case .unchanged: continue
+            case .absent: if index.notesByID[id] != nil { index = index.removing([id]); changed = true }
+            case .changed(let note): index = index.replacing(note.record, text: note.text); changed = true
+            }
+        }
+        return changed ? index : nil
     }
 
     /// The names, as bytes, that `mayName` looks for; none when a name is not plain, and then no link is ruled out.

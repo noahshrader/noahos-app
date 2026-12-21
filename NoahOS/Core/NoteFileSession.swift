@@ -15,6 +15,8 @@ import Foundation
     private(set) var url: URL
     /// What the note is called: its file's name without the extension.
     var name: String { Self.name(of: url) }
+    /// Called each time the buffer was written to the file (not when the file already held it), so that the index can be told of it.
+    @ObservationIgnored var didSave: @MainActor () -> Void = {}
     private(set) var status: Status = .loading
     /// The text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
     private(set) var text = ""
@@ -112,6 +114,7 @@ import Foundation
             baseText = snapshot
             changedOnDisk = false
             if liveText() == snapshot { isDirty = false } else { scheduleAutosave() }   // typed more while saving
+            if case .success(.saved) = result { didSave() }
         case .failure(SaveError.conflict(let onDisk)):
             // the file changed under the edits: changes to other lines are merged in and saved with them
             switch await mergeWithDisk() {
