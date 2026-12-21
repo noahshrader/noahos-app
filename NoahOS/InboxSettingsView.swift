@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Inbox: turn it on, and choose the folder it is kept in. While it is on, the inbox is shown under Home (a tab of its own on the phone), nothing
+/// Inbox: turn it on, and choose the folder it is kept in. While it is on, the inbox is shown at the top of the sidebar (a tab of its own on the phone), nothing
 /// is added to its folder, and the folder is not renamed, moved or deleted (`InboxSettings`).
 struct InboxSettingsSection: View {
     @Environment(VaultStore.self) private var store
@@ -10,7 +10,7 @@ struct InboxSettingsSection: View {
 
     var body: some View {
         Section {
-            Text("What arrives to be sorted later is put in the inbox's folder, shown under Home. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted; the notes in it are sorted out like any notes. The folder need not exist yet.")
+            Text("What arrives to be sorted later is put in the inbox's folder, shown at the top of the sidebar. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted; the notes in it are sorted out like any notes. The folder need not exist yet.")
                 .font(.callout).foregroundStyle(.secondary)
             Toggle("Enable inbox", isOn: isEnabled)
                 .disabled(store.vaultURL == nil)

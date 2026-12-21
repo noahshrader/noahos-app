@@ -1,12 +1,11 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where the person is among the app's top-level screens: Home, the planner (while dailies are enabled), Tasks, the notes and the inbox (the
-/// Mac keeps Tasks in its right sidebar, the planner folder and the inbox below Home; the Feed, which it keeps there too, is a screen pushed from the
+/// Where the person is among the app's top-level screens: the planner (while dailies are enabled), the notes, Tasks and the inbox (the
+/// Mac keeps Tasks in its right sidebar, the planner folder and the inbox above its folders; the Feed, which it keeps there too, is a screen pushed from the
 /// notes, `FeedScreen`). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
-        case home
         case planner
         case notes
         case tasks
@@ -14,7 +13,6 @@ import UniformTypeIdentifiers
 
         var name: String {
             switch self {
-            case .home: "Home"
             case .planner: "Planner"
             case .notes: "Notes"
             case .tasks: RightSidebarTab.tasks.title
@@ -24,8 +22,7 @@ import UniformTypeIdentifiers
 
         var symbol: String {
             switch self {
-            case .home: "house"
-            case .planner: "book"
+            case .planner: Planner.symbol
             case .notes: "folder"
             case .tasks: "checklist"      // a list with checks, where the Mac's sidebar has a circle
             case .inbox: "tray"
@@ -33,7 +30,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    var place = Place.home      // where the app opens
+    var place = Place.planner      // where the app opens (the Notes, while the planner is not enabled: `PhoneTabs`)
 
     /// A note was opened (`PhoneVault.open`): it is read in the tab it belongs to.
     func show(_ noteID: String, in vault: PhoneVault) {
@@ -41,21 +38,20 @@ import UniformTypeIdentifiers
     }
 
     init() {
-        // Debug builds: `-devTab home|planner|tasks|notes|inbox` starts on that tab, for the simulator; opening a vault starts on the notes.
+        // Debug builds: `-devTab planner|tasks|notes|inbox` starts on that tab, for the simulator.
         if let name = PhoneVault.launchValue("-devTab") {
             switch name {
-            case "home": place = .home
             case "planner": place = .planner
             case "notes": place = .notes
             case "tasks": place = .tasks
             case "inbox": place = .inbox
             default: break
             }
-        } else if PhoneVault.launchValue("-devVault") != nil { place = .notes }
+        }
     }
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Home, Planner, Tasks, Notes, Inbox). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Planner, Notes, Tasks, Inbox). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -64,26 +60,35 @@ struct PhoneTabs: View {
     @State private var navigation = PhoneNavigation()
 
     var body: some View {
-        @Bindable var navigation = navigation
         @Bindable var vault = vault
-        TabView(selection: $navigation.place) {
-            Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { icon(.home) }
-            if vault.state.dailyNote.enabled {      // while dailies are enabled in Settings on the Mac
+        TabView(selection: shownPlace) {
+            if isShown(.planner) {      // while dailies are enabled in Settings on the Mac
                 Tab(value: PhoneNavigation.Place.planner) { PlannerScreen().searchPage() } label: { icon(.planner) }
             }
-            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
-            if vault.state.inbox.enabled {      // while the inbox is enabled in Settings on the Mac
+            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
+            if isShown(.inbox) {      // while the inbox is enabled in Settings on the Mac
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
             }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
-        .onChange(of: vault.state.dailyNote.enabled) { if !vault.state.dailyNote.enabled && navigation.place == .planner { navigation.place = .home } }      // the tab is gone
-        .onChange(of: vault.state.inbox.enabled) { if !vault.state.inbox.enabled && navigation.place == .inbox { navigation.place = .home } }
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
         .task { vault.takeFolderRequestFromSettings() }
         .onChange(of: scenePhase) { if scenePhase == .active { vault.takeFolderRequestFromSettings() } }
         .environment(navigation)
+    }
+
+    /// The tab shown: the one the person is in, or the Notes while that tab is not there (the planner and the inbox are tabs while the settings turn them on).
+    private var shownPlace: Binding<PhoneNavigation.Place> {
+        Binding(get: { isShown(navigation.place) ? navigation.place : .notes }, set: { navigation.place = $0 })
+    }
+
+    private func isShown(_ place: PhoneNavigation.Place) -> Bool {
+        switch place {
+        case .planner: vault.state.dailyNote.enabled
+        case .inbox: vault.state.inbox.enabled
+        case .notes, .tasks: true
+        }
     }
 
     /// A tab's icon: the name is for what is read out, and is not shown.

@@ -1,7 +1,7 @@
 import Foundation
 
-/// A vault's notes as the last scan found them (their records and the picture each one's thumbnail shows, not their text), kept between launches so that a vault opens showing its
-/// last state at once, with its folders, counts and notes, while a scan reads it again. Kept in the app's own caches, one file for each
+/// A vault's notes as the last scan found them (their records and the picture each one's thumbnail shows, not their text) and its settings as the last scan read them, kept between
+/// launches so that a vault opens showing its last state at once, with its folders, counts, notes and tabs, while a scan reads it again. Kept in the app's own caches, one file for each
 /// vault, never in the vault: it is only a copy that can be lost, and a scan always has the last word. A file that cannot be read, or
 /// is from another version, is as if there were none.
 nonisolated enum VaultSnapshot {
@@ -37,10 +37,28 @@ nonisolated enum VaultSnapshot {
         }
     }
 
-    /// Waits for what `save` has been asked to write.
+    /// The vault's settings as the last scan read them, or nil if none were kept. What the first screen is made of (which tabs there are, which folders
+    /// are the planner's and the inbox's) is in them, so a vault opens with them as they were, not as defaults, until the settings file is read again.
+    static func loadSettings(for root: URL, in directory: URL = defaultDirectory) -> VaultState? {
+        (try? Data(contentsOf: file(for: root, in: directory, kind: "settings"))).flatMap { try? JSONDecoder().decode(VaultState.self, from: $0) }
+    }
+
+    /// Keeps the settings the last scan read for the next launch, unless `shown` (what is being shown, perhaps from the last launch) is the same.
+    /// Written in the background, in the order asked, like `save`.
+    static func saveSettings(_ settings: VaultState, unlessSameAs shown: VaultState? = nil, for root: URL, in directory: URL = defaultDirectory) {
+        queue.async {
+            if shown == settings { return }
+            guard let data = try? JSONEncoder().encode(settings) else { return }
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? data.write(to: file(for: root, in: directory, kind: "settings"), options: .atomic)
+        }
+    }
+
+    /// Waits for what `save` and `saveSettings` have been asked to write.
     static func flush() { queue.sync {} }
 
-    private static func file(for root: URL, in directory: URL) -> URL {
-        directory.appendingPathComponent(DiskState.hash(Data(root.standardizedFileURL.path.utf8)) + ".json")
+    private static func file(for root: URL, in directory: URL, kind: String? = nil) -> URL {
+        let name = DiskState.hash(Data(root.standardizedFileURL.path.utf8))
+        return directory.appendingPathComponent(kind.map { "\(name).\($0).json" } ?? "\(name).json")
     }
 }

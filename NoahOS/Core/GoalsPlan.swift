@@ -1,6 +1,6 @@
 import Foundation
 
-/// The development plan, as far as Home reads it: its areas of improvement, ranked, which the chart is drawn from. Read
+/// The development plan, as far as Progress reads it: its areas of improvement, ranked, which the chart is drawn from. Read
 /// from the plan note itself, so that changing the plan changes the chart without waiting for the next goals check.
 nonisolated enum GoalsPlan {
     private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{2,3})\s+areas of improvement\s*$"#, options: .caseInsensitive)
@@ -64,7 +64,7 @@ nonisolated enum GoalsPlan {
     }
 }
 
-/// What Home shows: the progress note as the goals check left it, with the chart's areas from the plan itself.
+/// What Progress shows: the progress note as the goals check left it, with the chart's areas from the plan itself.
 nonisolated enum GoalsContent: Equatable, Sendable {
     /// There is no progress note: no goals check has been made.
     case missing
@@ -86,7 +86,7 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         }
     }
 
-    /// What Home shows for a vault: the progress note and the development plan as the index last read them.
+    /// What Progress shows for a vault: the progress note and the development plan as the index last read them.
     static func make(index: VaultIndex, state: VaultState) -> GoalsContent {
         make(progress: index.texts[state.goals.progressNote]) { year in
             let plans = index.notes.filter { $0.folder == state.goals.plannerFolder }

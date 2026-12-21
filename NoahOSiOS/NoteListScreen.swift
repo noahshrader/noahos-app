@@ -18,21 +18,22 @@ struct NoteListScreen: View {
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
     @State private var showsTimeline = false
+    @State private var showsProgress = false
 
     var body: some View {
-        List(selection: $selection) {
-            if let dailyNote {
+        List(selection: listSelection) {
+            if !items.isEmpty {
                 Section {
-                    rows(of: NoteGroup(title: "", notes: [dailyNote]))
+                    ForEach(items) { item in
+                        PlannerItemRow(item: item, titleFont: .headline, detailFont: .subheadline).tag(item.id)
+                    }
                 } header: {
-                    FoldableHeader(name: DailyNote.listHeading, isCollapsed: false, canFold: false, tap: {}, fold: {}) {
-                        Text(DailyNote.listHeading).font(.sidebarHeading).foregroundStyle(Color.primary)
+                    FoldableHeader(name: Planner.sectionTitle(), isCollapsed: false, canFold: false, tap: {}, fold: {}) {
+                        Text(Planner.sectionTitle()).font(.sidebarHeading).foregroundStyle(Color.primary)
                     }
                 }
             }
-            if showsFolders {
-                ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
-            }
+            if showsFolders && !foldersLast { foldersSection }
             ForEach(shownGroups) { group in
                 if group.title.isEmpty {      // a list with no sections
                     Section { rows(of: group) }
@@ -46,6 +47,7 @@ struct NoteListScreen: View {
                     }
                 }
             }
+            if showsFolders && foldersLast { foldersSection }
         }
         .listStyle(.plain)
         .navigationTitle(title)
@@ -77,6 +79,7 @@ struct NoteListScreen: View {
                 }
             }
         }
+        .navigationDestination(isPresented: $showsProgress) { PlannerProgressScreen() }
         .navigationDestination(isPresented: $showsTimeline) {
             TimelineScreen { id in
                 showsTimeline = false
@@ -84,14 +87,26 @@ struct NoteListScreen: View {
             }
         }
         #if DEBUG
-        .task { if CommandLine.arguments.contains("-devTimeline") && isPlannerFolder { showsTimeline = true } }      // Debug builds: opens the Timeline, for a screenshot
+        .task {      // Debug builds: opens the Timeline or Progress, for a screenshot
+            if CommandLine.arguments.contains("-devTimeline") && isPlannerFolder { showsTimeline = true }
+            if CommandLine.arguments.contains("-devProgress") && isPlannerFolder { showsProgress = true }
+        }
         #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
         .overlay {
-            if groups.isEmpty && !hasSectionAbove && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && items.isEmpty && !showsFolders && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
+    }
+
+    /// What the list selects: the note to open, where the Progress row, which is a view, pushes it instead.
+    private var listSelection: Binding<String?> {
+        Binding(get: { selection }, set: { if $0 == Planner.progressID { showsProgress = true } else { selection = $0 } })
+    }
+
+    private var foldersSection: some View {
+        ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
     }
 
     private func rows(of group: NoteGroup) -> some View {
@@ -102,13 +117,15 @@ struct NoteListScreen: View {
 
     private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: place, heading: group.title) }
     /// The notes' groups, with a heading for the notes where a section above them has one.
-    private var shownGroups: [NoteGroup] { hasSectionAbove ? groups.underSections() : groups }
+    private var shownGroups: [NoteGroup] { hasOtherSections ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// The day's note, above the folders, in the planner folder's list.
-    private var dailyNote: NoteRecord? { vault.state.dailyNoteListed(in: place, of: vault.index) }
-    private var hasSectionAbove: Bool { dailyNote != nil || showsFolders }
+    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the Scratchpad.
+    private var items: [PlannerItem] { vault.state.plannerItems(in: place, of: vault.index) }
+    /// The planner folder's list has its folders after its notes, the others' before.
+    private var foldersLast: Bool { isPlannerFolder }
+    private var hasOtherSections: Bool { !items.isEmpty || showsFolders }
     /// Whether the list is the planner folder's, which has the Timeline of its pictures.
-    private var isPlannerFolder: Bool { vault.state.plannerFolder.map { place == .folder($0) } ?? false }
+    private var isPlannerFolder: Bool { vault.state.isPlanner(place) }
 
     private var foldersKey: String { ChildFolders.key(in: place) }
     private var isHidingFolders: Bool { vault.hiddenChildFolders.isCollapsed(key: foldersKey) }

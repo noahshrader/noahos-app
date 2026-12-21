@@ -4,42 +4,21 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(VaultStore.self) private var store
     @State private var tagsExpanded = false
-    /// The room Home's row has: a sidebar row, the list's own room above it, and below it as much as the folders' list has above its first row,
-    /// so that the line between them has the same room on both sides.
-    private static let homeHeight: CGFloat = 52
-    /// What each row under Home adds to it: the distance from one sidebar row to the next, as the list draws them (a row and the space between).
+    /// The room the list above the folders has besides its rows: its own room above the first, and below the last as much as the folders' list has above its
+    /// first row, so that the line between them has the same room on both sides.
+    private static let pinnedMargin: CGFloat = 20
+    /// What each row adds to it: the distance from one sidebar row to the next, as the list draws them (a row and the space between).
     private static let rowHeight: CGFloat = 32
-    /// The most rows the list under Home shows before it scrolls: the planner folder opens out its years, which should not push the folders off the sidebar.
-    private static let maxPinnedRows = 8
-
-    /// What the list under the title selects: Home's page, or a folder (the planner's, with its years, or the inbox's).
-    private enum Pinned: Hashable { case home, folder(SidebarItem) }
-
-    /// The folders' and tags' selection: none while Home is shown, and none when what is selected is the inbox's folder.
+    /// The folders' and tags' selection, in both lists.
     private var selection: Binding<SidebarItem?> {
-        Binding(get: { store.isHomeShown ? nil : store.sidebarSelection }, set: { store.choose($0) })
-    }
-
-    /// Home and the folders under it: what is selected of them, as the list under the title has it. A row that is not in the list is not
-    /// selected in it, so each list shows what is its own.
-    private var pinnedSelection: Binding<Pinned?> {
-        Binding(get: { store.isHomeShown ? .home : store.sidebarSelection.map(Pinned.folder) },
-                set: { switch $0 { case .home?: store.showHome(); case .folder(let place)?: store.choose(place); case nil: break } })
-    }
-
-    /// The tag of a folder's row in the list under the title.
-    private func pinned(_ path: String) -> Pinned { .folder(.folder(path)) }
-
-    /// The rows a folder takes in a list: its own, and those of the folders in it while it is open.
-    private func visibleRows(_ folder: FolderNode) -> Int {
-        1 + (store.isFolderExpanded(folder.id) ? (folder.children ?? []).reduce(0) { $0 + visibleRows($1) } : 0)
+        Binding(get: { store.sidebarSelection }, set: { store.choose($0) })
     }
 
     var body: some View {
         @Bindable var store = store
         let (inbox, rest) = store.folderTree.separatingInbox(store.state.inbox)
-        let (planner, others) = rest.separatingFolder(store.state.plannerFolder)      // the planner folder, with its years, is shown under Home in place of where it is
-        let pinnedRows = (planner.map(visibleRows) ?? 0) + (inbox == nil ? 0 : 1)
+        let (planner, others) = rest.separatingFolder(store.state.plannerFolder)      // the planner folder is shown above the folders in place of where it is
+        let pinnedRows = (planner == nil ? 0 : 1) + (inbox == nil ? 0 : 1)
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack(spacing: 6) {
@@ -50,18 +29,18 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
-            // Home, and under it the planner folder and the inbox's folder, stay where they are while the folders roll under the line below them. A
-            // list of its own, so that their rows are the sidebar's own (the same selection, the same size) and are chosen like the rows below.
-            List(selection: pinnedSelection) {
-                Label("Home", systemImage: "house").tag(Pinned.home)
-                if let planner { FolderItem(folder: planner, systemImage: "book", tag: pinned) }      // opens out its years, as any folder opens
-                if let inbox { FolderItem(folder: FolderNode(id: inbox.id, name: inbox.name, children: nil, count: inbox.count, ownCount: inbox.ownCount), systemImage: "tray", tag: pinned) }
+            // The planner folder and the inbox's folder stay where they are while the folders roll under the line below them. A list of its own, so that
+            // their rows are the sidebar's own (the same selection, the same size) and are chosen like the rows below.
+            if pinnedRows > 0 {
+                List(selection: selection) {
+                    if let planner { FolderItem(folder: planner.withoutChildren, systemImage: Planner.symbol, tag: SidebarItem.folder) }      // does not open out: its years are in its list
+                    if let inbox { FolderItem(folder: inbox.withoutChildren, systemImage: "tray", tag: SidebarItem.folder) }
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+                .frame(height: Self.pinnedMargin + Self.rowHeight * CGFloat(pinnedRows))
+                Divider()
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .scrollDisabled(pinnedRows <= Self.maxPinnedRows)
-            .frame(height: Self.homeHeight + Self.rowHeight * CGFloat(min(pinnedRows, Self.maxPinnedRows)))
-            Divider()
             List(selection: selection) {
                 if let children = inbox?.children {      // the folders in the inbox's folder, which its row does not open out
                     Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }
@@ -214,4 +193,9 @@ private struct FolderRow: View {
             Label(folder.name, systemImage: systemImage)
         }
     }
+}
+
+private extension FolderNode {
+    /// The folder as a row that does not open out: the planner's and the inbox's, whose folders are in their lists.
+    var withoutChildren: FolderNode { FolderNode(id: id, name: name, children: nil, count: count, ownCount: ownCount) }
 }

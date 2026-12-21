@@ -12,7 +12,7 @@ extension VaultStore {
             _ = await s.wait(15) { !index.folders.isEmpty }
             try? await Task.sleep(for: .milliseconds(500))
             check("a vault just opened shows its first folder with that folder's first note open", sidebarSelection == .folder("Archive") && noteSelection == "Archive/d.md")
-            // the window has an outline view per list (Home, the folders, the note list): the folders' is the leftmost with the most rows
+            // the window has an outline view per list (the pinned folders, the folders, the note list): the folders' is the leftmost with the most rows
             guard let outline = NSApp.windows.compactMap({ $0.contentView }).flatMap(Self.outlineViews(in:))
                 .min(by: { ($0.convert($0.bounds, to: nil).minX, -$0.numberOfRows) < ($1.convert($1.bounds, to: nil).minX, -$1.numberOfRows) }) else {
                 check("found the sidebar's outline view", false); s.finish()

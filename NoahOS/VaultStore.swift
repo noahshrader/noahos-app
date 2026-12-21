@@ -1,6 +1,9 @@
 import SwiftUI
 import Observation
 
+/// The views of the planner that can take the note's place.
+enum PlannerView { case timeline, progress }
+
 @MainActor @Observable final class VaultStore {
     private(set) var vaultURL: URL?
     private(set) var index = VaultIndex.empty
@@ -10,22 +13,21 @@ import Observation
     var sidebarSelection: SidebarItem? = .allNotes {
         didSet {
             if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
-            isTimelineShown = false
+            plannerView = nil
             refreshList(); rememberPlace()
         }
     }
-    /// The Home page is shown, in one column in place of the note list and the note. It is not a place of the vault's notes (the sidebar's
-    /// selection is not it), and, for now, it is not remembered: the window opens on a folder as before.
-    var isHomeShown = false
     var noteSelection: String? {
         didSet {
             if noteSelection != oldValue { openEditor() }
-            if noteSelection != nil { isTimelineShown = false }      // a note chosen is read in place of it
+            if noteSelection != nil { plannerView = nil }      // a note chosen is read in place of it
             rememberPlace()
         }
     }
-    /// The planner's Timeline is shown in the note's place (`toggleTimeline`): nothing is selected while it is, and choosing a note or a folder ends it.
-    private(set) var isTimelineShown = false
+    /// A view of the planner shown in the note's place (`toggleTimeline`, `showProgress`): no note is selected while it is, and choosing a note or a folder ends it.
+    private(set) var plannerView: PlannerView?
+    var isTimelineShown: Bool { plannerView == .timeline }
+    var isProgressShown: Bool { plannerView == .progress }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
@@ -158,7 +160,6 @@ import Observation
         conflicts.reset()                                // the first scan of a vault asks about every note
         loadState(from: url)
         dismissSearch()
-        isHomeShown = true                               // a vault opens on Home, whatever place it is restored to behind it
         sidebarSelection = .allNotes
         noteSelection = nil
         errorMessage = nil
@@ -323,7 +324,7 @@ import Observation
     /// The folders directly in the open folder: none for All Notes or a tag.
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
     /// Whether the open folder is the planner folder, which has the Timeline of its pictures to show.
-    var showsTimelineButton: Bool { state.plannerFolder.map { sidebarSelection == .folder($0) } ?? false }
+    var showsTimelineButton: Bool { state.isPlanner(sidebarSelection) }
 
     /// What the Timeline is made of, once there is a vault and a planner folder.
     var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }
@@ -332,15 +333,24 @@ import Observation
     /// note it had selected is a choice again.
     func toggleTimeline() {
         if isTimelineShown {
-            isTimelineShown = false
+            plannerView = nil
             openFirstNote()
         } else {
-            noteSelection = nil
-            isTimelineShown = true
+            show(.timeline)
         }
     }
 
-    /// The day's note, which the planner folder's list has above its folders (`VaultState.dailyNoteListed`).
+    /// Shows the goals' results (Progress, a row of the planner folder's list) in the note's place.
+    func showProgress() { show(.progress) }
+
+    private func show(_ view: PlannerView) {
+        noteSelection = nil
+        plannerView = view
+    }
+
+    /// The rows at the top of the open folder's list: the planner folder's, the day's note first (`VaultState.plannerItems`).
+    var plannerItems: [PlannerItem] { state.plannerItems(in: sidebarSelection, of: index) }
+    /// The day's note, which the planner folder's list has as its first row (`VaultState.dailyNoteListed`).
     var dailyNoteListed: NoteRecord? { state.dailyNoteListed(in: sidebarSelection, of: index) }
 
     /// Whether the open folder's child folders are hidden, which is its own choice (Hide Folders in the list's menu), and hides or shows them again.

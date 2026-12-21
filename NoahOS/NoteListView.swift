@@ -13,14 +13,17 @@ struct NoteListView: View {
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
 
-    /// The day's note, above the folders, in the planner folder's list.
-    private var dailyNote: NoteRecord? { store.dailyNoteListed }
+    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the Scratchpad.
+    private var items: [PlannerItem] { store.plannerItems }
 
-    /// Whether a section comes before the notes, so that they have a heading of their own.
-    private var hasSectionAbove: Bool { dailyNote != nil || !childFolders.isEmpty }
+    /// The planner folder's list has its folders after its notes, the others' before.
+    private var foldersLast: Bool { store.state.isPlanner(store.sidebarSelection) }
 
-    /// The notes' groups, with a heading for the notes where a section above them has one.
-    private var noteGroups: [NoteGroup] { hasSectionAbove ? store.noteGroups.underSections() : store.noteGroups }
+    /// Whether a section comes before the notes, which then do not start the list.
+    private var hasSectionAbove: Bool { !items.isEmpty || (!childFolders.isEmpty && !foldersLast) }
+
+    /// The notes' groups, with a heading for the notes where another section has one.
+    private var noteGroups: [NoteGroup] { items.isEmpty && childFolders.isEmpty ? store.noteGroups : store.noteGroups.underSections() }
 
     /// Whether the open folder's Folders heading is rolled up: its own, not the other folders'.
     private var foldersCollapsed: Binding<Bool> {
@@ -28,17 +31,35 @@ struct NoteListView: View {
         return Binding(get: { collapsed.isCollapsed(key: key) }, set: { if $0 != collapsed.isCollapsed(key: key) { collapsed.toggle(key: key) } })
     }
 
+    @ViewBuilder private var foldersSection: some View {
+        if !childFolders.isEmpty {
+            Section {
+                if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
+            } header: { SectionBadge(title: ChildFolders.heading, isFirst: items.isEmpty && (!foldersLast || noteGroups.isEmpty), isCollapsed: foldersCollapsed) }
+        }
+    }
+
+    /// What the list selects: the open note, or the Progress row while that view is shown.
+    private var selection: Binding<String?> {
+        Binding(get: { store.isProgressShown ? Planner.progressID : store.noteSelection },
+                set: { if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
+    }
+
     var body: some View {
-        @Bindable var store = store
-        List(selection: $store.noteSelection) {
-            if let dailyNote {
-                Section { rows([dailyNote]) } header: { SectionBadge(title: DailyNote.listHeading, isFirst: true) }
-            }
-            if !childFolders.isEmpty {
+        List(selection: selection) {
+            if !items.isEmpty {
                 Section {
-                    if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-                } header: { SectionBadge(title: ChildFolders.heading, isFirst: dailyNote == nil, isCollapsed: foldersCollapsed) }
+                    ForEach(items) { item in
+                        PlannerItemRow(item: item, titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side)
+                            .listRowInsets(NoteRow.insets)
+                            .tag(item.id)
+                            .listRowSeparator(.hidden, edges: item.id == items.first?.id ? .top : [])      // as a section's notes have theirs
+                            .listRowSeparator(.hidden, edges: item.id == items.last?.id ? .bottom : [])
+                            .simultaneousGesture(TapGesture(count: 2).onEnded { if item.note != nil { openInWindow(item.id) } })      // Progress is not a note
+                    }
+                } header: { SectionBadge(title: Planner.sectionTitle(), isFirst: true) }
             }
+            if !foldersLast { foldersSection }
             ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
                     rows(group.notes)
@@ -46,6 +67,7 @@ struct NoteListView: View {
                     Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0 && !hasSectionAbove) }
                 }
             }
+            if foldersLast { foldersSection }
         }
         .listSectionSeparator(.hidden)
         .environment(\.defaultMinListRowHeight, SectionBadge.minRowHeight)   // a section's title row is as tall as its bubble (see `SectionBadge`)
@@ -59,7 +81,7 @@ struct NoteListView: View {
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
-            } else if store.noteCount == 0 && !hasSectionAbove {
+            } else if store.noteCount == 0 && items.isEmpty && childFolders.isEmpty {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
         }

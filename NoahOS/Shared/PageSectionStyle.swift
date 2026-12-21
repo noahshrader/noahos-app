@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// How a host sets the sections of Goals and of the Feed (each a heading over what it says) where it sets them its own way: a heading that rolls up over
-/// an outlined card (`foldingCards`: Home on both platforms, and the phone's Feed). Without one (the Mac's Feed) a page sets its sections itself, as
+/// an outlined card (`foldingCards`: Progress on both platforms, and the phone's Feed). Without one (the Mac's Feed) a page sets its sections itself, as
 /// headings in a flow.
 struct PageSectionStyle {
     /// The room between a section's edge and what it holds, which what stands under the sections lines up with.
@@ -16,9 +16,9 @@ extension EnvironmentValues {
 
 extension PageSectionStyle {
     /// The sections as headings that roll up over outlined cards, on both platforms: each section's heading (`header`, which a platform sets in its own
-    /// style: the phone's `FoldableHeader`, the Mac's `HomeSectionHeader`) outside its card, with `insets` around it, and a chevron that rolls the card up or
-    /// opens it. What is rolled up is the host's (`isFolded`, `toggle`, by section title), which Home keeps in the vault so that every device agrees
-    /// (`VaultState.toggleHomeSection`) and the Feed on the device (`CollapsedSections`).
+    /// style: the phone's `FoldableHeader`, the Mac's `ProgressSectionHeader`) outside its card, with `insets` around it, and a chevron that rolls the card up or
+    /// opens it. What is rolled up is the host's (`isFolded`, `toggle`, by section title), which Progress keeps in the vault so that every device agrees
+    /// (`VaultState.toggleProgressSection`) and the Feed on the device (`CollapsedSections`).
     static func foldingCards<Header: View>(
         insets: EdgeInsets, isFolded: @escaping (String) -> Bool, toggle: @escaping (String) -> Void,
         @ViewBuilder header: @escaping (_ title: String, _ accessory: AnyView, _ isFolded: Bool, _ toggle: @escaping () -> Void) -> Header
@@ -33,7 +33,7 @@ enum SectionCard {
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
-    /// which the phone's pages of cards are made to leave too, and the Mac's Home.
+    /// which the phone's pages of cards are made to leave too, and the Mac's Progress.
     static let gap: CGFloat = 32
 }
 

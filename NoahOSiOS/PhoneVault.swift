@@ -201,7 +201,7 @@ import Observation
         scopeStarted = started
         savesSnapshot = false                             // what is set up now is not what the vault holds
         index = remembering ? VaultSnapshot.load(for: folder) ?? .empty : .empty    // what it had when it was last scanned, until it is scanned again
-        state = VaultState()
+        state = remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState()    // as with the notes: the last scan's, until the file is read again
         conflicts.reset()        // the first scan of a vault asks about every note
         beforeNextShow = []; isMovingFolder = false; rescansAfterFolderMove = false   // for the vault that was open
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
@@ -259,7 +259,10 @@ import Observation
             scanPriority = nil
             if savesSnapshot { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
             index = result
-            if let loaded { state = loaded }
+            if let loaded {
+                if savesSnapshot { VaultSnapshot.saveSettings(loaded, unlessSameAs: state, for: root) }
+                state = loaded
+            }
             let arriving = beforeNextShow
             beforeNextShow = []
             arriving.forEach { $0() }
@@ -317,9 +320,9 @@ import Observation
         changeSettings("The folded headings could not be saved") { $0.setFoldedHeadings(keys, in: id) }
     }
 
-    /// Rolls a section of Home up, or opens it: at once, and in the vault's settings, so that it stays so here, on the Mac and on another device.
-    func toggleHomeSection(_ title: String) {
-        let change: @Sendable (inout VaultState) -> Void = { $0.toggleHomeSection(title) }
+    /// Rolls a section of Progress up, or opens it: at once, and in the vault's settings, so that it stays so here, on the Mac and on another device.
+    func toggleProgressSection(_ title: String) {
+        let change: @Sendable (inout VaultState) -> Void = { $0.toggleProgressSection(title) }
         change(&state)
         changeSettings("The section could not be rolled up", change)
     }

@@ -1,8 +1,8 @@
 import SwiftUI
 import Observation
 
-/// Dailies, kept: every day has its note in the year's folder in the planner folder (`Planner/2026`), made from the template and pinned at the
-/// top, and the note of the day before is unpinned. The sidebar shows the planner folder under Home (`VaultState.plannerFolder`), with the years in it;
+/// The planner, kept: every day has its note in the year's folder in the planner folder (`Planner/2026`), made from the template and pinned at the
+/// top, and the note of the day before is unpinned. The sidebar shows the planner folder above the folders (`VaultState.plannerFolder`), with the years in it;
 /// when the year ends the new year's folder is made in it. (Where the years were once kept, at the top of the vault, a year's folder is gathered into
 /// the planner folder.)
 ///
@@ -65,6 +65,7 @@ import Observation
         await gatherStrayYears()
         guard let note = await store.ensureDailyNote(for: date) else { return }
         store.updateState { $0.pinDay(DailyNote.name(for: date), note: note.path) }
+        await store.ensureScratchpad()
     }
 
     /// A year folder at the top of the vault goes into the planner folder: moved as it is, or, where the planner folder has that year, its notes

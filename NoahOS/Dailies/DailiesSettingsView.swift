@@ -1,18 +1,18 @@
 import SwiftUI
 
-/// Dailies: keep them, and choose the template each day's note is made from and the planner folder, where the years are kept.
+/// The planner: keep it, and choose the day template each day's note is made from and the planner folder, where the years are kept.
 struct DailiesSettingsSection: View {
     @Environment(DailiesModel.self) private var model
 
     var body: some View {
         Section {
-            Text("Every day gets a note in the year's folder in the planner folder, made from the template and pinned at the top; the day before's is unpinned. The planner folder, with the years in it, is shown under Home with a book icon; each new year's folder is made in it.")
+            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year's folder, made from the day template and pinned at the top; the day before's is unpinned; each new year's folder is made in it. The planner always has a note called Scratchpad in its folder, made if it is not there.")
                 .font(.callout).foregroundStyle(.secondary)
 
-            Toggle("Enable dailies", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
+            Toggle("Enable Planner", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
                 .disabled(!model.hasVault)
 
-            LabeledContent("Template") {
+            LabeledContent("Day Template") {
                 NotePickerButton(selection: model.settings.template) { model.setTemplate($0) }
                     .disabled(!model.hasVault)
             }
@@ -24,7 +24,7 @@ struct DailiesSettingsSection: View {
 
             if !model.hasVault { Text("Open a vault to change these settings.").font(.callout).foregroundStyle(.secondary) }
         } header: {
-            Text("Dailies")
+            Text("Planner")
         }
     }
 }

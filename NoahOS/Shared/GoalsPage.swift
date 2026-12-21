@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// What Home says, section after section, on every screen it is shown on: how the year is going, how last week went, the
+/// What Progress says, section after section, on every screen it is shown on: how the year is going, how last week went, the
 /// habits and the areas of improvement, all read from the weekly check's progress note. Nothing here is written: the check is run
-/// outside the app, and the page follows its note. The host puts it in a scroll view, under the greeting (`GreetingBanner`; Home has no
+/// outside the app, and the page follows its note. The host puts it in a scroll view (it has no
 /// title). Its headings are set as the Feed sets those of a note (`Typography.gap`).
 struct GoalsPage: View {
     let content: GoalsContent

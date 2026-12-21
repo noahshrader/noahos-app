@@ -27,13 +27,9 @@ extension VaultStore: InboxGuarded {
     /// first of those pinned if any, or on none if it has none, so that the note beside the list is always one of the list's. The planner folder
     /// opens on the day's note, which its list has first.
     func choose(_ item: SidebarItem?) {
-        isHomeShown = false
         sidebarSelection = item
         openFirstNote()
     }
-
-    /// Home was clicked: its page takes the place of the note list and the note, and nothing of the sidebar's is selected.
-    func showHome() { isHomeShown = true }
 
     /// The open folder's first note is the open note (see `choose`); nothing changes if what is shown is not a folder.
     func openFirstNote() {
@@ -43,7 +39,6 @@ extension VaultStore: InboxGuarded {
     /// Shows a note: clears any search, switches the sidebar to a place where the note is listed, and selects it.
     func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
         guard let note = index.notesByID[id] else { return }
-        isHomeShown = false
         dismissSearch()
         if !noteGroups.contains(where: { $0.notes.contains { $0.id == id } }) {
             sidebarSelection = SidebarItem(containing: note)
@@ -95,7 +90,7 @@ extension VaultStore: InboxGuarded {
 
     // MARK: Goals
 
-    /// What Home shows now: the progress note and the development plan as the index last read them.
+    /// What Progress shows now: the progress note and the development plan as the index last read them.
     var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state) }
 
     /// A `[[link]]` was followed from the note in `fromFolder`.
@@ -178,6 +173,15 @@ extension VaultStore: InboxGuarded {
             catch OperationError.alreadyExists { return Outcome(id: path) }    // made by someone else a moment ago: that one
         }
         return made.map { ($0, true) }
+    }
+
+    /// The planner's Scratchpad, made empty in the planner folder if it is not there (one there is left as it is). Nothing while dailies are not kept.
+    func ensureScratchpad() async {
+        guard let planner = state.plannerFolder, state.scratchpad(in: index) == nil else { return }
+        _ = await perform("The Scratchpad could not be created") { root in
+            do { return Outcome(id: try VaultOperations.createNote(titled: Planner.scratchpadName, inFolder: planner, root: root, contents: Data(), uniquely: false)) }
+            catch OperationError.alreadyExists { return Outcome(id: FolderPath.join(planner, Planner.scratchpadName + ".md")) }      // there already, however the index has it
+        }
     }
 
     // MARK: Changing

@@ -47,6 +47,22 @@ import Foundation
         #expect(VaultSnapshot.load(for: ScratchVault().root, in: directory) == nil)
     }
 
+    @Test func theSettingsAreKeptForTheNextLaunchTooAndEachVaultHasItsOwn() {
+        let a = vault(), b = vault(), directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(VaultSnapshot.loadSettings(for: a.root, in: directory) == nil)
+        var settings = VaultState()
+        settings.dailyNote.enabled = true
+        settings.inbox.enabled = true
+        VaultSnapshot.saveSettings(settings, for: a.root, in: directory)
+        VaultSnapshot.flush()
+        #expect(VaultSnapshot.loadSettings(for: a.root, in: directory) == settings)
+        #expect(VaultSnapshot.loadSettings(for: b.root, in: directory) == nil)
+        VaultSnapshot.save(VaultIndexer.build(root: a.root), for: a.root, in: directory)      // the notes are in a file of their own
+        VaultSnapshot.flush()
+        #expect(VaultSnapshot.loadSettings(for: a.root, in: directory) == settings && VaultSnapshot.load(for: a.root, in: directory)?.notes.count == 3)
+    }
+
     @Test func aSnapshotThatCannotBeUsedIsAsIfThereWasNone() throws {
         let v = vault(), directory = directory()
         defer { try? FileManager.default.removeItem(at: directory) }

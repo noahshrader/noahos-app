@@ -6,7 +6,7 @@ nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
     /// Vault-relative path of the Markdown file a new daily note is copied from. A missing template means a blank note.
     var template: String? = "Resources/Templates/Day Template.md"
     /// Whether a day's note is made, pinned and the last one unpinned by itself (`DailiesModel`), and the planner folder, with the years in it, is shown
-    /// under Home (`VaultState.plannerFolder`). (⌘D makes today's note whether or not this is on.)
+    /// above the folders (`VaultState.plannerFolder`). (⌘D makes today's note whether or not this is on.)
     var enabled = false
     /// The day (`2026-12-16`) whose note the app last pinned: the one to unpin when the day is over. Only that one: a daily note the
     /// person pinned themselves is never unpinned.
@@ -81,7 +81,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }
 
-    /// The planner folder, which the sidebar shows under Home in place of where it is, with the years in it (each year's daily notes are in a folder of
+    /// The planner folder, which the sidebar shows above the folders in place of where it is, with the years in it (each year's daily notes are in a folder of
     /// its own), while dailies are kept; nil while they are not, and where the planner folder is the top of the vault.
     var plannerFolder: String? {
         guard dailyNote.enabled else { return nil }
@@ -182,7 +182,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// What is folded in the note. A note with nothing folded has no entry.
     mutating func setFoldedHeadings(_ keys: Set<String>, in id: String) { folds[id] = keys.isEmpty ? nil : keys.sorted() }
 
-    /// A pin, a note's folds and the note Home reads for the goals follow it when the note is renamed; the first two go when it is deleted.
+    /// A pin, a note's folds and the note Progress reads for the goals follow it when the note is renamed; the first two go when it is deleted.
     mutating func renamed(_ old: String, to new: String) {
         pins = pins.map { $0 == old ? new : $0 }
         folds[new] = folds.removeValue(forKey: old)

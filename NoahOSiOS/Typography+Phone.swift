@@ -15,12 +15,12 @@ extension Font {
 /// What the phone's screens share between them.
 enum PhoneLayout {
     /// The space above the heading of a section, from the end of the section before it: what a plain list (Tasks, the notes list) leaves, which a
-    /// page of cards (Home, the Feed) is made to leave too, measured from a card's edge as a list's is from its last row's edge.
+    /// page of cards (Progress, the Feed) is made to leave too, measured from a card's edge as a list's is from its last row's edge.
     static let sectionGap = SectionCard.gap
 }
 
 extension EdgeInsets {
-    /// The room around the heading of a section on a page with no list (Home, the Feed), none at the sides, so the heading is flush with the
+    /// The room around the heading of a section on a page with no list (Progress, the Feed), none at the sides, so the heading is flush with the
     /// title above and the card below it. Above it `PhoneLayout.sectionGap`, which is the space a plain list (Tasks, the notes list) leaves between
     /// its sections; below it UIKit's own for a sidebar's heading, the room a list's heading has above its first row.
     static var sectionHeading: EdgeInsets {

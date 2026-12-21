@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// Home: one page in the place of the note list and the note. It shows the weekly goals check's results (`GoalsPage`) under a greeting, each section a
-/// heading that rolls up over a card (`PageSectionStyle.foldingCards`, as on the phone), which the vault remembers (`VaultState.toggleHomeSection`).
-struct HomeView: View {
+/// Progress: the view the planner folder's Progress row shows in the note's place (`VaultStore.showProgress`). It is the weekly goals check's results
+/// (`GoalsPage`), each section a heading that rolls up over a card (`PageSectionStyle.foldingCards`, as on the phone), which the vault remembers
+/// (`VaultState.toggleProgressSection`).
+struct PlannerProgressView: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.typography) private var typography
     /// The widest the page is, which it is centered at: about the measure of a comfortable line of text, with the cards and the charts in it.
     private static let maxWidth: CGFloat = 760
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                GreetingBanner()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Planner.progressTitle()).font(typography.font(.noteTitle)).padding(.top, 8)      // the title, as a note has its own
                 GoalsPage(content: store.goalsContent, progressNote: store.state.goals.progressNote)
                     .environment(\.pageSectionStyle, style)
             }
@@ -24,16 +26,16 @@ struct HomeView: View {
 
     private var style: PageSectionStyle {
         .foldingCards(insets: EdgeInsets(top: SectionCard.gap, leading: 0, bottom: 8, trailing: 0),
-                      isFolded: { store.state.foldedHomeSections.contains($0) },
-                      toggle: { title in store.updateState { $0.toggleHomeSection(title) } }) { title, accessory, isFolded, toggle in
-            HomeSectionHeader(title: title, accessory: accessory, isFolded: isFolded, toggle: toggle)
+                      isFolded: { store.state.foldedProgressSections.contains($0) },
+                      toggle: { title in store.updateState { $0.toggleProgressSection(title) } }) { title, accessory, isFolded, toggle in
+            ProgressSectionHeader(title: title, accessory: accessory, isFolded: isFolded, toggle: toggle)
         }
     }
 }
 
 /// A section's heading: its title (what stands beside it on its line), and at the far right a chevron that rolls the section up or opens it. A click on
 /// the heading does the same.
-private struct HomeSectionHeader: View {
+private struct ProgressSectionHeader: View {
     let title: String
     let accessory: AnyView
     let isFolded: Bool

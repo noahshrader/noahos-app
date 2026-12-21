@@ -135,12 +135,37 @@ import Foundation
         index.notesByID[note.id] = note
         var s = VaultState()
         s.goals.plannerFolder = "Journal"
-        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day) == nil)        // dailies are not kept
+        #expect(!s.isPlanner(.folder("Journal")))      // dailies are not kept
+        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day) == nil)
         s.dailyNote.enabled = true
+        #expect(s.isPlanner(.folder("Journal")) && !s.isPlanner(.folder("Journal/2026")) && !s.isPlanner(.allNotes) && !s.isPlanner(nil))
         #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day)?.id == "Journal/2026/2026-12-19.md")
         #expect(s.dailyNoteListed(in: .folder("Journal/2026"), of: index, on: day) == nil)      // not in the year's folder, nor any other
         #expect(s.dailyNoteListed(in: .allNotes, of: index, on: day) == nil && s.dailyNoteListed(in: nil, of: index, on: day) == nil)
         #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: date(2026, 12, 20)) == nil)      // until the day's note is made
+    }
+
+    @Test func thePlannerFoldersListHasRowsForTheDaysNoteProgressAndTheScratchpadAndTheirNotesAreNotAmongItsNotes() {
+        func record(_ id: String) -> NoteRecord {
+            NoteRecord(id: id, title: ((id as NSString).lastPathComponent as NSString).deletingPathExtension, folder: (id as NSString).deletingLastPathComponent,
+                       modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
+        }
+        let notes = ["Journal/2026/2026-12-19.md", "Journal/scratchpad.md", "Journal/Loose.md", "Other/Scratchpad.md"].map(record)
+        let index = VaultIndexer.listing(of: notes)
+        var s = VaultState()
+        s.goals.plannerFolder = "Journal"
+        #expect(s.scratchpad(in: index) == nil && s.plannerItems(in: .folder("Journal"), of: index).isEmpty)      // dailies are not kept
+        s.dailyNote.enabled = true
+        #expect(s.scratchpad(in: index)?.id == "Journal/scratchpad.md")      // in any case, and only directly in the planner folder
+        let items = s.plannerItems(in: .folder("Journal"), of: index)
+        #expect(items.map(\.kind).filter { $0 != .dailyNote } == [.progress, .scratchpad])      // Progress between the day's note and the Scratchpad
+        #expect(items.first { $0.kind == .scratchpad }?.note?.id == "Journal/scratchpad.md")
+        let progress = items.first { $0.kind == .progress }
+        #expect(progress?.note == nil && progress?.id == Planner.progressID)      // a view, not a note
+        #expect(s.plannerItems(in: .folder("Other"), of: index).isEmpty && s.plannerItems(in: .allNotes, of: index).isEmpty)
+        let listed = NoteListing.groups(in: index, place: .folder("Journal"), state: s).flatMap(\.notes).map(\.id)
+        #expect(listed == ["Journal/Loose.md"])      // the Scratchpad is in the planner's own section, not among the notes
+        #expect(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id) == ["Other/Scratchpad.md"])
     }
 
     @Test func aDaysNoteIsInTheYearsFolderInTheCurrentPlannerFolder() {
