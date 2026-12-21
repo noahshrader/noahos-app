@@ -193,6 +193,9 @@ struct ListHeader: View {
     var body: some View {
         @Bindable var store = store
         HStack {
+            if let parent = store.state.plannerParent(of: store.sidebarSelection) {
+                HeaderIconButton(title: "Back", systemImage: "chevron.backward", help: "Back to \(FolderPath.name(of: parent))") { store.sidebarSelection = .folder(parent) }
+            }
             Menu {
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)
                 Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }.disabled(!store.canAddHere)
