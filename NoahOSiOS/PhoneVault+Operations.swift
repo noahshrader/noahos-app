@@ -13,10 +13,12 @@ extension PhoneVault: InboxGuarded {
         let folder = folder ?? currentFolder
         guard permitsAdding(to: folder) else { return }
         Task {
-            guard let id = await perform("The note could not be created", { root in
-                Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: folder, root: root))
-            }) else { return }
-            openToWrite(id)
+            await Signposts.measuring("note.create") {
+                guard let id = await perform("The note could not be created", { root in
+                    Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: folder, root: root))
+                }) else { return }
+                openToWrite(id)
+            }
         }
     }
 
@@ -42,13 +44,15 @@ extension PhoneVault: InboxGuarded {
     /// pin goes with it. What was typed in it is saved first, so that closing it afterwards does not write it again.
     func delete(_ id: String) {
         Task {
-            await saveOpenNote()
-            guard await perform("The note could not be deleted", { root in
-                try VaultOperations.trash(id, root: root)
-                _ = try? VaultStateFile.update(in: root) { $0.removed(id) }     // a pin that names nothing is of no use; if it cannot be taken out, it stays
-                return Outcome(id: id)
-            }) != nil else { return }
-            if noteSelection == id { noteSelection = nil }
+            await Signposts.measuring("note.trash") {
+                await saveOpenNote()
+                guard await perform("The note could not be deleted", { root in
+                    try VaultOperations.trash(id, root: root)
+                    _ = try? VaultStateFile.update(in: root) { $0.removed(id) }     // a pin that names nothing is of no use; if it cannot be taken out, it stays
+                    return Outcome(id: id)
+                }) != nil else { return }
+                if noteSelection == id { noteSelection = nil }
+            }
         }
     }
 
@@ -78,8 +82,9 @@ extension PhoneVault: InboxGuarded {
     /// that is open and leaves the list that is shown is closed, as a deleted one is; one that is still in the list stays open.
     func moveNote(_ id: String, into folder: String) {
         guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty, permitsAdding(to: folder) else { return }
+        let wasOpen = noteSelection == id      // asked now: by the time it is moved, the scan has already left a note that is gone from its place
         relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
-            guard self.noteSelection == id else { return }
+            guard wasOpen, self.noteSelection == nil || self.noteSelection == id else { return }      // not if another note was chosen meanwhile
             self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
         }
     }
@@ -90,18 +95,20 @@ extension PhoneVault: InboxGuarded {
     private func relocateNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
                               selecting: @escaping (String) -> Void) {
         Task {
-            await saveOpenNote()             // this note, or one whose links are about to be rewritten
-            await refreshIndex()             // so every note that links here, as of now, is updated
-            let before = index
-            guard let newID = await perform(failure, { root in
-                let result = try work(root, before)
-                var notices = [linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
-                do { try VaultStateFile.update(in: root) { $0.renamed(id, to: result.newID) } }
-                catch { notices.append("\(done), but its pin and folds could not be moved to the new place: \(error.localizedDescription)") }
-                let message = notices.compactMap { $0 }.joined(separator: "\n\n")
-                return Outcome(id: result.newID, notice: message.isEmpty ? nil : message)
-            }) else { return }
-            selecting(newID)
+            await Signposts.measuring("note.relocate", done) {
+                await saveOpenNote()             // this note, or one whose links are about to be rewritten
+                await refreshIndex()             // so every note that links here, as of now, is updated
+                let before = index
+                guard let newID = await perform(failure, { root in
+                    let result = try work(root, before)
+                    var notices = [linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount)]
+                    do { try VaultStateFile.update(in: root) { $0.renamed(id, to: result.newID) } }
+                    catch { notices.append("\(done), but its pin and folds could not be moved to the new place: \(error.localizedDescription)") }
+                    let message = notices.compactMap { $0 }.joined(separator: "\n\n")
+                    return Outcome(id: result.newID, notice: message.isEmpty ? nil : message)
+                }) else { return }
+                selecting(newID)
+            }
         }
     }
 

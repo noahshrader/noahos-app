@@ -62,8 +62,8 @@ nonisolated extension VaultState {
     }
 
     /// The planner's development plan: `planNote` for this year; nil while dailies are not kept, and until there is one.
-    func developmentPlan(in index: VaultIndex, on date: Date = Date(), calendar: Calendar = .current) -> NoteRecord? {
-        plannerFolder == nil ? nil : planNote(in: index, year: calendar.component(.year, from: date))
+    func developmentPlan(in index: VaultIndex) -> NoteRecord? {
+        plannerFolder == nil ? nil : planNote(in: index, year: Calendar.current.component(.year, from: Date()))
     }
 
     /// The rows of the first section of the list of `place`: those of the planner folder (the day's note, where there is one, then Progress, then the

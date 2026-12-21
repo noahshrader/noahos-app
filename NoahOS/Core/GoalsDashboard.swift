@@ -112,8 +112,6 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     }
 
     struct Sources: Decodable, Equatable, Sendable {
-        var plannerFolderPath: String?
-        var journalFolderPath: String?
         var developmentPlanPath: String?
     }
 

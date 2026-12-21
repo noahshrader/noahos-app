@@ -131,9 +131,14 @@ extension VaultStore: InboxGuarded {
     func newNote(title: String = "Untitled", inFolder folder: String? = nil, contents: Data = Data()) {
         let folder = folder ?? currentFolder
         guard permitsAdding(to: folder) else { return }
-        perform("The note could not be created") { root in
-            Outcome(id: try VaultOperations.createNote(titled: title, inFolder: folder, root: root, contents: contents))
-        } then: { self.open(noteID: $0, focus: true) }
+        Task {
+            await Signposts.measuring("note.create") {
+                guard let id = await perform("The note could not be created", { root in
+                    Outcome(id: try VaultOperations.createNote(titled: title, inFolder: folder, root: root, contents: contents))
+                }) else { return }
+                open(noteID: id, focus: true)
+            }
+        }
     }
 
     func newFolder(named name: String, inFolder parent: String) {
@@ -220,14 +225,15 @@ extension VaultStore: InboxGuarded {
     func trash(_ id: String) {
         let name = (id as NSString).lastPathComponent
         Task {
-            await saveOpenEditors()          // keeps the edits of the note being trashed, so “Put Back” brings them too
-            perform("“\(name)” could not be moved to the Trash") { root in
-                try VaultOperations.trash(id, root: root)
-                return Outcome(id: id)
-            } then: { id in
-                self.updateState { $0.removed(id) }
-                self.moveWindows { $0 == id ? nil : $0 }
-                if self.noteSelection == id { self.noteSelection = nil }
+            await Signposts.measuring("note.trash") {
+                await saveOpenEditors()          // keeps the edits of the note being trashed, so “Put Back” brings them too
+                guard await perform("“\(name)” could not be moved to the Trash", { root in
+                    try VaultOperations.trash(id, root: root)
+                    return Outcome(id: id)
+                }) != nil else { return }
+                updateState { $0.removed(id) }
+                moveWindows { $0 == id ? nil : $0 }
+                if noteSelection == id { noteSelection = nil }
             }
         }
     }
@@ -262,8 +268,9 @@ extension VaultStore: InboxGuarded {
     /// after another); one that is still in the list (All Notes, a tag) stays open.
     func moveNote(_ id: String, into folder: String) {
         guard let note = index.notesByID[id], note.folder != folder, !folder.isEmpty, permitsAdding(to: folder) else { return }
+        let wasOpen = noteSelection == id      // asked now: by the time it is moved, the scan has already left a note that is gone from its place
         relocateNote(id, failure: "The note could not be moved", done: "Moved", with: { root, index in try NoteRenamer.move(id, into: folder, root: root, index: index) }) { newID in
-            guard self.noteSelection == id else { return }
+            guard wasOpen, self.noteSelection == nil || self.noteSelection == id else { return }      // not if another note was chosen meanwhile
             self.noteSelection = self.noteGroups.contains { $0.notes.contains { $0.id == newID } } ? newID : nil
         }
     }
@@ -277,17 +284,19 @@ extension VaultStore: InboxGuarded {
 
     private func relocatingNote(_ id: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> RenameResult,
                                 selecting: @escaping (String) -> Void) async {
-        await saveOpenEditors()          // this note, or one whose links are about to be rewritten
-        await refreshIndex()             // so every note that links here, as of now, is updated
-        let before = index
-        let newID = await perform(failure) { root in
-            let result = try work(root, before)
-            return Outcome(id: result.newID, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
+        await Signposts.measuring("note.relocate", done) {
+            await saveOpenEditors()          // this note, or one whose links are about to be rewritten
+            await refreshIndex()             // so every note that links here, as of now, is updated
+            let before = index
+            let newID = await perform(failure) { root in
+                let result = try work(root, before)
+                return Outcome(id: result.newID, notice: linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount))
+            }
+            guard let newID else { return }
+            updateState { $0.renamed(id, to: newID) }
+            moveWindows { $0 == id ? newID : $0 }
+            selecting(newID)
         }
-        guard let newID else { return }
-        updateState { $0.renamed(id, to: newID) }
-        moveWindows { $0 == id ? newID : $0 }
-        selecting(newID)
     }
 
     /// A folder dragged into another folder (`parent`, `""` for the top level), with everything in it. `placement` is where

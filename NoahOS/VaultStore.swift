@@ -14,16 +14,24 @@ enum PlannerView { case timeline, progress }
         didSet {
             if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
             plannerView = nil
-            refreshList(); rememberPlace()
+            Signposts.measure("folder.switch") { refreshList() }
+            rememberPlace()
         }
     }
     var noteSelection: String? {
         didSet {
+            #if DEBUG
+            if debugSelectionTrail != nil { debugSelectionTrail?.append(noteSelection) }
+            #endif
             if noteSelection != oldValue { openEditor() }
             if noteSelection != nil { plannerView = nil }      // a note chosen is read in place of it
             rememberPlace()
         }
     }
+    #if DEBUG
+    /// Debug builds: every value `noteSelection` is given while this is not nil, in order (the sequence scenarios ask what it passed through).
+    @ObservationIgnored var debugSelectionTrail: [String?]?
+    #endif
     /// A view of the planner shown in the note's place (`toggleTimeline`, `showProgress`): no note is selected while it is, and choosing a note or a folder ends it.
     private(set) var plannerView: PlannerView?
     var isTimelineShown: Bool { plannerView == .timeline }
@@ -148,6 +156,8 @@ enum PlannerView { case timeline, progress }
     }
 
     func open(_ url: URL, remembering: Bool = true) {
+        let interval = Signposts.begin("vault.open")
+        defer { interval.end() }
         watcher?.stop(); watcher = nil
         openEditors.forEach { $0.flush() }               // while the old vault is still accessible
         closeAllWindows()
@@ -201,6 +211,8 @@ enum PlannerView { case timeline, progress }
         let previous = index
         let stateVersionAtStart = stateVersion, stateWasWritten = stateWriter.isIdle   // a file read while a save was waiting is older than the settings
         let task = Task {
+            let interval = Signposts.begin("index.scan")
+            defer { interval.end() }
             async let settings = Task.detached { VaultStateFile.onDisk(in: root) }.value
             let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly)
             let onDisk = await settings
@@ -271,8 +283,6 @@ enum PlannerView { case timeline, progress }
 
     // MARK: What the lists show
 
-    var selectedNote: NoteRecord? { noteSelection.flatMap { index.notesByID[$0] } }
-
     var noteCount: Int { noteGroups.reduce(0) { $0 + $1.notes.count } }
 
     /// The symbol that goes with `sidebarTitle`.
@@ -296,10 +306,12 @@ enum PlannerView { case timeline, progress }
     var isFolderView: Bool { if case .folder = sidebarSelection { true } else { false } }
 
     private func openEditor() {
-        editor?.close()                                  // switching notes saves; it never discards
-        guard let id = noteSelection else { editor = nil; return }
-        editor = makeEditor(for: id, heading: pendingHeading, focus: focusNextEditor, properties: pendingProperties)
-        pendingHeading = nil; focusNextEditor = false; pendingProperties = nil
+        Signposts.measure("note.switch") {
+            editor?.close()                                  // switching notes saves; it never discards
+            guard let id = noteSelection else { editor = nil; return }
+            editor = makeEditor(for: id, heading: pendingHeading, focus: focusNextEditor, properties: pendingProperties)
+            pendingHeading = nil; focusNextEditor = false; pendingProperties = nil
+        }
     }
 
     /// A loading editor for the note `id`, wired to this vault: its links, folds, embedded files and notices.

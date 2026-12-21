@@ -26,8 +26,10 @@ import AppKit
     private var original = ""
     private var isLoading = false
     private var popover: NSPopover?
-    /// Whether a date is being chosen.
+    #if DEBUG
+    /// Whether a date is being chosen (what a debug scenario asks).
     var isChoosingDate: Bool { popover != nil }
+    #endif
     /// The date being chosen: its property, and whether it has a time.
     private var choosing: (row: Int, hasTime: Bool)?
 

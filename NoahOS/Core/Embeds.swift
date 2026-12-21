@@ -12,12 +12,6 @@ nonisolated enum EmbedResolution: Hashable, Sendable {
     case missing
 }
 
-nonisolated struct ResolvedEmbed: Identifiable, Hashable, Sendable {
-    var id: String { "\(ref.kind)|\(ref.raw)" }
-    let ref: EmbedRef
-    let resolution: EmbedResolution
-}
-
 nonisolated enum EmbedFinder {
     /// `![alt](target)`: group 1 is the alt text, group 2 the target.
     static let markdown = try! NSRegularExpression(pattern: #"!\[([^\]\n]*)\]\(([^)\n]+)\)"#)

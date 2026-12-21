@@ -11,6 +11,7 @@ extension VaultStore {
             return args[i + 1]
         }
         guard let path = value("-devVault") else { return false }
+        BenchVault.generateIfRequested(at: URL(fileURLWithPath: path))
         open(URL(fileURLWithPath: path), remembering: false)
         noteSelection = value("-devNote")
         if let folder = value("-devFolder") {      // clicked in the sidebar once the vault has been read
@@ -48,6 +49,8 @@ extension VaultStore {
     /// Run it with `-devVault` and `-devNote` pointing at a disposable copy: it overwrites that note.
     func runDebugScenarioIfRequested() {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
+        if CommandLine.arguments.contains("-devBench") { runBenchScenario(); return }
+        if CommandLine.arguments.contains("-devSequences") { runSequenceScenario(); return }
         if CommandLine.arguments.contains("-devSharedState") { runSharedStateScenario(); return }
         if CommandLine.arguments.contains("-devRemember") { runRememberScenario(); return }
         if CommandLine.arguments.contains("-devFolds") { runFoldScenario(); return }

@@ -1,0 +1,285 @@
+# NoahOS audit and cleanup plan
+
+A review of the whole app (Mac, iPhone, and the Core and Shared code both compile), done with the goal of Apple Notes quality: **every action shows its result at once, and the work behind it follows.** This document has the findings and a phased plan. Phase 0 is done (see it below); nothing else in it has been changed yet. The MCP work is outside it.
+
+How sure each claim is: findings marked **(checked)** were confirmed by reading the code a second time; the rest come from a full read by two reviewers (one on responsiveness, one on dead code and duplication) and are as good as that read. Anything about how slow something is, is an estimate from reading the code; **Phase 0 measures it before anything is built on it.**
+
+---
+
+## 1. Verdict
+
+The foundations are sound. The Core package is pure and tested (623 tests), the index and file-safety layers (`NoteFileSession`, `NoteWriter`, `TextMerge`) are careful, thumbnails and the conflict check are off the main thread, and there is almost no literally dead code. The folder move (`pendingFolderMove`) already shows the right pattern.
+
+There are two real problems, and they explain most of what you feel:
+
+1. **Every action waits for a full walk of the vault.** Nothing is patched in memory. An action does its file work, then scans every file in the vault, then replaces the whole index, then rebuilds everything derived from it. Rename does this twice. That is the stutter on rename and delete.
+2. **The two apps are two copies of one design.** `VaultStore` (Mac) and `PhoneVault` (iPhone) repeat the same operation, scan and selection plumbing, and the copies have drifted: the iPhone copy has bugs the Mac copy does not, and the reverse.
+
+Everything else (list rebuild cost, launch reads, over-broad observation, duplicated helpers) is real but smaller.
+
+---
+
+## 2. Why rename and delete are slow
+
+### Mac rename (`VaultStore+Operations.swift`, `relocatingNote`) **(checked)**
+
+1. `saveOpenEditors()`: writes each open editor to disk, one at a time.
+2. `refreshIndex()`: **full vault scan #1**, forced even though the index is already fresh. It exists so the link rewriter sees current backlinks.
+3. Off the main thread: the coordinated file move, then a coordinated read and write of every note that links to this one.
+4. `refreshIndex()`: **full vault scan #2**.
+5. Only now: the pin is moved, windows follow, the note is selected under its new name.
+
+The old title stays in the list, the editor header and the window for all of that. Worse, when scan #2 lands, `show()` finds the open note's id gone and **closes the editor**; the code then reopens it as a brand new editor that reloads from disk behind a spinner. Caret, scroll position and undo history are lost, which is the visible "stutter".
+
+### Mac trash **(checked)**
+
+Save, move to the Trash on disk, then a full scan, and only then does the row leave the list and the note close. No neighbouring note is selected afterwards (Apple Notes selects one), so you land on an empty pane. Typing in the note while it waits makes it dirty again; when it finally closes it is written back against a path that no longer exists.
+
+### The same shape everywhere
+
+| Action | What the user waits for before seeing the result |
+|---|---|
+| New note, new folder, today's note | file create, then a full scan |
+| Move a note | same as rename: two scans plus link rewrites |
+| iPhone delete, rename, move | same, and a second coordinated state-file write |
+| iPhone pin, sort, fold | a coordinated read-modify-write of `.noahos/state.json` (slow on iCloud); the Mac applies these at once |
+| Open the vault (Mac) | a **blocking** coordinated read of `state.json` and the cached snapshot, on the main thread |
+
+---
+
+## 3. Findings
+
+Rank: **H** changes what you feel or can lose data; **M** performance or reliability you would notice on a large vault; **L** cleanliness.
+
+### 3.1 Responsiveness and architecture
+
+| # | Rank | Finding |
+|---|---|---|
+| R1 | H | **No optimistic updates for notes.** Create, rename, move and trash all wait for scans (section 2). Only folder moves are optimistic, and only on the Mac. |
+| R2 | H | **Every autosave causes a full vault walk.** Autosave (1.5 s) writes the file, the file watcher fires, `reload()` runs a full scan that stats every file and recomputes backlinks, path keys and folded titles for every note, then replaces `index` and rebuilds the list. The watcher reports no paths, so the app cannot tell its own save from someone else's. The iPhone has the same loop. |
+| R3 | H | **The scan result waits on a settings read.** `startReindex` awaits a coordinated read of `state.json` before it shows the scan, so a slow iCloud read delays every action in section 2. |
+| R4 | H | **Opening a vault blocks the main thread** on `VaultStateFile.load` (a coordinated read that can take seconds on iCloud), `flushState()`, and decoding the whole snapshot. The iPhone already shows a cached settings copy first; the Mac never uses it. |
+| R5 | M | **A note opens behind a spinner every time**, although the index already holds its text in memory. The editor reads from disk first. Seeding it from the index and checking the file lazily would make switching notes instant. |
+| R6 | M | **Switching folders does the list work twice** (`expandAncestors` rebuilds the list, then the selection change rebuilds it again) and writes the last place to UserDefaults on every arrow-key move. |
+| R7 | M | **`refreshList()` runs on the main thread for state changes that cannot affect the list** (expanding a folder, folding a heading, Granola or Goals settings). It filters and sorts the whole vault each time. |
+| R8 | M | **Per-note date bucketing and title sorting are slow on large vaults** (`DateBuckets` builds a calendar and a format style for each note; title sort uses `localizedStandardCompare`). Estimated, not measured. |
+| R9 | M | **One observable `index` and one `state` per app.** Assigning either re-evaluates every view that reads any part of it (list, rows, sidebar, editor `.task`), whether or not the part they read changed. The iPhone assigns `state` unconditionally on every scan. |
+| R10 | M | **Derived data is recomputed on every access:** `folderTree` (re-sorts each level; `childFolders` builds the whole tree to read one level, several times per list body), the planner rows, `noteCount`, `goalsContent`, `feedTopics`, `timelineSource`, each row's thumbnail lookup, and the iPhone's `FolderNotes` (a full filter, sort and bucket inside `body`). |
+| R11 | M | **Main-thread file reads:** the daily-note template read, a `fileExists` in `ensureDailyNote`, and the iPhone's snapshot load in `open()`. |
+| R12 | L | `DiskState.hash` builds its hex string with `String(format:)` per byte; it runs on every read and save. |
+| R13 | L | The snapshot is rewritten in full whenever any note's modified date changes (every autosave of the open note). |
+| R14 | L | Row context menus may build a destination tree per row (unconfirmed). |
+
+### 3.2 Correctness and races
+
+| # | Rank | Finding |
+|---|---|---|
+| C1 | H | **iPhone `refreshIndex` is broken under concurrency** **(checked)**. It calls `rescan()` then awaits the task that was current; if the watcher or a foreground scan starts another, the first is cancelled and `refreshIndex` returns *before* the index has the change. The result: a created note that never opens, a renamed note that shows "No note selected", and the queued selection rewrites never running. The Mac loops until the final scan; the iPhone must too. |
+| C2 | H | **Moving a note always closes it**, on both apps. The code that is meant to keep it open "where it is still in the list" can never run, because the scan clears the selection first. Rename escapes only through a special case. |
+| C3 | H | **iPhone settings writes race the scan** **(checked in part)**. `rescan` sets `state` from disk unconditionally; a pin written after the scan started is overwritten until the next scan. Concurrent writes assign in completion order, so an older result can win. The Mac guards this with `stateVersion` and a serial `VaultStateWriter`. |
+| C4 | M | **Edits typed during a pending rename, move or trash** sit in an editor that is later closed against a path that no longer exists, which can resurrect the note or save a copy. There is no per-note record of an operation in flight, so the same note can also be renamed or trashed twice. |
+| C5 | M | **Pins and folds are fixed up after the scan**, so for a frame a pin points at a path that is not in the index and the pinned note drops out of the Pinned section. |
+| C6 | M | **A scan landing mid-operation clears the selection** (notes are selected by path, which changes). The Mac only suppresses watcher scans for folder moves, not notes. The iPhone's `leaveWhatIsGone` can kick you out of a folder a scan transiently shows as missing. |
+| C7 | L | After a trash, no next note is selected (Mac). |
+
+### 3.3 Duplication to centralize
+
+| # | Rank | What | Where |
+|---|---|---|---|
+| D1 | H | **File-operation plumbing** (`Outcome`, `perform` and its overloads, `relocateNote`, `relocate`, rename and move selection rules, `endFolderMove`, the "settings could not be moved" notice built three times) | `VaultStore+Operations.swift` and `PhoneVault+Operations.swift` |
+| D2 | H | **Scan and refresh plumbing:** `refreshIndex`, the `beforeNextShow` queue, `checkConflictsIfDue`, search debounce and state, `refreshList`, snapshot flags | `VaultStore.swift` and `PhoneVault.swift` |
+| D3 | H | **The two text-view coordinators** repeat whole methods: edit observation, the paragraph and layout-fragment delegates, stale-model tracking, `columnWidthChanged` and the deferred restyle, the load sequence, the cell wiring, backspace-into-title | `EditorTextView.swift` and `NoteTextView.swift` |
+| D4 | H | **The two table-cell editors** share open, close (with the undo-registration dance), `go`, `addRow`, `change`, and the tab walk; some bodies are identical apart from a type name. Both targets have a class named `TableCellEditing` | `TableCellEditor.swift` and `NoahOSiOS/TableCellEditing.swift` |
+| D5 | M | **The note context menu is defined twice.** The iPhone's `NoteMenuItems` says it is "one definition"; the Mac hand-builds the same items. Pin and unpin labels are in two more places | `NoteListView.swift`, `NoteMenuItems.swift`, `NoteRowSwipeActions.swift` |
+| D6 | M | **Sidebar title and symbol** are switched over `SidebarItem` three times; the Mac version bypasses `FolderPath.name`. `SidebarItem.folderPath` and `sortKey` are identical, and `currentFolder` re-implements `folderPath` | `VaultStore.swift`, `NoteListScreen.swift`, `NoteListing.swift` |
+| D7 | M | The inbox and planner split of the folder tree (`separatingInbox` then `separatingFolder`) is done in the sidebar and again in `tabFolders` | `SidebarView.swift`, `PhoneVault.swift` |
+| D8 | M | **Vault open and restore** (bookmark, stale refresh, security scope, reset-on-open) is duplicated, with different bookmark keys | `VaultStore.swift`, `PhoneVault.swift` |
+| D9 | M | **Open a note and follow a link** are duplicated | both stores |
+| D10 | M | **Note title from a URL or id is derived about eight ways; the `.md` suffix is stripped or added by hand in more than eight places;** raw `NSString` path code bypasses `FolderPath`, which says it is "the one place" | `NoteDetailView`, `NoteWindow`, `FormatCleanup`, `NoteFileSession`, `NoteWriter`, `VaultIndex`, `WikiLinks`, `VaultOperations`, `NoteRenamer`, `GranolaMeetingFiles`, `EmbedLook`, `Embeds`, `VaultStore(+Operations)` |
+| D11 | L | `yyyy-MM-dd` is produced or parsed five ways (two `String(format:)`, two `DateFormatter`s) | `VaultState`, `Reminders`, `NoteProperties`, `GoalsText` |
+| D12 | L | `feedTopics`, `goalsContent`, `isPinned`, `togglePin` are declared identically in both stores | both stores |
+| D13 | L | Fifteen hand-written `Task.detached(priority: .userInitiated)` in `NoteFileSession`, and four hand-rolled debounce tasks with different delays | `NoteFileSession`, `VaultStore`, `PhoneVault`, `TasksModel`, `TimelinePage` |
+| D14 | L | The Reminders views repeat copy and logic on each platform (`DraftRow`, access notices, `ReminderSheet` and `TaskDetailsForm`); only copy and logic are worth sharing, the layouts legitimately differ | `Tasks/`, `TasksScreen.swift`, `RightSidebarView.swift` |
+
+### 3.4 Inconsistencies to reconcile
+
+| # | Finding | Decision needed? |
+|---|---|---|
+| I1 | A failed file operation sets `errorMessage` on the Mac and `notice` on the iPhone, with different punctuation in one place | No: pick one |
+| I2 | Sidebar expansion is stored in `state.json` (synced) on the Mac and per device in UserDefaults on the iPhone, although the `state.json` field's comment says it is for "another device" | **Yes** |
+| I3 | The Mac remembers the last place (`LastPlace`); the iPhone deliberately does not | **Yes** |
+| I4 | Two persistence models write the same `.noahos/state.json`: an in-memory state with a serial writer (Mac) and a read-modify-write per action (iPhone), plus a third entry point used by the Mac scan | No: converge on one |
+| I5 | A note row's date reads "Dec 21, 2026" on the Mac and "Dec 21, 2026 at 3:04 PM" on the iPhone; the properties box and Timeline each build their own style | **Yes** (may be intended) |
+| I6 | iPhone debug launch handling sits in production `PhoneVault`; the Mac keeps its equivalent in `Debug*.swift` | No |
+| I7 | `delete` and `deleteFolder` (iPhone) versus `trash` and `trashFolder` (Mac) name the same action | No: pick one |
+
+### 3.5 Prune list (checked)
+
+Small deletions, each verified to have no caller:
+
+- `VaultStore.selectedNote` **(checked)**, `CalendarDay.days(since:in:)` **(checked)**.
+- `ResolvedEmbed` is used only by one test (it reads `.id`); remove it and change the test.
+- The never-read `plannerFolderPath` and `journalFolderPath` fields in `GoalsDashboard.Sources`.
+- Debug-only helpers in production files: `PropertyEditor.isChoosingDate`, `FakeReminders.changeExternally` (move under `#if DEBUG`).
+- Unused parameters on `developmentPlan(in:on:calendar:)`.
+- **Possible, needs your call:** migration code for things that may be done: the old read-only bookmark key (Mac), `Scratchpad.inPlanner` (the move out of the planner folder, once your vault has been through it), and the tolerated legacy `folder` key in `VaultState`.
+
+---
+
+## 4. Target architecture
+
+Five rules. Every phase below applies one of them.
+
+1. **Optimistic first.** A user action changes the in-memory model and the screen in the same turn, then does the disk work in the background, then reconciles. Failure rolls back with a notice. This is what the folder move already does, applied to notes, pins, sorts and folds on both apps.
+2. **A scan is for what the app did not do itself.** After its own writes the app patches the index from the write's result. Full scans are for launch, returning to the foreground, and directory-level or external changes. The file watcher reports paths, so one changed file costs one file.
+3. **One vault core, two thin shells.** The operation, scan, selection, search, state and notice logic lives once (in Core, `@MainActor`, tested without a UI); `VaultStore` and `PhoneVault` hold only what is genuinely platform-specific (windows, tabs, security scope).
+4. **Stable identity while something is in flight.** An open note keeps its identity through a rename or move: the editor's path and the selection are rewritten in place, and a per-note "pending operation" record stops a second rename, a trash, or typing from racing the first.
+5. **Observe small pieces and derive once.** Lists, folder trees and counts are computed once per change of their inputs, off the main thread where they scale with the vault, and rows take a small value, so one changed note redraws one row.
+
+---
+
+## 5. Phased plan
+
+Each phase ends with the app working and shippable, tests green, and both apps installed. Phases 1 to 3 are what change how the app feels; 4 to 7 make it hold up and stay clean. Sizes are rough (S about a day, M a few days, L a week or more), for one person working with Claude.
+
+### Phase 0 — Measure and fence (S)
+
+Do not optimize blind, and do not refactor without a net.
+
+- **A benchmark vault:** a generated vault of about 2,000 notes with links, images, folders and pins, and a debug scenario (like the existing `-devEdit` and `-devTables`) that times rename, trash, new note, folder switch, note switch and launch, and prints the milliseconds. Record today's numbers in this file.
+- **A signpost around each action** (os_signpost), so Instruments shows where the time goes on a real vault.
+- **Scenario tests for the sequences the plan will change:** rename keeps the editor open with caret and undo; trash selects the neighbour; move keeps a note open where it stays listed; a scan racing an operation leaves the selection alone; a pin written during a scan survives it. These fail today for C1, C2, C3 and C7, which is the point.
+- **Fix the two bugs that need no redesign** and can ship at once: the iPhone `refreshIndex` (follow the latest scan, as the Mac does) and the dead note-move selection rule.
+- **Do the prune list** (3.5) except the migrations.
+
+*Done when:* the numbers exist, the failing scenarios exist, and the two bugs are fixed.
+
+#### Phase 0: done (2026-12-21)
+
+**The numbers (today).** Mac, Debug build with `SWIFT_OPTIMIZATION_LEVEL=-O`, a generated vault of 2,000 notes in 20 folders on the local disk (`-devBench`, three runs; each figure is the median of three actions). A real vault in iCloud Drive is slower, because every read and write is coordinated; these are the floor.
+
+| What the person waits for | Median | Worst | Main thread stalled up to |
+|---|---|---|---|
+| Open the vault cold (no snapshot): the call returns | 3 ms | | the call blocks that long |
+| …and the notes are shown | 337 to 348 ms | | |
+| Open the vault with a snapshot: the call returns and the notes are shown | 18 to 27 ms | | the call blocks that long |
+| …and the scan has finished | 294 to 311 ms | | |
+| Switch folder, until its list shows | 4 ms | 5 ms | 0 ms |
+| Switch note, until its text is shown | 33 to 49 ms | 111 to 121 ms | 13 ms |
+| New note, until it is open | 154 to 170 ms | 183 ms | 18 ms |
+| Rename, until it shows under its new name | 350 to 395 ms | 429 to 475 ms | 28 ms |
+| Trash, until it has left the list | 202 to 230 ms | 280 ms | 26 ms |
+| Move to another folder, until the index has it there | 461 to 533 ms | 561 ms | 48 ms |
+
+What they say. The target of one frame (16 ms) is missed by 10 to 30 times on every action that touches a file; **the wait is the problem, not a frozen main thread** (it never stalls for more than 50 ms in these runs), so Phase 1's patching is what moves these, and no cheaper fix will. Folder switch is already fast. Note switch is mostly reading the file (the index holds the text: R5). A cold scan of 2,000 notes takes about 350 ms; a re-scan, which reuses the notes that did not change, is shorter (about 150 ms, inferred from these figures, not measured on its own), and rename and move wait for two of them. Opening with a snapshot shows the notes at once, so launch is not the problem on the Mac; its call blocks the main thread for 18 to 27 ms here, and on an iCloud vault that is the coordinated read of `state.json` (R4), which this vault cannot show.
+
+**How to run them again.** `xcodebuild -scheme NoahOS -configuration Debug SWIFT_OPTIMIZATION_LEVEL=-O build`, then run the binary with `-devVault <folder in the app's container> -devBench` (the folder is made if it is empty or not there; `BenchVault` makes the same vault every time). It prints `BENCH` lines.
+
+**Signposts.** `Signposts` (Shared) puts an interval around each of these, in Points of Interest: `index.scan`, `vault.open`, `folder.switch`, `note.switch`, `note.create`, `note.relocate` (a rename or a move, with which one), `note.trash`. Record a real vault in Instruments to see where the time goes there.
+
+**The scenarios.** `-devSequences` (Mac) and `-devPhoneOps` (iPhone, in the simulator) drive the sequences through the real stores. What the plan says fails today shows as `OPEN [finding]` and does not fail the run; when a phase makes one pass, the run fails until it is turned into a `check`, so a phase is finished when none is left OPEN for it.
+
+| Finding | Scenario | State |
+|---|---|---|
+| C2 | A rename keeps the same editor, caret and undo | OPEN (Mac) |
+| C2 | A move that stays in the list keeps the same editor | OPEN (Mac) |
+| C6 | The selection is never empty while a rename and a scan land | OPEN (Mac) |
+| C7 | A trash selects the neighbouring note | OPEN (Mac) |
+| C3 | A pin made during a scan is not undone by it | OPEN (iPhone); the Mac passes, as the plan said |
+| C1 | `refreshIndex` waits for the change, though a newer scan replaced its scan | fixed: a check (failed before) |
+| C2 | A move that stays in the list keeps the note open | fixed: a check (failed before, on both) |
+
+**The two bugs.** The iPhone `refreshIndex` now waits until the scan it started is the latest one, as the Mac does. The move rule (a note that stays in the list stays open) read `noteSelection == id` after a scan had already cleared it; it now asks at the time of the move (`wasOpen`), on both. Each was run against the old code first and the scenario failed.
+
+**The prune list (3.5)** is done except the migrations: `VaultStore.selectedNote`, `CalendarDay.days(since:in:)`, `ResolvedEmbed` (its test now checks the two embeds' kinds), the two unread `Sources` fields, `PropertyEditor.isChoosingDate` under `#if DEBUG` (`FakeReminders` was already debug-only), and the two unused parameters of `developmentPlan`. The three migrations are still waiting for your call.
+
+### Phase 1 — Instant notes (L). The main thing
+
+Applies rules 1 and 4.
+
+1. **Index patching in Core.** Add pure, tested operations on `VaultIndex`: `renaming`, `moving`, `trashing`, `creating`. Each returns a new index with every derived map updated (`notesByID`, path keys, names, folded titles, backlinks, links), so no scan is needed to show the result. Unit-test each against a full scan of the same vault: the patched index must equal the scanned one.
+2. **A pending-operation record per note** (`pendingOps[id]`). While one is in flight the editor is read-only or queues typing, a second operation on the note is refused, and pins and folds are rewritten *with* the index in the same step (C5).
+3. **Stable editor identity.** On rename or move the open editor keeps its text, caret, scroll and undo history; only its path changes. The scan that follows confirms the change and drops the pending record instead of closing the editor (C2, C6).
+4. **Rename, move and trash become:** validate the name; patch the index, selection, windows and pins at once; do the file move and link rewrites in the background (no scan before it; the in-memory index already has what the rewriter needs); reconcile; on failure roll back and say why. Trash selects the neighbouring note and closes the editor without saving (C7).
+5. **Create** inserts the record and opens it at once. **Link rewrites** stay in the background, one coordinated pass per backlinking note, and report once.
+6. Mac first, behind the shared core (Phase 3 completes iPhone parity; start by writing the logic where both can use it, so it is not written twice).
+
+*Done when:* in the benchmark vault, rename, trash, move and create show their result in one frame (under 16 ms), the editor keeps its caret and undo through a rename, and the Phase 0 scenarios pass.
+
+### Phase 2 — Stop scanning after your own writes (M)
+
+Applies rule 2.
+
+1. **Patch after save.** The editor's save result (modified date, size, hash) updates that one record, along with its tags, links and text, without a scan. The file watcher ignores events for files the app wrote moments ago.
+2. **Path-scoped watching.** The file watcher passes changed paths; a changed file is re-read alone. A full scan is kept for launch, returning to the foreground, and directory-level events.
+3. **Decouple the scan from the settings read** (R3): apply settings when they arrive, never wait for them to show a scan.
+4. **Make the snapshot incremental** (R13), or write it only on a quiet timer, so autosave does not rewrite the whole file.
+
+*Done when:* typing in a note for a minute causes no full scans (the signposts show it), and a file changed by another device appears within the same second as before.
+
+### Phase 3 — Fast open and fast switching (M)
+
+1. **Launch off the main thread (R4).** The Mac shows the cached settings and snapshot first (as the iPhone already does) and adopts `state.json` asynchronously, with the existing `stateVersion` guard. Move the daily template read, `fileExists`, and the iPhone snapshot load off the main thread (R11).
+2. **Open a note from the index (R5).** Seed the editor from `index.texts` and verify against the file in the background (the scan already holds the hash). Switching notes becomes immediate; a changed file still merges safely through the existing `NoteFileSession` rules.
+3. **One batch for a selection change (R6):** a single `go(to:)` that updates the folder, expansion, list and last place once, with the last-place write debounced.
+4. **Cheap hash (R12).**
+
+*Done when:* the Mac window is usable before `state.json` is read; a note shows its text on the first frame on a vault the app has already scanned.
+
+### Phase 4 — Lists that scale (M)
+
+Applies rule 5.
+
+1. **A small `ListInputs` key** (index generation, pins, the sort for the place, planner and inbox settings, selection). `refreshList()` runs only when it changes (R7), and the grouping and sorting run off the main thread with a generation token so a stale result is dropped.
+2. **Fix `DateBuckets`** to compute the boundaries once per refresh and walk the sorted list with a cursor (R8); precompute a collation key per note for title sort.
+3. **Cache `folderTree`, `childFolders`, the planner rows, `noteCount`, `goalsContent`, `feedTopics`, `timelineSource`** by their inputs (R10), on both apps. The iPhone's `FolderNotes` stops grouping inside `body`.
+4. **Split observation (R9).** Separate observable pieces for the notes, the folder and tag structure, and settings; do not assign `index` or `state` when nothing changed; give rows a value model (title, date, thumbnail path computed once in the scan) so one changed note redraws one row.
+
+*Done when:* on the benchmark vault a folder switch and a sort change are under one frame budget of main-thread work, and a scan that changes one note redraws one row.
+
+### Phase 5 — The iPhone catches up (M)
+
+1. **Pin, sort and fold are optimistic** (change the model, write in the background), as the Mac and the existing `toggleProgressSection` already do.
+2. **One serial state writer for both apps** (I4, C3). The iPhone uses the Mac's `VaultStateWriter` and `stateVersion` guard, so writes cannot reorder and a scan cannot overwrite a newer pin.
+3. **iPhone delete, rename, move and folder operations** use the Phase 1 core, so they are instant too. Folder move and rename get the same pending-state treatment on the iPhone that the Mac has.
+
+*Done when:* the iPhone matches the Mac's timings in the benchmark, and the C1 to C3 scenarios pass on the iPhone.
+
+### Phase 6 — One core, two shells (L). Can run alongside 1 to 5
+
+Do this as the code for each earlier phase is written, not afterwards, or it is written twice. In order of value:
+
+1. **`VaultCore`** (D1, D2, D8, D9, D12): operations, `perform`, `relocate`, scan and refresh, conflict flags, search, notices, `isPinned` and `togglePin`, `feedTopics` and `goalsContent`, open and follow-link. `VaultStore` and `PhoneVault` shrink to their shells. Settle I1, I4 and I7 here.
+2. **A shared text-view coordinator core** (D3) holding the styler, pending-edit tracking, the version counters, edit observation, the paragraph and fragment delegates, the load sequence and the width and restyle handling. The platform coordinators keep only caret, keyboard and gesture code.
+3. **A shared table-cell core** (D4): navigation, mutation and the undo-registration step in Shared; the two views keep only their text view and geometry. Rename one of the two `TableCellEditing` classes.
+4. **Small shared helpers (D5 to D7, D10, D11, D13):** `NoteMenuItems` moves to Shared and the Mac uses it; `SidebarItem.title`, `.symbol`; `VaultState.sidebarSections`; `FolderPath.title(of:)` and a `NotePath` for the `.md` rules, and every hand-rolled path call moves onto them; one date helper; an `offMain {}` and a `Debouncer`.
+
+*Done when:* the duplication table in 3.3 is empty except D14, and a change to rename or open behaviour is made in one place.
+
+### Phase 7 — Prune and settle (S)
+
+- Decide the migrations in 3.5 and I2, I3, I5; delete what is done.
+- Move the iPhone's debug launch code into a debug file (I6).
+- README: replace the sections these phases make stale; keep the architecture notes honest.
+- Final pass of the review you ask for at each commit, then record the benchmark numbers against Phase 0.
+
+---
+
+## 6. Order, risk and what to decide
+
+**Order.** Phase 0 first, then 1, 2 and 3 (they are what you will feel), with Phase 6 folded into each as it goes; then 4, 5, 7. Phases 1 and 2 are the riskiest, because they change when the index is trusted. The index-patching tests (patched equals scanned) and the scenarios from Phase 0 are the guard, and each step can be committed on its own.
+
+**Main risks.**
+
+- *An optimistic patch that disagrees with the disk:* mitigated by always reconciling with a scan afterwards (rule 2 only skips the scan on the critical path) and by the patched-equals-scanned tests.
+- *iCloud:* a file can be a placeholder, a move can be slow, and another device can change a note mid-operation. The pending record, rollback with a notice, and the existing conflict-safe write paths cover this; the device checklist in `docs/device-checklist.md` should gain these cases.
+- *Observation changes (Phase 4)* can cause missed updates; each piece gets a scenario that checks the view changes when its data does.
+
+**Decisions I need from you** (they only affect Phases 5 to 7, so they can wait):
+
+1. Should the sidebar expansion be synced through `state.json` on the iPhone as on the Mac, or stay per device (I2)?
+2. Should the iPhone remember the last place on launch (I3)? It opens on the Planner by design today.
+3. Should a note row show the same date format on both apps (I5)?
+4. Can the legacy migrations in 3.5 go?
+
+**What I would not change.** The Core and Shared split, the file-safety layer, the thumbnail pipeline, the conflict check, the live-preview styler and its model, and the test style. The problems are in how the two apps drive them, not in them.

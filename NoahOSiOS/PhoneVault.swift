@@ -80,6 +80,9 @@ import Observation
 
     init() {
         if let path = Self.launchValue("-devVault") {
+            #if DEBUG
+            BenchVault.generateIfRequested(at: URL(fileURLWithPath: path))
+            #endif
             open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
             if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
             if let note = Self.launchValue("-devNote") { noteSelection = note }
@@ -255,6 +258,8 @@ import Observation
         let priority = max(priority, scanPriority ?? .background)
         scanPriority = priority
         scanTask = Task {
+            let interval = Signposts.begin("index.scan")
+            defer { interval.end() }
             async let settings = Task.detached { try? VaultStateFile.load(from: root, setsAsideUnreadable: false).state }.value
             let result = await VaultIndexer.scan(root: root, previous: previous, conflicts: .changedOnly, priority: priority)
             let loaded = await settings
@@ -351,12 +356,16 @@ import Observation
         }
     }
 
-    /// `rescan`, which returns once the index has seen the vault as it is now. `arriving` is run just before that index is shown, in the same
-    /// step: what must change with it, so that nothing is drawn in between.
+    /// `rescan`, which returns once the index has seen the vault as it is now, even if a newer scan replaced this one meanwhile (the watcher, the
+    /// app coming forward): a scan that was replaced never shows, so waiting for it alone would return before the change is in. `arriving` is run
+    /// just before that index is shown, in the same step: what must change with it, so that nothing is drawn in between.
     func refreshIndex(arriving: (() -> Void)? = nil) async {
         if let arriving { beforeNextShow.append(arriving) }
         rescan()
-        await scanTask?.value
+        while let task = scanTask {
+            await task.value
+            if scanTask == task { return }
+        }
     }
 
     private func refreshList() {

@@ -38,11 +38,6 @@ nonisolated struct CalendarDay: Hashable, Comparable, Sendable {
         adding(months: 1, in: calendar).adding(days: -1, in: calendar)
     }
 
-    /// Days from `other` to this one.
-    func days(since other: CalendarDay, in calendar: Calendar = .current) -> Int {
-        calendar.dateComponents([.day], from: other.date(in: calendar), to: date(in: calendar)).day ?? 0
-    }
-
     /// The day's key, `2026-12-17`: what ids and sections are named by.
     var key: String { String(format: "%04d-%02d-%02d", year, month, day) }
 }

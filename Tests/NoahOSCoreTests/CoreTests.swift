@@ -187,9 +187,9 @@ import CryptoKit
         #expect(EmbedFinder.find(in: t).map(\.raw) == ["pic.png", "shot.HEIC"])
         #expect(EmbedFinder.find(in: t, vaultExtensions: ["custom"]).map(\.raw) == ["pic.png", "shot.HEIC", "x.custom"])
     }
-    @Test func sameTargetDifferentSyntaxHasDistinctIDs() {
-        let ids = EmbedFinder.find(in: "![[a.png]] ![](a.png)").map { ResolvedEmbed(ref: $0, resolution: .missing).id }
-        #expect(Set(ids).count == 2)
+    @Test func sameTargetDifferentSyntaxIsTwoEmbeds() {
+        let refs = EmbedFinder.find(in: "![[a.png]] ![](a.png)")
+        #expect(refs.map(\.kind) == [.wiki, .markdown] && refs.map(\.raw) == ["a.png", "a.png"])
     }
     @Test func futureDatesFallInToday() {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
