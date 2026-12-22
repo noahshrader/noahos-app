@@ -32,5 +32,107 @@ extension VaultStore {
             s.finish()
         }
     }
+
+    /// Debug builds only. `-devNoteDoubleClick` (with `-devVault` on a disposable vault holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Notes/Sub/D.md`; the app must
+    /// receive synthesized clicks, so not with the screen locked) double clicks rows of the real note list, as a person would: a note that is not selected,
+    /// the one that is, one after another quickly, and checks that each opens the note in its own window the first time, and that a single click does not.
+    func runNoteDoubleClickScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            let ids = ["Notes/A.md", "Notes/B.md", "Notes/C.md"]
+            guard await s.wait(15, { ids.allSatisfy { index.notesByID[$0] != nil } }) else { s.check("the vault was read", false); s.finish() }
+            sidebarSelection = .folder("Notes")
+            _ = await s.wait(5) { noteGroups.flatMap(\.notes).count == 3 }
+            try? await Task.sleep(for: .seconds(1))
+            // the note list is the rightmost outline view
+            guard let outline = NSApp.windows.compactMap({ $0.contentView }).flatMap(Self.outlineViews(in:))
+                .max(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }), let window = outline.window else {
+                s.check("found the note list's outline view", false); s.finish()
+            }
+            /// Each note's row, found by what selecting it selects (SwiftUI draws the rows' text itself).
+            var rowOf: [String: Int] = [:]
+            for row in 0..<outline.numberOfRows {
+                outline.selectRowIndexes([row], byExtendingSelection: false)
+                try? await Task.sleep(for: .milliseconds(60))
+                if let id = noteSelection, ids.contains(id), rowOf[id] == nil { rowOf[id] = row }
+            }
+            guard ids.allSatisfy({ rowOf[$0] != nil }) else { s.check("found each note's row", false); s.finish() }
+            @MainActor func click(_ count: Int, on id: String) {
+                let rect = outline.convert(outline.rect(ofRow: rowOf[id]!), to: nil)
+                let point = NSPoint(x: rect.minX + 60, y: rect.midY)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                      context: nil, eventNumber: 0, clickCount: count, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+                }
+            }
+            NSApp.activate()                         // launched from a shell the app is not in front, and a first click would only bring it there
+            window.makeKeyAndOrderFront(nil)
+            _ = await s.wait(3) { window.isKeyWindow }
+            /// A double click as a hand makes one: the second click a little after the first.
+            @MainActor func doubleClick(_ id: String) async { click(1, on: id); try? await Task.sleep(for: .milliseconds(120)); click(2, on: id) }
+            @MainActor func hasWindow(_ id: String) -> Bool { windowEditors.values.contains { $0.noteID == id } }
+            /// Closes the note windows as their close button does.
+            @MainActor func closeWindows() async {
+                for other in NSApp.windows where other.isVisible && other !== window { other.performClose(nil) }
+                _ = await s.wait(3) { windowEditors.isEmpty && window.isKeyWindow }
+            }
+
+            noteSelection = "Notes/A.md"
+            NSApp.activate(); _ = await s.wait(3) { NSApp.isActive && window.isKeyWindow }
+            try? await Task.sleep(for: .milliseconds(500))
+            click(1, on: "Notes/B.md")
+            let selected = await s.wait(3) { noteSelection == "Notes/B.md" }
+            try? await Task.sleep(for: .milliseconds(600))
+            s.check("a single click selects a note and opens no window", selected && windowEditors.isEmpty)
+
+            noteSelection = "Notes/A.md"
+            try? await Task.sleep(for: .milliseconds(300))
+            await doubleClick("Notes/C.md")
+            s.check("a double click on a note that is not selected opens it in a window, the first time", await s.wait(2) { hasWindow("Notes/C.md") } && noteSelection == "Notes/C.md")
+            s.check("…a window that is shown", await s.wait(2) { NSApp.windows.contains { $0.isVisible && $0 !== window } })
+            await closeWindows()
+
+            await doubleClick("Notes/C.md")
+            s.check("a double click on the selected note opens it", await s.wait(2) { hasWindow("Notes/C.md") })
+            await closeWindows()
+
+            // a row that is not a note (the Folders heading, a folder) is not opened, and does not open the note that was selected
+            if let heading = (0..<outline.numberOfRows).first(where: { !rowOf.values.contains($0) }) {
+                noteSelection = "Notes/A.md"
+                try? await Task.sleep(for: .milliseconds(300))
+                let rect = outline.convert(outline.rect(ofRow: heading), to: nil)
+                for count in 1...2 {
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: rect.minX + 60, y: rect.midY), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+                    }
+                    try? await Task.sleep(for: .milliseconds(120))
+                }
+                try? await Task.sleep(for: .milliseconds(600))
+                s.check("a double click on a heading opens no window", windowEditors.isEmpty && noteSelection == "Notes/A.md")
+            } else { s.check("the list has a heading row to try", false) }
+
+            var opened = 0
+            for round in 0..<6 {
+                let id = ids[round % 3]
+                NSApp.activate(); _ = await s.wait(2) { NSApp.isActive }
+                await doubleClick(id)
+                if await s.wait(2, { hasWindow(id) }) { opened += 1 }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            s.check("double clicks one after another on different notes each open their note (\(opened) of 6)", opened == 6)
+            await closeWindows()
+
+            // with another app in front, the first click of a double click only brings the window forward; the note is still the one opened
+            try? await Task.sleep(for: .seconds(1))
+            noteSelection = "Notes/A.md"
+            NSApp.deactivate(); _ = await s.wait(2) { !NSApp.isActive }
+            await doubleClick("Notes/B.md")
+            s.check("a double click on a note while the app is not in front opens that note", await s.wait(2) { hasWindow("Notes/B.md") } && noteSelection == "Notes/B.md")
+            NSApp.activate()
+            await closeWindows()
+            s.finish()
+        }
+    }
 }
 #endif

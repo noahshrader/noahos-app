@@ -55,7 +55,6 @@ struct NoteListView: View {
                             .tag(item.id)
                             .listRowSeparator(.hidden, edges: item.id == items.first?.id ? .top : [])      // as a section's notes have theirs
                             .listRowSeparator(.hidden, edges: item.id == items.last?.id ? .bottom : [])
-                            .simultaneousGesture(TapGesture(count: 2).onEnded { if item.note != nil { openInWindow(item.id) } })      // Progress is not a note
                     }
                 } header: { SectionBadge(title: Planner.sectionTitle(), isFirst: true) }
             }
@@ -74,6 +73,9 @@ struct NoteListView: View {
         .environment(\.defaultMinListHeaderHeight, SectionBadge.minRowHeight)
         .scrollContentBackground(.hidden)
         .background(PinnedTitleChrome())
+        .background(RowDoubleClick {      // the first click of it selected the note; Progress is a view, not a note
+            if !store.isProgressShown, let id = store.noteSelection { openInWindow(id) }
+        })
         .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { store.trash($0.id) }
@@ -106,7 +108,6 @@ struct NoteListView: View {
             .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
             .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
             .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between notes stay
-            .simultaneousGesture(TapGesture(count: 2).onEnded { openInWindow(note.id) })   // the click's own selection still happens
             .contextMenu {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }

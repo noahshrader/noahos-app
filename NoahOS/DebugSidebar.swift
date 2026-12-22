@@ -195,7 +195,7 @@ extension VaultStore {
 
     private func check(_ s: Scenario, _ name: String, _ ok: Bool) { s.check(name, ok) }
 
-    private static func outlineViews(in view: NSView) -> [NSOutlineView] {
+    static func outlineViews(in view: NSView) -> [NSOutlineView] {
         (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlineViews(in:))
     }
 }
