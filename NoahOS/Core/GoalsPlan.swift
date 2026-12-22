@@ -68,7 +68,7 @@ nonisolated enum GoalsPlan {
 nonisolated enum GoalsContent: Equatable, Sendable {
     /// There is no progress note: no goals check has been made.
     case missing
-    /// The progress note is in the vault and its text is not read yet (a vault shown from its snapshot, which has no text, until the note is read): nothing is said of it until it is.
+    /// The progress note is in the vault and its text is not read yet (a vault shown from its snapshot, which has no text, while it is scanned): nothing is said of it until it is.
     case loading
     /// The progress note is there, and the view cannot read it (what is wrong with it, in words).
     case unreadable(String)
@@ -94,11 +94,11 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         if case .ready(let dashboard, _) = self { GoalsDates.date(dashboard.generatedAt) } else { nil }
     }
 
-    /// What Progress shows for a vault: the progress note and the development plan as the index last read them; `loading` while the note is known and its text is not
-    /// (one iCloud has not downloaded is not read until it is opened, and is `missing`, as before).
-    static func make(index: VaultIndex, state: VaultState, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {
+    /// What Progress shows for a vault: the progress note and the development plan as the index last read them; `loading` while a scan (`isScanning`) has yet to read a note
+    /// that is known (one iCloud has not downloaded is not read at all, and one that cannot be read is not read by the scan that has finished: both are `missing`).
+    static func make(index: VaultIndex, state: VaultState, isScanning: Bool = false, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {
         let path = state.goals.progressNote
-        if index.texts[path] == nil, let note = index.notesByID[path], !note.contentSkipped { return .loading }
+        if isScanning, index.texts[path] == nil, let note = index.notesByID[path], !note.contentSkipped { return .loading }
         return make(progress: index.texts[path], read: read) { year in
             state.planNote(in: index, year: year).flatMap { index.texts[$0.id] }
         }

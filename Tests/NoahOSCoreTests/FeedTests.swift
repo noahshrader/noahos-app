@@ -35,12 +35,13 @@ import Foundation
         let plan = note("2026 Development Plan", in: "Planner")
         var index = VaultIndexer.listing(of: [progress, plan])
         let state = VaultState()
-        #expect(GoalsContent.make(index: index, state: state) == .loading)      // as a vault shown from its snapshot has it
+        #expect(GoalsContent.make(index: index, state: state, isScanning: true) == .loading)      // as a vault shown from its snapshot has it
+        #expect(GoalsContent.make(index: index, state: state) == .missing)      // the scan is over, and the note was not read: it cannot be, and is not waited for
         #expect(GoalsContent.sources(index: index, state: state, year: 2026) == [progress.id, plan.id])
         index.texts[progress.id] = "nope"
-        #expect(GoalsContent.make(index: index, state: state) == .unreadable("The note is not valid JSON."))
+        #expect(GoalsContent.make(index: index, state: state, isScanning: true) == .unreadable("The note is not valid JSON."))
         let undownloaded = NoteRecord(id: progress.id, title: progress.title, folder: progress.folder, modified: .distantPast, created: .distantPast, byteCount: 10, tags: [], contentSkipped: true)
-        #expect(GoalsContent.make(index: VaultIndexer.listing(of: [undownloaded]), state: state) == .missing)      // not downloaded: not waited for
+        #expect(GoalsContent.make(index: VaultIndexer.listing(of: [undownloaded]), state: state, isScanning: true) == .missing)      // not downloaded: not waited for
     }
 
     @Test func aSummaryIsShownWithoutItsFrontmatterAndTitle() {

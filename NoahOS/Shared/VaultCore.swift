@@ -365,7 +365,8 @@ import Observation
     }
 
     /// What the Goals and the Feed show of this vault: read from its notes. The progress note is read once for each text it has, not each time Progress or its row is drawn.
-    var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state, read: readProgress) }
+    var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state, isScanning: isIndexing, read: readProgress) }
+    var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
     @ObservationIgnored private var progressReading: (text: String, reading: GoalsProgressNote.Reading)?
 
     private func readProgress(_ text: String) -> GoalsProgressNote.Reading {
@@ -378,7 +379,6 @@ import Observation
     /// A vault shown from its snapshot has its notes and not their text, which its scan reads, all of it, before it is shown: the notes Progress is made from are read now,
     /// alone, so that Progress and its row's date are there at once.
     final func readGoalsNotes() { reconcile(GoalsContent.sources(index: index, state: state)) }
-    var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
 
     // MARK: Settings
 

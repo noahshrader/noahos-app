@@ -39,7 +39,7 @@ struct GoalsPage: View {
 }
 
 /// This week's focus, above the rest, in a faint panel under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
-/// and what to do (the focus's `reason` and `relatedArea` are in the note, and not shown).
+/// and what to do, with a line between one and the next (the focus's `reason` and `relatedArea` are in the note, and not shown).
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
     @Environment(\.typography) private var typography
@@ -50,7 +50,8 @@ private struct FocusSection: View {
             if focuses.isEmpty {
                 GoalsParagraph(text: nil, empty: "No focus for the week yet.")
             } else {
-                ForEach(focuses) { focus in
+                ForEach(Array(focuses.enumerated()), id: \.offset) { index, focus in
+                    if index > 0 { Divider() }      // between the foci, not around them
                     VStack(alignment: .leading, spacing: 6) {
                         Text(focus.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         if let action = focus.action { Text(action).noteText() }
