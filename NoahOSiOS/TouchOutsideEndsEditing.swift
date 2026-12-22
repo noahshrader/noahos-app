@@ -52,9 +52,14 @@ private final class TouchShield: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// With nothing being written (the keyboard was put away by its own button, or the field went with its row, which a list does not always
+    /// tell the view that holds the shield), the shield takes itself away and the touch goes on, so it can never be left over the window.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let editing = window?.firstResponderView, editing.point(inside: convert(point, to: editing), with: event) else { return self }
-        return nil
+        guard let editing = window?.firstResponderView else {
+            DispatchQueue.main.async { [weak self] in if self?.window?.firstResponderView == nil { self?.removeFromSuperview() } }
+            return nil
+        }
+        return editing.point(inside: convert(point, to: editing), with: event) ? nil : self
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
