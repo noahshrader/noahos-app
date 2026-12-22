@@ -9,6 +9,7 @@ import Foundation
       "generatedAt": "2026-12-14T13:29:00Z", "periodStart": "2026-12-07", "periodEnd": "2026-12-13",
       "developmentPlan": {"year": 2026, "title": "Sample Plan"},
       "weeklyAssessment": {"status": "mixed", "summary": "A steady week with one slip."},
+      "thisWeeksFocus": [{"title": "Protect evenings", "reason": "Sleep slipped.", "action": "Stop work at nine.", "relatedArea": "Health"}, {"title": "Write daily"}],
       "weeklyReflection": {"wins": ["Wrote daily"], "tensions": [], "learnings": ["Evenings are hard"]},
       "weeklyRead": {"whatMoved": ["Moved fallback"], "whatsOff": ["Off fallback"], "whatToWatch": ["Watch fallback"]},
       "yearRead": {"summary": "On the whole aligned.", "signals": ["Aligned: reading", "Drifting: sleep"]},
@@ -49,6 +50,14 @@ import Foundation
         let d = try dashboard(json)
         #expect(d.wins == ["Wrote daily"] && d.learnings == ["Evenings are hard"])
         #expect(d.tensions == ["Off fallback"])   // the reflection's list is empty
+    }
+
+    @Test func theWeeksFocusIsReadWithWhatIsWrittenOfEach() throws {
+        let focus = try #require(try dashboard(json).thisWeeksFocus)
+        #expect(focus.map(\.title) == ["Protect evenings", "Write daily"])
+        #expect(focus[0].reason == "Sleep slipped." && focus[0].action == "Stop work at nine." && focus[0].relatedArea == "Health")
+        #expect(focus[1].reason == nil && focus[1].action == nil && focus[1].relatedArea == nil)   // only a title is needed
+        #expect(try dashboard(#"{"periodStart": "2026-12-07", "periodEnd": "2026-12-13"}"#).thisWeeksFocus == nil)
     }
 
     // MARK: Habits

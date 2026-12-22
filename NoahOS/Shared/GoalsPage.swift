@@ -20,7 +20,7 @@ struct GoalsPage: View {
             case .unreadable(let problem):
                 SidebarNotice(title: "The goals check cannot be read", text: "\(problem) It is in “\(progressNote)”.")
             case .ready(let dashboard, let areas):
-                FocusSection()
+                FocusSection(dashboard: dashboard)
                 OverviewSection(dashboard: dashboard).padding(.top, sectionRoom)
                 LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom)
                 HabitsSection(dashboard: dashboard).padding(.top, sectionRoom)
@@ -36,10 +36,27 @@ struct GoalsPage: View {
     private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
 }
 
-/// This week's focus, above the rest: a faint panel under a heading of its own that is there for what the weekly check will put in it, and empty until it does.
+/// This week's focus, above the rest, in a faint panel under a heading of its own: what the weekly check says to focus on, each with why, what to do and the area it is about.
 private struct FocusSection: View {
+    let dashboard: GoalsDashboard
+    @Environment(\.typography) private var typography
+
     var body: some View {
-        GoalsBlock(title: "This Week’s Focus", spacing: 0, card: .filled) { EmptyView() }
+        GoalsBlock(title: "This Week’s Focus", spacing: 16, card: .filled) {
+            let focuses = dashboard.thisWeeksFocus ?? []
+            if focuses.isEmpty {
+                GoalsParagraph(text: nil, empty: "No focus for the week yet.")
+            } else {
+                ForEach(focuses) { focus in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(focus.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        if let reason = focus.reason { Text(reason).noteText().foregroundStyle(.secondary) }
+                        if let action = focus.action { Text(action).noteText() }
+                        if let area = focus.relatedArea { Text(area).font(typography.font(.listDetail)).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        }
     }
 }
 

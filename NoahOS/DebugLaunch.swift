@@ -1,6 +1,15 @@
 #if DEBUG
 import AppKit
 
+extension NSWindow {
+    /// Debug builds only. The window's picture, as `<name>.png` in the app's `tmp` folder (inside its container, which is where a sandboxed app can write).
+    func writeDebugPicture(named name: String) {
+        guard let view = contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        if let data = rep.representation(using: .png, properties: [:]) { try? data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("\(name).png")) }
+    }
+}
+
 extension VaultStore {
     /// Debug builds only. `-devVault <path>` opens a folder without the picker (for UI checks and screenshots);
     /// `-devNote <relative path>` also selects a note, `-devSearch <text>` searches. Compiled out of Release builds.
@@ -20,7 +29,18 @@ extension VaultStore {
         }
         if let query = LaunchArguments.value(after: "-devSearch") { searchText = query; presentSearch() }
         if let points = LaunchArguments.value(after: "-devScroll").flatMap(Double.init) { scrollDebugScrollViews(by: points) }
+        if let name = LaunchArguments.value(after: "-devSnapshot") { writeDebugSnapshot(named: name, after: Double(LaunchArguments.value(after: "-devSnapshotAfter") ?? "") ?? 8) }
         return true
+    }
+
+    /// Debug builds only. `-devSnapshot <name>` writes the main window's picture to the app's `tmp` folder as `<name>.png` once the window is up (`-devSnapshotAfter <seconds>`,
+    /// 8 by default) and quits: the picture is the app's own, so nothing else on the screen is in it, and it needs no permission.
+    private func writeDebugSnapshot(named name: String, after seconds: Double) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            NSApp.windows.first { $0.isVisible && $0.contentView != nil }?.writeDebugPicture(named: name)
+            NSApp.terminate(nil)
+        }
     }
 
     /// Debug builds only. `-devScroll <points>` scrolls the open note and the note list down by that much once the window is

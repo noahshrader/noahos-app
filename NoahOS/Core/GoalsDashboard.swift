@@ -84,6 +84,15 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var id: String { title }
     }
 
+    /// What the week's check says to focus on: what, why, what to do about it, and the area of improvement it is about.
+    struct Focus: Decodable, Equatable, Sendable, Identifiable {
+        let title: String
+        var reason: String?
+        var action: String?
+        var relatedArea: String?
+        var id: String { title }
+    }
+
     struct Habit: Decodable, Equatable, Sendable {
         let name: String
         var completedCurrentWeek = 0, possibleCurrentWeek = 0
@@ -121,6 +130,7 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     let periodEnd: String
     var developmentPlan: DevelopmentPlan?
     var weeklyAssessment: Assessment?
+    var thisWeeksFocus: [Focus]?
     var yearRead: Read?
     var weeklyRead: WeeklyRead?
     var weeklyReflection: Reflection?

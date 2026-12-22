@@ -33,12 +33,7 @@ extension VaultStore {
                                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
                 }
             }
-            /// Writes the window's picture to the app's tmp folder, as `name`.png, for looking at the highlight in each state.
-            @MainActor func snap(_ name: String) {
-                guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-                view.cacheDisplay(in: view.bounds, to: rep)
-                if let data = rep.representation(using: .png, properties: [:]) { try? data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("\(name).png")) }
-            }
+            @MainActor func snap(_ name: String) { window.writeDebugPicture(named: name) }
             @MainActor func where_() -> String { window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil" }
             @MainActor func inText() -> Bool { editor?.textView != nil && window.firstResponder === editor?.textView }
             NSApp.activate(); window.makeKeyAndOrderFront(nil)
