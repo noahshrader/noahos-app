@@ -28,12 +28,20 @@ extension EdgeInsets {
         return EdgeInsets(top: PhoneLayout.sectionGap, leading: 0, bottom: margins.bottom, trailing: 0)
     }
 
-    /// A section's heading when it is a row of a list, not a section's header (Tasks, where the days are rows so that a reminder can be dragged from one to
-    /// another): the room a plain list gives a section's header (UIKit's header margins above and below, `PhoneLayout.sectionGap` after the section
-    /// before it), with the list's own margin at the sides, so the first heading sits where every other list's does. The list's
-    /// `defaultMinListRowHeight` is 0 there, or a heading row would be as tall as a reminder's.
-    static func headingRow(isFirst: Bool) -> EdgeInsets {
-        let margins = UIListContentConfiguration.header().directionalLayoutMargins
-        return EdgeInsets(top: isFirst ? margins.top : PhoneLayout.sectionGap, leading: 16, bottom: margins.bottom, trailing: 16)
-    }
+    /// The sides of a row of a list whose room above and below is drawn by the row itself (`HeadingRowRoom`): the list's own margin, and nothing
+    /// above or below, which would be room a tap does not reach.
+    static let listRowSides = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+}
+
+/// The room a plain list gives a section's header (UIKit's header margins above and below it, and `PhoneLayout.sectionGap` from the end of the
+/// section before to the heading), where the headings are rows of the list, not sections' headers (Tasks, where the days are rows so that a
+/// reminder can be dragged from one to another). The rows draw it themselves, not as insets, so that a tap anywhere in it lands on them: the
+/// heading row has `above` and `below` in it, and a row of `afterSection` ends each section. The list's `defaultMinListRowHeight` is 0 there, or
+/// those rows would be as tall as a reminder's.
+enum HeadingRowRoom {
+    private static var margins: NSDirectionalEdgeInsets { UIListContentConfiguration.header().directionalLayoutMargins }
+    static var above: CGFloat { margins.top }
+    static var below: CGFloat { margins.bottom }
+    /// The rest of `PhoneLayout.sectionGap`, under a section's last row, before the next heading's `above`.
+    static var afterSection: CGFloat { max(PhoneLayout.sectionGap - margins.top, 0) }
 }

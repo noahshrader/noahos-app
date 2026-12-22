@@ -44,7 +44,7 @@ private struct TaskList: View {
             // Every day and month, as on the Mac, as one run of rows with the days' headings among them, so that the list's own reordering (a
             // reminder held down lifts) can take a reminder from one day to another: sections each have their own, and a list takes no drop
             // from a drag that started in it. Headings can be moved too (`moveDisabled` would stop a row being let go where one is, which is the only
-            // place under a day with nothing in it, and the end of every day); one that is moved goes back (`move`).
+            // place under a day with nothing in it, and the end of every day); one that is moved goes back (`move`), as does a day's room.
             let lines = TaskLine.lines(of: tasks.sections, draft: tasks.draft, collapsed: collapsed)
             ForEach(lines) { line in
                 switch line {
@@ -52,7 +52,7 @@ private struct TaskList: View {
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
                                   toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
                                   addReminder: { collapsed.expand(section); tasks.beginDraft(in: section) })
-                        .listRowInsets(.headingRow(isFirst: section.id == tasks.sections.first?.id))
+                        .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 case .reminder(let reminder):
                     TaskRow(reminder: reminder, isEditing: inline?.id == reminder.id, text: inlineText(of: reminder),
@@ -60,6 +60,10 @@ private struct TaskList: View {
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
+                case .room(let section):
+                    SectionRoom { collapsed.expand(section); tasks.beginDraft(in: section) }
+                        .listRowInsets(.listRowSides)
+                        .listRowSeparator(.hidden)
                 }
             }
             .onMove { from, to in move(from, to: to, in: lines) }
@@ -108,17 +112,19 @@ private struct InlineEdit {
     var text: String
 }
 
-/// A line of the list: a day's heading, a reminder, or the new one being typed.
+/// A line of the list: a day's heading, a reminder, the new one being typed, or the room that ends a day.
 private enum TaskLine: Identifiable {
     case heading(ReminderSection)
     case reminder(Reminder)
     case draft(TasksModel.Draft)
+    case room(ReminderSection)
 
     var id: String {
         switch self {
         case .heading(let section): "heading:" + section.id
         case .reminder(let reminder): reminder.id
         case .draft(let draft): draft.id.uuidString
+        case .room(let section): "room:" + section.id
         }
     }
 
@@ -126,24 +132,27 @@ private enum TaskLine: Identifiable {
     var reminderID: String? { if case .reminder(let reminder) = self { reminder.id } else { nil } }
 
     /// Each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in that day, after the reminder it goes under
-    /// (at the end if that one is not there).
+    /// (at the end if that one is not there), and last the day's room.
     static func lines(of sections: [ReminderSection], draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
         var lines: [TaskLine] = []
         for section in sections {
             lines.append(.heading(section))
-            guard !collapsed.isCollapsed(section) else { continue }
-            let draft = draft?.sectionID == section.id ? draft : nil
-            for reminder in section.reminders {
-                lines.append(.reminder(reminder))
-                if let draft, draft.afterID == reminder.id { lines.append(.draft(draft)) }
+            if !collapsed.isCollapsed(section) {
+                let draft = draft?.sectionID == section.id ? draft : nil
+                for reminder in section.reminders {
+                    lines.append(.reminder(reminder))
+                    if let draft, draft.afterID == reminder.id { lines.append(.draft(draft)) }
+                }
+                if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { lines.append(.draft(draft)) }
             }
-            if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { lines.append(.draft(draft)) }
+            lines.append(.room(section))
         }
         return lines
     }
 }
 
-/// A day's (or month's) heading (`FoldableHeader`), its date a little way after it. Tapping the heading starts a new reminder in that day.
+/// A day's (or month's) heading (`FoldableHeader`), its date a little way after it, with the room a list's header has above and below it
+/// (`HeadingRowRoom`). Tapping the heading, or that room, starts a new reminder in that day; the chevron rolls the day up.
 private struct SectionHeader: View {
     let section: ReminderSection
     let isCollapsed: Bool
@@ -156,6 +165,23 @@ private struct SectionHeader: View {
             Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
             if let date = section.dateLabel { Text(date).font(.subheadline) }      // the heading's own colour
         }
+        .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: addReminder)      // the room round the heading; the heading's own buttons take the taps on them
+    }
+}
+
+/// The room that ends a day, under its last reminder (or its heading), before the next day's heading: a tap there starts a new reminder at the
+/// end of the day, as a tap on its heading does.
+private struct SectionRoom: View {
+    let addReminder: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(height: HeadingRowRoom.afterSection)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: addReminder)
+            .accessibilityHidden(true)      // the heading is the way to it that is read out
     }
 }
 
