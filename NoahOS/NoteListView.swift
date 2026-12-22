@@ -99,11 +99,11 @@ struct NoteListView: View {
         }
     }
 
-    /// The selected note's highlight while the note's text has no keyboard: the accent at a quarter strength, over the list's own (gray) selection, so that it stays legible. Once the
+    /// The selected note's highlight while the note's text has no keyboard: the accent at 15%, over the list's own (gray) selection, so that it stays legible. Once the
     /// person clicks into the note it is not drawn, and the list's own gray shows.
     @ViewBuilder private func selectionBackground(of id: String) -> some View {
         if store.noteSelectionIsAccented, !store.isProgressShown, store.noteSelection == id {
-            RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.25)).padding(.horizontal, 9.5)
+            RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.15)).padding(.horizontal, 9.5)
         }
     }
 
