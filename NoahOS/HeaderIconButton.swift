@@ -4,7 +4,7 @@ import SwiftUI
 struct HeaderIcon: View {
     static let glyphSize: CGFloat = 14
     static let boxSide: CGFloat = 28
-    /// The room between icons in a row of the headers (the formatting bar's, the right sidebar's tabs).
+    /// The room between icons in a row of the headers (the sidebar's, the list's, the formatting bar's, the right sidebar's tabs).
     static let spacing: CGFloat = 2
 
     /// The rounded container behind an icon that is on or being pressed.
@@ -28,6 +28,21 @@ struct HeaderIcon: View {
 struct HeaderIconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.background { if configuration.isPressed { HeaderIcon.highlight } }
+    }
+}
+
+/// An icon of the window's headers that opens a menu.
+struct HeaderIconMenu<Content: View>: View {
+    let title: String
+    let systemImage: String
+    var isOn = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Menu { content } label: { HeaderIcon(systemImage: systemImage, isOn: isOn) }
+            .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()
+            .help(title)
+            .accessibilityLabel(title)
     }
 }
 

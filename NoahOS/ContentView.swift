@@ -40,7 +40,6 @@ private extension Prompt {
     var asksForName: Bool { if case .createLinked = self { false } else { true } }
     var title: String {
         switch self {
-        case .newFolder: "New Folder"
         case .rename: "Rename Note"
         case .createLinked(let name, _): "Create “\(name)”?"
         }
@@ -48,7 +47,6 @@ private extension Prompt {
     var confirmLabel: String { if case .createLinked = self { "Create" } else { "OK" } }
     var message: String {
         switch self {
-        case .newFolder: "Enter a name for the folder."
         case .rename: "Links to this note in other notes are updated to match."
         case .createLinked(_, let folder): "No note with that name exists yet. It will be created \(folder.isEmpty ? "at the top of the vault" : "in “\(folder)”")."
         }

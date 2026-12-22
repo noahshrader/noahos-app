@@ -17,14 +17,17 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var store = store
         let (inbox, planner, others) = store.state.sidebarSections(of: store.folderTree)      // the planner folder is shown above the folders in place of where it is
-        let pinnedRows = (planner == nil ? 0 : 1) + (inbox == nil ? 0 : 1)
+        let namesInPlanner = planner.map { store.newFolderParent == $0.id } ?? false      // a folder being named in the planner folder has its row in this list
+        let pinnedRows = (planner == nil ? 0 : 1) + (inbox == nil ? 0 : 1) + (namesInPlanner ? 1 : 0)
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
-            HStack(spacing: 6) {
+            HStack {
                 Text("NoahOS").font(.title2.weight(.semibold))
                 Spacer()
-                HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
-                HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }
+                HStack(spacing: HeaderIcon.spacing) {
+                    HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
+                    HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
+                }
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
@@ -98,6 +101,7 @@ private struct FolderRows<Tag: Hashable>: View {
     let tag: (String) -> Tag
 
     var body: some View {
+        if store.newFolderParent == parent { NewFolderRow() }
         ForEach(folders) { folder in FolderItem(folder: folder, tag: tag) }
         .dropDestination(for: FolderDrag.self) { drags, offset in place(drags, at: offset) }
     }
@@ -125,8 +129,8 @@ private struct FolderItem<Tag: Hashable>: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let children = folder.children {
-            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: children, parent: folder.id, tag: tag) } label: { FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag(folder.id)) }
+        if folder.children != nil || store.newFolderParent == folder.id {      // a folder that does not open out does while a folder is named in it
+            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: folder.children ?? [], parent: folder.id, tag: tag) } label: { FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag(folder.id)) }
                 .dropHighlight(isTargeted)
         } else {
             FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag(folder.id))
@@ -171,7 +175,7 @@ private struct FolderRow: View {
             .onChange(of: isRenaming) { _, renaming in if renaming { name = folder.name; isTyping = true } }
             .onChange(of: isTyping) { _, typing in if !typing && isRenaming { store.renameFolder(folder.id, to: name) } }      // clicking elsewhere ends the edit as Return does
             .contextMenu {
-                FolderMenuItems(folder: folder, tree: store.folderTree, inbox: store.state.inbox, renameTitle: "Rename",
+                FolderMenuItems(folder: folder, tree: store.folderTree, inbox: store.state.inbox, renameTitle: "Rename", newFolderTitle: "New Folder",
                                 newNote: { store.newNote(inFolder: folder.id) }, newFolder: { store.beginNewFolder(in: folder.id) },
                                 rename: { store.beginRenameFolder(folder.id) }, move: { store.moveFolder(folder.id, into: $0) },
                                 sortFolders: { store.sortFolders(in: folder.id, names: $0, ascending: $1) }, requestDelete: { store.folderToDelete = folder.id })
@@ -181,16 +185,45 @@ private struct FolderRow: View {
     /// The folder's name, or, while it is renamed, the field it is typed in: Return keeps it, Escape leaves it as it was.
     @ViewBuilder private var label: some View {
         if isRenaming {
-            Label {
-                TextField("Name", text: $name)
-                    .textFieldStyle(.plain)
-                    .focused($isTyping)
-                    .onSubmit { store.renameFolder(folder.id, to: name) }
-                    .onExitCommand { store.renamingFolder = nil }
-            } icon: { Image(systemName: systemImage) }
+            InlineNameField(systemImage: systemImage, name: $name, isFocused: $isTyping,
+                            submit: { store.renameFolder(folder.id, to: name) }, cancel: { store.renamingFolder = nil })
         } else {
             Label(folder.name, systemImage: systemImage)
         }
+    }
+}
+
+/// A folder's name typed in its row: Return submits it, Escape leaves it.
+private struct InlineNameField: View {
+    let systemImage: String
+    @Binding var name: String
+    var isFocused: FocusState<Bool>.Binding
+    let submit: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        Label {
+            TextField("Name", text: $name)
+                .textFieldStyle(.plain)
+                .focused(isFocused)
+                .onSubmit(submit)
+                .onExitCommand(perform: cancel)
+        } icon: { Image(systemName: systemImage) }
+    }
+}
+
+/// The row a new folder is named in, first among its parent's folders: Return makes the folder, and so does leaving the field with a name typed; Escape, or leaving it with
+/// none, leaves it unmade (`VaultStore.finishNewFolder`). It is not selectable: the folder is chosen once it is made.
+private struct NewFolderRow: View {
+    @Environment(VaultStore.self) private var store
+    @State private var name = ""
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        InlineNameField(systemImage: "folder", name: $name, isFocused: $isTyping,
+                        submit: { store.finishNewFolder(named: name) }, cancel: { store.newFolderParent = nil })
+            .onAppear { isTyping = true }
+            .onChange(of: isTyping) { _, typing in if !typing { store.finishNewFolder(named: name) } }      // clicking elsewhere ends the edit as Return does
     }
 }
 

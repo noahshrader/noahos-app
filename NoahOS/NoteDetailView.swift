@@ -85,12 +85,10 @@ private struct FormatBar: View {
     var body: some View {
         let f = editor.format
         HStack(spacing: HeaderIcon.spacing) {
-            Menu {
+            HeaderIconMenu(title: "Heading", systemImage: "textformat.size", isOn: f.heading != nil) {
                 Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.formatting.toggle(.body) }))
                 HeadingLevelItems(editor: editor)
-            } label: { HeaderIcon(systemImage: "textformat.size", isOn: f.heading != nil) }
-                .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()
-                .help("Heading")
+            }
             ForEach(FormatAction.emphasis, id: \.self) { action in toggle(action, f) }
             separator
             ForEach(FormatAction.blocks, id: \.self) { action in toggle(action, f) }

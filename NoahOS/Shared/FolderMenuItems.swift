@@ -10,6 +10,8 @@ struct FolderMenuItems: View {
     let inbox: InboxSettings
     /// What "Rename" is called: with the dots where it asks for the name in a sheet, without where the name is edited in place.
     var renameTitle = "Rename…"
+    /// What "New Folder" is called, likewise.
+    var newFolderTitle = "New Folder…"
     let newNote: () -> Void
     let newFolder: () -> Void
     let rename: () -> Void
@@ -20,7 +22,7 @@ struct FolderMenuItems: View {
     var body: some View {
         if inbox.allowsAdding(to: folder.id) {
             Button("New Note", systemImage: "square.and.pencil", action: newNote)
-            Button("New Folder…", systemImage: "folder.badge.plus", action: newFolder)
+            Button(newFolderTitle, systemImage: "folder.badge.plus", action: newFolder)
         }
         if !inbox.protects(folder.id) {
             Button(renameTitle, systemImage: "pencil", action: rename)

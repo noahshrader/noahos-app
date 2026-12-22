@@ -197,8 +197,8 @@ private struct NoteRow: View, Equatable {
     }
 }
 
-/// What the list shows: the folder's icon and name, and at the far right a menu of what can be done here: the planner's Timeline, a new note and folder, and how
-/// the notes are sorted.
+/// What the list shows: the folder's icon and name, and at the far right two menus, as the phone's bar has: More (the planner's Timeline, and how the notes are sorted)
+/// and New (a note, a folder).
 struct ListHeader: View {
     /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
     /// the folder's name keeps to their right.
@@ -222,21 +222,22 @@ struct ListHeader: View {
             .font(WindowLayout.headerTitleFont)
             .padding(.horizontal, 12).padding(.vertical, 7)
             Spacer(minLength: 0)
-            Menu {
-                if store.hasTimeline {
-                    Toggle("Timeline", systemImage: TimelinePage.symbol, isOn: Binding(get: { store.isTimelineShown }, set: { _ in store.toggleTimeline() }))
-                    Divider()
+            HStack(spacing: HeaderIcon.spacing) {
+                HeaderIconMenu(title: "More", systemImage: "ellipsis") {
+                    if store.hasTimeline {
+                        Toggle("Timeline", systemImage: TimelinePage.symbol, isOn: Binding(get: { store.isTimelineShown }, set: { _ in store.toggleTimeline() }))
+                        Divider()
+                    }
+                    Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: $store.sort) }
+                    if !store.childFolders.isEmpty {
+                        Button(ChildFolders.toggleTitle(hidden: store.childFoldersHidden), systemImage: ChildFolders.toggleSymbol(hidden: store.childFoldersHidden)) { store.toggleChildFolders() }
+                    }
                 }
-                Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)
-                Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }.disabled(!store.canAddHere)
-                Divider()
-                Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: $store.sort) }
-                if !store.childFolders.isEmpty {
-                    Button(ChildFolders.toggleTitle(hidden: store.childFoldersHidden), systemImage: ChildFolders.toggleSymbol(hidden: store.childFoldersHidden)) { store.toggleChildFolders() }
+                HeaderIconMenu(title: "New", systemImage: "plus") {
+                    Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)
+                    Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }.disabled(!store.canAddFolder)      // at the top of the vault, as the sidebar's button
                 }
-            } label: { HeaderIcon(systemImage: "ellipsis") }
-                .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()
-                .help("More")
+            }
         }
         .padding(.leading, leadingInset).padding(.trailing, 12)
         .frame(height: WindowLayout.topStripHeight)

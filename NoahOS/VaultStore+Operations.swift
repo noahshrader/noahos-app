@@ -2,13 +2,11 @@ import SwiftUI
 
 /// Something the person is asked before an operation runs.
 enum Prompt: Identifiable, Equatable {
-    case newFolder(parent: String)
     case rename(id: String)
     case createLinked(name: String, folder: String)
 
     var id: String {
         switch self {
-        case .newFolder(let p): "folder|\(p)"
         case .rename(let id): "rename|\(id)"
         case .createLinked(let n, let f): "link|\(f)|\(n)"
         }
@@ -64,6 +62,8 @@ extension VaultStore {
 
     /// Whether the open folder can have a note or folder made in it (not the inbox's): what a menu item for that is enabled by.
     var canAddHere: Bool { state.inbox.allowsAdding(to: currentFolder) }
+    /// Whether a folder may be added at the top of the vault, where the New Folder buttons add one.
+    var canAddFolder: Bool { state.inbox.allowsAdding(to: "") }
 
     func openDailyNote() {
         Task { if let note = await ensureDailyNote() { open(noteID: note.path, focus: note.isNew) } }
@@ -116,10 +116,21 @@ extension VaultStore {
 
     // MARK: Changing
 
-    func beginNewFolder(in parent: String) {
+    /// A folder is named in the sidebar, in a row at the top of `parent`'s folders (`finishNewFolder`), the top of the vault unless a folder's own menu asks for one in it: the
+    /// parent is opened out, and the sidebar shown, where it is not.
+    func beginNewFolder(in parent: String = "") {
         guard permitsAdding(to: parent) else { return }
-        promptText = ""
-        prompt = .newFolder(parent: parent)
+        if !parent.isEmpty { setFolderExpanded(parent, true) }
+        WindowLayout.showSidebar()
+        newFolderParent = parent
+    }
+
+    /// The new folder's row was left: the folder is made with the name typed, and not at all where there is none.
+    func finishNewFolder(named name: String) {
+        guard let parent = newFolderParent else { return }
+        newFolderParent = nil
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { newFolder(named: name, inFolder: parent) }
     }
 
     func beginRename(_ id: String) {
@@ -166,7 +177,6 @@ extension VaultStore {
         let text = promptText
         prompt = nil
         switch confirmed {
-        case .newFolder(let parent): newFolder(named: text, inFolder: parent)
         case .rename(let id): rename(id, to: text)
         case .createLinked(let name, let folder): newNote(title: name, inFolder: folder)
         }

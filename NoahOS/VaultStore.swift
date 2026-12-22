@@ -37,6 +37,8 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored private var keepsScratchpadAfterScan = false
     /// The folder whose name is being edited in the sidebar, by path (`beginRenameFolder`).
     var renamingFolder: String?
+    /// The folder a new folder is being named in, by path (`beginNewFolder`): its row is first among that folder's folders, in the sidebar.
+    var newFolderParent: String?
     /// The folder the person has asked to delete, by path, and has not yet answered the question about.
     var folderToDelete: String?
     /// Set just before selecting a note: what its editor should do once the text is shown.
@@ -93,6 +95,7 @@ enum PlannerView { case timeline, progress }
         selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
         keepsScratchpadAfterScan = true
         renamingFolder = nil
+        newFolderParent = nil
         dismissSearch()
         sidebarSelection = .allNotes
         noteSelection = nil

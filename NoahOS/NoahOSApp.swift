@@ -57,9 +57,9 @@ import SwiftUI
                 Button("New Note") { store.newNote() }
                     .keyboardShortcut("n")
                     .disabled(store.vaultURL == nil || !store.canAddHere)
-                Button("New Folder…") { store.beginNewFolder(in: store.currentFolder) }
+                Button("New Folder") { store.beginNewFolder() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
-                    .disabled(store.vaultURL == nil || !store.canAddHere)
+                    .disabled(store.vaultURL == nil || !store.canAddFolder)
                 Button("Open Daily Note") { store.openDailyNote() }
                     .keyboardShortcut("d")
                     .disabled(store.vaultURL == nil)
