@@ -67,24 +67,35 @@ struct RightSidebarHeader: View {
 /// there is nothing to gain from laziness.
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
+    /// The headings rolled up, which stay so the next time (`CollapsedSections`, as on the phone).
+    @State private var collapsed = CollapsedSections.load()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
-                ForEach(tasks.sections) { TaskSectionView(section: $0) }
+                ForEach(tasks.sections) { section in
+                    TaskSectionView(section: section, isCollapsed: collapsed.isCollapsed(section),
+                                    toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
+                                    expand: { withAnimation { collapsed.expand(section) } })
+                }
             }
             .padding(.horizontal, RightSidebarView.contentInset)
             .padding(.bottom, 24)
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)
+        .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
     }
 }
 
-/// A day's (or month's) heading, its reminders and, under them, the room that adds one: a click there starts a new reminder.
+/// A day's (or month's) heading, its reminders and, under them, the room that adds one: a click there starts a new reminder. The heading rolls the
+/// reminders up (`isCollapsed`, `toggle`) when there are any; a reminder added or dropped here opens the section (`expand`) so that it is seen.
 private struct TaskSectionView: View {
     let section: ReminderSection
+    let isCollapsed: Bool
+    let toggle: () -> Void
+    let expand: () -> Void
 
     @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
@@ -95,24 +106,27 @@ private struct TaskSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SidebarHeading(title: section.title, detail: section.dateLabel, color: isPastDue ? .red : .primary)
+            SidebarHeading(title: section.title, detail: section.dateLabel, color: isPastDue ? .red : .primary,
+                           fold: section.reminders.isEmpty ? nil : .init(isCollapsed: isCollapsed, toggle: toggle))      // there is nothing to roll up in an empty day
                 .padding(.bottom, 2)
-                .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets))
+                .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets, expand: expand))
 
             let draft = tasks.draft?.sectionID == section.id ? tasks.draft : nil
-            ForEach(section.reminders) { reminder in
-                TaskRow(reminder: reminder, section: section)
-                if let draft, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id) }
+            if !isCollapsed {
+                ForEach(section.reminders) { reminder in
+                    TaskRow(reminder: reminder, section: section)
+                    if let draft, draft.afterID == reminder.id { DraftRow(draft: draft).id(draft.id) }
+                }
             }
-            if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id) }
+            if let draft, isCollapsed || !section.reminders.contains(where: { $0.id == draft.afterID }) { DraftRow(draft: draft).id(draft.id) }
 
             Color.clear
                 .frame(height: typography.taskSectionSpacing)
                 .contentShape(Rectangle())
-                .onTapGesture { tasks.beginDraft(in: section) }
+                .onTapGesture { expand(); tasks.beginDraft(in: section) }
                 .overlay(alignment: .top) { if !endTargets.isEmpty { TaskDropLine() } }
                 .accessibilityHidden(true)
-                .modifier(DropsAtEnd(section: section, part: "room", targets: $endTargets))
+                .modifier(DropsAtEnd(section: section, part: "room", targets: $endTargets, expand: expand))
         }
     }
 }
@@ -124,11 +138,13 @@ private struct DropsAtEnd: ViewModifier {
     let section: ReminderSection
     let part: String
     @Binding var targets: Set<String>
+    let expand: () -> Void
     @Environment(TasksModel.self) private var tasks
 
     func body(content: Content) -> some View {
         content.dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first else { return false }
+            expand()
             tasks.drop(id, in: section.id)
             return true
         } isTargeted: { isTargeted in

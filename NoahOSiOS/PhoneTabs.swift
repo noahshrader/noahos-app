@@ -26,7 +26,7 @@ import UniformTypeIdentifiers
             switch self {
             case .planner: Planner.symbol
             case .notes: "folder"
-            case .tasks: "checklist"      // a list with checks, where the Mac's sidebar has a circle
+            case .tasks: RightSidebarTab.tasks.symbol
             case .inbox: "tray"
             case .scratchpad: Scratchpad.symbol
             }

@@ -23,20 +23,15 @@ final class FormatBar: UIView {
     private var controls: [UIButton] = []
     private var format = CaretFormat()
 
-    /// The capsule's height, and the room above it (the text) and below it (the keyboard).
-    private static let capsuleHeight: CGFloat = 46
-    private static let margin = (top: CGFloat(6), bottom: CGFloat(8), side: CGFloat(8))
-    /// The room between the capsule's edge and its controls, which also sets how round a pressed control is.
-    private static let rowInset = (side: CGFloat(4), vertical: CGFloat(3))
     /// The width of a control (more where the row has room to spread them), below which the row scrolls.
     private static let minimumControlWidth: CGFloat = 52
 
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.capsuleHeight + Self.margin.top + Self.margin.bottom))
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: KeyboardBar.height))
         autoresizingMask = .flexibleHeight
         backgroundColor = .clear
 
-        let capsule = glass()
+        let capsule = KeyboardBar.glass(in: self)
         let row = UIStackView(arrangedSubviews: [headingsMenu()] + FormatAction.emphasis.map(toggle) + [
                                                   button("Outdent", "decrease.indent") { [weak self] in self?.perform(.indent(.shallower)) },
                                                   button("Indent", "increase.indent") { [weak self] in self?.perform(.indent(.deeper)) },
@@ -55,28 +50,17 @@ final class FormatBar: UIView {
         scroll.addSubview(row)
         capsule.contentView.addSubview(scroll)
 
-        let keyboard = glass()
-        let close = makeButton("Close Keyboard", "keyboard.chevron.compact.down") { [weak self] in self?.perform(.closeKeyboard) }
-        close.translatesAutoresizingMaskIntoConstraints = false
-        keyboard.contentView.addSubview(close)
+        let keyboard = KeyboardBar.closeBubble(in: self) { [weak self] in self?.perform(.closeKeyboard) }
 
         NSLayoutConstraint.activate([
-            capsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.margin.side),
-            capsule.trailingAnchor.constraint(equalTo: keyboard.leadingAnchor, constant: -Self.margin.side),
-            capsule.topAnchor.constraint(equalTo: topAnchor, constant: Self.margin.top),
-            capsule.heightAnchor.constraint(equalToConstant: Self.capsuleHeight),
-            keyboard.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.margin.side),
-            keyboard.topAnchor.constraint(equalTo: capsule.topAnchor),
-            keyboard.widthAnchor.constraint(equalToConstant: Self.capsuleHeight),
-            keyboard.heightAnchor.constraint(equalToConstant: Self.capsuleHeight),
-            close.leadingAnchor.constraint(equalTo: keyboard.contentView.leadingAnchor, constant: Self.rowInset.side),
-            close.trailingAnchor.constraint(equalTo: keyboard.contentView.trailingAnchor, constant: -Self.rowInset.side),
-            close.topAnchor.constraint(equalTo: keyboard.contentView.topAnchor, constant: Self.rowInset.vertical),
-            close.bottomAnchor.constraint(equalTo: keyboard.contentView.bottomAnchor, constant: -Self.rowInset.vertical),
-            scroll.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: Self.rowInset.side),
-            scroll.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -Self.rowInset.side),
-            scroll.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: Self.rowInset.vertical),
-            scroll.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -Self.rowInset.vertical),
+            capsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: KeyboardBar.margin.side),
+            capsule.trailingAnchor.constraint(equalTo: keyboard.leadingAnchor, constant: -KeyboardBar.margin.side),
+            capsule.topAnchor.constraint(equalTo: topAnchor, constant: KeyboardBar.margin.top),
+            capsule.heightAnchor.constraint(equalToConstant: KeyboardBar.capsuleHeight),
+            scroll.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: KeyboardBar.rowInset.side),
+            scroll.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -KeyboardBar.rowInset.side),
+            scroll.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: KeyboardBar.rowInset.vertical),
+            scroll.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -KeyboardBar.rowInset.vertical),
             row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
             row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
             row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
@@ -89,7 +73,7 @@ final class FormatBar: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: Self.capsuleHeight + Self.margin.top + Self.margin.bottom)
+        CGSize(width: UIView.noIntrinsicMetric, height: KeyboardBar.height)
     }
 
     /// Shows what the caret is in, and whether the note can be changed at all.
@@ -106,15 +90,6 @@ final class FormatBar: UIView {
         let button = button(action.title, action.symbol) { [weak self] in self?.perform(.format(action)) }
         toggles.append((action, button))
         return button
-    }
-
-    /// A capsule of Liquid Glass, for the bar's controls to sit in.
-    private func glass() -> UIVisualEffectView {
-        let capsule = UIVisualEffectView(effect: UIGlassEffect())
-        capsule.cornerConfiguration = .capsule()
-        capsule.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(capsule)
-        return capsule
     }
 
     /// What the table button offers while a cell of a table is edited (nil when none is): its row and column, and the table. Without it the button
@@ -154,26 +129,8 @@ final class FormatBar: UIView {
 
     /// A control of the bar, which is off while the note cannot be changed.
     private func button(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> UIButton {
-        let button = makeButton(title, symbol, run)
+        let button = KeyboardBar.button(title, symbol, run)
         controls.append(button)
-        return button
-    }
-
-    /// A control: its symbol on a cell of the capsule, and the system's own highlight for what is on.
-    private func makeButton(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> UIButton {
-        var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: symbol)
-        configuration.contentInsets = .zero      // so that the row's width is the controls' own, not the system's padding on the widest symbol
-        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-        let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in run() })
-        button.accessibilityLabel = title
-        button.tintColor = .label
-        button.configurationUpdateHandler = { button in
-            var configuration = button.configuration
-            configuration?.background.backgroundColor = button.isSelected ? .tertiarySystemFill : .clear
-            configuration?.background.cornerRadius = (Self.capsuleHeight - 2 * Self.rowInset.vertical) / 2
-            button.configuration = configuration
-        }
         return button
     }
 }

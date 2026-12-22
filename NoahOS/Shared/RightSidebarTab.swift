@@ -6,6 +6,6 @@ enum RightSidebarTab: String, CaseIterable {
     case tasks, feed
 
     var title: String { switch self { case .tasks: "Tasks"; case .feed: "Feed" } }
-    var symbol: String { switch self { case .tasks: "checkmark.circle"; case .feed: "dot.radiowaves.up.forward" } }
+    var symbol: String { switch self { case .tasks: "checklist"; case .feed: "dot.radiowaves.up.forward" } }
 }
 

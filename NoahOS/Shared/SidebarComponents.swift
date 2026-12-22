@@ -2,20 +2,45 @@ import SwiftUI
 
 /// The pieces Tasks, Goals and the Feed are made of on every screen they are shown on, so that they look alike and look like notes.
 
-/// A section's heading in the right sidebar: its title, a note beside it, and a rule across the rest of the row.
+/// A section's heading in the right sidebar: its title, a note beside it, and, when there is something under it, a chevron at the far right that rolls it up.
 struct SidebarHeading: View {
     let title: String
     var detail: String?
     var color = Color.primary
+    /// Whether the section is rolled up and what rolls it up or opens it, for a heading that has something under it: a chevron at the far right does
+    /// it, and so does a click on the heading. Nil for one with nothing to roll up, which has no chevron.
+    var fold: Fold?
     @Environment(\.typography) private var typography
 
+    struct Fold {
+        let isCollapsed: Bool
+        let toggle: () -> Void
+    }
+
     var body: some View {
+        if let fold {
+            Button(action: fold.toggle) { line(fold) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityHint(fold.isCollapsed ? "Show" : "Hide")
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            line(nil).accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func line(_ fold: Fold?) -> some View {
         HStack(spacing: 8) {
             Text("\(Text(title).font(typography.font(.heading(5))).foregroundStyle(color))\(Text(detail.map { "  \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
-                .lineLimit(1).fixedSize().layoutPriority(1)   // the rule takes what is left, not the title's room
-            Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
+                .lineLimit(1).fixedSize().layoutPriority(1)
+            Spacer(minLength: 8)
+            if let fold {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(fold.isCollapsed ? -90 : 0))
+            }
         }
-        .accessibilityAddTraits(.isHeader)
+        .contentShape(Rectangle())
     }
 }
 

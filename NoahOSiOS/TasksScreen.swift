@@ -23,7 +23,10 @@ struct TasksScreen: View {
 
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
+    /// The reminder whose details are up.
     @State private var editing: Reminder?
+    /// The title being written in place, and whose it is: kept here, not in the row, so that the details can be brought up with it kept.
+    @State private var inline: InlineEdit?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load()
 
@@ -52,7 +55,8 @@ private struct TaskList: View {
                         .listRowInsets(.headingRow(isFirst: section.id == tasks.sections.first?.id))
                         .listRowSeparator(.hidden)
                 case .reminder(let reminder):
-                    TaskRow(reminder: reminder, edit: { editing = reminder })
+                    TaskRow(reminder: reminder, isEditing: inline?.id == reminder.id, text: inlineText(of: reminder),
+                            begin: { endInline(); inline = InlineEdit(id: reminder.id, text: reminder.title) }, end: endInline, details: openDetails)
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
@@ -62,10 +66,29 @@ private struct TaskList: View {
         }
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
+        .scrollDismissesKeyboard(.never)      // the keyboard is put away by its bar's own bubble, not by a swipe, which the list's scrolling takes for its own
         .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
         .reminderSheets(editing: $editing)
+    }
+
+    private func inlineText(of reminder: Reminder) -> Binding<String> {
+        Binding { inline?.id == reminder.id ? inline?.text ?? reminder.title : reminder.title } set: { inline?.text = $0 }
+    }
+
+    /// Keeps the title written in place (`TasksModel.rename` drops an empty one and one that is unchanged).
+    private func endInline() {
+        guard let edit = inline else { return }
+        inline = nil
+        tasks.rename(edit.id, to: edit.text)
+    }
+
+    /// Keeps the title, puts the keyboard away and brings the details up, which are the reminder's as the title now has it.
+    private func openDetails() {
+        guard let id = inline?.id else { return }
+        endInline()
+        editing = tasks.reminder(id)
     }
 
     /// A reminder moved in the list: into the day whose heading is above where it was let go (`TasksModel.drop`, as a drop on the Mac),
@@ -77,6 +100,12 @@ private struct TaskList: View {
         let before = lines[destination...].prefix { !$0.isHeading }.lazy.compactMap(\.reminderID).first
         tasks.drop(moving.id, in: section.id, before: before)
     }
+}
+
+/// A reminder's title as it is being written in place.
+private struct InlineEdit {
+    let id: String
+    var text: String
 }
 
 /// A line of the list: a day's heading, a reminder, or the new one being typed.
@@ -130,10 +159,15 @@ private struct SectionHeader: View {
     }
 }
 
-/// A reminder: its circle completes it, and the rest of the row opens its details.
+/// A reminder: its circle completes it, and a tap on the rest of the row writes its title where it is (Return or leaving it keeps it; the keyboard's
+/// bar puts it away and brings the details up).
 private struct TaskRow: View {
     let reminder: Reminder
-    let edit: () -> Void
+    let isEditing: Bool
+    @Binding var text: String
+    let begin: () -> Void
+    let end: () -> Void
+    let details: () -> Void
     @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
 
@@ -148,25 +182,32 @@ private struct TaskRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(reminder.isCompleted ? "Mark as not done" : "Mark as done")
-            Button(action: edit) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading) {
-                        Text(reminder.title).strikethrough(reminder.isCompleted).foregroundStyle(reminder.isCompleted ? Color.secondary : Color.primary)
-                        if !reminder.notes.isEmpty { Text(reminder.notes).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                    }
-                    Spacer(minLength: 8)
-                    HStack(spacing: 4) {
-                        if reminder.isRecurring { Image(systemName: "arrow.trianglehead.2.clockwise").accessibilityLabel("Repeats") }
-                        if let time = reminder.due.time { Text(time.formatted) }
-                    }
-                    .font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading) {
+                    title
+                    if !reminder.notes.isEmpty { Text(reminder.notes).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    if reminder.isRecurring { Image(systemName: "arrow.trianglehead.2.clockwise").accessibilityLabel("Repeats") }
+                    if let time = reminder.due.time { Text(time.formatted) }
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { if !isEditing { begin() } }
+            .accessibilityAddTraits(isEditing ? [] : .isButton)
         }
         .opacity(isSaving ? 0.6 : 1)
         .disabled(isSaving)
+    }
+
+    @ViewBuilder private var title: some View {
+        if isEditing {
+            ReminderTitleField(text: $text, details: details, end: end)
+        } else {
+            Text(reminder.title).strikethrough(reminder.isCompleted).foregroundStyle(reminder.isCompleted ? Color.secondary : Color.primary)
+        }
     }
 }
 
@@ -176,19 +217,12 @@ private struct DraftRow: View {
     let draft: TasksModel.Draft
     @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
-    @FocusState private var isEditing: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(.secondary)
-            TextField("New reminder", text: tasks.titleBinding(for: draft))
-                .focused($isEditing)
-                .endsEditingOnTouchOutside(isEditing)
-                .submitLabel(.done)
-                .onSubmit { tasks.commitDraft(draft.id) }
+            ReminderTitleField(text: tasks.titleBinding(for: draft), placeholder: "New reminder", end: { tasks.commitDraft(draft.id) })
         }
-        .onAppear { isEditing = true }
-        .onChange(of: isEditing) { _, editing in if !editing { tasks.commitDraft(draft.id) } }
     }
 }
 
@@ -280,7 +314,7 @@ private struct ReminderSheets: ViewModifier {
     }
 }
 
-/// A reminder's details: its title, list, date and time, how it repeats and its notes. They are saved as they are edited (a moment after
+/// A reminder's details: its list, date and time, how it repeats and its notes (the title is written in the list). They are saved as they are edited (a moment after
 /// the last change, and as the sheet goes down, whichever way), and only what was changed is sent (`ReminderForm`, the Mac's own): there
 /// is nothing to save or cancel, and the sheet is closed by swiping it down.
 private struct ReminderSheet: View {
@@ -288,7 +322,7 @@ private struct ReminderSheet: View {
     /// Brings up the calendar for a date of its own.
     let pickDate: () -> Void
     @Environment(TasksModel.self) private var tasks
-    /// How long the form is left alone before it is saved, so that a title being typed is not sent a letter at a time.
+    /// How long the form is left alone before it is saved, so that notes being typed are not sent a letter at a time.
     private static let settle = Duration.milliseconds(600)
     /// The days and months the date can be chosen from by name: those the Tasks view is made of.
     private var destinations: [ReminderDestination] { ReminderSchedule.destinations(today: tasks.today) }
@@ -297,7 +331,6 @@ private struct ReminderSheet: View {
         let reminder = edit.form.reminder
         NavigationStack {
             Form {
-                Section { TextField("Title", text: $edit.form.title) }
                 Section {
                     Picker("List", selection: $edit.form.listID) {
                         if let own = reminder.list, !tasks.lists.contains(own) { Text(own.name).tag(own.id) }
