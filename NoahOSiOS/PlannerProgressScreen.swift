@@ -1,12 +1,24 @@
 import SwiftUI
 
-/// Progress, pushed from the planner folder's list: the weekly goals check's results, read from its note in the vault (the Mac's own `GoalsPage`), all of it in one
-/// scroll under the large title the other screens have, each section a heading that rolls up over a card (`PageSectionStyle.foldableCards`, as on the Mac), which the vault remembers
+/// Progress, a sheet over the planner folder's list, up at its full height with its grab handle showing (it goes down with a swipe or the X): the weekly goals check's results, read from its note
+/// in the vault (the Mac's own `GoalsPage`), all of it in one scroll under the large title the other screens have, each section a heading that rolls up over a card (`PageSectionStyle.foldableCards`, as on the Mac), which the vault remembers
 /// (`VaultState.toggleProgressSection`). Nothing is written.
 struct PlannerProgressScreen: View {
     @Environment(PhoneVault.self) private var vault
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        NavigationStack {
+            page
+                .navigationTitle(Planner.progressTitle())
+                .navigationBarTitleDisplayMode(.large)      // the large title of the other screens, which scrolls away with the page
+                .toolbar { CloseToolbarItem { dismiss() } }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 GoalsPage(content: vault.goalsContent, progressNote: vault.state.goals.progressNote)
@@ -16,7 +28,5 @@ struct PlannerProgressScreen: View {
             .padding(.bottom, 24)
         }
         .refreshable { vault.reload() }
-        .navigationTitle(Planner.progressTitle())
-        .navigationBarTitleDisplayMode(.large)      // the large title of the other screens, which scrolls away with the page
     }
 }

@@ -13,17 +13,14 @@ struct NoteListView: View {
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
 
-    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the development plan.
-    private var items: [PlannerItem] { store.plannerItems }
-
     /// The planner folder's list has its folders after its notes, the others' before.
     private var foldersLast: Bool { store.state.isPlanner(store.sidebarSelection) }
 
-    /// Whether a section comes before the notes, which then do not start the list.
-    private var hasSectionAbove: Bool { !items.isEmpty || (!childFolders.isEmpty && !foldersLast) }
+    /// Whether the folders come before the notes, which then do not start the list.
+    private var hasSectionAbove: Bool { !childFolders.isEmpty && !foldersLast }
 
-    /// The notes' groups, with a heading for the notes where another section has one.
-    private var noteGroups: [NoteGroup] { items.isEmpty && childFolders.isEmpty ? store.noteGroups : store.noteGroups.underSections() }
+    /// The notes' groups, with a heading for the notes where the folders have one.
+    private var noteGroups: [NoteGroup] { childFolders.isEmpty ? store.noteGroups : store.noteGroups.underSections() }
 
     /// Whether the open folder's Folders heading is rolled up: its own, not the other folders'.
     private var foldersCollapsed: Binding<Bool> {
@@ -35,7 +32,7 @@ struct NoteListView: View {
         if !childFolders.isEmpty {
             Section {
                 if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-            } header: { SectionBadge(title: ChildFolders.heading, isFirst: items.isEmpty && (!foldersLast || noteGroups.isEmpty), isCollapsed: foldersCollapsed) }
+            } header: { SectionBadge(title: ChildFolders.heading, isFirst: !foldersLast || noteGroups.isEmpty, isCollapsed: foldersCollapsed) }
         }
     }
 
@@ -47,23 +44,12 @@ struct NoteListView: View {
 
     var body: some View {
         List(selection: selection) {
-            if !items.isEmpty {
-                Section {
-                    ForEach(items) { item in
-                        PlannerItemRow(item: item, titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side)
-                            .listRowInsets(NoteRow.insets)
-                            .tag(item.id)
-                            .listRowSeparator(.hidden, edges: item.id == items.first?.id ? .top : [])      // as a section's notes have theirs
-                            .listRowSeparator(.hidden, edges: item.id == items.last?.id ? .bottom : [])
-                    }
-                } header: { SectionBadge(title: Planner.sectionTitle(), isFirst: true) }
-            }
             if !foldersLast { foldersSection }
             ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
-                    rows(group.notes)
+                    rows(of: group)
                 } else {
-                    Section { rows(group.notes) } header: { SectionBadge(title: group.title, isFirst: index == 0 && !hasSectionAbove) }
+                    Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0 && !hasSectionAbove) }
                 }
             }
             if foldersLast { foldersSection }
@@ -83,7 +69,7 @@ struct NoteListView: View {
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
-            } else if store.noteCount == 0 && items.isEmpty && childFolders.isEmpty {
+            } else if store.noteCount == 0 && !store.listsProgress && childFolders.isEmpty {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
         }
@@ -95,19 +81,29 @@ struct NoteListView: View {
     }
 
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
-    private func rowModel(of note: NoteRecord) -> NoteRowModel {
+    private func rowModel(of note: NoteRecord, symbol: String?) -> NoteRowModel {
         NoteRowModel(note: note, date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
-                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } })
+                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol)
     }
 
-    private func rows(_ notes: [NoteRecord]) -> some View {
-        ForEach(notes) { note in
-            NoteRow(model: rowModel(of: note)).equatable()
+    private func rows(of group: NoteGroup) -> some View {
+        let entries = group.entries
+        return ForEach(entries) { entry in
+            row(entry)
             .listRowInsets(NoteRow.insets)
-            .tag(note.id)
+            .tag(entry.id)
+            .listRowSeparator(.hidden, edges: entry.id == entries.first?.id ? .top : [])   // no line under a section's title,
+            .listRowSeparator(.hidden, edges: entry.id == entries.last?.id ? .bottom : [])  // or at its end; the lines between rows stay
+        }
+    }
+
+    @ViewBuilder private func row(_ entry: NoteGroup.Entry) -> some View {
+        switch entry {
+        case .progress:
+            PlannerProgressRow(detail: store.goalsContent.updated?.formatted(Date.FormatStyle.noteDay) ?? "", titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side)
+        case .note(let note, let symbol):
+            NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
             .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
-            .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
-            .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between notes stay
             .contextMenu {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
@@ -159,6 +155,8 @@ struct NoteRowModel: Equatable {
     let typography: Typography
     /// The picture of the note's thumbnail, if it has one.
     let thumbnail: URL?
+    /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
+    let symbol: String?
 }
 
 private struct NoteRow: View, Equatable {
@@ -177,17 +175,20 @@ private struct NoteRow: View, Equatable {
         let _ = DebugRows.drawn += 1
         #endif
         HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(note.title).lineLimit(1).font(typography.font(.listTitle))
-                    if note.hasConflictingVersions { ConflictingVersionsBadge() }
+            HStack(alignment: .center, spacing: PlannerIcon.spacing) {
+                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: .secondary) }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(note.title).lineLimit(1).font(typography.font(.listTitle))
+                        if note.hasConflictingVersions { ConflictingVersionsBadge() }
+                    }
+                    HStack(spacing: 6) {
+                        Text(model.date, format: Date.FormatStyle.noteDay)
+                        if model.showsFolder { Text(note.folder).lineLimit(1) }
+                    }
+                    .font(typography.font(.listDetail))
+                    .foregroundStyle(.secondary)
                 }
-                HStack(spacing: 6) {
-                    Text(model.date, format: Date.FormatStyle.noteDay)
-                    if model.showsFolder { Text(note.folder).lineLimit(1) }
-                }
-                .font(typography.font(.listDetail))
-                .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }

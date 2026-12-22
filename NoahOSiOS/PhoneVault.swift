@@ -25,9 +25,9 @@ import Observation
     func groups(for place: SidebarItem) -> [NoteGroup] { lists.groups(in: index, place: place, state: state) }
 
     /// What a note's row shows, as values, so that a row is drawn again when these change and not whenever the index or the settings do.
-    func rowModel(of note: NoteRecord, detail: String) -> NoteRowModel {
+    func rowModel(of note: NoteRecord, detail: String, symbol: String? = nil) -> NoteRowModel {
         NoteRowModel(note: note, detail: detail, isPinned: isPinned(note.id),
-                     thumbnail: vaultURL.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } })
+                     thumbnail: vaultURL.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol)
     }
 
     /// Whether the search page is up: from a screen's search field being tapped until a note is chosen from what it found or it is closed

@@ -40,12 +40,11 @@ nonisolated enum GoalsDates {
         return "\(short(start)) – \(short(end))"
     }
 
-    /// `Dec 14, 2026 at 1:29 PM`, in the person's time zone; "Never" if there is no time or it cannot be read.
-    static func timestamp(_ iso: String?, locale: Locale = .current) -> String {
-        guard let iso else { return "Never" }
+    /// The moment an ISO 8601 time (`2026-12-14T13:29:00.000Z`, with or without fractions of a second) is; nil if there is none or it cannot be read.
+    static func date(_ iso: String?) -> Date? {
+        guard let iso else { return nil }
         let withFraction = ISO8601DateFormatter()
         withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let date = withFraction.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return "Never" }
-        return date.formatted(Date.FormatStyle(locale: locale).month(.abbreviated).day().year().hour().minute())
+        return withFraction.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
     }
 }

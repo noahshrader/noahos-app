@@ -85,6 +85,16 @@ extension PageSectionStyle {
     }
 }
 
+/// The button that closes a sheet: the system's X, at the sheet's top right (a sheet is also swiped down), where a sheet has no choice to make with it.
+/// What is closed is `action`: the sheet's own `dismiss`, or what undoes its choice.
+struct CloseToolbarItem: ToolbarContent {
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: action) }
+    }
+}
+
 extension View {
     /// The question that comes before a folder is made: its name, asked when `parent` (the folder it goes in, "" for the vault) is set.
     func newFolderAlert(in parent: Binding<String?>) -> some View { modifier(NewFolderAlert(parent: parent)) }

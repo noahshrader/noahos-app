@@ -240,9 +240,9 @@ enum PlannerView { case timeline, progress }
         plannerView = view
     }
 
-    /// The rows at the top of the open folder's list: the planner folder's, the day's note first (`VaultState.plannerItems`).
-    var plannerItems: [PlannerItem] { state.plannerItems(in: sidebarSelection, of: index) }
-    /// The day's note, which the planner folder's list has as its first row (`VaultState.dailyNoteListed`).
+    /// Whether the open folder's list has the Progress row (`VaultState.listsProgress`).
+    var listsProgress: Bool { state.listsProgress(in: sidebarSelection) }
+    /// The day's note, which the planner folder's list has in its first section (`VaultState.dailyNoteListed`).
     var dailyNoteListed: NoteRecord? { state.dailyNoteListed(in: sidebarSelection, of: index) }
 
     /// Whether the open folder's child folders are hidden, which is its own choice (Hide Folders in the list's menu), and hides or shows them again.

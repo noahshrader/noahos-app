@@ -71,6 +71,25 @@ nonisolated struct NoteGroup: Identifiable, Equatable, Sendable {
     var id: String { title }
     let title: String      // "" for a list with no sections
     var notes: [NoteRecord]
+    /// Where the Progress row stands in the group, before the note at this place (`notes.count` for after the last): the planner's section only.
+    var progressAt: Int?
+    /// The icon before a note's title, by note id: the planner's section's notes (`PlannerSection`), and no others.
+    var symbols: [String: String] = [:]
+
+    /// A row of the group: a note, with its icon where it has one, or the Progress row (a view, not a note) among them.
+    enum Entry: Identifiable, Equatable, Sendable {
+        case note(NoteRecord, symbol: String?), progress
+
+        /// What a list selects the row by: its note's path, or `Planner.progressID`.
+        var id: String { if case .note(let note, _) = self { note.id } else { Planner.progressID } }
+    }
+
+    /// The group's rows, in order.
+    var entries: [Entry] {
+        var entries = notes.map { Entry.note($0, symbol: symbols[$0.id]) }
+        if let progressAt { entries.insert(.progress, at: min(progressAt, entries.count)) }
+        return entries
+    }
 }
 
 /// What the note list shows: every note, one folder's own notes, or the notes with a tag.
@@ -142,7 +161,9 @@ nonisolated enum NoteListing {
     /// to anything that is not here (a folder opened in the sidebar, a heading folded, the Granola settings) does not make it again (`NoteListCache`).
     struct Inputs: Equatable, Sendable {
         let place: SidebarItem
-        /// The place's notes, without the planner's first rows (`PlannerItem`), which the list has in a section of their own.
+        /// The planner folder's first section, which holds the development plan and the day's note: they are not among `notes`.
+        let planner: PlannerSection?
+        /// The place's other notes.
         let notes: [NoteRecord]
         let sort: NoteSort
         let pinned: Set<String>
@@ -151,9 +172,10 @@ nonisolated enum NoteListing {
 
         init(index: VaultIndex, place: SidebarItem?, state: VaultState, now: Date = Date()) {
             let item = place ?? .allNotes
-            let planners = Set(state.plannerItems(in: item, of: index).compactMap { $0.note?.id })
             self.place = item
-            notes = index.notes(in: item).filter { !planners.contains($0.id) }
+            planner = state.plannerSection(in: item, of: index, on: now)
+            let apart = Set(planner?.notes.map(\.id) ?? [])
+            notes = apart.isEmpty ? index.notes(in: item) : index.notes(in: item).filter { !apart.contains($0.id) }
             sort = state.sort(for: item)
             pinned = Set(state.pins)      // which are pinned, not the order they were pinned in
             day = Calendar.current.startOfDay(for: now)
@@ -161,13 +183,13 @@ nonisolated enum NoteListing {
     }
 
     /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first (and
-    /// in that sort too: a pin moves a note to the top, not out of the order). Not the notes that are the planner's first rows (`PlannerItem`).
+    /// in that sort too: a pin moves a note to the top, not out of the order).
     static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
         groups(Inputs(index: index, place: place, state: state), titles: TitleOrder())
     }
 
     static func groups(_ inputs: Inputs, titles: TitleOrder) -> [NoteGroup] {
-        groups(inputs.notes, sort: inputs.sort, pins: inputs.pinned, now: inputs.day, titles: titles)
+        (inputs.planner.map { [$0.group] } ?? []) + groups(inputs.notes, sort: inputs.sort, pins: inputs.pinned, now: inputs.day, titles: titles)
     }
 
     /// With no pinned notes, Apple Notes style date sections, the newest or the oldest first (or one plain section when sorted by title).

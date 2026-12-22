@@ -49,20 +49,19 @@ private struct OverviewSection: View {
 
     var body: some View {
         GoalsBlock(title: "Overview", spacing: 0) {
-            let groups = GoalsSignals.groups(dashboard.yearRead?.signals ?? [])
-            GoalsSummary(title: "Overview", text: dashboard.yearRead?.summary, empty: "No summary of the year yet.", hasMore: !groups.isEmpty) {
-                SignalLists(groups: groups)
-            }
+            GoalsParagraph(text: dashboard.yearRead?.summary, empty: "No summary of the year yet.")
+            SignalLists(signals: dashboard.yearRead?.signals ?? [])
         }
     }
 }
 
 /// The year's signals under the two words they start with, in the order they are written.
 private struct SignalLists: View {
-    let groups: [GoalsSignals.Group]
+    let signals: [String]
     @Environment(\.typography) private var typography
 
     var body: some View {
+        let groups = GoalsSignals.groups(signals)
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: 0) {
                 if let label = group.label { GoalsSubheading(title: label) }
@@ -79,9 +78,9 @@ private struct LastWeekSection: View {
 
     var body: some View {
         GoalsBlock(title: "Last Week", spacing: 0, accessory: { if let status = dashboard.weekStatus { StatusPill(status: status) } }) {
-            let lists = [("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)].filter { !$0.1.isEmpty }
-            GoalsSummary(title: "Last Week", text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.", hasMore: !lists.isEmpty) {
-                ForEach(lists, id: \.0) { title, items in
+            GoalsParagraph(text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.")
+            ForEach([("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)], id: \.0) { title, items in
+                if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         GoalsSubheading(title: title)
                         GoalsBullets(items: items)
@@ -255,7 +254,7 @@ private struct SourceDetails: View {
     }
 
     private var rows: [(String, String)] {
-        var rows = [("Last updated", GoalsDates.timestamp(dashboard.generatedAt)), ("Review window", GoalsDates.range(dashboard.periodStart, dashboard.periodEnd))]
+        var rows = [("Review window", GoalsDates.range(dashboard.periodStart, dashboard.periodEnd))]
         if let days = dashboard.journalCoverage, let reviewed = days.yearToDateReviewedDays, let possible = days.yearToDatePossibleDays {
             rows.append(("Notes reviewed this year", "\(reviewed) of \(possible) days"))
         }
@@ -329,75 +328,13 @@ private struct GoalsSubheading: View {
 private struct GoalsParagraph: View {
     let text: String?
     let empty: String
-    /// Whether a "More" ends the paragraph, for one that opens the rest of its section.
-    var more = false
 
     var body: some View {
         if let text, !text.isEmpty {
-            (more ? Text("\(Text(text)) \(Text("More").foregroundStyle(.secondary))") : Text(text)).noteText()
+            Text(text).noteText()
         } else {
             Text(empty).noteText().italic().foregroundStyle(.tertiary)
         }
-    }
-}
-
-/// A section that is its opening paragraph and, when there is more (`hasMore`), the rest of it, which is not shown until it is asked for. On the Mac
-/// the paragraph ends with "More", and a click opens the rest in the card, with "Less" at its end to close it again; on the phone the card is the
-/// paragraph alone, and a tap brings the whole section up in a sheet, which scrolls.
-private struct GoalsSummary<More: View>: View {
-    /// The section's name, which the sheet is titled with.
-    let title: String
-    let text: String?
-    let empty: String
-    let hasMore: Bool
-    @ViewBuilder let more: More
-    @State private var isOpen = false
-
-    var body: some View {
-        if !hasMore {
-            GoalsParagraph(text: text, empty: empty)
-        } else {
-            #if os(macOS)
-            VStack(alignment: .leading, spacing: 0) {
-                if isOpen {
-                    GoalsParagraph(text: text, empty: empty)
-                    more
-                    Button("Less") { withAnimation { isOpen = false } }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).padding(.top, 8)
-                } else {
-                    opener(more: true)
-                }
-            }
-            #else
-            opener(more: false).sheet(isPresented: $isOpen) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            GoalsParagraph(text: text, empty: empty)
-                            more
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                    }
-                    .navigationTitle(title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isOpen = false } } }
-                }
-                .presentationDetents([.medium, .large])
-            }
-            #endif
-        }
-    }
-
-    /// The paragraph as what opens the rest, ending in "More" where it says so.
-    private func opener(more: Bool) -> some View {
-        Button { withAnimation { isOpen = true } } label: {
-            GoalsParagraph(text: text, empty: empty, more: more)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows the rest of \(title)")
     }
 }
 

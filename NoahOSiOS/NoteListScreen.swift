@@ -22,17 +22,6 @@ struct NoteListScreen: View {
 
     var body: some View {
         List(selection: listSelection) {
-            if !items.isEmpty {
-                Section {
-                    ForEach(items) { item in
-                        PlannerItemRow(item: item, titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(item.id)
-                    }
-                } header: {
-                    FoldableHeader(name: Planner.sectionTitle(), isCollapsed: false, canFold: false, tap: {}, fold: {}) {
-                        Text(Planner.sectionTitle()).font(.sidebarHeading).foregroundStyle(Color.primary)
-                    }
-                }
-            }
             if showsFolders && !foldersLast { foldersSection }
             ForEach(shownGroups) { group in
                 if group.title.isEmpty {      // a list with no sections
@@ -79,7 +68,7 @@ struct NoteListScreen: View {
                 }
             }
         }
-        .navigationDestination(isPresented: $showsProgress) { PlannerProgressScreen() }
+        .sheet(isPresented: $showsProgress) { PlannerProgressScreen() }
         .navigationDestination(isPresented: $showsTimeline) {
             TimelineScreen { id in
                 showsTimeline = false
@@ -96,7 +85,7 @@ struct NoteListScreen: View {
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.trashFolder($0) }
         .overlay {
-            if groups.isEmpty && items.isEmpty && !showsFolders && !vault.isIndexing { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && !listsProgress && !showsFolders && !vault.isIndexing { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
@@ -110,21 +99,25 @@ struct NoteListScreen: View {
     }
 
     private func rows(of group: NoteGroup) -> some View {
-        ForEach(group.notes) { note in
-            NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(date: .abbreviated, time: .shortened)),
-                    requestDelete: { noteToDelete = note }).equatable().tag(note.id)
+        ForEach(group.entries) { entry in
+            switch entry {
+            case .progress:
+                PlannerProgressRow(detail: vault.goalsContent.updated?.formatted(date: .abbreviated, time: .shortened) ?? "", titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(entry.id)
+            case .note(let note, let symbol):
+                NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(date: .abbreviated, time: .shortened), symbol: symbol),
+                        requestDelete: { noteToDelete = note }).equatable().tag(entry.id)
+            }
         }
     }
 
     private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: place, heading: group.title) }
-    /// The notes' groups, with a heading for the notes where a section above them has one.
-    private var shownGroups: [NoteGroup] { hasOtherSections ? groups.underSections() : groups }
+    /// The notes' groups, with a heading for the notes where the folders above them have one.
+    private var shownGroups: [NoteGroup] { showsFolders ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// The rows of the first section of the planner folder's list, under the year: the day's note, Progress and the development plan.
-    private var items: [PlannerItem] { vault.state.plannerItems(in: place, of: vault.index) }
+    /// Whether the list has the Progress row (the planner folder's list).
+    private var listsProgress: Bool { vault.state.listsProgress(in: place) }
     /// The planner folder's list has its folders after its notes, the others' before.
     private var foldersLast: Bool { isPlannerFolder }
-    private var hasOtherSections: Bool { !items.isEmpty || showsFolders }
     /// Whether the list is the planner folder's, which has the Timeline of its pictures.
     private var isPlannerFolder: Bool { vault.state.isPlanner(place) }
 
@@ -147,6 +140,8 @@ struct NoteRowModel: Equatable {
     let isPinned: Bool
     /// The picture of the note's thumbnail, if it has one.
     let thumbnail: URL?
+    /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
+    var symbol: String?
 }
 
 struct NoteRow: View, Equatable {
@@ -160,7 +155,8 @@ struct NoteRow: View, Equatable {
     static func == (a: NoteRow, b: NoteRow) -> Bool { a.model == b.model }
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: PlannerIcon.spacing) {
+            if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: .accentColor) }
             VStack(alignment: .leading) {
                 HStack {
                     Text(note.title).font(.headline).lineLimit(1)

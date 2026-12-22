@@ -76,8 +76,7 @@ import Foundation
         let us = Locale(identifier: "en_US")
         #expect(GoalsDates.range("2026-12-07", "2026-12-13", locale: us) == "Dec 7 – Dec 13")
         #expect(GoalsDates.range("soon", "2026-12-13", locale: us) == "soon – Dec 13")
-        #expect(GoalsDates.timestamp(nil) == "Never" && GoalsDates.timestamp("yesterday") == "Never")
-        #expect(GoalsDates.timestamp("2026-12-14T13:29:00.000Z", locale: us).hasPrefix("Dec 14, 2026"))
+        #expect(GoalsDates.date("2026-12-14T13:29:00Z") == GoalsDates.date("2026-12-14T13:29:00.000Z") && GoalsDates.date("2026-12-14T13:29:00Z") != nil && GoalsDates.date("soon") == nil)
     }
 
     // MARK: The plan

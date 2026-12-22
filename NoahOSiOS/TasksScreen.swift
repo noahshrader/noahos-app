@@ -404,7 +404,7 @@ private struct ReminderSheet: View {
     }
 }
 
-/// A date of its own for a reminder: a calendar in a drawer. Cancel leaves the date as it was; Done gives the one picked.
+/// A date of its own for a reminder: a calendar in a drawer. The X leaves the date as it was; Done gives the one picked (both at the right of the bar).
 private struct ReminderDateCalendar: View {
     @State private var date: Date
     let done: (Date) -> Void
@@ -425,7 +425,7 @@ private struct ReminderDateCalendar: View {
                 .navigationTitle("Date")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
+                    CloseToolbarItem(action: cancel)      // the date is left as it was
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { done(date) } }
                 }
         }

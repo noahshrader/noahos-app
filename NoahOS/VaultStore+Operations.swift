@@ -22,7 +22,7 @@ extension VaultStore {
 
     /// The sidebar was clicked (or moved through with the keys): the place is shown, and a folder opens on the first note of its list, the
     /// first of those pinned if any, or on none if it has none, so that the note beside the list is always one of the list's. The planner folder
-    /// opens on the day's note, which its list has first.
+    /// opens on the day's note, which its list has in its first section.
     func choose(_ item: SidebarItem?) {
         sidebarSelection = item
         openFirstNote()

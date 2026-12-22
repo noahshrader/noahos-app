@@ -7,7 +7,7 @@ nonisolated extension VaultState {
         DailyNote.path(for: date, planner: goals.plannerFolder, calendar: calendar)
     }
 
-    /// Whether `place` is the planner folder, while dailies are kept: its list has the day's note first, its folders after its notes, and the Timeline.
+    /// Whether `place` is the planner folder, while dailies are kept: its list has a first section (`plannerSection`), its folders after its notes, and the Timeline.
     func isPlanner(_ place: SidebarItem?) -> Bool { plannerFolder.map { place == .folder($0) } ?? false }
 
     /// While the list shows a folder inside the planner folder (the years, and what is in them), the folder above it, which the list's back button goes to:
@@ -17,8 +17,8 @@ nonisolated extension VaultState {
         return FolderPath.parent(of: path)
     }
 
-    /// The note of the day `date` is in, for the list of the planner folder to show first (`PlannerItem`), where `place` is that
-    /// folder (while dailies are kept) and the note is in the vault; nil anywhere else, and until the note is made.
+    /// The note of the day `date` is in, for the list of the planner folder to show in its first section (it is in the year's folder, not in the
+    /// planner folder itself), where `place` is that folder (while dailies are kept) and the note is in the vault; nil anywhere else, and until the note is made.
     func dailyNoteListed(in place: SidebarItem?, of index: VaultIndex, on date: Date = Date(), calendar: Calendar = .current) -> NoteRecord? {
         guard isPlanner(place) else { return nil }
         return index.notesByID[dailyNotePath(on: date, calendar: calendar)]
