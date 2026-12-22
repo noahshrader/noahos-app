@@ -16,7 +16,7 @@ extension VaultCore {
         guard permitsAdding(to: parent) else { return }
         perform("The folder could not be created") { root in
             let path = try VaultOperations.createFolder(named: name, inFolder: parent, root: root)
-            return Outcome(id: try VaultOperations.createNote(titled: "Untitled", inFolder: path, root: root))
+            return Outcome(id: try VaultOperations.createNote(titled: VaultCore.untitled, inFolder: path, root: root))
         } then: { self.open(noteID: $0, focus: true) }
     }
 

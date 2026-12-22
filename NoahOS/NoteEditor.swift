@@ -47,6 +47,8 @@ import AppKit
     @ObservationIgnored private(set) var folds: Set<String>
     @ObservationIgnored private var pendingHeading: String?
     @ObservationIgnored private var focusOnLoad: Bool
+    /// The caret goes in the title, not the text, when the note is shown: it has no name yet (`VaultCore.blankNotes`).
+    @ObservationIgnored var focusesTitleOnLoad = false
     @ObservationIgnored private var pendingProperties: PropertiesChange?
 
     /// - Parameters:
@@ -58,6 +60,7 @@ import AppKit
          folds: Set<String> = [], foldsChanged: @escaping @MainActor (_ noteID: String, _ keys: Set<String>) -> Void = { _, _ in },
          notify: @escaping @MainActor (String) -> Void,
          saved: @escaping @MainActor (_ noteID: String) -> Void = { _ in },
+         edited: @escaping @MainActor (_ noteID: String) -> Void = { _ in },
          followLink: @escaping @MainActor (_ noteID: String, _ target: String, _ heading: String?) -> Void) {
         self.noteID = noteID; self.pendingHeading = heading; self.focusOnLoad = focus; self.pendingProperties = properties
         self.notify = notify; self.followLink = followLink
@@ -69,6 +72,7 @@ import AppKit
         file.useLaunchVersions()
         #endif
         file.didSave = { [weak self] in if let self { saved(self.noteID) } }
+        file.didEdit = { [weak self] in if let self { edited(self.noteID) } }
         file.liveText = { [weak self] in self?.textView?.string }
         formatting.text = { [weak self] in self?.textView }
         formatting.cell = { [weak self] in self?.cell }
@@ -148,7 +152,10 @@ import AppKit
     func didShowText() {
         guard loadCount > 0 else { return }
         if let heading = pendingHeading { pendingHeading = nil; jump(toHeading: heading) }
-        if focusOnLoad, let tv = textView { focusOnLoad = false; tv.window?.makeFirstResponder(tv) }
+        if focusOnLoad, let tv = textView {
+            focusOnLoad = false
+            if focusesTitleOnLoad { focusTitle() } else { tv.window?.makeFirstResponder(tv) }
+        }
         if let change = pendingProperties { pendingProperties = nil; self.change(properties: change) }
     }
 

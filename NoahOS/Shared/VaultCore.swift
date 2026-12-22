@@ -27,6 +27,10 @@ import Observation
     var sidebarSelection: SidebarItem? { didSet { sidebarSelectionChanged() } }
     var noteSelection: String? { didSet { noteSelectionChanged(from: oldValue) } }
 
+    /// The notes New Note made that have no name yet and nothing in them: the title field shows its placeholder for one (`displayedTitle`), it is called Untitled once
+    /// the person types in it, and it is thrown away when they go to another note without (`discardIfBlank`).
+    var blankNotes: Set<String> = []
+
     /// The note list for the sidebar's choice, in its sort order, with the pinned notes first.
     private(set) var noteGroups: [NoteGroup] = []
     /// The lists of the places shown, made again only when what they are made of has changed.
@@ -117,6 +121,7 @@ import Observation
     /// Notes are gone (trashed, or never made): no selection names them, and what was open on them is closed. `neighbour` is the note beside the first in the list, if the
     /// list is the open one, for a shell that moves on to it. The shell adds what is its own.
     func openNotesLeft(_ ids: Set<String>, neighbour: String?) {
+        blankNotes.subtract(ids)
         if let selected = noteSelection, ids.contains(selected) { noteSelection = neighbour }
     }
 
@@ -167,7 +172,7 @@ import Observation
         remembers = remembering
         index = .empty
         beforeNextShow = []; reloadsWhenSettled = false; pendingFolderMove = nil; lastReconcile = nil      // for the vault that was open
-        noteOperations.reset(); notesBeingMade = []
+        noteOperations.reset(); notesBeingMade = []; blankNotes = []
         snapshots.reset(); lists.reset()
         conflicts.reset()                    // the first scan of a vault asks about every note
         settings.open(folder, startingWith: remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState())

@@ -5,7 +5,7 @@ import AppKit
 /// it to edit; Return makes a new line at the top of the text and goes onto it; Down, and Right at the end, go to the text;
 /// Escape puts the old name back and goes to the text. The text's first line goes back up to it with Up, Left and Backspace
 /// (see `NoteEditor.focusTitle`). Leaving the field renames the note if the name was changed; the name is checked as any
-/// rename is, and links in other notes follow it.
+/// rename is, and links in other notes follow it. A note that has no name yet (`VaultCore.blankNotes`) shows the placeholder.
 struct TitleField: NSViewRepresentable {
     let editor: NoteEditor
     let name: String
@@ -17,7 +17,7 @@ struct TitleField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.placeholderString = "Untitled"
+        field.placeholderString = VaultCore.untitled
         field.cell?.wraps = true
         field.cell?.isScrollable = false
         field.lineBreakMode = .byWordWrapping

@@ -149,6 +149,7 @@ enum PlannerView { case timeline, progress }
         if debugSelectionTrail != nil { debugSelectionTrail?.append(noteSelection) }
         #endif
         if noteSelection != old { openEditor() }
+        if let old, old != noteSelection { discardIfBlank(old) }
         if noteSelection != nil { plannerView = nil }      // a note chosen is read in place of it
         rememberPlace()
     }
@@ -195,6 +196,7 @@ enum PlannerView { case timeline, progress }
             foldsChanged: { [weak self] id, keys in self?.setFolds(keys, in: id) },
             notify: { [weak self] message in self?.addNotice(message) },
             saved: { [weak self] id in self?.reconcile([id]) },      // the index takes up what was written, without a scan
+            edited: { [weak self] id in self?.noteWasEdited(id) },
             followLink: { [weak self] id, target, heading in self?.followLink(target: target, heading: heading, fromFolder: FolderPath.parent(of: id)) })
         // where its files are is asked of the editor each time, for the folder it is in now
         editor.embeds = EmbedSource(root: root, locate: { [weak self, weak editor] ref in
@@ -203,6 +205,7 @@ enum PlannerView { case timeline, progress }
         }, filesAdded: { [weak self] in self?.reload() })
         // a note being made has no file yet: `noteWasMade` loads it when it has
         if !notesBeingMade.contains(id) { editor.load(seededWith: index.texts[id]) }
+        editor.focusesTitleOnLoad = blankNotes.contains(id)
         return editor
     }
 

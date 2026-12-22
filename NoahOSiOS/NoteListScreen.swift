@@ -75,9 +75,10 @@ struct NoteListScreen: View {
             }
         }
         #if DEBUG
-        .task {      // Debug builds: opens the Timeline or Progress, for a screenshot
+        .task {      // Debug builds: opens the Timeline, Progress or a new note, for a screenshot
             if CommandLine.arguments.contains("-devTimeline") && isPlannerFolder { showsTimeline = true }
             if CommandLine.arguments.contains("-devProgress") && isPlannerFolder { showsProgress = true }
+            if CommandLine.arguments.contains("-devNewNote") { vault.newNote(inFolder: folder) }      // the note a New Note makes, for a screenshot
         }
         #endif
         .newFolderAlert(in: $newFolderParent)

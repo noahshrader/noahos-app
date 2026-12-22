@@ -38,7 +38,7 @@ struct NoteEditorScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TitleField(editor: editor, name: editor.title, typography: typography, commit: { store.rename(editor.noteID, to: $0) })
+            TitleField(editor: editor, name: store.displayedTitle(of: editor.noteID), typography: typography, commit: { store.rename(editor.noteID, to: $0) })
                 .id(ObjectIdentifier(editor))      // one field for each editor, which a rename does not change
             if case .readOnly(let why) = editor.status {
                 Label(why, systemImage: "lock").font(typography.font(.listDetail)).foregroundStyle(.secondary)

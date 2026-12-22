@@ -8,12 +8,14 @@ import Foundation
 extension VaultCore {
     // MARK: Creating
 
-    /// A note named `title` (Untitled, or Untitled 2 where that is taken) in `folder` (the open one), with `contents`; it opens with the caret in it.
-    func newNote(title: String = "Untitled", inFolder folder: String? = nil, contents: Data = Data()) {
+    /// A note named `title` in `folder` (the open one), with `contents`; it opens with the caret in it. With no title it is New Note's: it is called Untitled (or
+    /// Untitled 2 where that is taken) once something is typed in it, and until then it has no name, which the person is asked for, and is thrown away if they
+    /// leave it so (`blankNotes`).
+    func newNote(title: String? = nil, inFolder folder: String? = nil, contents: Data = Data()) {
         let folder = folder ?? currentFolder
         guard let root = vaultURL, pendingFolderMove == nil, permitsAdding(to: folder) else { return }
         let id: String
-        do { id = try VaultOperations.availableNoteID(titled: title, inFolder: folder, root: root) }
+        do { id = try VaultOperations.availableNoteID(titled: title ?? Self.untitled, inFolder: folder, root: root) }
         catch { errorMessage = "The note could not be created. \(error.localizedDescription)"; return }
         let text = String(decoding: contents, as: UTF8.self)
         let now = Date()
@@ -21,6 +23,7 @@ extension VaultCore {
                                 byteCount: contents.count, tags: [], contentSkipped: false)
         let token = noteOperations.begin([id]), epoch = noteOperations.epoch
         notesBeingMade.insert(id)
+        if title == nil && contents.isEmpty { blankNotes.insert(id) }
         Signposts.measure("note.create.show") {
             show(patched: index.adding(record, text: text))
             open(noteID: id, focus: true)
@@ -45,6 +48,26 @@ extension VaultCore {
         }
     }
 
+    /// What a note that is made with no name is called.
+    static let untitled = "Untitled"
+
+    /// The title a note is shown with: its name, or none while it has not been given one (`blankNotes`), where the title field shows its placeholder.
+    func displayedTitle(of id: String) -> String { blankNotes.contains(id) ? "" : NotePath.title(of: id) }
+
+    /// The person typed in the note: it is a note of its own now, called as it was made (Untitled), and no longer thrown away when left.
+    func noteWasEdited(_ id: String) { blankNotes.remove(id) }
+
+    /// The person has gone from the note: if it has no name and nothing in it, it is deleted, as if it had not been made.
+    func discardIfBlank(_ id: String) {
+        guard blankNotes.contains(id) else { return }
+        Task {
+            await noteOperations.settled(id)      // one that is still being made is deleted when it is
+            guard blankNotes.contains(id), openSessions(of: id).isEmpty else { return }      // not if it is open again
+            blankNotes.remove(id)
+            trash(id, discarding: true)
+        }
+    }
+
     // MARK: Renaming and moving
 
     /// Renames the note, and keeps the links to it working. The title is checked as any rename is.
@@ -54,6 +77,7 @@ extension VaultCore {
         do { newID = try VaultOperations.renamedID(id, to: title, root: root) }
         catch { errorMessage = "The note could not be renamed. \(error.localizedDescription)"; return }
         guard newID != id else { return }
+        blankNotes.remove(id)      // it has its name
         movingNote(id, to: newID, failure: "The note could not be renamed", done: "Renamed",
                    with: { root, index in try NoteRenamer.rename(id, to: title, root: root, index: index) })
     }
@@ -108,6 +132,7 @@ extension VaultCore {
     /// Notes were renamed or moved (`moves`: old id to new): at once, the index, what the vault's settings hold for them, and what is open on them follow. Also what puts it
     /// back if the disk refuses.
     func applyMoves(_ moves: [String: String]) {
+        for (old, new) in moves where blankNotes.remove(old) != nil { blankNotes.insert(new) }      // a note moved to another folder is as blank as it was
         show(patched: index.moving(moves)) { settings in for (old, new) in moves { settings.renamed(old, to: new) } }
         openNotesMoved(moves)
     }
@@ -115,8 +140,9 @@ extension VaultCore {
     // MARK: Trashing
 
     /// Trashes the note: it goes where `VaultOperations.trash` puts it (the system's Trash, or Recently Deleted for a file in iCloud Drive), and its pin goes with it. What was
-    /// typed in it is saved first, so that “Put Back” brings the edits too.
-    func trash(_ id: String) {
+    /// typed in it is saved first, so that “Put Back” brings the edits too. `discarding`: a note with nothing in it that was never named (`discardIfBlank`) is deleted instead,
+    /// for good, and is left as it is if it has something in it.
+    func trash(_ id: String, discarding: Bool = false) {
         guard let root = vaultURL, let record = index.notesByID[id], canChange(id) else { return }
         let sessions = openSessions(of: id)
         let text = index.texts[id]
@@ -131,7 +157,7 @@ extension VaultCore {
         noteOperations.queue { [self] in
             await Signposts.measuring("note.trash") {
                 await saveOpenNotes(held: sessions)                  // so “Put Back” brings the edits too
-                let trashed = await offMain { Result { try VaultOperations.trash(id, root: root) } }
+                let trashed = await offMain { Result { try discarding ? VaultOperations.discardEmpty(id, root: root) : VaultOperations.trash(id, root: root) } }
                 guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
                 if case .failure(let error) = trashed {
                     show(patched: index.adding(record, text: text)) { settings in        // put back what was shown

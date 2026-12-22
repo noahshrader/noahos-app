@@ -33,6 +33,8 @@ private struct NoteReader: View {
     @State private var notice: String?
     /// The note was just made: the caret goes in it once it is shown.
     @State private var focusOnLoad = false
+    /// …in the title, not the text, where the note has no name yet (`VaultCore.blankNotes`).
+    @State private var focusTitleOnLoad = false
 
     var body: some View {
         Group {
@@ -42,8 +44,8 @@ private struct NoteReader: View {
                 if session.status == .failed {
                     ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.triangle", description: Text("The file could not be read."))
                 } else {
-                    NoteTextView(title: screenTitle ?? note.title, titleIsEditable: screenTitle == nil, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
-                                 focusOnLoad: focusOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
+                    NoteTextView(title: screenTitle ?? vault.displayedTitle(of: note.id), titleIsEditable: screenTitle == nil, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
+                                 focusOnLoad: focusOnLoad, focusTitleOnLoad: focusTitleOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
                                  openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea([.container, .keyboard])   // the text scrolls under the bars, the home indicator and the keyboard with its bar, as in Apple Notes
                         .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
@@ -65,7 +67,11 @@ private struct NoteReader: View {
         .task { await open() }
         .task(id: Version(note)) { await session?.diskMayHaveChanged() }   // the index saw the file change
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveNow() } }
-        .onDisappear { session?.close(); vault.readers.closed(key: key) }
+        .onDisappear {
+            session?.close()
+            vault.discardIfBlank(vault.readers.id(of: key) ?? note.id)      // a note made and left with no name and nothing in it
+            vault.readers.closed(key: key)
+        }
     }
 
     /// The note's menu (`NoteMenuItems`, which the notes in a list have too), made on the text as it is typed. (Adding and removing a single
@@ -97,15 +103,15 @@ private struct NoteReader: View {
     private func open() async {
         guard let root = vault.vaultURL else { return }
         do {
-            let first = root.appendingPathComponent(vault.readers.id(of: key) ?? note.id)
+            // a note being made has no file until it is made, and one being renamed is not yet where it is shown: where it is now is read once they are done
+            let id = vault.readers.id(of: key) ?? note.id
+            await vault.noteOperations.settled(id)
+            let first = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
             if ICloudFile.availability(of: first) != .local {
                 downloading = true
                 try await ICloudFile.download(first)
                 vault.reload()      // it is on the device now: the list stops marking it
             }
-            // a note being made has no file until it is made, and one being renamed is not yet where it is shown: where it is now is read once they are done
-            let id = vault.readers.id(of: key) ?? note.id
-            await vault.noteOperations.settled(id)
             let file = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
             let opened = NoteFileSession(url: file, permissionMessage:
                 "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
@@ -114,6 +120,8 @@ private struct NoteReader: View {
             #endif
             session = opened
             let current = vault.readers.id(of: key) ?? note.id
+            opened.didEdit = { vault.noteWasEdited(vault.readers.id(of: key) ?? current) }
+            focusTitleOnLoad = vault.blankNotes.contains(current)
             vault.readers.opened(opened, key: key, of: current)
             if vault.noteToFocus == current { vault.noteToFocus = nil; focusOnLoad = true }
             opened.load(seededWith: vault.index.texts[current])      // what the index holds is shown at once, and the file read to confirm it

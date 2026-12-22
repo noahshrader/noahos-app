@@ -15,6 +15,8 @@ struct NoteTextView: UIViewRepresentable {
     let embeds: EmbedSource?
     /// The caret goes in the text once it is shown (a note just made).
     let focusOnLoad: Bool
+    /// The caret goes in the title, not the text.
+    var focusTitleOnLoad = false
     /// The headings folded in the note, as the vault has them (they may arrive after the note is shown), and what to tell it when the
     /// person folds or opens one. A heading is folded by a tap in the room to the left of it.
     let folds: Set<String>
@@ -53,6 +55,7 @@ struct NoteTextView: UIViewRepresentable {
         coordinator.openLink = openLink
         coordinator.rename = rename
         coordinator.focusOnLoad = focusOnLoad
+        coordinator.focusTitleOnLoad = focusTitleOnLoad
         coordinator.embeds = embeds
         coordinator.foldsChanged = foldsChanged
         coordinator.vaultFolds = folds
@@ -65,6 +68,7 @@ struct NoteTextView: UIViewRepresentable {
         var openLink: (URL) -> Void = { _ in }
         var rename: (String) -> Void = { _ in }
         var focusOnLoad = false
+        var focusTitleOnLoad = false
         var embeds: EmbedSource?
         var foldsChanged: (Set<String>) -> Void = { _ in }
         /// The folds the vault has for the note. They are shown when the note is, and again if they arrive later, until the person folds
@@ -155,7 +159,8 @@ struct NoteTextView: UIViewRepresentable {
             showFormat()
             if focusOnLoad {
                 focusOnLoad = false
-                DispatchQueue.main.async { view.becomeFirstResponder() }
+                let target: UIView = focusTitleOnLoad ? view.noteTitleView : view
+                DispatchQueue.main.async { target.becomeFirstResponder() }
             }
         }
 
@@ -429,7 +434,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     /// The note's title, which is its file's name: edited here, and the note renamed when it is left.
     /// Lazy, because `UITextView(usingTextLayoutManager:)` does not run this class's own initializers.
     lazy var noteTitleView: UITextView = {
-        let field = UITextView()
+        let field = NoteTitleTextView()
         field.isScrollEnabled = false
         field.backgroundColor = .clear
         field.textColor = Palette.label
@@ -591,6 +596,32 @@ extension UITextView {
 private extension UIViewController {
     /// The view controller in front, which is where an alert is put.
     var topPresented: UIViewController { presentedViewController?.topPresented ?? self }
+}
+
+/// The note's title field, which shows the placeholder `VaultCore.untitled`, greyed, while it is empty: a note that has no name yet.
+final class NoteTitleTextView: UITextView {
+    private let placeholder = UILabel()
+
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        placeholder.text = VaultCore.untitled
+        placeholder.textColor = .placeholderText
+        placeholder.isUserInteractionEnabled = false
+        addSubview(placeholder)
+        NotificationCenter.default.addObserver(self, selector: #selector(showPlaceholderIfEmpty), name: UITextView.textDidChangeNotification, object: self)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var text: String! { didSet { showPlaceholderIfEmpty() } }
+    override var font: UIFont? { didSet { placeholder.font = font } }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        placeholder.frame = CGRect(origin: CGPoint(x: textContainerInset.left + textContainer.lineFragmentPadding, y: textContainerInset.top), size: placeholder.intrinsicContentSize)
+    }
+
+    @objc private func showPlaceholderIfEmpty() { placeholder.isHidden = !(text ?? "").isEmpty }
 }
 
 /// The title field's delegate: Return goes on into the text, and leaving the field hands what is in it over.

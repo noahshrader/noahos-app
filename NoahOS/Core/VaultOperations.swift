@@ -129,6 +129,19 @@ nonisolated enum VaultOperations {
         try moveToTrash(id, root: root, isFolder: false)
     }
 
+    /// Deletes a note that was made and never written in (`VaultCore.blankNotes`), for good: a file with nothing in it is not worth a place in the Trash. A note that
+    /// has anything in it, or is no longer there, is left as it is.
+    static func discardEmpty(_ id: String, root: URL) throws {
+        let url = root.appendingPathComponent(id)
+        guard (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 0 else { return }
+        var coordError: NSError?
+        var failure: Error?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { u in
+            do { try FileManager.default.removeItem(at: u) } catch { failure = error }
+        }
+        if let error = coordError ?? failure { throw OperationError.failed("The note could not be deleted: \(error.localizedDescription)") }
+    }
+
     /// Moves a folder, with everything in it, to the Trash, where it can be put back from. Never the vault itself.
     static func trashFolder(_ path: String, root: URL) throws {
         guard !path.isEmpty else { throw OperationError.failed("The vault itself cannot be moved to the Trash.") }

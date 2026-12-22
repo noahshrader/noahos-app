@@ -53,6 +53,7 @@ extension VaultStore {
             sidebarSelection = .folder("Meetings")
             newNote()
             check("new note is created in the open folder", await wait(10) { noteSelection == "Meetings/Untitled.md" && editor?.status == .ready } && exists("Meetings/Untitled.md"))
+            editor?.textView?.insertText("x", replacementRange: NSRange(location: 0, length: 0))      // one with nothing in it is thrown away when left (`-devBlankNote`)
             newNote()
             check("a second one never overwrites", await wait(10) { noteSelection == "Meetings/Untitled 2.md" } && exists("Meetings/Untitled.md"))
 

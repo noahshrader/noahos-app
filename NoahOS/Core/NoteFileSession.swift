@@ -17,6 +17,8 @@ import Foundation
     var name: String { NotePath.title(of: url) }
     /// Called each time the buffer was written to the file (not when the file already held it), so that the index can be told of it.
     @ObservationIgnored var didSave: @MainActor () -> Void = {}
+    /// Called each time the buffer was edited by the person, before it is saved.
+    @ObservationIgnored var didEdit: @MainActor () -> Void = {}
     private(set) var status: Status = .loading
     /// The text of the last load from disk; the view shows it whenever `loadCount` changes. Not the live buffer.
     private(set) var text = ""
@@ -104,6 +106,7 @@ import Foundation
         guard status == .ready else { return }
         isDirty = true
         scheduleAutosave()
+        didEdit()
     }
 
     private func scheduleAutosave() {

@@ -30,6 +30,16 @@ import Foundation
         #expect(v.read("Top.md") == "hi")
     }
 
+    @Test func aNoteNeverWrittenInIsDeletedForGoodAndOneWithSomethingInItIsLeft() throws {
+        let v = ScratchVault()
+        v.write("Sub/Untitled.md", "")
+        v.write("Sub/Kept.md", "x")
+        try VaultOperations.discardEmpty("Sub/Untitled.md", root: v.root)
+        try VaultOperations.discardEmpty("Sub/Kept.md", root: v.root)
+        #expect(!v.exists("Sub/Untitled.md") && v.read("Sub/Kept.md") == "x")
+        try VaultOperations.discardEmpty("Sub/Gone.md", root: v.root)      // not there: nothing to delete
+    }
+
     @Test func anExactNameIsAnErrorNotASuffix() throws {
         let v = ScratchVault()
         #expect(try VaultOperations.createNote(titled: "Today", inFolder: "J", root: v.root, uniquely: false) == "J/Today.md")
