@@ -408,12 +408,20 @@ import CryptoKit
 
     @Test func returnKeyContinuesAndEndsLists() {
         func after(_ t: String, caret: Int) -> String? { Formatting.returnKey(in: t, caret: caret)?.applied(to: t) }
+        func atEnd(_ t: String) -> String? { after(t, caret: t.utf16.count) }
         #expect(after("- item", caret: 6) == "- item\n- ")
         #expect(after("  - item", caret: 8) == "  - item\n  - ")
         #expect(after("- [x] done", caret: 10) == "- [x] done\n- [ ] ")
         #expect(after("3. third", caret: 8) == "3. third\n4. ")
         #expect(after("- split here", caret: 7) == "- split\n-  here")     // mid-line split keeps the rest on the new item
         #expect(after("- ", caret: 2) == "")                              // empty item ends the list
+        #expect(atEnd("- a\n\t- b\n\t- ") == "- a\n\t- b\n- ")          // an empty nested item goes back to its parent's level
+        #expect(atEnd("- a\n\t- b\n- ") == "- a\n\t- b\n")            // …and again ends the list
+        #expect(atEnd("- a\n\t- b\n\t\t- c\n\t\t- ") == "- a\n\t- b\n\t\t- c\n\t- ")   // one level at a time
+        #expect(atEnd("1. a\n\t1. b\n\t2. ") == "1. a\n\t1. b\n2. ")      // the parent's next number
+        #expect(atEnd("1. a\n2. b\n\t1. c\n\t2. ") == "1. a\n2. b\n\t1. c\n3. ")   // the nearest parent, not the first
+        #expect(atEnd("* a\n    - [x] b\n    - [ ] ") == "* a\n    - [x] b\n* ")   // spaces, and the parent's own bullet
+        #expect(atEnd("\t- b\n\t- ") == "\t- b\n- ")                          // no parent above: the item's own marker
         #expect(after("plain text", caret: 10) == nil)
         #expect(after("# heading", caret: 9) == nil)
         #expect(after("- item", caret: 1) == nil)                        // caret inside the marker

@@ -350,20 +350,15 @@ nonisolated enum Formatting {
         let block = LineBlock(text, sel)
         var changed = false
         let newLines = block.lines.map { line -> String in
-            switch line.kind {
-            case .bullet, .task, .numbered: break
-            default: return line.raw
-            }
+            guard line.isListItem else { return line.raw }
             switch direction {
             case .deeper:
                 changed = true
                 return "\t" + line.raw
             case .shallower:
-                if line.raw.hasPrefix("\t") { changed = true; return String(line.raw.dropFirst()) }
-                let spaces = line.raw.prefix { $0 == " " }.count
-                guard spaces > 0 else { return line.raw }
+                guard let shallower = line.outdentedIndent else { return line.raw }
                 changed = true
-                return String(line.raw.dropFirst(min(spaces, 4)))
+                return shallower + line.raw.dropFirst(line.indent.count)
             }
         }
         return changed ? block.edit(replacingWith: newLines, caretLine: block.caretLineIndex) : nil
@@ -440,6 +435,16 @@ nonisolated enum Formatting {
         }
         guard !line.nextMarker.isEmpty, caret >= markerEnd else { return nil }   // plain and heading lines: default newline
         if line.content.trimmingCharacters(in: .whitespaces).isEmpty && caret == lineRange.location + line.raw.utf16.count {
+            if line.isListItem, let shallower = line.outdentedIndent {
+                // an empty item in a nested list goes back a level, as Shift-Tab, and takes the next marker of the item it is now under
+                // (the next number of a numbered parent); Return on it again, at the left margin, ends the list
+                let above = lineRange.location == 0 ? [] : ns.substring(to: lineRange.location - 1).components(separatedBy: "\n")
+                let nearest = above.reversed().lazy.map(Line.init).first { !$0.isListItem || $0.indent.count <= shallower.count }   // the item's own level ends there
+                let parent = nearest.flatMap { $0.isListItem && $0.indent == shallower ? $0 : nil }
+                let replacement = shallower + (parent?.nextMarker ?? line.nextMarkerKeepingNumber)
+                return TextEdit(range: NSRange(location: lineRange.location, length: line.raw.utf16.count), replacement: replacement,
+                                selection: NSRange(location: lineRange.location + replacement.utf16.count, length: 0))
+            }
             return TextEdit(range: NSRange(location: lineRange.location, length: line.raw.utf16.count), replacement: "",
                             selection: NSRange(location: lineRange.location, length: 0))
         }
@@ -493,6 +498,25 @@ nonisolated private struct Line {
         case .heading(let l): String(repeating: "#", count: l) + " "
         case .quote: "> "
         }
+    }
+
+    var isListItem: Bool {
+        switch kind {
+        case .bullet, .task, .numbered: true
+        default: false
+        }
+    }
+
+    /// The indentation one level less (Shift-Tab): without its first tab, or up to four of its spaces. Nil at the left margin.
+    var outdentedIndent: String? {
+        if indent.hasPrefix("\t") { return String(indent.dropFirst()) }
+        let spaces = indent.prefix { $0 == " " }.count
+        return spaces > 0 ? String(indent.dropFirst(min(spaces, 4))) : nil
+    }
+
+    /// The marker of the same item again, empty: its own number for a numbered item, an unchecked box for a task.
+    var nextMarkerKeepingNumber: String {
+        if case .numbered = kind { markerText } else { nextMarker }
     }
 
     var nextMarker: String {
