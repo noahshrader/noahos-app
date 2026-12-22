@@ -216,7 +216,7 @@ enum PlannerView { case timeline, progress }
     /// The folders directly in the open folder: none for All Notes or a tag.
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
     /// Whether the open folder is the planner folder, which has the Timeline of its pictures to show.
-    var showsTimelineButton: Bool { state.isPlanner(sidebarSelection) }
+    var hasTimeline: Bool { state.isPlanner(sidebarSelection) }
 
     /// What the Timeline is made of, once there is a vault and a planner folder.
     var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }

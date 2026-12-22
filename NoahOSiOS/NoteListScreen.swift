@@ -45,18 +45,17 @@ struct NoteListScreen: View {
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("More", systemImage: "ellipsis") {      // the same choices, in the same order, as the Mac's list header
+                Menu("More", systemImage: "ellipsis") {      // the same choices, in the same order, as the Mac's list header (the New menu is beside it)
+                    if isPlannerFolder {
+                        Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }
+                        Divider()
+                    }
                     Menu("Sort By", systemImage: "arrow.up.arrow.down") {
                         NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) }))
                     }
                     if !childFolders.isEmpty {
                         Button(ChildFolders.toggleTitle(hidden: isHidingFolders), systemImage: ChildFolders.toggleSymbol(hidden: isHidingFolders)) { vault.hiddenChildFolders.toggle(key: foldersKey) }
                     }
-                }
-            }
-            if isPlannerFolder {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }      // between the menu and New
                 }
             }
             if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox

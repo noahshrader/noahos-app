@@ -197,14 +197,14 @@ private struct NoteRow: View, Equatable {
     }
 }
 
-/// What the list shows, as a menu: new note and folder here, and how the notes are sorted.
+/// What the list shows: the folder's icon and name, and at the far right a menu of what can be done here: the planner's Timeline, a new note and folder, and how
+/// the notes are sorted.
 struct ListHeader: View {
     /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
     /// the folder's name keeps to their right.
     let sidebarVisible: Bool
 
     @Environment(VaultStore.self) private var store
-    @State private var isHovered = false
 
     /// From the header's edge to the folder's name: a little, or, with the sidebar hidden, past its button.
     private var leadingInset: CGFloat { sidebarVisible ? 10 : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
@@ -215,7 +215,18 @@ struct ListHeader: View {
             if let parent = store.state.plannerParent(of: store.sidebarSelection) {
                 HeaderIconButton(title: "Back", systemImage: "chevron.backward", help: "Back to \(FolderPath.name(of: parent))") { store.sidebarSelection = .folder(parent) }
             }
+            HStack(spacing: 8) {
+                Image(systemName: store.place.symbol).fontWeight(.regular)   // the name is semibold, its icon is not
+                Text(store.place.title).lineLimit(1)
+            }
+            .font(WindowLayout.headerTitleFont)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            Spacer(minLength: 0)
             Menu {
+                if store.hasTimeline {
+                    Toggle("Timeline", systemImage: TimelinePage.symbol, isOn: Binding(get: { store.isTimelineShown }, set: { _ in store.toggleTimeline() }))
+                    Divider()
+                }
                 Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)
                 Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: store.currentFolder) }.disabled(!store.canAddHere)
                 Divider()
@@ -223,25 +234,9 @@ struct ListHeader: View {
                 if !store.childFolders.isEmpty {
                     Button(ChildFolders.toggleTitle(hidden: store.childFoldersHidden), systemImage: ChildFolders.toggleSymbol(hidden: store.childFoldersHidden)) { store.toggleChildFolders() }
                 }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: store.place.symbol).fontWeight(.regular)   // the name is semibold, its icon is not
-                    Text(store.place.title).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                }
-                .font(WindowLayout.headerTitleFont)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(isHovered ? 0.08 : 0)))
-            }
-            .onHover { isHovered = $0 }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            Spacer(minLength: 0)
-            if store.showsTimelineButton {
-                HeaderIconButton(title: "Timeline", systemImage: TimelinePage.symbol, help: "Show the pictures of the daily notes as a timeline", isOn: store.isTimelineShown) { store.toggleTimeline() }
-            }
+            } label: { HeaderIcon(systemImage: "ellipsis") }
+                .menuStyle(.button).buttonStyle(HeaderIconButtonStyle()).menuIndicator(.hidden).fixedSize()
+                .help("More")
         }
         .padding(.leading, leadingInset).padding(.trailing, 12)
         .frame(height: WindowLayout.topStripHeight)
