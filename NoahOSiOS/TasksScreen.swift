@@ -152,7 +152,7 @@ private struct SectionHeader: View {
 
     var body: some View {
         FoldableHeader(name: section.title, isCollapsed: isCollapsed, canFold: !section.reminders.isEmpty,      // there is nothing to roll up in an empty day
-                       hint: "Adds a reminder to this day", tap: addReminder, fold: toggle) {
+                       hasRule: true, hint: "Adds a reminder to this day", tap: addReminder, fold: toggle) {
             Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
             if let date = section.dateLabel { Text(date).font(.subheadline) }      // the heading's own colour
         }

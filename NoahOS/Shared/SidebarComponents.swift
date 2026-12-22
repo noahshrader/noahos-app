@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pieces Tasks, Goals and the Feed are made of on every screen they are shown on, so that they look alike and look like notes.
 
-/// A section's heading in the right sidebar: its title, a note beside it, and, when there is something under it, a chevron at the far right that rolls it up.
+/// A section's heading in the right sidebar: its title, a note beside it, a line across the rest of the row and, when there is something under it, a chevron at the far right that rolls it up.
 struct SidebarHeading: View {
     let title: String
     var detail: String?
@@ -29,12 +29,17 @@ struct SidebarHeading: View {
         }
     }
 
+    /// The title and its date, then a line across the rest of the row, centred on the text, a title-and-date's own gap from the text and from the
+    /// chevron at the end (or from the edge, where there is none).
     private func line(_ fold: Fold?) -> some View {
-        HStack(spacing: 8) {
+        let gap = Text("  ").font(typography.font(.taskDate))      // the room between the title and its date
+        return HStack(spacing: 0) {
             Text("\(Text(title).font(typography.font(.heading(5))).foregroundStyle(color))\(Text(detail.map { "  \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
-                .lineLimit(1).fixedSize().layoutPriority(1)
-            Spacer(minLength: 8)
+                .lineLimit(1).fixedSize().layoutPriority(1)   // the line takes what is left, not the title's room
+            gap
+            Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
             if let fold {
+                gap
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(fold.isCollapsed ? -90 : 0))

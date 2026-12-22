@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// The room around the parts of a `FoldableHeader`.
+private enum Metrics {
+    /// Between its title and its date, and between the title or date and the line.
+    static let gap: CGFloat = 12
+    /// The width of the chevron's touch area, and of the chevron itself, which the line stops short of by a `gap`.
+    static let chevronArea: CGFloat = 44
+    static let chevronSize: CGFloat = 14
+    static let chevronWidth = UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: chevronSize, weight: .semibold))?.size.width ?? chevronSize
+}
+
 /// The heading of a section of a phone list or page: the sidebar's own heading style, flush with the title above, and at the far right a chevron
 /// that rolls the section up or opens it. Tapping the heading itself does `tap`. A list sets the room around it itself, as the system does; a
 /// page sets it with `EdgeInsets.sectionHeading`, which is the same room.
@@ -9,17 +19,25 @@ struct FoldableHeader<Label: View>: View {
     let isCollapsed: Bool
     /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
     var canFold = true
+    /// A line across the room between the heading and the chevron (or the edge), centred on the heading's text, a heading's own width from each.
+    var hasRule = false
     var hint = ""
     let tap: () -> Void
     let fold: () -> Void
     @ViewBuilder let label: Label
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
             Button(action: tap) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    label
-                    Spacer(minLength: 8)
+                HStack(alignment: .center, spacing: Metrics.gap) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) { label }.layoutPriority(1)
+                    if hasRule {
+                        Rectangle().fill(.separator).frame(height: 1 / displayScale)
+                            .padding(.trailing, canFold ? Metrics.gap + Metrics.chevronWidth - Metrics.chevronArea : 0)      // on into the chevron's touch area, which is wider than the chevron
+                    } else {
+                        Spacer(minLength: 8)
+                    }
                 }
                 .contentShape(Rectangle())
             }
@@ -28,11 +46,11 @@ struct FoldableHeader<Label: View>: View {
             if canFold {
                 Button(action: fold) {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))     // the size of the sidebar's own chevron (UIKit's outline disclosure)
+                        .font(.system(size: Metrics.chevronSize, weight: .semibold))     // the size of the sidebar's own chevron (UIKit's outline disclosure)
                         .foregroundStyle(Color(uiColor: .secondaryLabel))
                         .rotationEffect(.degrees(isCollapsed ? -90 : 0))
                         .offset(x: isCollapsed ? 1 : 0)       // where the sidebar's own chevron rests when it points right
-                        .frame(width: 44, alignment: .trailing)
+                        .frame(width: Metrics.chevronArea, alignment: .trailing)
                         .frame(maxHeight: .infinity)      // as tall as the heading, never taller: the row is the heading's own height
                         .padding(.trailing, -1)       // measured against the sidebar's own: the same size, weight, colour and distance from the edge
                         .contentShape(Rectangle())
