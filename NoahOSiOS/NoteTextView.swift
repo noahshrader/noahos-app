@@ -7,8 +7,8 @@ import UIKit
 /// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it. A screen's own title (the Scratchpad's) is there in
 /// its place, as a large title, and is not edited.
 struct NoteTextView: UIViewRepresentable {
-    let title: String
-    let titleIsEditable: Bool
+    /// The note's name, shown above its text and edited there; nil for a note shown with its text alone (the Scratchpad).
+    let title: String?
     let session: NoteFileSession
     let formatting: FormattingSession
     /// Where the note's embedded files are; without it they are shown as written.
@@ -24,9 +24,6 @@ struct NoteTextView: UIViewRepresentable {
     let openLink: (URL) -> Void
     /// The title was changed and left: the note is to be renamed.
     let rename: (String) -> Void
-
-    /// The look of a large title, as the other screens have: the title of a screen that is a note.
-    private static let screenTitleFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .largeTitle).pointSize, weight: .bold)
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session, formatting: formatting) }
 
@@ -47,10 +44,11 @@ struct NoteTextView: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         guard let view = view as? NoteUITextView else { return }
         let titleView = view.noteTitleView
-        titleView.isEditable = titleIsEditable
-        titleView.isUserInteractionEnabled = titleIsEditable
-        titleView.font = titleIsEditable ? context.coordinator.typography.platformFont(.noteTitle) : Self.screenTitleFont
-        if !titleView.isFirstResponder, titleView.text != title { titleView.text = title }   // renamed elsewhere
+        titleView.isHidden = title == nil
+        titleView.isEditable = title != nil
+        titleView.isUserInteractionEnabled = title != nil
+        titleView.font = context.coordinator.typography.platformFont(.noteTitle)
+        if let title, !titleView.isFirstResponder, titleView.text != title { titleView.text = title }   // renamed elsewhere
         let coordinator = context.coordinator
         coordinator.openLink = openLink
         coordinator.rename = rename
@@ -419,10 +417,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     var targetAt: ((CGPoint) -> NoteTextView.Coordinator.TapTarget?)?
     var onTap: ((NoteTextView.Coordinator.TapTarget) -> Void)?
     private var columnWidth: CGFloat = 0
-    /// Where a screen's own title is, as the system puts the large title of the other screens (the Planner's, Tasks', the Inbox's): from the left edge and
-    /// from the top of the room under the bar.
-    private static let largeTitleLeft: CGFloat = 16, largeTitleTop: CGFloat = 2
-    /// The room above the text, once the title and its spacing are over.
+    /// The room above the text, once the title and its spacing are over (or from the top of the room under the bar, with no title).
     private static let textTop: CGFloat = 8
     /// Whether an edit of the formatting controls is being made, which is not the person's typing.
     private(set) var isApplying = false
@@ -514,11 +509,12 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         let left = textContainerInset.left + textContainer.lineFragmentPadding
         let width = (bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding).rounded(.down)
         if width > 0 {
-            let height = noteTitleView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-            let isScreenTitle = !noteTitleView.isEditable
-            let titleX = isScreenTitle ? Self.largeTitleLeft : left, titleY = isScreenTitle ? Self.largeTitleTop : NoteTitleSpacing.top
-            noteTitleView.frame = CGRect(x: titleX, y: titleY, width: isScreenTitle ? bounds.width - 2 * titleX : width, height: height)
-            let top = titleY + height + NoteTitleSpacing.bottom + Self.textTop
+            var top = Self.textTop
+            if !noteTitleView.isHidden {
+                let height = noteTitleView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+                noteTitleView.frame = CGRect(x: left, y: NoteTitleSpacing.top, width: width, height: height)
+                top += NoteTitleSpacing.top + height + NoteTitleSpacing.bottom
+            }
             if textContainerInset.top != top { textContainerInset.top = top }
         }
         if width > 0, width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
