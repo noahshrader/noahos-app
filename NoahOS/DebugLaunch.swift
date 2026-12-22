@@ -70,6 +70,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devWindows") { runWindowScenario(); return }
         if CommandLine.arguments.contains("-devTopStrip") { runTopStripScenario(); return }
         if CommandLine.arguments.contains("-devNoteDoubleClick") { runNoteDoubleClickScenario(); return }
+        if CommandLine.arguments.contains("-devListFocus") { runListFocusScenario(); return }
         if CommandLine.arguments.contains("-devProperties") { runPropertiesScenario(); return }
         if CommandLine.arguments.contains("-devGoals") { runGoalsScenario(); return }
         if CommandLine.arguments.contains("-devFeed") { runFeedScenario(); return }

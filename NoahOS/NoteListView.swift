@@ -39,7 +39,7 @@ struct NoteListView: View {
     /// What the list selects: the open note, or the Progress row while that view is shown.
     private var selection: Binding<String?> {
         Binding(get: { store.isProgressShown ? Planner.progressID : store.noteSelection },
-                set: { if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
+                set: { store.leaveNote(); if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
     }
 
     var body: some View {
@@ -59,6 +59,7 @@ struct NoteListView: View {
         .environment(\.defaultMinListHeaderHeight, SectionBadge.minRowHeight)
         .scrollContentBackground(.hidden)
         .background(PinnedTitleChrome())
+        .background(NoteSelectionWatch(store: store, noteID: store.noteSelection))
         .background(RowDoubleClick {      // the first click of it selected the note; Progress is a view, not a note
             if !store.isProgressShown, let id = store.noteSelection { openInWindow(id) }
         })
@@ -91,9 +92,18 @@ struct NoteListView: View {
         return ForEach(entries) { entry in
             row(entry)
             .listRowInsets(NoteRow.insets)
+            .listRowBackground(selectionBackground(of: entry.id))
             .tag(entry.id)
             .listRowSeparator(.hidden, edges: entry.id == entries.first?.id ? .top : [])   // no line under a section's title,
             .listRowSeparator(.hidden, edges: entry.id == entries.last?.id ? .bottom : [])  // or at its end; the lines between rows stay
+        }
+    }
+
+    /// The selected note's highlight while the note's text has no keyboard: the accent at half strength, over the list's own (gray) selection, so that it stays legible. Once the
+    /// person clicks into the note it is not drawn, and the list's own gray shows.
+    @ViewBuilder private func selectionBackground(of id: String) -> some View {
+        if store.noteSelectionIsAccented, !store.isProgressShown, store.noteSelection == id {
+            RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.5)).padding(.horizontal, 9.5)
         }
     }
 
@@ -126,7 +136,7 @@ private struct ChildFolderRow: View {
     let folder: FolderNode
 
     var body: some View {
-        Button { store.choose(.folder(folder.id)) } label: {
+        Button { store.leaveNote(); store.choose(.folder(folder.id)) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "folder").foregroundStyle(.secondary)
                 Text(folder.name).lineLimit(1).font(typography.font(.listTitle))
