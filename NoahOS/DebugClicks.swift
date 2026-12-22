@@ -70,6 +70,20 @@ extension VaultStore {
             await replaceAll(with: "Intro\nlast words")
             await clickBelow()
             s.check("a click below text makes a blank line and the caret goes to it", tv.string == "Intro\nlast words\n" && caretAtEnd())
+
+            // a note that ends with a heading: the caret on the empty line under it, reached with a click, is drawn where what is typed there goes
+            func drawnCaretY() -> CGFloat {
+                func find(_ v: NSView) -> NSView? { v is NSTextInsertionIndicator ? v : v.subviews.lazy.compactMap(find).first }
+                return find(tv).map { $0.frame.minY } ?? -1
+            }
+            for ending in ["", "\n"] {      // a blank line made by the click, or one the note already has
+                await replaceAll(with: "## One\n- a\n- b\n##### Last heading" + ending)
+                await clickBelow()
+                let empty = drawnCaretY()
+                editor.apply(TextEdit(range: NSRange(location: length(), length: 0), replacement: "s", selection: NSRange(location: length() + 1, length: 0))); await settle()
+                s.check("a click below a heading\(ending.isEmpty ? "" : " and a blank line") puts the caret where the text typed there goes (\(empty) → \(drawnCaretY()))",
+                        tv.string.hasSuffix("heading\ns") && empty >= 0 && abs(empty - drawnCaretY()) < 1)
+            }
             s.finish()
         }
     }

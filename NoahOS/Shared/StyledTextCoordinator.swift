@@ -108,10 +108,20 @@ import UIKit
         refreshTypingAttributes()
     }
 
-    /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's.
+    /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's. On the empty line that ends a note,
+    /// which TextKit lays out from the typing attributes while the caret is on it, the line is laid out again from these: the text view sets
+    /// its own as the caret arrives (the line break's, which is the line above's paragraph: a heading's room above it), and the line laid
+    /// out from them would stand, the caret below where what is typed there goes, until something is typed.
     final func refreshTypingAttributes() {
         guard let view, let storage = view.styledStorage else { return }
-        view.useTypingAttributes(styler.typingAttributes(in: storage, caret: view.selection.location))
+        let caret = view.selection.location
+        view.useTypingAttributes(styler.typingAttributes(in: storage, caret: caret))
+        if styler.isOnEmptyLastLine(caret, in: storage), let layout = view.textLayoutManager {
+            layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse]) { fragment in
+                layout.invalidateLayout(for: fragment.rangeInElement)
+                return false
+            }
+        }
     }
 
     /// The selection moved: the links it touches show their markers, and typed text looks as the text at the caret does. Never

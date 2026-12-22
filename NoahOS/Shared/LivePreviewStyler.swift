@@ -259,12 +259,17 @@ import UIKit
         return paragraph
     }
 
+    /// Whether `caret` is on the empty line a note that ends with a line break has at its end.
+    func isOnEmptyLastLine(_ caret: Int, in storage: NSTextStorage) -> Bool {
+        caret == storage.length && caret > 0 && (storage.string as NSString).character(at: caret - 1) == 0x0A
+    }
+
     /// What typing at `caret` should look like: the surrounding text's own style, never the zero-size one of a hidden marker.
     /// On the empty line that ends the note there is no text to take it from, and the line break before it belongs to the line
     /// above (a heading's size), so it is a plain body line.
     func typingAttributes(in storage: NSTextStorage, caret: Int) -> [NSAttributedString.Key: Any] {
         let plain: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: Palette.label, .paragraphStyle: plainParagraph]
-        if caret == storage.length, caret > 0, (storage.string as NSString).character(at: caret - 1) == 0x0A { return plain }
+        if isOnEmptyLastLine(caret, in: storage) { return plain }
         func attrs(at i: Int) -> [NSAttributedString.Key: Any]? {
             guard i >= 0, i < storage.length else { return nil }
             let a = storage.attributes(at: i, effectiveRange: nil)
