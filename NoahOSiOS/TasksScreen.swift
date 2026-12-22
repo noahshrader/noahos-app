@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The person's Apple Reminders by day (`TasksModel`, the Mac's own model): check one off, change its title, date, repeat or notes,
-/// add one (by tapping the day's heading), delete one. Days with nothing due are left out, except today.
+/// add one (by tapping the day's heading), delete one, or hold one and drag it to another place or day. Days with nothing due are left out, except today.
 struct TasksScreen: View {
     @Environment(TasksModel.self) private var tasks
 
@@ -38,26 +38,26 @@ private struct TaskList: View {
                     }
                 }
             }
-            ForEach(tasks.sections) { section in   // every day and month, as on the Mac
-                Section {
-                    if !collapsed.isCollapsed(section) {
-                        let lines = TaskLine.lines(of: section, draft: tasks.draft)
-                        ForEach(lines) { line in
-                            switch line {
-                            case .reminder(let reminder):
-                                TaskRow(reminder: reminder, edit: { editing = reminder })
-                                    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                            case .draft(let draft):
-                                DraftRow(draft: draft).id(draft.id)
-                            }
-                        }
-                    }
-                } header: {
+            // Every day and month, as on the Mac, as one run of rows with the days' headings among them, so that the list's own reordering (a
+            // reminder held down lifts) can take a reminder from one day to another: sections each have their own, and a list takes no drop
+            // from a drag that started in it. Headings can be moved too (`moveDisabled` would stop a row being let go where one is, which is the only
+            // place under a day with nothing in it, and the end of every day); one that is moved goes back (`move`).
+            let lines = TaskLine.lines(of: tasks.sections, draft: tasks.draft, collapsed: collapsed)
+            ForEach(lines) { line in
+                switch line {
+                case .heading(let section):
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
                                   toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
                                   addReminder: { collapsed.expand(section); tasks.beginDraft(in: section) })
+                        .padding(.top, section.id == tasks.sections.first?.id ? 0 : 12)
+                case .reminder(let reminder):
+                    TaskRow(reminder: reminder, edit: { editing = reminder })
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
+                case .draft(let draft):
+                    DraftRow(draft: draft).id(draft.id).moveDisabled(true)
                 }
             }
+            .onMove { from, to in move(from, to: to, in: lines) }
         }
         .listStyle(.plain)
         .refreshable { await tasks.refresh() }
@@ -66,28 +66,48 @@ private struct TaskList: View {
         .reminderSheets(editing: $editing)
     }
 
+    /// A reminder moved in the list: into the day whose heading is above where it was let go (`TasksModel.drop`, as a drop on the Mac),
+    /// before the reminder that follows there, or at the end of that day. A day that takes no drop (Past Due), and a heading moved, are left
+    /// where they were.
+    private func move(_ from: IndexSet, to destination: Int, in lines: [TaskLine]) {
+        guard let index = from.first, case .reminder(let moving) = lines[index],
+              let heading = lines[..<destination].last(where: \.isHeading), case .heading(let section) = heading else { return }
+        let before = lines[destination...].prefix { !$0.isHeading }.lazy.compactMap(\.reminderID).first
+        tasks.drop(moving.id, in: section.id, before: before)
+    }
 }
 
-/// A line of a day: a reminder, or the new one being typed.
+/// A line of the list: a day's heading, a reminder, or the new one being typed.
 private enum TaskLine: Identifiable {
+    case heading(ReminderSection)
     case reminder(Reminder)
     case draft(TasksModel.Draft)
 
     var id: String {
         switch self {
+        case .heading(let section): "heading:" + section.id
         case .reminder(let reminder): reminder.id
         case .draft(let draft): draft.id.uuidString
         }
     }
 
-    /// The section's reminders, and the draft, if it is in this section, after the reminder it goes under (at the end if that one is not here).
-    static func lines(of section: ReminderSection, draft: TasksModel.Draft?) -> [TaskLine] {
+    var isHeading: Bool { if case .heading = self { true } else { false } }
+    var reminderID: String? { if case .reminder(let reminder) = self { reminder.id } else { nil } }
+
+    /// Each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in that day, after the reminder it goes under
+    /// (at the end if that one is not there).
+    static func lines(of sections: [ReminderSection], draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
         var lines: [TaskLine] = []
-        for reminder in section.reminders {
-            lines.append(.reminder(reminder))
-            if let draft, draft.sectionID == section.id, draft.afterID == reminder.id { lines.append(.draft(draft)) }
+        for section in sections {
+            lines.append(.heading(section))
+            guard !collapsed.isCollapsed(section) else { continue }
+            let draft = draft?.sectionID == section.id ? draft : nil
+            for reminder in section.reminders {
+                lines.append(.reminder(reminder))
+                if let draft, draft.afterID == reminder.id { lines.append(.draft(draft)) }
+            }
+            if let draft, !section.reminders.contains(where: { $0.id == draft.afterID }) { lines.append(.draft(draft)) }
         }
-        if let draft, draft.sectionID == section.id, !section.reminders.contains(where: { $0.id == draft.afterID }) { lines.append(.draft(draft)) }
         return lines
     }
 }

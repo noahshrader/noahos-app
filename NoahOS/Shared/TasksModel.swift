@@ -147,17 +147,25 @@ import Observation
 
     /// Changes a reminder; `true` if the store took it.
     @discardableResult func edit(_ id: String, _ change: ReminderEdit) async -> Bool {
-        guard let before = reminder(id), !change.isEmpty else { return true }
-        guard begin(id) else { return false }
-        defer { end(id) }
+        await shownEdit(id, change).value
+    }
+
+    /// Shows a change to a reminder in this turn, and returns the saving of it (`true` if the store took it; put back if not). In this turn, so
+    /// that a list that has just let go of a moved row (the phone's) reads the reminder in its new day, and does not put the row back.
+    private func shownEdit(_ id: String, _ change: ReminderEdit) -> Task<Bool, Never> {
+        guard let before = reminder(id), !change.isEmpty else { return Task { true } }
+        guard begin(id) else { return Task { false } }
         replace(applying(change, to: before))
-        do {
-            replace(try await backend.update(id: id, change))
-            return true
-        } catch {
-            replace(before)
-            message = "Couldn’t save “\(before.title)”: \(error.localizedDescription)"
-            return false
+        return Task {
+            defer { end(id) }
+            do {
+                replace(try await backend.update(id: id, change))
+                return true
+            } catch {
+                replace(before)
+                message = "Couldn’t save “\(before.title)”: \(error.localizedDescription)"
+                return false
+            }
         }
     }
 
@@ -176,13 +184,13 @@ import Observation
     func rename(_ id: String, to title: String) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title != reminder(id)?.title else { return }
-        Task { await edit(id, ReminderEdit(title: title)) }
+        _ = shownEdit(id, ReminderEdit(title: title))
     }
 
     /// Moves a reminder to a day, keeping its time.
     func move(_ id: String, to day: CalendarDay) {
         guard let r = reminder(id), r.day != day else { return }
-        Task { await edit(id, ReminderEdit(due: ReminderDue(day: day, time: r.due.time))) }
+        _ = shownEdit(id, ReminderEdit(due: ReminderDue(day: day, time: r.due.time)))
     }
 
     /// Drops a reminder in a section, before another of its reminders (`before`), or at the end. From another day it also moves
