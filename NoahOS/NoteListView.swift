@@ -39,8 +39,10 @@ struct NoteListView: View {
     }
 
     /// What the list selects: the open note, or the Progress row while that view is shown.
+    private var selectedID: String? { store.isProgressShown ? Planner.progressID : store.noteSelection }
+
     private var selection: Binding<String?> {
-        Binding(get: { store.isProgressShown ? Planner.progressID : store.noteSelection },
+        Binding(get: { selectedID },
                 set: { NoteKeyboard.leave(); if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
     }
 
@@ -101,10 +103,10 @@ struct NoteListView: View {
         }
     }
 
-    /// Whether the note `id` is shown selected in the accent: it is the open note, and its text has no keyboard.
-    private func isAccented(_ id: String) -> Bool { selectionIsAccented && !store.isProgressShown && store.noteSelection == id }
+    /// Whether the row `id` is shown selected in the accent: it is the selected row, and the note's text has no keyboard (Progress, a page, has none).
+    private func isAccented(_ id: String) -> Bool { selectionIsAccented && selectedID == id }
 
-    /// The selected note's highlight while the note's text has no keyboard: the sidebar's own selection blue, over the list's (gray) selection. Once the person clicks into
+    /// The selected row's highlight while the note's text has no keyboard: the sidebar's own selection blue, over the list's (gray) selection. Once the person clicks into
     /// the note it is not drawn, and the list's own gray shows.
     @ViewBuilder private func selectionBackground(of id: String) -> some View {
         if isAccented(id) {
@@ -115,7 +117,9 @@ struct NoteListView: View {
     @ViewBuilder private func row(_ entry: NoteGroup.Entry) -> some View {
         switch entry {
         case .progress:
-            PlannerProgressRow(detail: store.goalsContent.updated?.formatted(Date.FormatStyle.noteDay) ?? "", titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side)
+            let onAccent = isAccented(entry.id)
+            PlannerProgressRow(detail: store.goalsContent.updated?.formatted(Date.FormatStyle.noteDay) ?? "", titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
+                               iconColor: NoteRow.detailColor(onAccent: onAccent), titleColor: NoteRow.titleColor(onAccent: onAccent), detailColor: NoteRow.detailColor(onAccent: onAccent))
         case .note(let note, let symbol):
             NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
             .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
@@ -188,9 +192,11 @@ private struct NoteRow: View, Equatable {
     let model: NoteRowModel
     private var note: NoteRecord { model.note }
     private var typography: Typography { model.typography }
-    /// White on the accent, else as the list sets text.
-    private var titleColor: Color { model.onAccent ? .white : .primary }
-    private var detailColor: Color { model.onAccent ? .white.opacity(0.75) : .secondary }
+    /// The text's colours: white on the accent, else as the list sets text (the Progress row's too).
+    static func titleColor(onAccent: Bool) -> Color { onAccent ? .white : .primary }
+    static func detailColor(onAccent: Bool) -> Color { onAccent ? .white.opacity(0.75) : .secondary }
+    private var titleColor: Color { Self.titleColor(onAccent: model.onAccent) }
+    private var detailColor: Color { Self.detailColor(onAccent: model.onAccent) }
 
     var body: some View {
         #if DEBUG

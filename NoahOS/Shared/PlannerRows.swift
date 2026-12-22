@@ -24,13 +24,16 @@ struct PlannerProgressRow: View {
     /// How tall the row is: as tall as the list's notes where the host says (the Mac's), else as its text needs.
     var height: CGFloat?
     var iconColor: Color = .secondary
+    /// The colours of its text, which the host changes where the row is selected in the accent.
+    var titleColor: Color = .primary
+    var detailColor: Color = .secondary
 
     var body: some View {
         HStack(spacing: PlannerIcon.spacing) {
             PlannerIcon(symbol: Planner.progressSymbol, color: iconColor)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Planner.progressTitle()).font(titleFont).lineLimit(1)
-                if !detail.isEmpty { Text(detail).font(detailFont).foregroundStyle(.secondary).lineLimit(1) }
+                Text(Planner.progressTitle()).font(titleFont).foregroundStyle(titleColor).lineLimit(1)
+                if !detail.isEmpty { Text(detail).font(detailFont).foregroundStyle(detailColor).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

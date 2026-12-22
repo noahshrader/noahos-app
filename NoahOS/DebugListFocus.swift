@@ -90,6 +90,13 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(500))
             snap("3-sidebar-has-keyboard")
             s.check("a click on a folder in the sidebar opens its first note without the keyboard in its text (\(where_()), selected \(noteSelection ?? "none"))", noteSelection == "Other/D.md" && !inText())
+            // Progress, a page and not a note, is selected in the same accent (the vault has a `Planner` folder; the picture is what is checked)
+            updateState { $0.dailyNote.enabled = true }
+            if state.isPlanner(.folder("Planner")) {
+                sidebarSelection = .folder("Planner"); showProgress()
+                try? await Task.sleep(for: .seconds(1))
+                snap("4-progress")
+            }
             s.finish()
         }
     }
