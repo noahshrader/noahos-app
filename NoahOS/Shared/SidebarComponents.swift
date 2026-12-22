@@ -57,7 +57,7 @@ struct SidebarCard: ViewModifier {
         content
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: typography.codeBlockRadius).fill(Color.primary.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: typography.codeBlockRadius).fill(SectionCard.fill))
     }
 }
 

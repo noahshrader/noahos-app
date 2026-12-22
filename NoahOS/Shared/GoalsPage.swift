@@ -20,7 +20,8 @@ struct GoalsPage: View {
             case .unreadable(let problem):
                 SidebarNotice(title: "The goals check cannot be read", text: "\(problem) It is in “\(progressNote)”.")
             case .ready(let dashboard, let areas):
-                OverviewSection(dashboard: dashboard)
+                FocusSection()
+                OverviewSection(dashboard: dashboard).padding(.top, sectionRoom)
                 LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom)
                 HabitsSection(dashboard: dashboard).padding(.top, sectionRoom)
                 if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom) }
@@ -33,6 +34,13 @@ struct GoalsPage: View {
     /// The room above a section but the first: the room above a heading that the Feed gives its own (a host that sets the sections its own
     /// way gives them theirs).
     private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
+}
+
+/// This week's focus, above the rest: a faint panel under a heading of its own that is there for what the weekly check will put in it, and empty until it does.
+private struct FocusSection: View {
+    var body: some View {
+        GoalsBlock(title: "This Week’s Focus", spacing: 0, card: .filled) { EmptyView() }
+    }
 }
 
 /// How the year is going against the plan: its summary, and what is aligned with it and what is drifting.
@@ -237,13 +245,16 @@ private struct GoalsBlock<Accessory: View, Content: View>: View {
     let title: String
     /// The room between the parts of the body.
     let spacing: CGFloat
+    /// The card a host that sets sections its own way puts the body in.
+    let card: SectionCard.Look
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
     @Environment(\.pageSectionStyle) private var style
 
-    init(title: String, spacing: CGFloat, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
+    init(title: String, spacing: CGFloat, card: SectionCard.Look = .outlined, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
         self.spacing = spacing
+        self.card = card
         self.accessory = accessory()
         self.content = content()
     }
@@ -251,7 +262,7 @@ private struct GoalsBlock<Accessory: View, Content: View>: View {
     var body: some View {
         let inner = VStack(alignment: .leading, spacing: spacing) { content }
         if let style {
-            style.section(title, AnyView(accessory), AnyView(inner))
+            style.section(title, AnyView(accessory), AnyView(inner), card)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

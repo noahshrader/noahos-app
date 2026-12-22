@@ -6,8 +6,8 @@ import SwiftUI
 struct PageSectionStyle {
     /// The room between a section's edge and what it holds, which what stands under the sections lines up with.
     let inset: CGFloat
-    /// A section: its `title` (as a host reads it out), what stands `accessory` to it on the heading's line, and its `content`.
-    let section: (_ title: String, _ accessory: AnyView, _ content: AnyView) -> AnyView
+    /// A section: its `title` (as a host reads it out), what stands `accessory` to it on the heading's line, its `content` and the `card` it is in.
+    let section: (_ title: String, _ accessory: AnyView, _ content: AnyView, _ card: SectionCard.Look) -> AnyView
 }
 
 extension EnvironmentValues {
@@ -23,13 +23,18 @@ extension PageSectionStyle {
         insets: EdgeInsets, isFolded: @escaping (String) -> Bool, toggle: @escaping (String) -> Void,
         @ViewBuilder header: @escaping (_ title: String, _ accessory: AnyView, _ isFolded: Bool, _ toggle: @escaping () -> Void) -> Header
     ) -> PageSectionStyle {
-        PageSectionStyle(inset: SectionCard.inset) { title, accessory, content in
-            AnyView(FoldingSection(title: title, insets: insets, isFolded: isFolded, toggle: toggle, header: header, accessory: accessory, content: content))
+        PageSectionStyle(inset: SectionCard.inset) { title, accessory, content, card in
+            AnyView(FoldingSection(title: title, insets: insets, isFolded: isFolded, toggle: toggle, header: header, accessory: accessory, content: content, card: card))
         }
     }
 }
 
 enum SectionCard {
+    /// How a section's card is drawn: an outline and no fill, or the faint panel the sidebar's cards have (a tint of the text's own
+    /// colour, so it is the lightest grey in light mode and the dark mode's equivalent, on both platforms).
+    enum Look { case outlined, filled }
+    static let fill = Color.primary.opacity(0.05)
+    static let cornerRadius: CGFloat = 20
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
@@ -38,11 +43,14 @@ enum SectionCard {
 }
 
 extension View {
-    /// A section's body in its card: an outline and no fill, with room inside.
-    func sectionCard() -> some View {
-        padding(SectionCard.inset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(Palette.separator)))
+    /// A section's body in its card, with room inside.
+    @ViewBuilder func sectionCard(_ look: SectionCard.Look = .outlined) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SectionCard.cornerRadius, style: .continuous)
+        let card = padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
+        switch look {
+        case .outlined: card.overlay(shape.strokeBorder(Color(Palette.separator)))
+        case .filled: card.background(shape.fill(SectionCard.fill))
+        }
     }
 }
 
@@ -55,13 +63,14 @@ private struct FoldingSection<Header: View>: View {
     let header: (String, AnyView, Bool, @escaping () -> Void) -> Header
     let accessory: AnyView
     let content: AnyView
+    let card: SectionCard.Look
 
     var body: some View {
         let isCollapsed = isFolded(title)
         VStack(alignment: .leading, spacing: 0) {
             header(title, accessory, isCollapsed) { withAnimation { toggle(title) } }
                 .padding(insets)
-            if !isCollapsed { content.sectionCard() }
+            if !isCollapsed { content.sectionCard(card) }
         }
     }
 }

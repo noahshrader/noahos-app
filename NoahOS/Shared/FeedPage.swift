@@ -70,7 +70,7 @@ struct FeedSummary: View {
                 case .loose(let blocks):
                     flow(blocks).padding(.top, index == 0 ? 0 : typography.gap(from: .other, to: blocks[0].flowKind))
                 case .section(let title, let blocks):
-                    style.section(title, AnyView(EmptyView()), AnyView(flow(blocks)))
+                    style.section(title, AnyView(EmptyView()), AnyView(flow(blocks)), .outlined)
                 }
             }
         }
