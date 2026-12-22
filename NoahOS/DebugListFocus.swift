@@ -4,7 +4,8 @@ import AppKit
 extension VaultStore {
     /// Debug builds only. `-devListFocus` (with `-devVault` on a disposable vault, inside the app's container, holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Other/D.md`) clicks
     /// notes in the list and a folder in the sidebar, from the note's text, and checks that the keyboard leaves the text: a note chosen is only selected, with no caret. It writes the
-    /// window's picture for each state (the list's selection is the accent while the text has no keyboard, gray once it has) to the container's `tmp`.
+    /// window's picture for each state (the list's selection, the Progress row's too, is the accent while the text has no keyboard, gray once it has) to the container's `tmp`: the pictures are
+    /// looked at, not checked. The vault also holds `Planner/2026 Development Plan.md`, for the Progress picture.
     func runListFocusScenario() {
         Task { @MainActor in
             let s = Scenario()

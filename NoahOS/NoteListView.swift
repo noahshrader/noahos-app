@@ -41,6 +41,7 @@ struct NoteListView: View {
     /// What the list selects: the open note, or the Progress row while that view is shown.
     private var selectedID: String? { store.isProgressShown ? Planner.progressID : store.noteSelection }
 
+    /// `selectedID`, as the list binds to it: choosing a row first takes the keyboard out of the note's text (`NoteKeyboard.leave`).
     private var selection: Binding<String?> {
         Binding(get: { selectedID },
                 set: { NoteKeyboard.leave(); if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
@@ -117,9 +118,9 @@ struct NoteListView: View {
     @ViewBuilder private func row(_ entry: NoteGroup.Entry) -> some View {
         switch entry {
         case .progress:
-            let onAccent = isAccented(entry.id)
+            let colors = RowTextColors(onAccent: isAccented(entry.id))
             PlannerProgressRow(detail: store.goalsContent.updated?.formatted(Date.FormatStyle.noteDay) ?? "", titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
-                               iconColor: NoteRow.detailColor(onAccent: onAccent), titleColor: NoteRow.titleColor(onAccent: onAccent), detailColor: NoteRow.detailColor(onAccent: onAccent))
+                               iconColor: colors.detail, textColors: colors)
         case .note(let note, let symbol):
             NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
             .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
@@ -192,11 +193,7 @@ private struct NoteRow: View, Equatable {
     let model: NoteRowModel
     private var note: NoteRecord { model.note }
     private var typography: Typography { model.typography }
-    /// The text's colours: white on the accent, else as the list sets text (the Progress row's too).
-    static func titleColor(onAccent: Bool) -> Color { onAccent ? .white : .primary }
-    static func detailColor(onAccent: Bool) -> Color { onAccent ? .white.opacity(0.75) : .secondary }
-    private var titleColor: Color { Self.titleColor(onAccent: model.onAccent) }
-    private var detailColor: Color { Self.detailColor(onAccent: model.onAccent) }
+    private var colors: RowTextColors { RowTextColors(onAccent: model.onAccent) }
 
     var body: some View {
         #if DEBUG
@@ -204,10 +201,10 @@ private struct NoteRow: View, Equatable {
         #endif
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: detailColor) }
+                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: colors.detail) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(titleColor)
+                        Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)
                         if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     }
                     HStack(spacing: 6) {
@@ -215,7 +212,7 @@ private struct NoteRow: View, Equatable {
                         if model.showsFolder { Text(note.folder).lineLimit(1) }
                     }
                     .font(typography.font(.listDetail))
-                    .foregroundStyle(detailColor)
+                    .foregroundStyle(colors.detail)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
