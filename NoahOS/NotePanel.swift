@@ -59,6 +59,7 @@ struct NotePanel: View {
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius))   // overlays are not clipped with the panel
                 .allowsHitTesting(false)
         }
+        .windowDragStrip()      // over what scrolls under the strip, under the headers that follow
         .overlay {
             // The hairline along the panel's leading edge, round both corners and down the side, drawn over the content.
             LeadingEdge(radius: Self.cornerRadius).stroke(.separator, lineWidth: 0.5)

@@ -16,6 +16,7 @@ struct AppShell: View {
             if sidebarVisible {
                 SidebarView()
                     .padding(.top, WindowLayout.topStripHeight)
+                    .windowDragStrip()      // the sidebar's button and the traffic lights are over it
                     .frame(width: sidebarWidth.clamped(to: Self.sidebarWidths))
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }

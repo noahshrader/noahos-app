@@ -30,6 +30,7 @@ struct NoteWindow: View {
                 .frame(height: WindowLayout.topStripHeight)
                 .allowsHitTesting(false)
         }
+        .windowDragStrip()      // under the header that follows
         .overlay(alignment: .topLeading) {
             DetailToolbar(editor: editor)
                 .padding(.leading, WindowLayout.trafficLightsEnd - TrafficLights.leftInset)   // past the traffic lights
