@@ -25,7 +25,7 @@ struct GoalsPage: View {
                 LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom)
                 HabitsSection(dashboard: dashboard).padding(.top, sectionRoom)
                 if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom) }
-                SourceDetails(dashboard: dashboard).padding(.top, typography.gap(from: .text, to: .other))
+                SourceDetails(dashboard: dashboard).padding(.top, sectionStyle == nil ? typography.gap(from: .text, to: .other) : SectionCard.gap)      // as far from the last card as the sections are from each other
                     .padding(.horizontal, sectionStyle?.inset ?? 0)       // in line with what is in the sections
             }
         }
@@ -49,19 +49,20 @@ private struct OverviewSection: View {
 
     var body: some View {
         GoalsBlock(title: "Overview", spacing: 0) {
-            GoalsParagraph(text: dashboard.yearRead?.summary, empty: "No summary of the year yet.")
-            SignalLists(signals: dashboard.yearRead?.signals ?? [])
+            let groups = GoalsSignals.groups(dashboard.yearRead?.signals ?? [])
+            GoalsSummary(title: "Overview", text: dashboard.yearRead?.summary, empty: "No summary of the year yet.", hasMore: !groups.isEmpty) {
+                SignalLists(groups: groups)
+            }
         }
     }
 }
 
 /// The year's signals under the two words they start with, in the order they are written.
 private struct SignalLists: View {
-    let signals: [String]
+    let groups: [GoalsSignals.Group]
     @Environment(\.typography) private var typography
 
     var body: some View {
-        let groups = GoalsSignals.groups(signals)
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: 0) {
                 if let label = group.label { GoalsSubheading(title: label) }
@@ -78,9 +79,9 @@ private struct LastWeekSection: View {
 
     var body: some View {
         GoalsBlock(title: "Last Week", spacing: 0, accessory: { if let status = dashboard.weekStatus { StatusPill(status: status) } }) {
-            GoalsParagraph(text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.")
-            ForEach([("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)], id: \.0) { title, items in
-                if !items.isEmpty {
+            let lists = [("Wins", dashboard.wins), ("Tensions", dashboard.tensions), ("Learnings", dashboard.learnings)].filter { !$0.1.isEmpty }
+            GoalsSummary(title: "Last Week", text: dashboard.weeklyAssessment?.summary, empty: "No summary of the week yet.", hasMore: !lists.isEmpty) {
+                ForEach(lists, id: \.0) { title, items in
                     VStack(alignment: .leading, spacing: 0) {
                         GoalsSubheading(title: title)
                         GoalsBullets(items: items)
@@ -158,7 +159,8 @@ private enum HabitColor {
     }
 }
 
-/// Where each area of improvement stands: the plan's ranking as a chart, and a card for each area the check read.
+/// Where each area of improvement stands: the plan's ranking as a chart, under the heading with no card around it, and a card of its own for each
+/// area the check read: stacked on the Mac, and in a row to swipe through on the phone, with the next card showing at the right.
 struct AreasSection: View {
     let dashboard: GoalsDashboard
     let areas: [GoalsDashboard.Area]
@@ -170,21 +172,47 @@ struct AreasSection: View {
     }
 
     var body: some View {
-        GoalsBlock(title: "Areas of Improvement", spacing: 12) {
+        GoalsBlock(title: "Areas of Improvement", spacing: 16, card: .plain) {
             if areas.count >= PriorityChart.minimumAreas {
-                ranking(areas)
+                ranking(areas).padding(.vertical, 16)      // room round the chart, which has no card to set it apart
             }
-            ForEach(dashboard.categoryAlignmentCards ?? []) { card in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(card.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if let status = card.status.flatMap(GoalsStatus.init(rawValue:)) { StatusPill(status: status) }
+            cards(dashboard.categoryAlignmentCards ?? [])
+        }
+    }
+
+    /// The room the next card shows in at the right of the one in view, and between the cards.
+    private static let peek: CGFloat = 36, cardGap: CGFloat = 12
+
+    @ViewBuilder private func cards(_ cards: [GoalsDashboard.Card]) -> some View {
+        if !cards.isEmpty {
+            #if os(iOS)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: Self.cardGap) {
+                    ForEach(cards) { card in
+                        areaCard(card).frame(maxHeight: .infinity, alignment: .top).sectionCard()
+                            .containerRelativeFrame(.horizontal) { width, _ in cards.count > 1 ? width - Self.peek - Self.cardGap : width }
                     }
-                    Text(card.signal ?? "No strong signal this week.").noteText().foregroundStyle(.secondary)
                 }
-                .sidebarCard()
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()      // the next card slides in from the screen's edge, not the page's
+            #else
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(cards) { card in areaCard(card).sectionCard() }
+            }
+            #endif
+        }
+    }
+
+    private func areaCard(_ card: GoalsDashboard.Card) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(card.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let status = card.status.flatMap(GoalsStatus.init(rawValue:)) { StatusPill(status: status) }
+            }
+            Text(card.signal ?? "No strong signal this week.").noteText().foregroundStyle(.secondary)
         }
     }
 }
@@ -301,13 +329,75 @@ private struct GoalsSubheading: View {
 private struct GoalsParagraph: View {
     let text: String?
     let empty: String
+    /// Whether a "More" ends the paragraph, for one that opens the rest of its section.
+    var more = false
 
     var body: some View {
         if let text, !text.isEmpty {
-            Text(text).noteText()
+            (more ? Text("\(Text(text)) \(Text("More").foregroundStyle(.secondary))") : Text(text)).noteText()
         } else {
             Text(empty).noteText().italic().foregroundStyle(.tertiary)
         }
+    }
+}
+
+/// A section that is its opening paragraph and, when there is more (`hasMore`), the rest of it, which is not shown until it is asked for. On the Mac
+/// the paragraph ends with "More", and a click opens the rest in the card, with "Less" at its end to close it again; on the phone the card is the
+/// paragraph alone, and a tap brings the whole section up in a sheet, which scrolls.
+private struct GoalsSummary<More: View>: View {
+    /// The section's name, which the sheet is titled with.
+    let title: String
+    let text: String?
+    let empty: String
+    let hasMore: Bool
+    @ViewBuilder let more: More
+    @State private var isOpen = false
+
+    var body: some View {
+        if !hasMore {
+            GoalsParagraph(text: text, empty: empty)
+        } else {
+            #if os(macOS)
+            VStack(alignment: .leading, spacing: 0) {
+                if isOpen {
+                    GoalsParagraph(text: text, empty: empty)
+                    more
+                    Button("Less") { withAnimation { isOpen = false } }
+                        .buttonStyle(.plain).foregroundStyle(.secondary).padding(.top, 8)
+                } else {
+                    opener(more: true)
+                }
+            }
+            #else
+            opener(more: false).sheet(isPresented: $isOpen) {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            GoalsParagraph(text: text, empty: empty)
+                            more
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    }
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isOpen = false } } }
+                }
+                .presentationDetents([.medium, .large])
+            }
+            #endif
+        }
+    }
+
+    /// The paragraph as what opens the rest, ending in "More" where it says so.
+    private func opener(more: Bool) -> some View {
+        Button { withAnimation { isOpen = true } } label: {
+            GoalsParagraph(text: text, empty: empty, more: more)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the rest of \(title)")
     }
 }
 

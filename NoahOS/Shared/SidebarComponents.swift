@@ -49,22 +49,6 @@ struct SidebarHeading: View {
     }
 }
 
-/// A group of related lines on a faint panel, as a code block's box is in a note.
-struct SidebarCard: ViewModifier {
-    @Environment(\.typography) private var typography
-
-    func body(content: Content) -> some View {
-        content
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: typography.codeBlockRadius).fill(SectionCard.fill))
-    }
-}
-
-extension View {
-    func sidebarCard() -> some View { modifier(SidebarCard()) }
-}
-
 /// What a sidebar view says when it has nothing to show yet.
 struct SidebarNotice: View {
     let title: String
