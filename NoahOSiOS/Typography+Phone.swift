@@ -27,4 +27,13 @@ extension EdgeInsets {
         let margins = UIListContentConfiguration.prominentInsetGroupedHeader().directionalLayoutMargins
         return EdgeInsets(top: PhoneLayout.sectionGap, leading: 0, bottom: margins.bottom, trailing: 0)
     }
+
+    /// A section's heading when it is a row of a list, not a section's header (Tasks, where the days are rows so that a reminder can be dragged from one to
+    /// another): the room a plain list gives a section's header (UIKit's header margins above and below, `PhoneLayout.sectionGap` after the section
+    /// before it), with the list's own margin at the sides, so the first heading sits where every other list's does. The list's
+    /// `defaultMinListRowHeight` is 0 there, or a heading row would be as tall as a reminder's.
+    static func headingRow(isFirst: Bool) -> EdgeInsets {
+        let margins = UIListContentConfiguration.header().directionalLayoutMargins
+        return EdgeInsets(top: isFirst ? margins.top : PhoneLayout.sectionGap, leading: 16, bottom: margins.bottom, trailing: 16)
+    }
 }

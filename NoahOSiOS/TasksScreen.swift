@@ -49,7 +49,8 @@ private struct TaskList: View {
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
                                   toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
                                   addReminder: { collapsed.expand(section); tasks.beginDraft(in: section) })
-                        .padding(.top, section.id == tasks.sections.first?.id ? 0 : 12)
+                        .listRowInsets(.headingRow(isFirst: section.id == tasks.sections.first?.id))
+                        .listRowSeparator(.hidden)
                 case .reminder(let reminder):
                     TaskRow(reminder: reminder, edit: { editing = reminder })
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
@@ -60,6 +61,7 @@ private struct TaskList: View {
             .onMove { from, to in move(from, to: to, in: lines) }
         }
         .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 0)
         .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
