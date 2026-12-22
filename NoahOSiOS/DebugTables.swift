@@ -143,4 +143,58 @@ enum TableScenario {
         s.finish()
     }
 }
+
+/// Debug builds only. `-devTableScroll` (with `-devVault` on a disposable vault holding `Notes/Long.md`, a heading and a table of 80 rows with a line
+/// after it, and `-devFolder Notes -devNote Notes/Long.md`) scrolls the note's real text view down the table and back, as a finger does (a step a
+/// frame, from the display link), and times the frames: what the person feels as friction is a frame that takes the main thread longer than the
+/// screen's refresh. Prints the figures and PASS/FAIL lines to stderr and exits.
+enum TableScrollScenario {
+    @MainActor static func run() async {
+        let s = Scenario()
+        guard let tv = await EditScenario.find(s, where: { $0.contains("| Row 79") }), s.checkNow("the note opened as text", tv.window != nil) else { s.finish() }
+        try? await Task.sleep(for: .milliseconds(800))
+        let timer = FrameTimer(view: tv)
+        let range = max(tv.contentSize.height - tv.bounds.height, 0)
+        s.check("the table makes the note long (\(Int(tv.contentSize.height)) pt)", range > 2000)
+        // down the table at 1,500 pt a second, then back up
+        let frames = await timer.scroll(from: 0, to: range, pointsPerSecond: 1500) + (await timer.scroll(from: range, to: 0, pointsPerSecond: 1500))
+        let sorted = frames.sorted(), refresh = 1000.0 / Double(tv.window?.windowScene?.screen.maximumFramesPerSecond ?? 60)
+        let slow = frames.filter { $0 > refresh * 1.5 }.count
+        FileHandle.standardError.write(Data("SCROLL \(frames.count) frames, median \(String(format: "%.1f", sorted[sorted.count / 2])) ms, worst \(String(format: "%.1f", sorted.last ?? 0)) ms, \(slow) slower than 1.5 × the \(String(format: "%.1f", refresh)) ms refresh\n".utf8))
+        s.check("scrolling the table drops no more than 2% of the frames (\(slow) of \(frames.count))", Double(slow) <= Double(frames.count) * 0.02)
+        s.finish()
+    }
+}
+
+/// Scrolls a scroll view a step a frame and reports how long each frame was.
+@MainActor private final class FrameTimer: NSObject {
+    private let view: UIScrollView
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var frames: [Double] = []
+    private var offset: CGFloat = 0, target: CGFloat = 0, speed: CGFloat = 0
+    private var done: CheckedContinuation<[Double], Never>?
+
+    init(view: UIScrollView) { self.view = view }
+
+    func scroll(from start: CGFloat, to end: CGFloat, pointsPerSecond: CGFloat) async -> [Double] {
+        offset = start; target = end; speed = pointsPerSecond; frames = []; last = nil
+        view.contentOffset.y = start
+        return await withCheckedContinuation { continuation in
+            done = continuation
+            link = CADisplayLink(target: self, selector: #selector(step(_:)))
+            link?.add(to: .main, forMode: .common)
+        }
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        if let last { frames.append((link.timestamp - last) * 1000) }
+        let dt = last.map { link.timestamp - $0 } ?? 0
+        last = link.timestamp
+        offset += (target >= offset ? 1 : -1) * speed * CGFloat(dt)
+        let finished = target >= view.contentOffset.y ? offset >= target : offset <= target
+        view.contentOffset.y = finished ? target : offset
+        if finished { link.invalidate(); done?.resume(returning: frames); done = nil }
+    }
+}
 #endif

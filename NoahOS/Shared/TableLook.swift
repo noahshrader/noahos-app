@@ -13,8 +13,11 @@ final class TableLook {
 
     /// As drawn, in points.
     let size: CGSize
-    private(set) var columnWidths: [CGFloat]
-    private(set) var rowHeights: [CGFloat]
+    let columnWidths: [CGFloat]
+    let rowHeights: [CGFloat]
+    /// Where each column and each row starts, from the table's top left, and where the last ends: one more than there are of them.
+    private let columnEdges: [CGFloat]
+    private let rowEdges: [CGFloat]
     private let text: [[CellText]]
     private let typography: Typography
     /// The cell that is being edited: it is tinted, and its text is not drawn, the text view over it shows that.
@@ -39,7 +42,12 @@ final class TableLook {
         let heights = laidOut.map { row in max(row.map(\.height).max() ?? line, line) + 2 * padY }
         self.typography = typography; self.activeCell = activeCell; text = laidOut
         columnWidths = widths; rowHeights = heights
-        size = CGSize(width: widths.reduce(0, +), height: heights.reduce(0, +))
+        columnEdges = Self.edges(of: widths); rowEdges = Self.edges(of: heights)
+        size = CGSize(width: columnEdges.last ?? 0, height: rowEdges.last ?? 0)
+    }
+
+    private static func edges(of lengths: [CGFloat]) -> [CGFloat] {
+        lengths.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1) }
     }
 
     /// A cell's Markdown as the text it shows: styled as it is in a note, a header bold, aligned as its column is.
@@ -90,16 +98,28 @@ final class TableLook {
     // MARK: Where things are, relative to the table's top left
 
     func rect(of cell: Cell) -> CGRect {
-        CGRect(x: columnWidths[..<cell.column].reduce(0, +), y: rowHeights[..<cell.row].reduce(0, +), width: columnWidths[cell.column], height: rowHeights[cell.row])
+        CGRect(x: columnEdges[cell.column], y: rowEdges[cell.row], width: columnWidths[cell.column], height: rowHeights[cell.row])
     }
 
     func cell(at point: CGPoint) -> Cell? {
         guard point.x >= 0, point.y >= 0, point.x < size.width, point.y < size.height else { return nil }
-        var x: CGFloat = 0, column = 0
-        while column < columnWidths.count - 1, x + columnWidths[column] <= point.x { x += columnWidths[column]; column += 1 }
-        var y: CGFloat = 0, row = 0
-        while row < rowHeights.count - 1, y + rowHeights[row] <= point.y { y += rowHeights[row]; row += 1 }
-        return Cell(row: row, column: column)
+        return Cell(row: Self.index(containing: point.y, in: rowEdges), column: Self.index(containing: point.x, in: columnEdges))
+    }
+
+    /// The row or column that holds `position`, given where they start and end (`edges`): the last one for a position at or past its end.
+    private static func index(containing position: CGFloat, in edges: [CGFloat]) -> Int {
+        var low = 0, high = edges.count - 1      // the first edge past the position is the end of the one that holds it
+        while low < high {
+            let middle = (low + high) / 2
+            if edges[middle] > position { high = middle } else { low = middle + 1 }
+        }
+        return min(max(low - 1, 0), edges.count - 2)
+    }
+
+    /// The rows that reach into the part of the table from `top` to `bottom` (from the table's top): the ones whose text has to be drawn.
+    private func rows(from top: CGFloat, to bottom: CGFloat) -> Range<Int> {
+        guard bottom > top else { return 0..<0 }
+        return Self.index(containing: top, in: rowEdges) ..< Self.index(containing: bottom, in: rowEdges) + 1
     }
 
     // MARK: Lines between rows and between columns
@@ -110,14 +130,14 @@ final class TableLook {
         (1...rowHeights.count).min { abs(rowBoundaryY($0) - y) < abs(rowBoundaryY($1) - y) } ?? 1
     }
 
-    func rowBoundaryY(_ boundary: Int) -> CGFloat { rowHeights[..<min(boundary, rowHeights.count)].reduce(0, +) }
+    func rowBoundaryY(_ boundary: Int) -> CGFloat { rowEdges[min(boundary, rowHeights.count)] }
 
     /// The line between columns nearest to `x`: 0 is the table's left edge, `columnCount` its right.
     func columnBoundary(near x: CGFloat) -> Int {
         (0...columnWidths.count).min { abs(columnBoundaryX($0) - x) < abs(columnBoundaryX($1) - x) } ?? 0
     }
 
-    func columnBoundaryX(_ boundary: Int) -> CGFloat { columnWidths[..<min(boundary, columnWidths.count)].reduce(0, +) }
+    func columnBoundaryX(_ boundary: Int) -> CGFloat { columnEdges[min(boundary, columnWidths.count)] }
 
     // MARK: Drawing
 
@@ -137,12 +157,14 @@ final class TableLook {
             grid.lineWidth = 0.5
             var x = frame.minX
             for w in columnWidths.dropLast() { x += w; grid.addSegment(from: CGPoint(x: x, y: frame.minY), to: CGPoint(x: x, y: frame.maxY)) }
-            var y = frame.minY
-            for h in rowHeights.dropLast() { y += h; grid.addSegment(from: CGPoint(x: frame.minX, y: y), to: CGPoint(x: frame.maxX, y: y)) }
+            // only the rows in the part being painted: a table is drawn once for each of its rows' fragments, each of which shows its own
+            let painted = currentCGContext?.boundingBoxOfClipPath ?? frame
+            let shown = rows(from: painted.minY - origin.y, to: painted.maxY - origin.y)
+            for r in shown where r > 0 { let y = frame.minY + rowEdges[r]; grid.addSegment(from: CGPoint(x: frame.minX, y: y), to: CGPoint(x: frame.maxX, y: y)) }
             grid.stroke()
             let padX = typography.tableCellPaddingX, padY = typography.tableCellPaddingY
-            for (r, row) in text.enumerated() {
-                for (c, cell) in row.enumerated() where Cell(row: r, column: c) != activeCell {
+            for r in shown {
+                for (c, cell) in text[r].enumerated() where Cell(row: r, column: c) != activeCell {
                     let box = rect(of: Cell(row: r, column: c)).offsetBy(dx: origin.x, dy: origin.y)
                     cell.draw(at: CGPoint(x: box.minX + padX, y: box.minY + padY))
                 }

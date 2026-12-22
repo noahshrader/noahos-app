@@ -344,13 +344,15 @@ final class EditorNSTextView: NSTextView {
               let box = fragment.tableRect, let content = textContentStorage else { return nil }
         let frame = fragment.layoutFragmentFrame
         guard let cell = look.cell(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)) else { return nil }
-        return (content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), cell)
+        // the fragment is the table's row that is under the pointer: the table begins where its first line does
+        guard let start = cells.tableStart(containing: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)) else { return nil }
+        return (start, cell)
     }
 
     /// Edits `cell` of the table that has the character at `offset` in it or at its end.
     func editCell(_ cell: TableLook.Cell, ofTableContaining offset: Int) {
-        guard let block = cells.tables()?.first(where: { NSLocationInRange(offset, $0.range) || offset == NSMaxRange($0.range) }) else { return }
-        cells.edit(cell, ofTableAt: block.range.location, caret: .end)
+        guard let start = cells.tableStart(containing: offset) else { return }
+        cells.edit(cell, ofTableAt: start, caret: .end)
     }
 
     /// The file whose picture or card is under the pointer.

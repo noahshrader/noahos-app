@@ -21,8 +21,10 @@ final class PreviewDecoration: NSObject {
         case heading(level: Int, key: String, isFolded: Bool)
         /// A line that is only an embedded file: the file is drawn in the room the line leaves above its text.
         case embed(EmbedLook, isSelected: Bool)
-        /// The first line of a Markdown table: the table is drawn in the room the line leaves, and the lines under it are hidden.
-        case table(TableLook, isSelected: Bool)
+        /// A line of a Markdown table that is one of its rows: the line is as tall as the row and draws the part of the table that is its row (the
+        /// delimiter line has no row and no height). A table is a fragment for each row, not one as tall as the table, so that only the rows in sight
+        /// are drawn as it scrolls.
+        case table(TableLook, row: Int, isSelected: Bool)
         /// The first line of a Mermaid diagram's code block, while the caret is not in the block: the diagram is drawn in the room the line
         /// leaves, and the lines under it are hidden.
         case mermaid(MermaidLook)
@@ -128,15 +130,16 @@ final class PreviewFragment: NSTextLayoutFragment {
     /// Where a picture, card or table is drawn, relative to the fragment: at the top of it, where the text starts.
     private var objectOrigin: CGPoint { CGPoint(x: leftEdge + container.padding, y: 0) }
 
-    /// The table this fragment is the first line of, if it is.
+    /// The table this fragment is a row of, if it is.
     var tableLook: TableLook? {
-        guard let d = decoration, case .table(let look, _) = d.kind else { return nil }
+        guard let d = decoration, case .table(let look, _, _) = d.kind else { return nil }
         return look
     }
 
-    /// The table, relative to the fragment.
+    /// The whole table, relative to the fragment, which is one of its rows: the table starts above it by the rows before.
     var tableRect: CGRect? {
-        tableLook.map { CGRect(origin: objectOrigin, size: $0.size) }
+        guard let d = decoration, case .table(let look, let row, _) = d.kind else { return nil }
+        return CGRect(origin: CGPoint(x: objectOrigin.x, y: -look.rowBoundaryY(row)), size: look.size)
     }
 
     /// The diagram this fragment is the first line of, if it is.
@@ -161,10 +164,11 @@ final class PreviewFragment: NSTextLayoutFragment {
         propertiesLook.map { CGRect(origin: CGPoint(x: objectOrigin.x - PropertiesLook.overhang, y: objectOrigin.y), size: $0.size) }
     }
 
-    /// What this fragment shows in the room above its text: a picture, a card, a table, a diagram or the properties.
+    /// What this fragment draws in the room above its text: a picture, a card, a diagram, the properties, or the table's row it is.
     var objectRect: CGRect? {
         if let rect = embedRect { return rect }
-        return tableRect ?? mermaidRect ?? propertiesRect
+        if let look = tableLook { return CGRect(x: objectOrigin.x, y: 0, width: look.size.width, height: layoutFragmentFrame.height) }
+        return mermaidRect ?? propertiesRect
     }
 
     /// A foldable heading's chevron, relative to the fragment: in the margin left of the text.
@@ -236,8 +240,14 @@ final class PreviewFragment: NSTextLayoutFragment {
             }
         case .embed(let look, let isSelected):
             if let rect = embedRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
-        case .table(let look, let isSelected):
-            if let rect = tableRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected) }
+        case .table(let look, _, let isSelected):
+            // the whole table is drawn from where it starts, and only this row of it shows: the rest is for the fragments of the other rows
+            if let rect = tableRect, let row = objectRect {
+                context.saveGState()
+                defer { context.restoreGState() }
+                context.clip(to: row.offsetBy(dx: point.x, dy: point.y))
+                look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), isSelected: isSelected)
+            }
         case .mermaid(let look):
             if let rect = mermaidRect { look.draw(at: CGPoint(x: point.x + rect.minX, y: point.y + rect.minY), in: context) }
         case .properties(let look):

@@ -6,7 +6,7 @@ extension VaultStore {
     /// Obsidian-style table of three columns and seven rows, a heading, a table with aligned columns and a last line) checks tables:
     /// drawn as a grid whose lines under the first have no height, a cell edited in place and written into the note's text as it is
     /// typed, Tab and Return to go on (and to make a row at the end), one undo step for what was done in a cell, and a table made
-    /// by the toolbar's button. Real clicks and drags cannot be made here; what a click does is `TableCellEditing.edit` (the session's, `TableCellSession.edit`).
+    /// by the toolbar's button, and that a long table is laid out and drawn (into a screenful) fast enough to be scrolled. Real clicks and drags cannot be made here; what a click does is `TableCellEditing.edit` (the session's, `TableCellSession.edit`).
     func runTablesScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -151,6 +151,29 @@ extension VaultStore {
             for _ in 0..<5 { _ = TableLook(big, width: 713, typography: cells.typography) }
             let each = Date().timeIntervalSince(began) / 5 * 1000
             s.check("a table of 80 rows is laid out in \(Int(each)) ms", each < 150)
+
+            // and drawn fast enough to be scrolled: the text view draws the table again for every frame that shows any of it, with only the part on
+            // screen to draw into, so what is off screen must cost nothing
+            let bigLook = TableLook(big, width: 713, typography: cells.typography)
+            let screen = CGSize(width: 800, height: 900)
+            guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(screen.width * 2), pixelsHigh: Int(screen.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let graphics = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext else { s.check("a bitmap to draw into", false); s.finish() }
+            func drawing(_ top: CGFloat) -> Double {      // ms to draw the table with its top at `top`, the bitmap being the window onto it
+                let context = NSGraphicsContext(cgContext: graphics, flipped: true)
+                NSGraphicsContext.saveGraphicsState()
+                defer { NSGraphicsContext.restoreGraphicsState() }
+                NSGraphicsContext.current = context
+                graphics.saveGState(); defer { graphics.restoreGState() }
+                graphics.scaleBy(x: 2, y: 2)
+                graphics.clip(to: CGRect(origin: .zero, size: screen))
+                let began = Date()
+                bigLook.draw(at: CGPoint(x: 40, y: top), isSelected: false)
+                return Date().timeIntervalSince(began) * 1000
+            }
+            _ = drawing(0)
+            let drawn = (0..<5).map { drawing(-CGFloat($0) * 1500) }.reduce(0, +) / 5
+            s.check("a table of 80 rows (\(Int(bigLook.size.height)) pt high) is drawn into a screenful in \(String(format: "%.1f", drawn)) ms", drawn < 16)
 
             // the toolbar's bold and link act on the text in the cell, and what is for lines does nothing there
             cells.edit(Cell(row: 1, column: 0), ofTableAt: start, caret: .all); await settle()

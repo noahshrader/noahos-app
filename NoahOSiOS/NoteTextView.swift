@@ -363,7 +363,9 @@ struct NoteTextView: UIViewRepresentable {
                   let fragment = view.previewFragment(at: point), let look = fragment.tableLook, let box = fragment.tableRect else { return nil }
             let frame = fragment.layoutFragmentFrame, p = view.textContainerPoint(point)
             guard let cell = look.cell(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)) else { return nil }
-            return (content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), cell)
+            // the fragment is the table's row that is under the point: the table begins where its first line does
+            guard let start = view.cells.tableStart(containing: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)) else { return nil }
+            return (start, cell)
         }
 
         /// The heading that can be folded whose line is at the point, when the point is in the room to the left of its text.

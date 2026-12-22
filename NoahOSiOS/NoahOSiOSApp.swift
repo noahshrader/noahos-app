@@ -18,6 +18,7 @@ import SwiftUI
                     if ProcessInfo.processInfo.arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) }
                     if ProcessInfo.processInfo.arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) }
                     if ProcessInfo.processInfo.arguments.contains("-devTables") { await TableScenario.run(vaultRoot: URL(fileURLWithPath: path)) }
+                    if ProcessInfo.processInfo.arguments.contains("-devTableScroll") { await TableScrollScenario.run() }
                 }
                 #endif
         }

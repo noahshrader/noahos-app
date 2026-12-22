@@ -233,8 +233,12 @@ import UIKit
         return NSRange(location: location, length: min(range.length, end - location))
     }
 
+    /// The tables laid out for the lines being styled, by the offset of the table's first character.
+    private var tableLooks: [Int: TableLook] = [:]
+
     private func apply(to lineIndexes: Set<Int>, in storage: NSTextStorage) {
         guard storage.length > 0 else { return }
+        defer { tableLooks = [:] }      // they are for the lines styled together here, not for the next time
         storage.beginEditing()
         // a table, or a diagram, is drawn from its first line, whatever line of it changed
         var all = lineIndexes
@@ -466,13 +470,24 @@ import UIKit
         collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.embed(look, isSelected: selected), typography: typography), in: storage)
     }
 
-    /// A table is drawn from its first line, which is as tall as the table; the lines under it have no height and show nothing. The
-    /// table is selected, with a ring round it, while the caret or a selection is in it.
+    /// A table's line is as tall as the table's row it stands for (the last has the gap below the table as well) and draws that row's part of the
+    /// table; the delimiter line has no row and no height. The table is selected, with a ring round it, while the caret or a selection is in it.
     private func styleTable(_ table: TableBlock, line index: Int, whole: NSRange, selected: Bool, in storage: NSTextStorage) {
-        guard index == table.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
+        let line = index - table.lines.lowerBound
+        let (look, editing) = tableLook(of: table)
+        let row = line == 0 ? 0 : line - 1      // the line after the header is the delimiter's
+        guard line != 1, look.rowHeights.indices.contains(row) else { collapse(whole, toHeight: 0.01, in: storage); return }
+        let gap = row == look.rowHeights.count - 1 ? typography.tableGap : 0
+        collapse(whole, toHeight: look.rowHeights[row] + gap, decoration: PreviewDecoration(.table(look, row: row, isSelected: selected && editing == nil), typography: typography), in: storage)
+    }
+
+    /// The table laid out, made once for all its lines while they are styled together (`apply`), and the cell that is being edited in it.
+    private func tableLook(of table: TableBlock) -> (look: TableLook, editing: TableLook.Cell?) {
         let editing = activeCell.flatMap { $0.table == table.range.location ? $0.cell : nil }
+        if let made = tableLooks[table.range.location] { return (made, editing) }
         let look = TableLook(table.table, width: columnWidth, typography: typography, activeCell: editing)
-        collapse(whole, toHeight: look.size.height + typography.tableGap, decoration: PreviewDecoration(.table(look, isSelected: selected && editing == nil), typography: typography), in: storage)
+        tableLooks[table.range.location] = look
+        return (look, editing)
     }
 
     // MARK: Mermaid diagrams

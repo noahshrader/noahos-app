@@ -95,6 +95,9 @@ final class InlineEditUITextView: UITextView, EditableText {
     /// Edits `cell` of the table that begins at offset `start`.
     func edit(_ cell: Cell, ofTableAt start: Int, caret: Caret) { session.edit(cell, ofTableAt: start, caret: caret) }
 
+    /// Where the table that has the character at `offset` in it, or at its end, begins.
+    func tableStart(containing offset: Int) -> Int? { session.tableStart(containing: offset) }
+
     /// Leaves the cell. What was done in it is one undo step of the note's, unless `undoable` is false (the text is not the note's any more: it
     /// was loaded again).
     func close(giveFocusBack: Bool = false, undoable: Bool = true) { session.close(giveFocusBack: giveFocusBack, undoable: undoable) }

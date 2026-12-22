@@ -87,6 +87,12 @@ import Foundation
         presenter?.reposition(ensuringLayout: true)
     }
 
+    /// Where the table that has the character at `offset` in it, or at its end, begins: a table's lines are drawn one at a time, so a point on one
+    /// is known by where its line starts.
+    func tableStart(containing offset: Int) -> Int? {
+        tables()?.first { NSLocationInRange(offset, $0.range) || offset == NSMaxRange($0.range) }?.range.location
+    }
+
     /// The table that begins at offset `start`.
     private func table(at start: Int, in tables: [TableBlock]? = nil) -> TableBlock? {
         (tables ?? self.tables())?.first(where: { $0.range.location == start })
