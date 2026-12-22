@@ -4,7 +4,7 @@ import Observation
 /// The views of the planner that can take the note's place.
 enum PlannerView { case timeline, progress }
 
-@MainActor @Observable final class VaultStore {
+@MainActor @Observable final class VaultStore: Noticing {
     private(set) var vaultURL: URL?
     private(set) var index = VaultIndex.empty
     private(set) var isIndexing = false
@@ -179,7 +179,7 @@ enum PlannerView { case timeline, progress }
         selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
         keepsScratchpadAfterScan = true
         index = .empty
-        beforeNextShow = []; reloadsWhenSettled = false   // for the vault that was open
+        beforeNextShow = []; reloadsWhenSettled = false; pendingFolderMove = nil; renamingFolder = nil   // for the vault that was open
         noteOperations.reset(); notesBeingMade = []
         snapshots.reset(); lists.reset(); lastReconcile = nil
         conflicts.reset()                                // the first scan of a vault asks about every note

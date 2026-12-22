@@ -21,7 +21,7 @@ extension VaultStore {
         let now = Date()
         let record = NoteRecord(id: id, title: FolderPath.noteTitle(of: id), folder: folder, modified: now, created: now,
                                 byteCount: contents.count, tags: [], contentSkipped: false)
-        let token = noteOperations.begin([id])
+        let token = noteOperations.begin([id]), epoch = noteOperations.epoch
         notesBeingMade.insert(id)
         Signposts.measure("note.create.show") {
             show(patched: index.adding(record, text: text))
@@ -29,12 +29,13 @@ extension VaultStore {
         }
         noteOperations.queue { [self] in
             await Signposts.measuring("note.create") {
-                do {
-                    try await Task.detached(priority: .userInitiated) { try VaultOperations.create(noteWithID: id, root: root, contents: contents) }.value
-                    notesBeingMade.remove(id)
+                let created = await Task.detached(priority: .userInitiated) { Result { try VaultOperations.create(noteWithID: id, root: root, contents: contents) } }.value
+                guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
+                notesBeingMade.remove(id)
+                switch created {
+                case .success:
                     openEditors.filter { $0.noteID == id }.forEach { $0.load() }
-                } catch {
-                    notesBeingMade.remove(id)
+                case .failure(let error):
                     show(patched: index.removing([id]))
                     for (window, editor) in windowEditors where editor.noteID == id { windowEditors[window] = nil; editor.file.discard() }
                     if noteSelection == id { noteSelection = nil }
@@ -78,7 +79,7 @@ extension VaultStore {
         let before = index                                           // as the links to the note are in it now: what the rewriting goes by
         let editors = openEditors.filter { $0.noteID == id }
         let wasOpen = noteSelection == id
-        let token = noteOperations.begin([id, newID])
+        let token = noteOperations.begin([id, newID]), epoch = noteOperations.epoch
         Signposts.measure("note.relocate.show") {
             applyMoves([id: newID])
             if closesWhenUnlisted, wasOpen, !noteGroups.contains(where: { $0.notes.contains { $0.id == newID } }) { noteSelection = nil }
@@ -86,12 +87,14 @@ extension VaultStore {
         return noteOperations.queue { [self] in
             await Signposts.measuring("note.relocate", done) {
                 await saveEditors(held: editors)
-                do {
-                    let result = try await Task.detached(priority: .userInitiated) { try work(root, before) }.value
+                let moved = await Task.detached(priority: .userInitiated) { Result { try work(root, before) } }.value
+                guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
+                switch moved {
+                case .success(let result):
                     if result.newID != newID { applyMoves([newID: result.newID]) }      // the disk named it otherwise than was shown: it follows the disk
                     editors.forEach { $0.finishMove(at: root.appendingPathComponent(result.newID)) }
                     if let notice = linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount) { addNotice(notice) }
-                } catch {
+                case .failure(let error):
                     applyMoves([newID: id])                                        // put back what was shown
                     editors.forEach { $0.finishMove(at: nil) }
                     errorMessage = "\(failure). \(error.localizedDescription)"
@@ -117,7 +120,7 @@ extension VaultStore {
         let text = index.texts[id]
         let wasPinned = state.pins.contains(id), folds = state.foldedHeadings(in: id)
         let neighbour = noteSelection == id ? NoteListing.neighbour(of: id, in: noteGroups) : nil
-        let token = noteOperations.begin([id])
+        let token = noteOperations.begin([id]), epoch = noteOperations.epoch
         Signposts.measure("note.trash.show") {
             editors.forEach { $0.file.hold() }                       // what is typed is kept until the note is saved, where it is, and gone to the Trash
             for (window, editor) in windowEditors where editor.noteID == id { windowEditors[window] = nil }
@@ -127,9 +130,9 @@ extension VaultStore {
         noteOperations.queue { [self] in
             await Signposts.measuring("note.trash") {
                 await saveEditors(held: editors)                    // so “Put Back” brings the edits too
-                do {
-                    try await Task.detached(priority: .userInitiated) { try VaultOperations.trash(id, root: root) }.value
-                } catch {
+                let trashed = await Task.detached(priority: .userInitiated) { Result { try VaultOperations.trash(id, root: root) } }.value
+                guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
+                if case .failure(let error) = trashed {
                     show(patched: index.adding(record, text: text)) { settings in        // put back what was shown
                         if wasPinned { settings.pins.append(id) }
                         settings.setFoldedHeadings(folds, in: id)

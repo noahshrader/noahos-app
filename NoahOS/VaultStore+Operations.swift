@@ -19,8 +19,6 @@ enum Prompt: Identifiable, Equatable {
 /// pins, links and the daily note. The file work is in Core (`VaultOperations`, `NoteRenamer`); this decides what the
 /// app does around it: saving first, refreshing the index, and selecting the result.
 extension VaultStore: InboxGuarded {
-    func addNotice(_ message: String) { notice = [notice, message].compactMap { $0 }.joined(separator: "\n\n") }
-
     // MARK: Going to a note
 
     /// The sidebar was clicked (or moved through with the keys): the place is shown, and a folder opens on the first note of its list, the
@@ -215,9 +213,10 @@ extension VaultStore: InboxGuarded {
     /// by itself when the scan shows it gone (`selectionAfterScan`). Nothing happens while a folder is being moved.
     func trashFolder(_ folder: String) {
         guard pendingFolderMove == nil, !isOperating, permitsChanging(folder) else { return }
-        let name = FolderPath.name(of: folder)
+        let name = FolderPath.name(of: folder), epoch = noteOperations.epoch
         Task {
             await saveOpenEditors()
+            guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: its folder of that name is not this one
             perform("“\(name)” could not be moved to the Trash") { root in
                 try VaultOperations.trashFolder(folder, root: root)
                 return Outcome(id: folder)
@@ -267,8 +266,10 @@ extension VaultStore: InboxGuarded {
     /// that were left behind (ids as they were), for the caller to say.
     func mergingFolder(_ folder: String, into target: String, blank: Data?) async -> [String] {
         await noteOperations.settled()
+        let epoch = noteOperations.epoch
         await saveOpenEditors()
         await refreshIndex()
+        guard noteOperations.isCurrent(epoch) else { return [] }      // another vault is open now: its folders are not these
         let before = index
         var moved: [String: String] = [:], left: [String] = []
         _ = await perform("The folder could not be merged", work: { root in
@@ -315,10 +316,12 @@ extension VaultStore: InboxGuarded {
     /// from where it was before it is shown where it is. Scans the watcher asks for meanwhile wait until then (`reload`).
     private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult,
                           update: @escaping (inout VaultState, String) -> Void) async {
-        defer { endFolderMove() }
+        let epoch = noteOperations.epoch
+        defer { if noteOperations.isCurrent(epoch) { endFolderMove() } }
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
         await saveOpenEditors()          // the open notes, which may move or have their links rewritten
         await refreshIndex()
+        guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: its folders are not these
         let before = index
         let newPath = await perform(failure, work: { root in
             let result = try work(root, before)

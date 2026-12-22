@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Observation
 
 /// The vault folder the person picked, and what is in it: the notes, the app's settings read from the vault (pins, sort orders,
@@ -7,7 +8,7 @@ import Observation
 /// What is written to the vault from here is the notes the person edits (`NoteFileSession`), what the person does to them (`PhoneVault+NoteOperations`,
 /// `PhoneVault+Operations`: shown at once, the files following), and the pins, sort orders and folds in the app's settings (`.noahos/state.json`,
 /// `VaultSettings`, which the Mac keeps the same way).
-@MainActor @Observable final class PhoneVault {
+@MainActor @Observable final class PhoneVault: Noticing {
     private(set) var url: URL?
     private(set) var index = VaultIndex.empty
     private(set) var isScanning = false
@@ -94,6 +95,8 @@ import Observation
     private let bookmarkKey = "vaultBookmark"
     /// Whether the scanned index is kept for the next launch (`VaultSnapshot`): not for the disposable vaults of the debug scenarios, which start the same every time.
     @ObservationIgnored private var savesSnapshot = true
+    /// The snapshot for the next launch, written once the index and the settings have been still for a while, and when the app leaves the front (as on the Mac).
+    @ObservationIgnored private let snapshots = SnapshotKeeper()
 
     init() {
         settings.didChange = { [weak self] in self?.settingsChanged() }
@@ -114,6 +117,9 @@ import Observation
             launchAction("-devMoveFolder") { self.moveFolder($0, into: $1) }            // `folder:into` (empty for the top level)
             if Self.launchValue("-devShowSearch") != nil { Task { try? await Task.sleep(for: .seconds(2)); beginSearch() } }   // the field tapped, two seconds in
         } else { restore() }
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.snapshots.flush() }
+        }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.rescan(priority: .utility)   // changes made by a writer that skips file coordination are not announced
@@ -230,6 +236,7 @@ import Observation
         url = folder
         scopeStarted = started
         savesSnapshot = false                             // what is set up now is not what the vault holds
+        snapshots.reset()
         index = .empty
         lists.reset()
         settings.open(folder, startingWith: remembering ? VaultSnapshot.loadSettings(for: folder) ?? VaultState() : VaultState())    // as with the notes: the last scan's, until the file is read
@@ -314,7 +321,7 @@ import Observation
             guard !Task.isCancelled, url == root else { return }      // superseded by a newer scan or another vault
             scanPriority = nil
             guard !isOperating else { reloadsWhenSettled = true; return }      // the disk was caught half way through a rename, a move or a trash: not shown
-            if savesSnapshot { VaultSnapshot.save(result, unlessSameAs: index, for: root) }
+            if savesSnapshot { snapshots.keep(result, unlessSameAs: index, for: root) }
             index = result
             let arriving = beforeNextShow
             beforeNextShow = []
@@ -336,7 +343,7 @@ import Observation
             guard url == root, let patched = index.applying(conflictFlags: flags) else { return }
             let shown = index
             index = patched
-            if savesSnapshot { VaultSnapshot.save(patched, unlessSameAs: shown, for: root) }
+            if savesSnapshot { snapshots.keep(patched, unlessSameAs: shown, for: root) }
             indexChanged()
         }
     }
@@ -387,7 +394,7 @@ import Observation
     /// the file is read.
     private func settingsChanged() {
         refreshList()
-        if settings.canSave, savesSnapshot, let root = url { VaultSnapshot.saveSettings(state, for: root) }
+        if settings.canSave, savesSnapshot, let root = url { snapshots.keep(state, for: root) }
     }
 
     /// `rescan`, which returns once the index has seen the vault as it is now, even if a newer scan replaced this one meanwhile (the watcher, the
@@ -407,8 +414,6 @@ import Observation
         if state == before { refreshList() }      // a change to the settings refreshes the list; without one it is refreshed here
         if isSearching { searchChanged() }
     }
-
-    func addNotice(_ message: String) { notice = [notice, message].compactMap { $0 }.joined(separator: "\n\n") }
 
     /// A list that comes out as it was is not set, so nothing that shows it is drawn again.
     private func refreshList() {

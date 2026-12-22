@@ -9,6 +9,9 @@ import Foundation
     /// that index has them).
     private var lastWork: Task<Void, Never>?
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Counts the vaults opened (`reset`): what was asked for under an earlier count is of a vault that is no longer shown, and shows nothing of itself (`isCurrent`).
+    private(set) var epoch = 0
+    func isCurrent(_ epoch: Int) -> Bool { self.epoch == epoch }
 
     /// Whether an operation is on the way.
     var isOperating: Bool { !inFlight.isEmpty }
@@ -22,12 +25,13 @@ import Foundation
 
     /// An operation's file work is done: when none is left, what waited for them goes on.
     func end(_ token: UUID) {
-        inFlight[token] = nil
+        guard inFlight.removeValue(forKey: token) != nil else { return }      // not one of this vault's: it was reset
         if inFlight.isEmpty { resumeWaiting() }
     }
 
     /// Another vault is open: what was on the way is of the one that was left, and what waited for it goes on.
     func reset() {
+        epoch += 1
         inFlight = [:]
         lastWork = nil
         resumeWaiting()

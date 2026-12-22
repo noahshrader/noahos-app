@@ -20,7 +20,7 @@ extension PhoneVault {
         catch { addNotice("The note could not be created. \(error.localizedDescription)"); return }
         let now = Date()
         let record = NoteRecord(id: id, title: FolderPath.noteTitle(of: id), folder: folder, modified: now, created: now, byteCount: 0, tags: [], contentSkipped: false)
-        let token = noteOperations.begin([id])
+        let token = noteOperations.begin([id]), epoch = noteOperations.epoch
         notesBeingMade.insert(id)
         Signposts.measure("note.create.show") {
             show(patched: index.adding(record, text: ""))
@@ -29,15 +29,15 @@ extension PhoneVault {
         }
         noteOperations.queue { [self] in
             await Signposts.measuring("note.create") {
-                do {
-                    try await Task.detached(priority: .userInitiated) { try VaultOperations.create(noteWithID: id, root: root, contents: Data()) }.value
-                } catch {
+                let created = await Task.detached(priority: .userInitiated) { Result { try VaultOperations.create(noteWithID: id, root: root, contents: Data()) } }.value
+                guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
+                notesBeingMade.remove(id)
+                if case .failure(let error) = created {
                     show(patched: index.removing([id]))
                     dropSelections(of: [id])
                     if noteToFocus == id { noteToFocus = nil }
                     addNotice("The note could not be created. \(error.localizedDescription)")
                 }
-                notesBeingMade.remove(id)
                 endNoteOperation(token)
             }
         }
@@ -76,7 +76,7 @@ extension PhoneVault {
         let before = index                                           // as the links to the note are in it now: what the rewriting goes by
         let sessions = readers.sessions(of: id)
         let wasOpen = noteSelection == id
-        let token = noteOperations.begin([id, newID])
+        let token = noteOperations.begin([id, newID]), epoch = noteOperations.epoch
         Signposts.measure("note.relocate.show") {
             sessions.forEach { $0.hold() }                           // what is typed stays in the buffer until the file is where it is going
             applyMoves([id: newID])
@@ -85,12 +85,14 @@ extension PhoneVault {
         return noteOperations.queue { [self] in
             await Signposts.measuring("note.relocate", done) {
                 await readers.saveAll(held: sessions)
-                do {
-                    let result = try await Task.detached(priority: .userInitiated) { try work(root, before) }.value
+                let moved = await Task.detached(priority: .userInitiated) { Result { try work(root, before) } }.value
+                guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
+                switch moved {
+                case .success(let result):
                     if result.newID != newID { applyMoves([newID: result.newID]) }      // the disk named it otherwise than was shown: it follows the disk
                     sessions.forEach { $0.finishMove(at: root.appendingPathComponent(result.newID)) }
                     if let message = linkUpdateNotice(done: done, skipped: result.skipped, skippedContentCount: before.skippedContentCount) { addNotice(message) }
-                } catch {
+                case .failure(let error):
                     applyMoves([newID: id])                                        // put back what was shown
                     sessions.forEach { $0.finishMove(at: nil) }
                     addNotice("\(failure). \(error.localizedDescription)")
@@ -119,7 +121,7 @@ extension PhoneVault {
         let sessions = readers.sessions(of: id)
         let text = index.texts[id]
         let wasPinned = state.pins.contains(id), folds = state.foldedHeadings(in: id)
-        let token = noteOperations.begin([id])
+        let token = noteOperations.begin([id]), epoch = noteOperations.epoch
         Signposts.measure("note.trash.show") {
             sessions.forEach { $0.hold() }                           // what is typed is kept until the note is saved, where it is, and gone to the Trash
             show(patched: index.removing([id])) { $0.removed(id) }
@@ -128,9 +130,9 @@ extension PhoneVault {
         noteOperations.queue { [self] in
             await Signposts.measuring("note.trash") {
                 await readers.saveAll(held: sessions)
-                do {
-                    try await Task.detached(priority: .userInitiated) { try VaultOperations.trash(id, root: root) }.value
-                } catch {
+                let trashed = await Task.detached(priority: .userInitiated) { Result { try VaultOperations.trash(id, root: root) } }.value
+                guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: nothing of this one is shown
+                if case .failure(let error) = trashed {
                     show(patched: index.adding(record, text: text)) { state in        // put back what was shown
                         if wasPinned { state.pins.append(id) }
                         state.setFoldedHeadings(folds, in: id)

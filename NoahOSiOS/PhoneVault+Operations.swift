@@ -27,8 +27,10 @@ extension PhoneVault: InboxGuarded {
     /// (`leaveWhatIsGone`). Nothing happens while a folder is being moved or a note changed.
     func deleteFolder(_ folder: String) {
         guard pendingFolderMove == nil, !isOperating, permitsChanging(folder) else { return }
+        let epoch = noteOperations.epoch
         Task {
             await readers.saveAll()
+            guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: its folder of that name is not this one
             guard await perform("The folder could not be deleted", { root in
                 try VaultOperations.trashFolder(folder, root: root)
                 return Outcome(id: folder)
@@ -70,10 +72,12 @@ extension PhoneVault: InboxGuarded {
     /// wait until then (`rescan`).
     private func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult,
                           update: @escaping (inout VaultState, String) -> Void) async {
-        defer { endFolderMove() }
+        let epoch = noteOperations.epoch
+        defer { if noteOperations.isCurrent(epoch) { endFolderMove() } }
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
         await readers.saveAll()          // the open notes, which may move or have their links rewritten
         await refreshIndex()
+        guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: its folders are not these
         let before = index
         _ = await perform(failure, work: { root in
             let result = try work(root, before)

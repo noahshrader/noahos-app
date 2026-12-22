@@ -194,6 +194,24 @@ import Foundation
         await ops.settled("never.md")                                                 // not busy: at once
     }
 
+    @Test func anOperationOfAVaultThatWasLeftEndsNothingOfTheNewOne() async {
+        let ops = NoteOperations()
+        let epoch = ops.epoch
+        let old = ops.begin(["a.md"])
+        ops.reset()
+        #expect(!ops.isCurrent(epoch))
+        let new = ops.begin(["b.md"])
+        var returned = false
+        let waiter = Task { @MainActor in await ops.settled(); returned = true }
+        try? await Task.sleep(for: .milliseconds(30))
+        ops.end(old)                                                                  // the old vault's file work finishes late
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(!returned && ops.isBusy("b.md"))
+        ops.end(new)
+        await waiter.value
+        #expect(returned && ops.isCurrent(ops.epoch))
+    }
+
     @Test func resetReleasesWhatWaitedForTheVaultThatWasLeft() async {
         let ops = NoteOperations()
         _ = ops.begin(["a.md"])

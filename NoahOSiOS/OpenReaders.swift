@@ -8,7 +8,8 @@ import Foundation
     private var keys: [String: UUID] = [:]
     private var sessions: [UUID: NoteFileSession] = [:]
 
-    /// What the screen reading the note is given as its own (`.id`): the same through a rename or a move of the note (`moved`).
+    /// What the screen reading the note is given as its own (`.id`): the same through a rename or a move of the note (`moved`). Asked for from a screen's body, which is
+    /// the one place that knows a note is about to be shown: it makes one the first time and gives the same after, so that it is safe to ask again.
     func key(of id: String) -> UUID {
         if let key = keys[id] { return key }
         let key = UUID()
