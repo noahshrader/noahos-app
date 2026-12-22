@@ -14,9 +14,7 @@ private final class LaunchVersion: NoteVersionStore, @unchecked Sendable {
 
 extension NoteFileSession {
     func useLaunchVersions() {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "-devOtherVersion"), arguments.indices.contains(flag + 1),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: arguments[flag + 1])) else { return }
+        guard let path = LaunchArguments.value(after: "-devOtherVersion"), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
         versions = LaunchVersion(data)
     }
 }

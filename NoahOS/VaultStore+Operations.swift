@@ -101,16 +101,10 @@ extension VaultStore {
         await createNote(titled: Planner.developmentPlanName, in: planner)
     }
 
-    /// The Scratchpad, at the top of the vault (`Scratchpad`): made empty if there is none, where the one an older version kept in the planner folder is
-    /// moved there instead. One that is there is left as it is.
+    /// The Scratchpad, at the top of the vault (`Scratchpad`): made empty if there is none. One that is there is left as it is.
     func ensureScratchpad() async {
         guard Scratchpad.note(in: index) == nil else { return }
-        if let planner = state.plannerFolder, let old = Scratchpad.inPlanner(planner, in: index) {
-            await movingNote(old.id, to: FolderPath.join("", FolderPath.name(of: old.id)), failure: "The Scratchpad could not be moved", done: "Moved",
-                             with: { root, index in try NoteRenamer.moveToTop(old.id, root: root, index: index) }).value
-        } else {
-            await createNote(titled: Scratchpad.name, in: "")
-        }
+        await createNote(titled: Scratchpad.name, in: "")
     }
 
     private func createNote(titled title: String, in folder: String) async {

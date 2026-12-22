@@ -50,20 +50,6 @@ import Observation
 
     init() {
         super.init(setsAsideUnreadable: false, place: nil)      // the phone does not move a file of the vault aside, and opens on the folders
-        if let path = Self.launchValue("-devVault") {
-            #if DEBUG
-            BenchVault.generateIfRequested(at: URL(fileURLWithPath: path))
-            #endif
-            open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
-            if let folder = Self.launchValue("-devFolder") { sidebarSelection = .folder(folder) }   // Debug builds: where to start
-            if let note = Self.launchValue("-devNote") { noteSelection = note }
-            if let note = Self.launchValue("-devInboxNote") { inboxTab.note = note }      // the same, for the Inbox tab
-            if let text = Self.launchValue("-devSearch") { beginSearch(); searchText = text }   // an empty text: the search page, as it is when tapped
-            launchAction("-devRenameFolder") { self.renameFolder($0, to: $1) }          // `old:new`
-            launchAction("-devMoveNote") { self.moveNote($0, into: $1) }                // `note:into`
-            launchAction("-devMoveFolder") { self.moveFolder($0, into: $1) }            // `folder:into` (empty for the top level)
-            if Self.launchValue("-devShowSearch") != nil { Task { try? await Task.sleep(for: .seconds(2)); beginSearch() } }   // the field tapped, two seconds in
-        } else { restore() }
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.snapshots.flush() }
         }
@@ -73,6 +59,10 @@ import Observation
                 self?.settings.refresh()           // and another device may have changed the settings while this app was in the background
             }
         }
+        #if DEBUG
+        if openDebugLaunchVault() { return }
+        #endif
+        restore()
     }
 
     /// Where the embedded files of a note in `folder` are: found in the vault's index, read from where the vault is.
@@ -156,7 +146,7 @@ import Observation
         open(saved, scopeStarted: started)
     }
 
-    private func open(_ folder: URL, scopeStarted started: Bool, remembering: Bool = true) {
+    func open(_ folder: URL, scopeStarted started: Bool, remembering: Bool = true) {
         beginOpening(folder, scopeStarted: started, remembering: remembering)
         readers.reset()
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
@@ -250,23 +240,5 @@ import Observation
     @discardableResult func follow(_ link: URL, from note: NoteRecord) -> String? {
         guard let target = WikiLinkURL.parse(link) else { return nil }
         return follow(target: target.target, fromFolder: note.folder)
-    }
-
-    /// Debug builds: `flag first:second` does `action(first, second)` two seconds after launch, as the person would with a tap (for the simulator).
-    private func launchAction(_ flag: String, _ action: @escaping (String, String) -> Void) {
-        guard let value = Self.launchValue(flag), let colon = value.firstIndex(of: ":") else { return }
-        Task { try? await Task.sleep(for: .seconds(2)); action(String(value[..<colon]), String(value[value.index(after: colon)...])) }
-    }
-
-    /// `-devVault <folder>`, `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox tab) and `-devSearch <text>` (Debug builds): open a folder, and a place in it
-    /// (or its search), without the picker and the taps, for the simulator.
-    static func launchValue(_ flag: String) -> String? {
-        #if DEBUG
-        let args = ProcessInfo.processInfo.arguments
-        guard let i = args.firstIndex(of: flag), args.indices.contains(i + 1) else { return nil }
-        return args[i + 1]
-        #else
-        return nil
-        #endif
     }
 }

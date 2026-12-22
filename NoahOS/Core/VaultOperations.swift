@@ -192,9 +192,6 @@ nonisolated enum VaultOperations {
         return try move(id, into: folder, root: root)
     }
 
-    /// Moves a note's file to the top of the vault, which a person cannot do (`moveNote`): for the note the app itself keeps there (`Scratchpad`).
-    static func moveNoteToTop(_ id: String, root: URL) throws -> String { try move(id, into: "", root: root) }
-
     /// What moving a note into `folder` takes, checked and not done: its new id. Throws what `moveNote` would.
     private static func movePlan(_ id: String, into folder: String, root: URL) throws -> String {
         let name = FolderPath.name(of: id)

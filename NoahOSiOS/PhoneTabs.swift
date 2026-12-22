@@ -40,9 +40,10 @@ import UniformTypeIdentifiers
         place = vault.isScratchpad(noteID) ? .scratchpad : vault.isInInbox(noteID) ? .inbox : vault.isInPlanner(noteID) ? .planner : .notes
     }
 
+    #if DEBUG
     init() {
         // Debug builds: `-devTab planner|tasks|notes|inbox|scratchpad` starts on that tab, for the simulator.
-        if let name = PhoneVault.launchValue("-devTab") {
+        if let name = LaunchArguments.value(after: "-devTab") {
             switch name {
             case "planner": place = .planner
             case "notes": place = .notes
@@ -53,6 +54,7 @@ import UniformTypeIdentifiers
             }
         }
     }
+    #endif
 }
 
 /// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Planner, Notes, Tasks, Inbox, Scratchpad). Each screen keeps where it is (the

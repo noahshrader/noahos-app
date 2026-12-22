@@ -14,7 +14,7 @@ import SwiftUI
                 .environment(\.typography, .phone)
                 #if DEBUG
                 .task {
-                    guard let path = PhoneVault.launchValue("-devVault") else { return }
+                    guard let path = LaunchArguments.value(after: "-devVault") else { return }
                     if ProcessInfo.processInfo.arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) }
                     if ProcessInfo.processInfo.arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) }
                     if ProcessInfo.processInfo.arguments.contains("-devTables") { await TableScenario.run(vaultRoot: URL(fileURLWithPath: path)) }

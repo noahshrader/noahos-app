@@ -390,6 +390,31 @@ Do this as the code for each earlier phase is written, not afterwards, or it is 
 - README: replace the sections these phases make stale; keep the architecture notes honest.
 - Final pass of the review you ask for at each commit, then record the benchmark numbers against Phase 0.
 
+#### Phase 7: done (2026-12-21)
+
+**Decided.** I2: the sidebar's expansion stays per device on the iPhone (the Mac's is in `state.json`; the field's comment now says so). I3: the iPhone keeps opening on the Planner. I5: the Mac's note rows say "Dec 21, 2026" and the iPhone's add the time, on purpose; the properties box and the Mac's rows share one style (`Date.FormatStyle.noteDay`), and Timeline's longer headings are its own. The three migrations are deleted: the old read-only bookmark key and its "choose the folder once more" message (`VaultStore.restore`), the move of a Scratchpad out of the planner folder (`Scratchpad.inPlanner`, `NoteRenamer.moveToTop`, `VaultOperations.moveNoteToTop`, their test and scenario step), and the sentence about a legacy `folder` key (the decoder never read it).
+
+**Pruned.** The rest of 3.5 was done in Phase 0 and since. `-devBench` now flushes the snapshot after each open: the figure for "with a snapshot" had been measuring a vault with none, because opening a vault again drops the write that waits for the snapshot's quiet timer (the same on the build before Phase 6). **I6:** the iPhone's launch flags (`-devVault`, `-devFolder`, `-devNote`, `-devInboxNote`, `-devSearch`, `-devRenameFolder`, `-devMoveNote`, `-devMoveFolder`, `-devShowSearch`, `-devTab`) are in `NoahOSiOS/DebugLaunch.swift` and `PhoneTabs`, compiled out of Release; `PhoneVault` has no debug code. Reading the value after a `-dev…` flag was written six ways; it is `LaunchArguments.value(after:)` (Shared, Debug only) in all of them. The README's layout, Scratchpad and move paragraphs say what is true now.
+
+**The numbers, against Phase 0.** `-devBench`, 2,000 notes in 20 folders, Debug build with `-O`, the same vault, two runs.
+
+| What the person waits for | Phase 0 | Now |
+|---|---|---|
+| Open the vault cold: the call returns, the notes are shown | 3 ms, 337 to 348 ms | 2 to 3 ms, 313 to 343 ms |
+| Open with a snapshot: the notes are shown (the scan finishes) | 18 to 27 ms (294 to 311 ms) | 21 to 24 ms (288 to 290 ms) |
+| Switch folder | 4 ms (worst 5) | 1 to 2 ms (worst 3) |
+| Switch note, until its text is shown | 33 to 49 ms (worst 111 to 121) | 39 ms (worst 143 to 188; the editor has the text 1 ms after the selection, the rest is SwiftUI) |
+| New note, until it is open | 154 to 170 ms | 10 to 12 ms |
+| Rename, until it shows | about 300 to 345 ms (350 to 395 with the note switch) | 12 to 14 ms |
+| Trash, until it has left the list | about 150 to 180 ms (202 to 230) | 12 ms |
+| Move, until the index has it there | about 410 to 480 ms (461 to 533) | 10 to 11 ms |
+| Change a sort, pin or unpin, open a folder in the sidebar | not measured | 7 ms, 7 ms, 2 ms |
+| Longest main-thread stall of any action | 13 to 48 ms | 0 ms (20 ms, the first draw of a note's text) |
+
+Every action that touches a file is now under a frame on the benchmark vault. A real vault in iCloud Drive is slower to scan and to write, but the actions no longer wait for either.
+
+**Checks.** 763 unit tests (seven runs in a row), Mac and simulator builds, `-devDailies`, `-devPhoneOps` and `-devEdit`. Seven `NoteFileSessionTests` failed on some runs ("The file couldn't be opened") on the last commit as well: the tests read the version the session offers right after the note is shown, and the offer is made a moment later, off the main thread, so under load they raced it. They now wait for the offer (`otherVersion(of:)`); no product code changed.
+
 ---
 
 ## 6. Order, risk and what to decide
@@ -402,7 +427,7 @@ Do this as the code for each earlier phase is written, not afterwards, or it is 
 - *iCloud:* a file can be a placeholder, a move can be slow, and another device can change a note mid-operation. The pending record, rollback with a notice, and the existing conflict-safe write paths cover this; the device checklist in `docs/device-checklist.md` should gain these cases.
 - *Observation changes (Phase 4)* can cause missed updates; each piece gets a scenario that checks the view changes when its data does.
 
-**Decisions I need from you** (they only affect Phases 5 to 7, so they can wait):
+**Decisions I needed from you** (answered in Phase 7: per device, Planner on launch, both date formats kept, migrations deleted):
 
 1. Should the sidebar expansion be synced through `state.json` on the iPhone as on the Mac, or stay per device (I2)?
 2. Should the iPhone remember the last place on launch (I3)? It opens on the Planner by design today.

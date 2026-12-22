@@ -49,6 +49,7 @@ extension VaultStore {
                 _ = await until { !isIndexing }
                 let scanned = milliseconds(clock.now - start)
                 FileHandle.standardError.write(Data(String(format: "BENCH open vault, %@: call returns after %.0f ms, notes shown after %.0f ms, scan finished after %.0f ms\n", name, blocked, shown, scanned).utf8))
+                snapshots.flush()      // the snapshot is written on a quiet timer, and opening the vault again would drop the write that is waiting
                 try? await Task.sleep(for: .seconds(1))
             }
             await opening("cold (no snapshot)", remembering: false)

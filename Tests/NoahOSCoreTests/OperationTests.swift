@@ -177,8 +177,6 @@ import Foundation
     @Test func theScratchpadIsTheNoteOfThatNameAtTheTopOfTheVaultInAnyCaseAndNotOneInAFolder() {
         let index = VaultIndexer.listing(of: ["Journal/Scratchpad.md", "Other/Loose.md"].map(NoteRecord.stub))
         #expect(Scratchpad.note(in: index) == nil)
-        #expect(Scratchpad.inPlanner("Journal", in: index)?.id == "Journal/Scratchpad.md")      // the one an older version kept there
-        #expect(Scratchpad.inPlanner("Other", in: index) == nil)
         let top = VaultIndexer.listing(of: ["scratchpad.md", "Journal/Scratchpad.md"].map(NoteRecord.stub))
         #expect(Scratchpad.note(in: top)?.id == "scratchpad.md")
     }

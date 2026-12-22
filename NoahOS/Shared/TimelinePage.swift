@@ -131,7 +131,7 @@ struct TimelinePage: View {
             await made.load()
             #if DEBUG
             // Debug builds: `-devTimelineYear 2025` starts at that year, for a screenshot.
-            if let at = CommandLine.arguments.firstIndex(of: "-devTimelineYear"), at + 1 < CommandLine.arguments.count, let year = Int(CommandLine.arguments[at + 1]) { made.go(toYear: year) }
+            if let year = LaunchArguments.value(after: "-devTimelineYear").flatMap({ Int($0) }) { made.go(toYear: year) }
             #endif
         }
     }

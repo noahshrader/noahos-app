@@ -52,7 +52,7 @@ final class PropertiesLook {
         if case .tags = value { color = Palette.accent }
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         guard case .date(let date, let hasTime) = value else { return NSAttributedString(string: value.editableText ?? "", attributes: attributes) }
-        let style = Date.FormatStyle().month(.abbreviated).day().year()
+        let style = Date.FormatStyle.noteDay
         return NSAttributedString(string: hasTime ? date.formatted(style.hour().minute()) : date.formatted(style), attributes: attributes)
     }
 

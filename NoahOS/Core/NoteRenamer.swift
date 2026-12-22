@@ -41,11 +41,6 @@ nonisolated enum NoteRenamer {
         try followingLinks(of: id, to: VaultOperations.moveNote(id, into: folder, root: root), root: root, index: index)
     }
 
-    /// Moves a note to the top of the vault (`VaultOperations.moveNoteToTop`) and keeps links to it working.
-    static func moveToTop(_ id: String, root: URL, index: VaultIndex) throws -> RenameResult {
-        try followingLinks(of: id, to: VaultOperations.moveNoteToTop(id, root: root), root: root, index: index)
-    }
-
     private static func followingLinks(of id: String, to newID: String, root: URL, index: VaultIndex) throws -> RenameResult {
         guard newID != id else { return RenameResult(newID: id, rewritten: [], skipped: []) }
         let (rewritten, skipped) = rewriteLinks(afterMoving: [id: newID], root: root, index: index)

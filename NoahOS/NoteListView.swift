@@ -182,7 +182,7 @@ private struct NoteRow: View, Equatable {
                     if note.hasConflictingVersions { ConflictingVersionsBadge() }
                 }
                 HStack(spacing: 6) {
-                    Text(model.date, format: .dateTime.month(.abbreviated).day().year())
+                    Text(model.date, format: Date.FormatStyle.noteDay)
                     if model.showsFolder { Text(note.folder).lineLimit(1) }
                 }
                 .font(typography.font(.listDetail))

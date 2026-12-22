@@ -50,8 +50,7 @@ import os
     var publicURL: String {
         #if DEBUG
         // `-devMCPPublicURL <address>` (Debug builds): the address of a temporary tunnel, without changing the saved one.
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "-devMCPPublicURL"), i + 1 < args.count { return args[i + 1] }
+        if let address = LaunchArguments.value(after: "-devMCPPublicURL") { return address }
         #endif
         return settings.publicURL
     }
@@ -222,7 +221,7 @@ import os
     private func configureForDebug() {
         let args = CommandLine.arguments
         guard args.contains("-devMCP") else { return }
-        port = args.firstIndex(of: "-devMCPPort").flatMap { $0 + 1 < args.count ? UInt16(args[$0 + 1]) : nil } ?? 0
+        port = LaunchArguments.value(after: "-devMCPPort").flatMap { UInt16($0) } ?? 0
     }
     #endif
 }

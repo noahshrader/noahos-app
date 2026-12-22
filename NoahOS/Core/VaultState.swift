@@ -1,7 +1,7 @@
 import Foundation
 
 /// What daily notes start from, and whether they are kept (`DailiesModel`). They go in the year's folder in the planner folder
-/// (`DailyNote.yearFolder`), so there is no folder to choose here; a state file that still has one (`folder`) is read without it.
+/// (`DailyNote.yearFolder`), so there is no folder to choose here.
 nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
     /// Vault-relative path of the Markdown file a new daily note is copied from. A missing template means a blank note.
     var template: String? = "Resources/Templates/Day Template.md"
@@ -49,7 +49,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// The headings folded in each note, by note path, as `FoldableHeading.key`s: what was folded stays folded the next time
     /// the note is opened, here or on another device the vault syncs to.
     var folds: [String: [String]] = [:]
-    /// The folders opened in the sidebar, by path: they stay open the next time, here or on another device the vault syncs to.
+    /// The folders opened in the sidebar of the Mac, by path: they stay open the next time, and on another Mac the vault syncs to. The iPhone keeps its own,
+    /// on the device (`PhoneVault.savedSidebarExpansion`; `AUDIT-PLAN.md` I2).
     var expandedFolders: [String] = []
     var dailyNote = DailyNoteSettings()
     var timeline = TimelineSettings()

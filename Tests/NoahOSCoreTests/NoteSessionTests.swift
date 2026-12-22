@@ -353,14 +353,16 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         return (f, versions)
     }
 
-    private func otherVersion(of f: Fixture) throws -> ConflictingVersion {
+    /// The version the session offers: it is offered a moment after the note is shown (the check for versions runs off the main thread), so this waits for it.
+    private func otherVersion(of f: Fixture) async throws -> ConflictingVersion {
+        _ = await eventually { if case .otherVersion? = f.session.conflict { true } else { false } }
         guard case .otherVersion(let other)? = f.session.conflict else { throw CocoaError(.fileReadUnknown) }
         return other
     }
 
     @Test func aVersionThatDiffersIsOfferedWhenTheNoteOpens() async throws {
         let (f, versions) = try await open("Mine\n", otherVersions: ["Theirs\n"])
-        #expect(try String(decoding: otherVersion(of: f).data, as: UTF8.self) == "Theirs\n")
+        #expect(String(decoding: try await otherVersion(of: f).data, as: UTF8.self) == "Theirs\n")
         #expect(f.disk == "Mine\n" && versions.left == 1)          // nothing is decided, or written, before the person chooses
     }
 
@@ -380,21 +382,21 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
 
     @Test func keepingThisVersionLeavesTheNoteAndLetsTheOtherGo() async throws {
         let (f, versions) = try await open("Mine\n", otherVersions: ["Theirs\n"])
-        await f.session.keepThisVersion(over: try otherVersion(of: f))
+        await f.session.keepThisVersion(over: try await otherVersion(of: f))
         #expect(f.disk == "Mine\n" && f.session.conflict == nil)
         #expect(versions.resolved == ["Theirs\n"] && versions.left == 0)
     }
 
     @Test func usingTheOtherVersionReplacesTheNoteAndShowsIt() async throws {
         let (f, versions) = try await open("Mine\n", otherVersions: ["Theirs\n"])
-        await f.session.useOtherVersion(try otherVersion(of: f))
+        await f.session.useOtherVersion(try await otherVersion(of: f))
         #expect(f.disk == "Theirs\n" && f.session.text == "Theirs\n" && f.session.conflict == nil)
         #expect(f.session.baseText == "Theirs\n" && versions.left == 0)     // it now is the note, so it is settled
     }
 
     @Test func usingTheOtherVersionIsRefusedIfTheNoteChangedSinceItWasShown() async throws {
         let (f, versions) = try await open("Mine\n", otherVersions: ["Theirs\n"])
-        let other = try otherVersion(of: f)
+        let other = try await otherVersion(of: f)
         try f.changeOnDisk("Changed again\n")
         await f.session.useOtherVersion(other)
         #expect(f.disk == "Changed again\n")                       // not overwritten
@@ -403,7 +405,7 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
 
     @Test func keepingBothSavesTheOtherBesideTheNote() async throws {
         let (f, versions) = try await open("Mine\n", otherVersions: ["Theirs\n"])
-        await f.session.keepBoth(with: try otherVersion(of: f))
+        await f.session.keepBoth(with: try await otherVersion(of: f))
         let copy = f.folder.appendingPathComponent("Note (conflicted copy).md")
         #expect(try String(contentsOf: copy, encoding: .utf8) == "Theirs\n" && f.disk == "Mine\n")
         #expect(versions.left == 0 && f.messages.contains { $0.contains("conflicted copy") })
@@ -411,17 +413,17 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
 
     @Test func severalVersionsAreOfferedOneAfterTheOther() async throws {
         let (f, versions) = try await open("Mine\n", otherVersions: ["First\n", "Second\n"])
-        #expect(try String(decoding: otherVersion(of: f).data, as: UTF8.self) == "First\n")
-        await f.session.keepThisVersion(over: try otherVersion(of: f))
-        #expect(try String(decoding: otherVersion(of: f).data, as: UTF8.self) == "Second\n")
-        await f.session.keepThisVersion(over: try otherVersion(of: f))
+        #expect(String(decoding: try await otherVersion(of: f).data, as: UTF8.self) == "First\n")
+        await f.session.keepThisVersion(over: try await otherVersion(of: f))
+        #expect(String(decoding: try await otherVersion(of: f).data, as: UTF8.self) == "Second\n")
+        await f.session.keepThisVersion(over: try await otherVersion(of: f))
         #expect(f.session.conflict == nil && versions.resolved == ["First\n", "Second\n"])
     }
 
     @Test func aVersionThatCannotBeLetGoIsSaidSoAndNotOfferedInALoop() async throws {
         let (f, _) = try await open("Mine\n", otherVersions: ["Theirs\n"])
-        f.session.versions = Stuck(versions: [try otherVersion(of: f)])
-        await f.session.keepThisVersion(over: try otherVersion(of: f))
+        f.session.versions = Stuck(versions: [try await otherVersion(of: f)])
+        await f.session.keepThisVersion(over: try await otherVersion(of: f))
         #expect(f.session.conflict == nil && f.session.errorMessage != nil)
     }
 

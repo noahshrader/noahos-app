@@ -43,10 +43,8 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored var pendingHeading: String?
     @ObservationIgnored var focusNextEditor = false
     @ObservationIgnored var pendingProperties: PropertiesChange?
-    /// A bookmark keeps the access it was created with. Folders chosen while the app was read-only (key "vaultBookmark")
-    /// stay read-only and would refuse every save, so they are not reused: the person chooses the folder once more.
+    /// A bookmark keeps the access it was created with. The key says "readWrite" because the app once asked for read-only access, under "vaultBookmark".
     override var bookmarkKey: String { "vaultBookmark.readWrite" }
-    private let readOnlyBookmarkKey = "vaultBookmark"
 
     init() {
         super.init(setsAsideUnreadable: true, place: .allNotes)
@@ -79,13 +77,6 @@ enum PlannerView { case timeline, progress }
     }
 
     private func restore() {
-        if UserDefaults.standard.data(forKey: readOnlyBookmarkKey) != nil {
-            UserDefaults.standard.removeObject(forKey: readOnlyBookmarkKey)
-            if UserDefaults.standard.data(forKey: bookmarkKey) == nil {      // not yet re-chosen
-                errorMessage = "NoahOS can now edit notes. Choose your vault folder once more to give it permission to save."
-                return
-            }
-        }
         guard let (url, started) = remembered() else { return }
         guard started else { errorMessage = "macOS did not grant access to the saved vault folder."; return }
         open(url, scopeStarted: true)
