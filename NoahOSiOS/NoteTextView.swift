@@ -4,8 +4,7 @@ import UIKit
 /// A note's text, styled by the same `LivePreviewStyler` and drawn by the same `PreviewFragment` as the Mac editor, in a text view that
 /// edits it. The text view holds the note's exact Markdown; headings, lists, quotes and the rest are attributes on it, and the
 /// Markdown shows where the caret is, as on the Mac. Tables, the properties box and embedded pictures and files are drawn in the room
-/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it. A screen's own title (the Scratchpad's) is there in
-/// its place, as a large title, and is not edited.
+/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it; the Scratchpad has none, and shows its text alone.
 struct NoteTextView: UIViewRepresentable {
     /// The note's name, shown above its text and edited there; nil for a note shown with its text alone (the Scratchpad).
     let title: String?
@@ -44,9 +43,10 @@ struct NoteTextView: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         guard let view = view as? NoteUITextView else { return }
         let titleView = view.noteTitleView
-        titleView.isHidden = title == nil
-        titleView.isEditable = title != nil
-        titleView.isUserInteractionEnabled = title != nil
+        let hasTitle = title != nil
+        titleView.isHidden = !hasTitle
+        titleView.isEditable = hasTitle
+        titleView.isUserInteractionEnabled = hasTitle
         titleView.font = context.coordinator.typography.platformFont(.noteTitle)
         if let title, !titleView.isFirstResponder, titleView.text != title { titleView.text = title }   // renamed elsewhere
         let coordinator = context.coordinator
