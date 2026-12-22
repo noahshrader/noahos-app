@@ -33,12 +33,16 @@ extension VaultStore {
         return true
     }
 
-    /// Debug builds only. `-devSnapshot <name>` writes the main window's picture to the app's `tmp` folder as `<name>.png` once the window is up (`-devSnapshotAfter <seconds>`,
+    /// Debug builds only. `-devSnapshot <name>` writes the biggest window's picture to the app's `tmp` folder as `<name>.png` once the window is up (`-devSnapshotAfter <seconds>`,
     /// 8 by default) and quits: the picture is the app's own, so nothing else on the screen is in it, and it needs no permission.
     private func writeDebugSnapshot(named name: String, after seconds: Double) {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            NSApp.windows.first { $0.isVisible && $0.contentView != nil }?.writeDebugPicture(named: name)
+            for _ in 0..<60 {   // a window that is not up yet is waited for
+                let windows = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
+                if let biggest = windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) { biggest.writeDebugPicture(named: name); break }
+                try? await Task.sleep(for: .seconds(1))
+            }
             NSApp.terminate(nil)
         }
     }

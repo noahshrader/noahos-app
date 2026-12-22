@@ -36,7 +36,8 @@ struct GoalsPage: View {
     private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
 }
 
-/// This week's focus, above the rest, in a faint panel under a heading of its own: what the weekly check says to focus on, each with why, what to do and the area it is about.
+/// This week's focus, above the rest, in a faint panel under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
+/// and what to do (the focus's `reason` and `relatedArea` are in the note, and not shown).
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
     @Environment(\.typography) private var typography
@@ -50,9 +51,7 @@ private struct FocusSection: View {
                 ForEach(focuses) { focus in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(focus.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        if let reason = focus.reason { Text(reason).noteText().foregroundStyle(.secondary) }
                         if let action = focus.action { Text(action).noteText() }
-                        if let area = focus.relatedArea { Text(area).font(typography.font(.listDetail)).foregroundStyle(.secondary) }
                     }
                 }
             }

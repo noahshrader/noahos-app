@@ -84,7 +84,7 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var id: String { title }
     }
 
-    /// What the week's check says to focus on: what, why, what to do about it, and the area of improvement it is about.
+    /// What the week's check says to focus on: what, and what to do about it (`action`, which says why too), with its `reason` and the area of improvement it is about (`relatedArea`) kept for other uses: Progress shows the title and the action.
     struct Focus: Decodable, Equatable, Sendable, Identifiable {
         let title: String
         var reason: String?
