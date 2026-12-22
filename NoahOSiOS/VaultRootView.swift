@@ -6,7 +6,7 @@ struct VaultRootView: View {
 
     var body: some View {
         Group {
-            if vault.url == nil {
+            if vault.vaultURL == nil {
                 ContentUnavailableView {
                     Label("Choose your vault", systemImage: "folder")
                 } description: {

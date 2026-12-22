@@ -79,7 +79,7 @@ extension VaultStore {
             errorMessage = nil
 
             // following links
-            follow(target: "Renamed", heading: nil, fromFolder: "WF", noteID: "WF/Linker.md")
+            followLink(target: "Renamed", heading: nil, fromFolder: "WF")
             check("a link opens its note", await wait(10) { noteSelection == "WF/Renamed.md" })
             // links in the text are real system links
             open(noteID: "WF/Linker.md")
@@ -101,9 +101,9 @@ extension VaultStore {
 
             make("WF/Headed.md", "intro\n## Plan\nbody\n")
             await refreshIndex()
-            follow(target: "Headed", heading: "Plan", fromFolder: "WF", noteID: "WF/Linker.md")
+            followLink(target: "Headed", heading: "Plan", fromFolder: "WF")
             check("a heading link scrolls to the heading", await wait(10) { editor?.noteID == "WF/Headed.md" && editor?.textView?.selectedRange().location == 6 })
-            follow(target: "Brand New", heading: nil, fromFolder: "WF", noteID: "WF/Linker.md")
+            followLink(target: "Brand New", heading: nil, fromFolder: "WF")
             check("a missing link offers to create the note", prompt == .createLinked(name: "Brand New", folder: "WF"))
             if let p = prompt { submit(p) }
             check("…and creates it", await wait(10) { noteSelection == "WF/Brand New.md" && exists("WF/Brand New.md") })

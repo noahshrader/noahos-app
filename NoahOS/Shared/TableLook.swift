@@ -9,7 +9,7 @@ import UIKit
 /// `LivePreviewStyler` for the lines of a table and drawn by `PreviewFragment` in the room those lines leave; the Markdown stays
 /// the text underneath.
 final class TableLook {
-    struct Cell: Equatable { var row: Int, column: Int }
+    typealias Cell = MarkdownTable.Cell
 
     /// As drawn, in points.
     let size: CGSize
@@ -71,6 +71,14 @@ final class TableLook {
         if header, let font = a[.font] as? PlatformFont { a[.font] = font.with(bold: true) }
         a[.paragraphStyle] = aligned(a[.paragraphStyle] as? NSParagraphStyle, alignment)
         return a
+    }
+
+    /// The text of a cell that is edited, styled as it is drawn (a link shows its address where the selection is in it), and the attributes new
+    /// text is typed with.
+    static func restyle(_ storage: NSTextStorage, with styler: LivePreviewStyler, selection: NSRange, header: Bool, alignment: MarkdownTable.Alignment) -> [NSAttributedString.Key: Any] {
+        styler.restyleAll(storage, selection: selection)
+        finish(storage, header: header, alignment: alignment)
+        return finish(typing: styler.typingAttributes(in: storage, caret: selection.location), header: header, alignment: alignment)
     }
 
     private static func aligned(_ style: NSParagraphStyle?, _ alignment: MarkdownTable.Alignment) -> NSParagraphStyle {

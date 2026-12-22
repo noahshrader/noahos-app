@@ -61,7 +61,7 @@ struct NoteTextView: UIViewRepresentable {
         view.isEditable = session.status == .ready
     }
 
-    @MainActor final class Coordinator: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
+    @MainActor final class Coordinator: StyledTextCoordinator<NoteUITextView>, UITextViewDelegate {
         var openLink: (URL) -> Void = { _ in }
         var rename: (String) -> Void = { _ in }
         var focusOnLoad = false
@@ -79,33 +79,26 @@ struct NoteTextView: UIViewRepresentable {
         private let session: NoteFileSession
         private let formatting: FormattingSession
         /// The size of the text follows the reader's chosen text size (as at the time the note is shown).
-        private let styler = LivePreviewStyler(typography: .phone)
         var typography: Typography { styler.typography }
-        private weak var view: NoteUITextView?
         private var appliedLoad = 0
-        private var isLoading = false
-        private var pending = PendingEdit.none
-        /// The styler's model does not describe the text yet: it was edited and not styled again.
-        private var modelIsStale: Bool { pending != .none }
-        private var changeVersion = 0, handledVersion = 0
-        private var editObserver: NSObjectProtocol?
         private var lastCaret = 0
         private var isMovingCaret = false
 
         init(session: NoteFileSession, formatting: FormattingSession) {
             self.session = session
             self.formatting = formatting
-            super.init()
+            super.init(typography: .phone)
+            reportFolds = { [weak self] folds in
+                self?.personHasFolded = true
+                self?.foldsChanged(folds)
+            }
         }
-        deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
 
         /// Connects the text view to the note's sessions: what they ask of the text, and what the text tells them.
-        func attach(to view: NoteUITextView) {
-            self.view = view
+        override func attach(to view: NoteUITextView) {
+            super.attach(to: view)
             view.delegate = self
-            view.textLayoutManager?.delegate = self
-            (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = self
-            view.onColumnWidthChange = { [weak self, weak view] width in if let view { self?.columnWidthChanged(width, in: view) } }
+            view.onColumnWidthChange = { [weak self] width in self?.columnWidthChanged(width) }
             view.onIndent = { [weak self] direction in self?.indent(direction) }
             view.onBackspaceAtStart = { [weak self] in self?.backspaceIntoTitle() ?? false }
             view.targetAt = { [weak self] point in self?.tapTarget(at: point) }
@@ -117,7 +110,6 @@ struct NoteTextView: UIViewRepresentable {
             attachCells(of: view)
             formatting.canEdit = { [weak self] in self?.session.status == .ready }
             formatting.pendingChanged = { [weak self] _ in self?.showFormat() }
-            observeEdits(of: view)
         }
 
         /// What the editing of a table's cells needs of the note: its tables, a way to change its text, and the cell it is editing to be marked and to
@@ -126,36 +118,21 @@ struct NoteTextView: UIViewRepresentable {
             let cells = view.cells
             cells.host = view
             cells.typography = typography
-            cells.tables = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.tables } }
+            cells.tables = { [weak self] in self?.currentTables }
             cells.apply = { [weak self, weak view] edit in
                 guard let self, let view else { return }
                 view.apply(edit, selection: nil)
-                if modelIsStale { textChanged(view) }      // the text view did not say it changed (it is not the one being typed in)
+                if modelIsStale { textChanged() }      // the text view did not say it changed (it is not the one being typed in)
             }
             cells.removeTable = { [weak self, weak view] start in
-                guard let self, let view, !modelIsStale else { return }
-                view.apply(styler.model.removal(ofObject: styler.model.lineIndex(at: start)), selection: nil)
-                if modelIsStale { textChanged(view) }
+                guard let self, let view, let edit = removal(ofTableAt: start) else { return }
+                view.apply(edit, selection: nil)
+                if modelIsStale { textChanged() }
             }
             cells.activeCellChanged = { [weak self, weak view] active in
                 guard let self, let view else { return }
                 styler.setActiveCell(active, in: view.textStorage)
                 view.formatBar.tableMenu = active == nil ? nil : { [weak view] in view?.cells.menuElements() ?? [] }
-            }
-        }
-
-        /// A change that the text view's delegate is not told of (undo and redo) still passes through the text storage, which announces
-        /// it: a change that `textViewDidChange` has not already handled is handled right after.
-        private func observeEdits(of view: NoteUITextView) {
-            let storage = view.textStorage
-            editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak view] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let view, !self.isLoading, view.textStorage.editedMask.contains(.editedCharacters) else { return }
-                    self.pending.record(view.textStorage.editedRange)
-                    self.changeVersion += 1
-                    let version = self.changeVersion
-                    DispatchQueue.main.async { if self.handledVersion < version { self.textChanged(view) } }
-                }
             }
         }
 
@@ -166,27 +143,14 @@ struct NoteTextView: UIViewRepresentable {
         func showIfLoaded(in view: NoteUITextView) {
             guard session.status != .loading, appliedLoad != session.loadCount else { return }
             appliedLoad = session.loadCount
-            styler.embeds = embeds
-            styler.displayScale = view.traitCollection.displayScale
-            styler.diagramsDrawn = { [weak self, weak view] in if let view { self?.restyleObjects(in: view) } }
-            styler.redraw = { [weak view] in
+            showEmbeds(from: embeds, displayScale: view.traitCollection.displayScale) { [weak view] in
                 guard let manager = view?.textLayoutManager else { return }
                 manager.invalidateLayout(for: manager.documentRange)       // a picture has been decoded: it is drawn again
             }
-            let keptCaret = session.keepsPositionOnLoad ? NSRange(location: session.position(afterLoad: view.selectedRange.location), length: 0) : NSRange(location: 0, length: 0)
             view.cells.close(undoable: false)      // the text is not the one it was in
-            isLoading = true
-            let storage = view.textStorage
-            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: session.text)
-            let caret = NSRange(location: min(keptCaret.location, storage.length), length: 0)
-            view.selectedRange = caret
-            styler.restyleAll(storage, selection: caret, folded: personHasFolded ? nil : vaultFolds)   // nil: as they are
+            load(from: session, folded: personHasFolded ? nil : vaultFolds)   // nil: as they are
             if !personHasFolded { shownVaultFolds = vaultFolds }
-            pending = .none; handledVersion = changeVersion
-            lastCaret = caret.location
-            view.undoManager?.removeAllActions()
-            isLoading = false
-            refreshTypingAttributes(of: view)
+            lastCaret = view.selectedRange.location
             formatting.textChanged(to: session.text)
             showFormat()
             if focusOnLoad {
@@ -202,19 +166,6 @@ struct NoteTextView: UIViewRepresentable {
             guard appliedLoad != 0, !personHasFolded, vaultFolds != shownVaultFolds, !modelIsStale else { return }
             shownVaultFolds = vaultFolds
             styler.setFolds(vaultFolds, in: view.textStorage)
-        }
-
-        /// Folds exactly these headings, and tells the vault.
-        private func setFolds(_ folds: Set<String>, in view: NoteUITextView) {
-            personHasFolded = true
-            foldsChanged(styler.setFolds(folds, in: view.textStorage))
-        }
-
-        private func toggleFold(_ key: String) {
-            guard let view, !modelIsStale, !view.isComposing else { return }
-            setFolds(styler.foldsToggling(key), in: view)
-            // a caret left inside what is now folded away goes to the end of its heading
-            if let caret = styler.caretOutOfFold(view.selectedRange.location) { view.selectedRange = NSRange(location: caret, length: 0) }
         }
 
         // MARK: The title
@@ -233,9 +184,7 @@ struct NoteTextView: UIViewRepresentable {
         /// Backspace at the very start of the text (under the properties, if the note has them): an empty first line is removed, then the
         /// caret is in the title, at its end, as on the Mac. False if the caret is not there, which is an ordinary Backspace.
         private func backspaceIntoTitle() -> Bool {
-            guard let view, view.noteTitleView.isEditable, session.status == .ready, !modelIsStale, !view.isComposing else { return false }
-            let selection = view.selectedRange, start = styler.model.textStart
-            guard selection.length == 0, selection.location == start else { return false }
+            guard let view, view.noteTitleView.isEditable, session.status == .ready, let start = caretAtTextStart() else { return false }
             if let edit = Formatting.removingEmptyLineBelowTitle(in: view.text, textStart: start) { view.apply(edit, selection: nil) }
             view.noteTitleView.becomeFirstResponder()
             view.noteTitleView.selectedRange = NSRange(location: (view.noteTitleView.text as NSString).length, length: 0)
@@ -248,29 +197,6 @@ struct NoteTextView: UIViewRepresentable {
             view.noteTitleView.resignFirstResponder()
             if session.status == .ready, let edit = Formatting.lineBelowTitle(in: view.text) { view.apply(edit, selection: nil) }
             view.becomeFirstResponder()
-        }
-
-        /// Tables and the properties box are made again for the new width, once the layout pass that found it is over.
-        func columnWidthChanged(_ width: CGFloat, in view: NoteUITextView) {
-            styler.columnWidth = width
-            restyleObjects(in: view)
-        }
-
-        /// Makes the note's objects (tables, pictures, diagrams, the properties) again, once the pass that asked for it is over.
-        private func restyleObjects(in view: NoteUITextView) {
-            DispatchQueue.main.async { [weak self, weak view] in
-                guard let self, let view, !modelIsStale, !view.isComposing else { return }
-                styler.restyleObjects(in: view.textStorage)
-            }
-        }
-
-        func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
-            PreviewFragment(textElement: textElement, range: textElement.elementRange)
-        }
-
-        func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
-            guard let text = storage.textStorage, let paragraph = styler.paragraphForLayout(range, of: text) else { return nil }
-            return NSTextParagraph(attributedString: paragraph)
         }
 
         // MARK: Changes to the text
@@ -303,30 +229,15 @@ struct NoteTextView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            guard !isLoading, let tv = textView as? NoteUITextView else { return }
-            textChanged(tv)
+            guard !isLoading else { return }
+            textChanged()
         }
 
-        private func textChanged(_ tv: NoteUITextView) {
-            handledVersion = changeVersion
-            restyle(tv)
+        override func textWasChanged(in tv: NoteUITextView) {
             session.textDidChange()
             formatting.textChanged(to: tv.text)
             selectionDidChange(tv)
             tv.cells.tablesDidChange()
-        }
-
-        /// Styles what changed. Never mid-composition: the marked text must stay as the input method has it.
-        private func restyle(_ tv: NoteUITextView) {
-            guard !tv.isComposing else { return }
-            styler.textChanged(tv.textStorage, selection: tv.selectedRange, edited: pending.range)
-            pending = .none
-            refreshTypingAttributes(of: tv)
-        }
-
-        /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's.
-        private func refreshTypingAttributes(of tv: UITextView) {
-            tv.typingAttributes = styler.typingAttributes(in: tv.textStorage, caret: tv.selectedRange.location)
         }
 
         // MARK: Caret
@@ -340,8 +251,7 @@ struct NoteTextView: UIViewRepresentable {
         private func selectionDidChange(_ tv: NoteUITextView) {
             let selection = tv.selectedRange
             guard !modelIsStale else { return }
-            // a caret that ends up in what is folded away (typing after a folded heading, a jump from a search) opens it
-            if let fold = styler.fold(hidingOffset: selection.location) { setFolds(styler.folded.subtracting([fold.key]), in: tv) }
+            openFold(hidingOffset: selection.location)   // a caret that ends up in what is folded away opens it
             if selection.length == 0 {
                 var caret = styler.model.restingCaret(selection.location, from: lastCaret)
                 if styler.model.isInProperties(caret) { caret = styler.model.restingCaret(caret, from: caret) }
@@ -353,10 +263,7 @@ struct NoteTextView: UIViewRepresentable {
                     return
                 }
             }
-            if !tv.isComposing {
-                styler.selectionChanged(tv.textStorage, to: selection)
-                refreshTypingAttributes(of: tv)
-            }
+            styleSelection(selection)
             formatting.selectionMoved(to: selection)
             formatting.setFormat(styler.model.format(at: selection))
             showFormat()
@@ -441,7 +348,7 @@ struct NoteTextView: UIViewRepresentable {
         private func tapped(_ target: TapTarget) {
             switch target {
             case .checkbox(let lineStart): formatting.toggleChecked(atLineStart: lineStart)
-            case .fold(let key): toggleFold(key)
+            case .fold(let key): if view?.isComposing == false { toggleFold(key) }
             case .tableCell(let table, let cell, let point): view?.cells.edit(cell, ofTableAt: table, caret: .point(point))
             case .link(let url):
                 if url.scheme == "noahos-link" { openLink(url) } else { UIApplication.shared.open(url) }
@@ -515,7 +422,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 
     lazy var formatBar = FormatBar()
     /// The editing of a table's cells, in a text view over the cell being edited.
-    lazy var cells = TableCellEditing()
+    lazy var cells = PhoneTableCellEditing()
 
     /// The note's title, which is its file's name: edited here, and the note renamed when it is left.
     /// Lazy, because `UITextView(usingTextLayoutManager:)` does not run this class's own initializers.
@@ -652,6 +559,12 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     func previewFragment(at point: CGPoint) -> PreviewFragment? {
         textLayoutManager?.textLayoutFragment(for: textContainerPoint(point)) as? PreviewFragment
     }
+}
+
+extension NoteUITextView: StyledTextView {
+    var styledStorage: NSTextStorage? { textStorage }
+    func replaceAllText(with text: String) { textStorage.replaceCharacters(in: NSRange(location: 0, length: textStorage.length), with: text) }
+    func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
 }
 
 extension UITextView {

@@ -7,7 +7,7 @@ struct SearchToolbarItem: ToolbarContent {
     @Environment(PhoneVault.self) private var vault
 
     var body: some ToolbarContent {
-        if vault.url != nil {
+        if vault.vaultURL != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Search", systemImage: "magnifyingglass") { vault.beginSearch() }
             }
@@ -32,7 +32,7 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
-            .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.delete($0.id) }
+            .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.trash($0.id) }
             .overlay {
                 if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
             }

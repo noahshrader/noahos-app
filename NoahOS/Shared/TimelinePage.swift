@@ -34,7 +34,7 @@ struct TimelineSource {
     @ObservationIgnored private let open: (String) -> Void
     @ObservationIgnored private var pointed: TimelinePicture?
     @ObservationIgnored private var isOverPreview = false
-    @ObservationIgnored private var hiding: Task<Void, Never>?
+    @ObservationIgnored private let hiding = Debouncer()
     @ObservationIgnored private var reportedYear: Int?
 
     init(source: TimelineSource, isCompact: Bool, open: @escaping (String) -> Void) {
@@ -55,7 +55,7 @@ struct TimelineSource {
 
     func load() async {
         let source = source
-        let pictures = await Task.detached(priority: .userInitiated) { TimelinePictures.collect(in: source.index, root: source.root, planner: source.planner) }.value
+        let pictures = await offMain { TimelinePictures.collect(in: source.index, root: source.root, planner: source.planner) }
         bands = TimelineBands.make(from: pictures)
         scene.load(bands)
         highlight = .today      // the camera starts at the latest day, which is where Today goes
@@ -77,7 +77,7 @@ struct TimelineSource {
     /// The pointer is over the picture shown large, which keeps it there.
     func previewHovered(_ isOver: Bool) {
         isOverPreview = isOver
-        hiding?.cancel()
+        hiding.cancel()
         if !isOver && pointed == nil { hideSoon() }
     }
 
@@ -89,15 +89,14 @@ struct TimelineSource {
     }
 
     private func pointerChanged(to picture: TimelinePicture?) {
-        hiding?.cancel()
+        hiding.cancel()
         pointed = picture
         if let picture { preview = picture } else { hideSoon() }
     }
 
     private func hideSoon() {
-        hiding = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(140))
-            guard !Task.isCancelled, let self, !self.isOverPreview, self.pointed == nil else { return }
+        hiding.schedule(after: .milliseconds(140)) { [weak self] in
+            guard let self, !self.isOverPreview, self.pointed == nil else { return }
             self.preview = nil
         }
     }

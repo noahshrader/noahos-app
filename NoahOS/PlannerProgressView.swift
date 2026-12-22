@@ -27,7 +27,7 @@ struct PlannerProgressView: View {
     private var style: PageSectionStyle {
         .foldingCards(insets: EdgeInsets(top: SectionCard.gap, leading: 0, bottom: 8, trailing: 0),
                       isFolded: { store.state.foldedProgressSections.contains($0) },
-                      toggle: { title in store.updateState { $0.toggleProgressSection(title) } }) { title, accessory, isFolded, toggle in
+                      toggle: { title in store.toggleProgressSection(title) }) { title, accessory, isFolded, toggle in
             ProgressSectionHeader(title: title, accessory: accessory, isFolded: isFolded, toggle: toggle)
         }
     }

@@ -75,10 +75,10 @@ import Observation
         guard let root else { return }
         let writer = writer, aside = setsAsideUnreadable
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<(state: VaultState, recovered: Bool), Error> in
+            let result = await offMain { () -> Result<(state: VaultState, recovered: Bool), Error> in
                 writer.flush()                      // a change still on its way to the file would otherwise be read back as old
                 return Result { try VaultStateFile.load(from: root, setsAsideUnreadable: aside) }
-            }.value
+            }
             guard loading == reading else { return }       // another vault was opened, or this one again
             finishLoading(result)
         }
@@ -130,7 +130,7 @@ import Observation
         guard let root, canSave else { return }
         let seen = version, wasWritten = writer.isIdle      // a file read while a save was waiting is older than the settings
         Task {
-            let onDisk = await Task.detached(priority: .userInitiated) { VaultStateFile.onDisk(in: root) }.value
+            let onDisk = await offMain { VaultStateFile.onDisk(in: root) }
             guard self.root == root, let onDisk, wasWritten, version == seen else { return }
             adopt(onDisk)
         }

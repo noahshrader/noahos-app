@@ -50,9 +50,9 @@ struct NoteListScreen: View {
             if showsFolders && foldersLast { foldersSection }
         }
         .listStyle(.plain)
-        .navigationTitle(title)
-        .refreshable { vault.rescan() }
-        .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.delete($0.id) }
+        .navigationTitle((place ?? .allNotes).title)
+        .refreshable { vault.reload() }
+        .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.trash($0.id) }
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
@@ -94,9 +94,9 @@ struct NoteListScreen: View {
         #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
-        .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.deleteFolder($0) }
+        .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.trashFolder($0) }
         .overlay {
-            if groups.isEmpty && items.isEmpty && !showsFolders && !vault.isScanning { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && items.isEmpty && !showsFolders && !vault.isIndexing { ContentUnavailableView("No notes", systemImage: "doc.text") }
         }
     }
 
@@ -137,14 +137,6 @@ struct NoteListScreen: View {
 
     /// Where a note or folder made from the list goes.
     private var folder: String { place?.folderPath ?? "" }
-
-    private var title: String {
-        switch place {
-        case .allNotes, nil: "All Notes"
-        case .folder(let path): FolderPath.name(of: path)
-        case .tag(let tag): "#" + tag
-        }
-    }
 }
 
 /// Everything a row shows, as values (see `PhoneVault.rowModel`).

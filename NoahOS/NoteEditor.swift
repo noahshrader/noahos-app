@@ -12,7 +12,7 @@ import AppKit
     /// text, caret, scroll and undo are kept. The file's own place follows when the file has moved (`NoteFileSession.release`).
     private(set) var noteID: String
     /// The note's title and folder, which are its id's.
-    var title: String { FolderPath.noteTitle(of: noteID) }
+    var title: String { NotePath.title(of: noteID) }
     var folder: String { FolderPath.parent(of: noteID) }
     var url: URL { file.url }
     /// The note's life on disk, whose alerts the screen shows.
@@ -87,9 +87,9 @@ import AppKit
         guard status == .ready, let embeds else { try? FileManager.default.removeItem(at: scratch); return }
         let length = textView?.string.utf16.count
         Task {
-            let results = await Task.detached(priority: .userInitiated) {
+            let results = await offMain {
                 urls.map { url in Result { try VaultOperations.importAttachment(from: url, root: embeds.root) } }
-            }.value
+            }
             try? FileManager.default.removeItem(at: scratch)
             var paths: [String] = []
             for result in results {
@@ -119,11 +119,8 @@ import AppKit
     // MARK: Renaming and moving
 
     /// The note is being renamed or moved: it is now `newID`, at once, and what is shown stays as it is. Nothing is written until the file is where
-    /// it is going (`finishMove`), and what is typed meanwhile stays in the buffer.
-    func beginMove(to newID: String) {
-        noteID = newID
-        file.hold()
-    }
+    /// it is going (`finishMove`): the vault holds the session meanwhile (`NoteFileSession.hold`), so what is typed stays in the buffer.
+    func beginMove(to newID: String) { noteID = newID }
 
     /// The file is where it is going (`url`), or, if the move was refused, where it was (nil: the caller has put the id back with `beginMove`).
     func finishMove(at url: URL?) { file.finishMove(at: url) }

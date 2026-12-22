@@ -85,7 +85,7 @@ struct NoteListView: View {
                 ContentUnavailableView("No Notes", systemImage: "note.text")
             }
         }
-        .navigationTitle(store.sidebarTitle)        // the window's title (Mission Control, the Window menu); `ListHeader` is what is seen
+        .navigationTitle(store.place.title)        // the window's title (Mission Control, the Window menu); `ListHeader` is what is seen
     }
 
     private func openInWindow(_ id: String) {
@@ -111,13 +111,10 @@ struct NoteListView: View {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
-                MoveMenu(destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox)) { store.moveNote(note.id, into: $0) }
-                if let change = store.propertiesChange(for: note.id) {
-                    Button(change.title, systemImage: change == .add ? "list.bullet.rectangle" : "rectangle.badge.minus") {
-                        store.changeProperties(of: note.id)
-                    }
-                }
-                Button("Clean Up Formatting", systemImage: "paintbrush") { store.cleanUpFormatting(note.id) }
+                NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
+                              destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox),
+                              move: { store.moveNote(note.id, into: $0) }, cleanUp: { store.cleanUpFormatting(note.id) },
+                              changeProperties: { _ in store.changeProperties(of: note.id) })
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive) { noteToDelete = note }
             }
@@ -226,8 +223,8 @@ struct ListHeader: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: store.sidebarSymbol).fontWeight(.regular)   // the name is semibold, its icon is not
-                    Text(store.sidebarTitle).lineLimit(1)
+                    Image(systemName: store.place.symbol).fontWeight(.regular)   // the name is semibold, its icon is not
+                    Text(store.place.title).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                 }
                 .font(WindowLayout.headerTitleFont)

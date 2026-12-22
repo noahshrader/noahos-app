@@ -86,10 +86,10 @@ nonisolated struct GranolaMeetingFiles: Sendable {
         let base = folder.isEmpty ? root : root.appendingPathComponent(folder)
         guard let walker = FileManager.default.enumerator(atPath: base.path) else { return index }
         while let relative = walker.nextObject() as? String {
-            let name = (relative as NSString).lastPathComponent
+            let name = FolderPath.name(of: relative)
             if name.hasPrefix(".") { walker.skipDescendants(); continue }
-            guard name.lowercased().hasSuffix(".md") else { continue }
-            let path = folder.isEmpty ? relative : folder + "/" + relative
+            guard NotePath.isNote(name) else { continue }
+            let path = FolderPath.join(folder, relative)
             index.occupied.insert(path.lowercased())
             guard let (data, _) = NoteWriter.read(root.appendingPathComponent(path)),
                   let id = GranolaNoteBuilder.meetingID(inNote: String(decoding: data, as: UTF8.self)) else { continue }

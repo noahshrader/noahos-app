@@ -8,7 +8,7 @@ struct ScratchpadScreen: View {
 
     var body: some View {
         NavigationStack {
-            if vault.url == nil {
+            if vault.vaultURL == nil {
                 NeedsVault()
             } else if let note = Scratchpad.note(in: vault.index) {
                 NoteEditorScreen(note: note, screenTitle: Scratchpad.name)

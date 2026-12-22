@@ -16,8 +16,7 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        let (inbox, rest) = store.folderTree.separatingInbox(store.state.inbox)
-        let (planner, others) = rest.separatingFolder(store.state.plannerFolder)      // the planner folder is shown above the folders in place of where it is
+        let (inbox, planner, others) = store.state.sidebarSections(of: store.folderTree)      // the planner folder is shown above the folders in place of where it is
         let pinnedRows = (planner == nil ? 0 : 1) + (inbox == nil ? 0 : 1)
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.

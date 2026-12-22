@@ -72,7 +72,7 @@ private enum Review {
     /// The places where each side changed the note, from the text as it was, as the person has it, and as the file has it.
     init(base: String, mine: String?, theirs: Data) async {
         guard case .editable(let theirs) = NoteContent.decode(theirs), let mine else { self = .notComparable; return }
-        let regions = await Task.detached(priority: .userInitiated) { TextMerge.regions(base: base, mine: mine, theirs: theirs) }.value
+        let regions = await offMain { TextMerge.regions(base: base, mine: mine, theirs: theirs) }
         self = regions.map { .regions($0.filter { $0.kind != .same }) } ?? .notComparable
     }
 }

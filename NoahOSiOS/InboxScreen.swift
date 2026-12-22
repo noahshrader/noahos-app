@@ -7,7 +7,7 @@ struct InboxScreen: View {
 
     var body: some View {
         @Bindable var vault = vault
-        if vault.url == nil {
+        if vault.vaultURL == nil {
             NavigationStack { NeedsVault() }
         } else if let inbox = vault.inboxFolderNode {
             FolderTab(root: inbox.id, folder: $vault.inboxTab.folder, note: $vault.inboxTab.note)

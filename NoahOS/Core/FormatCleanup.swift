@@ -29,7 +29,7 @@ nonisolated enum FormatCleanup {
         "“\(displayName(of: noteID))” was left as it was: cleaning it up would have changed what its lines are."
     }
 
-    static func displayName(of noteID: String) -> String { ((noteID as NSString).lastPathComponent as NSString).deletingPathExtension }
+    static func displayName(of noteID: String) -> String { NotePath.title(of: noteID) }
 
     /// Cleans the note in the file (`NoteWriter.rewrite`), if it can be edited.
     static func cleanUp(fileAt url: URL) throws -> Result {

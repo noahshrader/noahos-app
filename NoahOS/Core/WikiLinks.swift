@@ -94,8 +94,7 @@ nonisolated enum LinkResolution: Hashable, Sendable {
 nonisolated extension VaultIndex {
     /// What a link target is looked up by: normalized, without `.md` or a leading slash.
     static func linkKey(_ target: String) -> String {
-        var key = PathKey.normalize(target)
-        if key.hasSuffix(".md") { key.removeLast(3) }
+        var key = NotePath.withoutSuffix(PathKey.normalize(target))
         while key.hasPrefix("/") { key.removeFirst() }
         return key
     }
@@ -112,7 +111,7 @@ nonisolated extension VaultIndex {
         if let id = noteIDsByPathKey[key] { return .found(id) }
         let name = Self.linkName(ofKey: key)
         var candidates = noteIDsByName[name] ?? []
-        if key.contains("/") { candidates = candidates.filter { PathKey.normalize($0).dropLast(3).hasSuffix("/" + key) } }
+        if key.contains("/") { candidates = candidates.filter { NotePath.withoutSuffix(PathKey.normalize($0)).hasSuffix("/" + key) } }
         if candidates.count <= 1 { return candidates.first.map(LinkResolution.found) ?? .missing }
         let beside = candidates.filter { notesByID[$0]?.folder == sourceFolder }
         if beside.count == 1 { return .found(beside[0]) }

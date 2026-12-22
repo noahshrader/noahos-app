@@ -297,3 +297,43 @@ import Foundation
         #expect(widths([0, 0], minimum: 40, in: 300) == [150, 150])
     }
 }
+
+@Suite struct MarkdownTableMoveTests {
+    typealias Cell = MarkdownTable.Cell
+    private let table = MarkdownTable.blank(rows: 3, columns: 2)
+
+    private func landing(_ row: Int, _ column: Int, _ move: MarkdownTable.Move) -> MarkdownTable.Landing? {
+        table.landing(from: Cell(row: row, column: column), move)
+    }
+
+    @Test func tabGoesInReadingOrderAndAfterTheLastCellToANewRow() {
+        #expect(landing(0, 0, .next) == .cell(Cell(row: 0, column: 1)))
+        #expect(landing(0, 1, .next) == .cell(Cell(row: 1, column: 0)))      // the end of a row goes on to the next
+        #expect(landing(2, 1, .next) == .newRow(Cell(row: 3, column: 0)))
+    }
+
+    @Test func shiftTabGoesBackAndStopsAtTheFirstCell() {
+        #expect(landing(1, 1, .previous) == .cell(Cell(row: 1, column: 0)))
+        #expect(landing(1, 0, .previous) == .cell(Cell(row: 0, column: 1)))
+        #expect(landing(0, 0, .previous) == nil)
+    }
+
+    @Test func returnGoesDownAndFromTheLastRowToANewOneInTheSameColumn() {
+        #expect(landing(0, 1, .below) == .cell(Cell(row: 1, column: 1)))
+        #expect(landing(2, 1, .below) == .newRow(Cell(row: 3, column: 1)))
+    }
+
+    @Test func theArrowsGoToTheNeighbourAndStopAtTheEdge() {
+        #expect(landing(1, 0, .up) == .cell(Cell(row: 0, column: 0)))
+        #expect(landing(1, 0, .down) == .cell(Cell(row: 2, column: 0)))
+        #expect(landing(1, 1, .left) == .cell(Cell(row: 1, column: 0)))
+        #expect(landing(1, 0, .right) == .cell(Cell(row: 1, column: 1)))
+        #expect(landing(0, 0, .up) == nil && landing(2, 0, .down) == nil)       // no row is made
+        #expect(landing(1, 0, .left) == nil && landing(1, 1, .right) == nil)
+    }
+
+    @Test func aCellIsInTheTableIfItsRowAndColumnAre() {
+        #expect(table.contains(Cell(row: 2, column: 1)))
+        #expect(!table.contains(Cell(row: 3, column: 0)) && !table.contains(Cell(row: 0, column: 2)))
+    }
+}

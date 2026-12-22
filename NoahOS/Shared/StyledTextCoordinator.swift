@@ -1,0 +1,213 @@
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// What `StyledTextCoordinator` needs of a note's text view on either platform: the text to style and how to put text, typing
+/// attributes and the caret in it. The two platforms spell these differently (an `NSTextView` has an optional storage and a
+/// `string`, a `UITextView` a storage that is always there and a `text`), so each view says it once, here, and the coordinator
+/// is written once.
+@MainActor protocol StyledTextView: EditableText {
+    var textLayoutManager: NSTextLayoutManager? { get }
+    var styledStorage: NSTextStorage? { get }
+    var undoManager: UndoManager? { get }
+    /// Replaces all of the text, as a load does.
+    func replaceAllText(with text: String)
+    /// What typed text looks like at the caret.
+    func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any])
+}
+
+/// What the Mac's and the phone's text-view coordinators do the same way: they own the `LivePreviewStyler` and keep it in step with
+/// the text. They are the delegate of the text layout (which draws a line as `PreviewFragment` and lays it out as the styler says),
+/// they follow every change to the characters (also the ones that undo and redo make, which no delegate is told of), style what
+/// changed, load a note's text, fold headings, and make the note's objects again when the text's width changes. A platform's
+/// coordinator, a subclass, keeps what is the platform's: its text view's delegate, the caret, keys, gestures and what a change
+/// tells the rest of the app.
+@MainActor class StyledTextCoordinator<View: StyledTextView>: NSObject, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
+    let styler: LivePreviewStyler
+    private(set) weak var view: View?
+    /// The heading the pointer is over, which its fragment draws a chevron for (the Mac).
+    var foldHover: FoldHover?
+    /// Where the folds the person makes are told, once they are in the text: they are saved with the note.
+    var reportFolds: (Set<String>) -> Void = { _ in }
+    /// The text is being replaced by a load, which is not an edit.
+    private(set) var isLoading = false
+    /// Where the text changed since it was last styled.
+    private var pending = PendingEdit.none
+    /// The styler's model does not describe the text yet: it was edited and not styled again.
+    var modelIsStale: Bool { pending != .none }
+    private var changeVersion = 0, handledVersion = 0
+    private var editObserver: NSObjectProtocol?
+    private var restylesObjects = false
+
+    init(typography: Typography = Typography()) {
+        styler = LivePreviewStyler(typography: typography)
+        super.init()
+    }
+    deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
+
+    /// Makes this the delegate of the view's text layout and follows every change to its characters. AppKit and UIKit send no "text
+    /// changed" to the text view's delegate when the undo manager undoes or redoes an edit, but every change to the characters passes
+    /// through the text storage, which announces it: a change that the delegate has not already handled is handled right after.
+    func attach(to view: View) {
+        self.view = view
+        view.textLayoutManager?.delegate = self
+        (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = self
+        guard let storage = view.styledStorage else { return }
+        editObserver.map(NotificationCenter.default.removeObserver)
+        editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak storage] _ in
+            MainActor.assumeIsolated {
+                guard let self, let storage, !self.isLoading, storage.editedMask.contains(.editedCharacters) else { return }
+                self.pending.record(storage.editedRange)
+                self.changeVersion += 1
+                let version = self.changeVersion
+                DispatchQueue.main.async { if self.handledVersion < version { self.textChanged() } }
+            }
+        }
+    }
+
+    // MARK: The text layout
+
+    func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+        guard let text = storage.textStorage, let paragraph = styler.paragraphForLayout(range, of: text) else { return nil }
+        return NSTextParagraph(attributedString: paragraph)
+    }
+
+    func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+        let fragment = PreviewFragment(textElement: textElement, range: textElement.elementRange)
+        fragment.hover = foldHover
+        return fragment
+    }
+
+    // MARK: Changes to the text
+
+    /// The text changed, by typing or by undo: it is styled, and then the platform tells the rest of the app.
+    final func textChanged() {
+        guard let view else { return }
+        handledVersion = changeVersion
+        restyle(view)
+        textWasChanged(in: view)
+    }
+
+    /// Called once what changed has been styled: the platform's part of a change to the text (the note is unsaved, the formatting
+    /// controls and the cells are told).
+    func textWasChanged(in view: View) {}
+
+    /// Styles what changed. Never mid-composition: the marked text must stay as the input method has it.
+    private func restyle(_ view: View) {
+        guard !view.isComposing, let storage = view.styledStorage else { return }
+        styler.textChanged(storage, selection: view.selection, edited: pending.range)
+        pending = .none
+        noteWasStyled()
+    }
+
+    /// The note was styled: what the styler now knows of it that the text view needs. Typed text looks as the text at the caret does;
+    /// a platform adds what else depends on the note's structure.
+    func noteWasStyled() {
+        refreshTypingAttributes()
+    }
+
+    /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's.
+    final func refreshTypingAttributes() {
+        guard let view, let storage = view.styledStorage else { return }
+        view.useTypingAttributes(styler.typingAttributes(in: storage, caret: view.selection.location))
+    }
+
+    /// The selection moved: the links it touches show their markers, and typed text looks as the text at the caret does. Never
+    /// mid-composition.
+    final func styleSelection(_ selection: NSRange) {
+        guard let view, !view.isComposing, let storage = view.styledStorage else { return }
+        styler.selectionChanged(storage, to: selection)
+        refreshTypingAttributes()
+    }
+
+    // MARK: Loading
+
+    /// Replaces the whole text with what `session` loaded (a note was opened, or loaded again after another change to its file) and
+    /// styles it, with the caret where it was if the load kept the place (and moved by the merge, if it moved lines), and else at the
+    /// start. `folded` is what is folded in the note, or nil to leave it as it is. Clears undo: it must not undo into another note's,
+    /// or an earlier version's, text.
+    final func load(from session: NoteFileSession, folded: Set<String>?) {
+        guard let view, let storage = view.styledStorage else { return }
+        let kept = session.keepsPositionOnLoad ? session.position(afterLoad: view.selection.location) : 0
+        isLoading = true
+        view.replaceAllText(with: session.text)
+        view.selection = NSRange(location: min(kept, (session.text as NSString).length), length: 0)
+        styler.restyleAll(storage, selection: view.selection, folded: folded)
+        pending = .none; handledVersion = changeVersion
+        noteWasStyled()
+        view.undoManager?.removeAllActions()
+        isLoading = false
+    }
+
+    /// Shows the files the note embeds, from where `embeds` says they are. `redraw` draws the text again when a picture has been
+    /// decoded.
+    final func showEmbeds(from embeds: EmbedSource?, displayScale: CGFloat, redraw: @escaping () -> Void) {
+        styler.embeds = embeds
+        styler.displayScale = displayScale
+        styler.redraw = redraw
+        styler.diagramsDrawn = { [weak self] in self?.restyleObjectsSoon() }
+    }
+
+    // MARK: Width and objects
+
+    /// Tables, the properties box and the embedded files are made again for the new width, once the layout pass that found it is over.
+    final func columnWidthChanged(_ width: CGFloat) {
+        styler.columnWidth = width
+        restyleObjectsSoon()
+    }
+
+    /// Makes the note's objects (tables, pictures, diagrams, the properties) again, once the pass that asked for it is over (the text's
+    /// width changes during a layout).
+    final func restyleObjectsSoon() {
+        guard !restylesObjects else { return }
+        restylesObjects = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            restylesObjects = false
+            guard let view, !modelIsStale, !view.isComposing, let storage = view.styledStorage else { return }
+            styler.restyleObjects(in: storage)
+        }
+    }
+
+    // MARK: Folds
+
+    /// Folds exactly these headings, and reports them.
+    final func setFolds(_ folds: Set<String>) {
+        guard let storage = view?.styledStorage else { return }
+        reportFolds(styler.setFolds(folds, in: storage))
+    }
+
+    /// A caret that is in what is folded away (typing after a folded heading, a search hit, a jump to a heading) opens it.
+    final func openFold(hidingOffset offset: Int) {
+        if let fold = styler.fold(hidingOffset: offset) { setFolds(styler.folded.subtracting([fold.key])) }
+    }
+
+    /// Folds the heading, or opens it if it is folded. A caret left inside what is now folded away goes to the end of its heading.
+    final func toggleFold(_ key: String) {
+        guard let view, !modelIsStale else { return }
+        setFolds(styler.foldsToggling(key))
+        if let caret = styler.caretOutOfFold(view.selection.location) { view.selection = NSRange(location: caret, length: 0) }
+    }
+
+    // MARK: What the note's editors read of the model
+
+    /// The note's tables, unless the model is stale.
+    final var currentTables: [TableBlock]? { modelIsStale ? nil : styler.model.tables }
+    /// The note's properties, unless the model is stale.
+    final var currentProperties: PropertiesBlock? { modelIsStale ? nil : styler.model.properties }
+
+    /// The edit that removes the table that starts at `start`, unless the model is stale.
+    final func removal(ofTableAt start: Int) -> TextEdit? {
+        modelIsStale ? nil : styler.model.removal(ofObject: styler.model.lineIndex(at: start))
+    }
+
+    /// Where the text starts (under the properties, if the note has them) when the caret is there with nothing selected and Backspace
+    /// is to go on up to the title: not while the model is stale or the text is being composed.
+    final func caretAtTextStart() -> Int? {
+        guard let view, !modelIsStale, !view.isComposing else { return nil }
+        let selection = view.selection
+        return selection.length == 0 && selection.location == styler.model.textStart ? selection.location : nil
+    }
+}

@@ -12,9 +12,6 @@ nonisolated enum FolderPath {
     /// The last part of `path`.
     static func name(of path: String) -> String { (path as NSString).lastPathComponent }
 
-    /// The title of the note with this id: its file's name without `.md`.
-    static func noteTitle(of id: String) -> String { String(name(of: id).dropLast(3)) }
-
     /// `path` is `folder` itself or something inside it.
     static func isWithin(_ path: String, folder: String) -> Bool { path == folder || path.hasPrefix(folder + "/") }
 
@@ -40,4 +37,25 @@ nonisolated enum FolderPath {
     static func canMove(_ folder: String, into parent: String) -> Bool {
         parent != Self.parent(of: folder) && !isWithin(parent, folder: folder)
     }
+}
+
+/// The names of notes: a note is a file whose name ends in `.md`, and its id is its path in the vault. The one place that says so (the `.md` is
+/// added, taken off and looked for here and nowhere else), as `FolderPath` is for the folders.
+nonisolated enum NotePath {
+    static let suffix = ".md"
+
+    /// Whether a file's name is a note's: it ends in `.md`, in whatever case.
+    static func isNote(_ name: String) -> Bool { name.lowercased().hasSuffix(suffix) }
+
+    /// The id of the note called `title` in `folder`.
+    static func id(folder: String, title: String) -> String { FolderPath.join(folder, title + suffix) }
+
+    /// A note's id, or a name or path as a link or a person writes it, without its `.md` (as it is if it has none).
+    static func withoutSuffix(_ name: String) -> String { isNote(name) ? String(name.dropLast(suffix.count)) : name }
+
+    /// The title of the note with this id: its file's name without `.md`.
+    static func title(of id: String) -> String { withoutSuffix(FolderPath.name(of: id)) }
+
+    /// The title of the note in this file.
+    static func title(of file: URL) -> String { withoutSuffix(file.lastPathComponent) }
 }

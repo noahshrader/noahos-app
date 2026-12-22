@@ -38,7 +38,7 @@ import ImageIO
         waiting[key, default: []].append(then)
         guard !alreadyLoading else { return nil }
         Task {
-            let image = await Task.detached(priority: .userInitiated) { PictureDecoder.decode(url, pixels: pixels) }.value
+            let image = await offMain { PictureDecoder.decode(url, pixels: pixels) }
             if let image { cache.setObject(Box(image), forKey: key as NSString, cost: image.bytesPerRow * image.height) }
             for done in waiting.removeValue(forKey: key) ?? [] { done(image) }
         }

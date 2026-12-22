@@ -34,7 +34,7 @@ nonisolated extension VaultIndex {
         let arrivals = Set(moves.values)
         for note in index.notes where arrivals.contains(note.id) { index.list(note) }
         for (source, text) in rewritten { _ = index.read(text, ofNote: moves[source] ?? source) }
-        let names = Set(moves.flatMap { [PathKey.normalize(FolderPath.noteTitle(of: $0.key)), PathKey.normalize(FolderPath.noteTitle(of: $0.value))] })
+        let names = Set(moves.flatMap { [PathKey.normalize(NotePath.title(of: $0.key)), PathKey.normalize(NotePath.title(of: $0.value))] })
         index.relist(from: self, moves: moves, gone: [], names: names, reset: arrivals.union(rewritten.keys.map { moves[$0] ?? $0 }))
         return index
     }
@@ -50,7 +50,7 @@ nonisolated extension VaultIndex {
             index.unlist(notesByID[id]!)
             index.links[id] = nil; index.imageRefs[id] = nil; index.texts[id] = nil; index.foldedTexts[id] = nil; index.keptThumbnails[id] = nil
         }
-        index.relist(from: self, moves: [:], gone: gone, names: Set(gone.map { PathKey.normalize(FolderPath.noteTitle(of: $0)) }), reset: [])
+        index.relist(from: self, moves: [:], gone: gone, names: Set(gone.map { PathKey.normalize(NotePath.title(of: $0)) }), reset: [])
         return index
     }
 
@@ -159,7 +159,7 @@ nonisolated extension VaultIndex {
 
 nonisolated private extension NoteRecord {
     func moved(to newID: String) -> NoteRecord {
-        NoteRecord(id: newID, title: FolderPath.noteTitle(of: newID), folder: FolderPath.parent(of: newID),
+        NoteRecord(id: newID, title: NotePath.title(of: newID), folder: FolderPath.parent(of: newID),
                    modified: modified, created: created, byteCount: byteCount, tags: tags, contentSkipped: contentSkipped, hasConflictingVersions: hasConflictingVersions)
     }
 

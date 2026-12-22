@@ -95,13 +95,13 @@ private struct NoteReader: View {
     }
 
     private func open() async {
-        guard let root = vault.url else { return }
+        guard let root = vault.vaultURL else { return }
         do {
             let first = root.appendingPathComponent(vault.readers.id(of: key) ?? note.id)
             if ICloudFile.availability(of: first) != .local {
                 downloading = true
                 try await ICloudFile.download(first)
-                vault.rescan()      // it is on the device now: the list stops marking it
+                vault.reload()      // it is on the device now: the list stops marking it
             }
             // a note being made has no file until it is made, and one being renamed is not yet where it is shown: where it is now is read once they are done
             let id = vault.readers.id(of: key) ?? note.id

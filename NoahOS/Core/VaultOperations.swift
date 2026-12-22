@@ -32,9 +32,8 @@ nonisolated enum VaultOperations {
 
     /// A note's name: as `validName`, without a `.md` the person typed (the file gets it once).
     static func validNoteName(_ raw: String) throws -> String {
-        var name = try validName(raw)
-        if name.lowercased().hasSuffix(".md") { name = try validName(String(name.dropLast(3))) }
-        return name
+        let name = try validName(raw)
+        return NotePath.isNote(name) ? try validName(NotePath.withoutSuffix(name)) : name
     }
 
     /// The id a new note titled `title` in `folder` would get now (“Name”, or “Name 2”, “Name 3”… where that is taken), nothing made. It is what
@@ -42,7 +41,7 @@ nonisolated enum VaultOperations {
     static func availableNoteID(titled title: String, inFolder folder: String, root: URL) throws -> String {
         let name = try validNoteName(title)
         for n in 1...200 {
-            let id = FolderPath.join(folder, n == 1 ? "\(name).md" : "\(name) \(n).md")
+            let id = NotePath.id(folder: folder, title: n == 1 ? name : "\(name) \(n)")
             if !FileManager.default.fileExists(atPath: root.appendingPathComponent(id).path) { return id }
         }
         throw OperationError.alreadyExists(name)
@@ -54,7 +53,7 @@ nonisolated enum VaultOperations {
         let url = root.appendingPathComponent(id)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         do { try contents.write(to: url, options: .withoutOverwriting) }
-        catch let e as CocoaError where e.code == .fileWriteFileExists { throw OperationError.alreadyExists(FolderPath.name(of: String(id.dropLast(3)))) }
+        catch let e as CocoaError where e.code == .fileWriteFileExists { throw OperationError.alreadyExists(NotePath.title(of: id)) }
         catch { throw OperationError.failed("The note could not be created: \(error.localizedDescription)") }
     }
 
@@ -140,7 +139,7 @@ nonisolated enum VaultOperations {
         let url = root.appendingPathComponent(path)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue == isFolder else {
-            throw OperationError.notFound((path as NSString).lastPathComponent)
+            throw OperationError.notFound(FolderPath.name(of: path))
         }
         var coordError: NSError?
         var failure: Error?
@@ -162,11 +161,10 @@ nonisolated enum VaultOperations {
     /// at once and still be known to be allowed.
     private static func renamePlan(_ id: String, to newTitle: String, root: URL) throws -> (newID: String, sameFile: Bool) {
         let title = try validNoteName(newTitle)
-        let folder = (id as NSString).deletingLastPathComponent
-        let newID = (folder.isEmpty ? "" : folder + "/") + title + ".md"
+        let newID = NotePath.id(folder: FolderPath.parent(of: id), title: title)
         if newID == id { return (id, false) }
         let from = root.appendingPathComponent(id), to = root.appendingPathComponent(newID)
-        guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound((id as NSString).lastPathComponent) }
+        guard FileManager.default.fileExists(atPath: from.path) else { throw OperationError.notFound(FolderPath.name(of: id)) }
         // a name that already exists is refused, unless it is this very file under another spelling (only the case changed)
         let taken = FileManager.default.fileExists(atPath: to.path)
         let sameFile = taken && isSameFile(from, to)
@@ -199,7 +197,7 @@ nonisolated enum VaultOperations {
 
     /// What moving a note into `folder` takes, checked and not done: its new id. Throws what `moveNote` would.
     private static func movePlan(_ id: String, into folder: String, root: URL) throws -> String {
-        let name = (id as NSString).lastPathComponent
+        let name = FolderPath.name(of: id)
         let newID = FolderPath.join(folder, name)
         if newID == id { return id }
         guard FileManager.default.fileExists(atPath: root.appendingPathComponent(id).path) else { throw OperationError.notFound(name) }

@@ -109,8 +109,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     mutating func setSort(_ sort: NoteSort, forFolder path: String) { sortByFolder[path] = sort }
 
     /// The sort of the place the sidebar shows (All Notes when there is none).
-    func sort(for place: SidebarItem?) -> NoteSort { sort(forFolder: (place ?? .allNotes).sortKey) }
-    mutating func setSort(_ sort: NoteSort, for place: SidebarItem?) { setSort(sort, forFolder: (place ?? .allNotes).sortKey) }
+    func sort(for place: SidebarItem?) -> NoteSort { sort(forFolder: (place?.folderPath ?? "")) }
+    mutating func setSort(_ sort: NoteSort, for place: SidebarItem?) { setSort(sort, forFolder: (place?.folderPath ?? "")) }
 
     /// `folders` (the scan's natural order) with every level in the order the person dragged it into. A folder is ranked by its path, not the
     /// name it shows, so one shown under the name it is being renamed to keeps its place.
@@ -197,7 +197,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// Nothing changes if `day` is already the one pinned, so a note the person unpinned stays unpinned.
     mutating func pinDay(_ day: String, note path: String) {
         guard dailyNote.pinnedDay != day else { return }
-        if let last = dailyNote.pinnedDay { pins.removeAll { FolderPath.name(of: $0) == last + ".md" } }
+        if let last = dailyNote.pinnedDay { pins.removeAll { FolderPath.name(of: $0) == last + NotePath.suffix } }
         pins.removeAll { $0 == path }
         pins.insert(path, at: 0)
         dailyNote.pinnedDay = day
@@ -361,8 +361,7 @@ nonisolated enum DailyNote {
     static func name(for date: Date, calendar: Calendar = .current) -> String {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
-        let c = gregorian.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+        return CalendarDay(date, calendar: gregorian).key
     }
 
     /// The planner folder the setting names, as a path in the vault. It cannot lead out of the vault: empty, `.` and `..` parts are dropped (and with
@@ -378,7 +377,7 @@ nonisolated enum DailyNote {
 
     /// Vault-relative path of the daily note for `date`, e.g. `Planner/2026/2026-12-16.md`.
     static func path(for date: Date, planner: String, calendar: Calendar = .current) -> String {
-        FolderPath.join(yearFolder(for: date, planner: planner, calendar: calendar), name(for: date, calendar: calendar) + ".md")
+        NotePath.id(folder: yearFolder(for: date, planner: planner, calendar: calendar), title: name(for: date, calendar: calendar))
     }
 
     /// The year folders at the top of the vault (`2026`), where the years were kept before they went in the planner folder: they belong in it.

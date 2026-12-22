@@ -16,7 +16,7 @@ nonisolated func linkUpdateNotice(done: String, skipped: [(id: String, reason: S
     var notices: [String] = []
     if !skipped.isEmpty {
         notices.append("\(done), but links in these notes could not be updated: "
-            + skipped.map { "“\(($0.id as NSString).lastPathComponent)” (\($0.reason))" }.joined(separator: ", ") + ".")
+            + skipped.map { "“\(FolderPath.name(of: $0.id))” (\($0.reason))" }.joined(separator: ", ") + ".")
     }
     if skippedContentCount > 0 {
         notices.append("\(skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
@@ -99,13 +99,13 @@ nonisolated enum NoteRenamer {
     /// note, where only a path is unambiguous), a path stays a path, and `.md` stays if it was there. A link that
     /// still names the note at its new place (a bare name when only the folder changed, or the end of the path) is left alone.
     private static func newTarget(for target: String, from oldID: String, to newID: String, index: VaultIndex) -> String {
-        let hadExtension = target.lowercased().hasSuffix(".md")
-        let newPath = String(newID.dropLast(3))
-        let newName = (newPath as NSString).lastPathComponent
+        let hadExtension = NotePath.isNote(target)
+        let newPath = NotePath.withoutSuffix(newID)
+        let newName = FolderPath.name(of: newPath)
         let shared = (index.noteIDsByName[PathKey.normalize(newName)] ?? []).contains { $0 != oldID }
-        let written = hadExtension ? String(target.dropLast(3)) : target
+        let written = NotePath.withoutSuffix(target)
         if !shared, newPath == written || newPath.hasSuffix("/" + written) { return target }   // as spelled, so a change of case is still a change
         let asPath = target.contains("/") || shared
-        return (asPath ? newPath : newName) + (hadExtension ? ".md" : "")
+        return (asPath ? newPath : newName) + (hadExtension ? NotePath.suffix : "")
     }
 }

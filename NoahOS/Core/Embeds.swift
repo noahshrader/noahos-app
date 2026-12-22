@@ -78,7 +78,7 @@ nonisolated enum EmbedResolver {
             candidates.append(normalizePath(target))
             for c in candidates { if let hit = index.attachmentPaths[PathKey.normalize(c)] { return .found(hit) } }
         }
-        let name = (target as NSString).lastPathComponent
+        let name = FolderPath.name(of: target)
         let matches = index.attachmentsByName[PathKey.normalize(name)] ?? []
         if matches.count == 1 { return .found(matches[0]) }
         if matches.count > 1 { return .ambiguous(matches.sorted()) }  // never guess between same-named files

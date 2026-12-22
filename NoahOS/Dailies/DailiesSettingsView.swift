@@ -49,7 +49,7 @@ struct NotePickerButton: View {
 
     private var label: String {
         guard let selection else { return "Choose a note…" }
-        return chosen?.title ?? (FolderPath.name(of: selection) as NSString).deletingPathExtension
+        return chosen?.title ?? NotePath.title(of: selection)
     }
 
     /// The notes whose path has every word of the search, the vault's order, the first few.

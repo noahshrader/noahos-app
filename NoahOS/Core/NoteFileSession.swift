@@ -14,7 +14,7 @@ import Foundation
     /// Where the note's file is. It changes only when the note has been moved or renamed (`release(at:)`).
     private(set) var url: URL
     /// What the note is called: its file's name without the extension.
-    var name: String { Self.name(of: url) }
+    var name: String { NotePath.title(of: url) }
     /// Called each time the buffer was written to the file (not when the file already held it), so that the index can be told of it.
     @ObservationIgnored var didSave: @MainActor () -> Void = {}
     private(set) var status: Status = .loading
@@ -42,7 +42,7 @@ import Foundation
     @ObservationIgnored private(set) var baseText = ""
     /// Where the other versions iCloud kept of the note are found and let go; a fake in tests.
     @ObservationIgnored var versions: any NoteVersionStore = ICloudVersions()
-    @ObservationIgnored private var autosave: Task<Void, Never>?
+    @ObservationIgnored private let autosave = Debouncer()
     @ObservationIgnored private var saveChain: Task<Void, Never>?     // saves run one at a time, in order
     @ObservationIgnored private var isSaving = false
     @ObservationIgnored private let notify: @MainActor (String) -> Void
@@ -74,7 +74,7 @@ import Foundation
         let url = url
         let seeded = isSeeded
         isSeeded = false
-        guard let (data, state) = await Task.detached(priority: .userInitiated) { NoteWriter.read(url) }.value else {
+        guard let (data, state) = await offMain({ NoteWriter.read(url) }) else {
             if status == .loading { status = .failed }
             return
         }
@@ -107,17 +107,13 @@ import Foundation
     }
 
     private func scheduleAutosave() {
-        autosave?.cancel()
+        autosave.cancel()
         guard conflict == nil, !isHeld else { return }
-        autosave = Task {
-            try? await Task.sleep(for: Self.autosaveDelay)
-            guard !Task.isCancelled else { return }
-            await save()
-        }
+        autosave.schedule(after: Self.autosaveDelay) { [weak self] in await self?.save() }
     }
 
     func save() async {
-        autosave?.cancel()
+        autosave.cancel()
         await inSaveOrder { await self.performSave() }
     }
 
@@ -125,7 +121,7 @@ import Foundation
         guard ignoringHold || !isHeld, status == .ready, isDirty, conflict == nil, let base, let snapshot = liveText() else { return }
         let data = Data(snapshot.utf8), url = url, expected = base.sha256
         isSaving = true
-        let result = await Task.detached(priority: .userInitiated) { Result { try NoteWriter.save(data, to: url, expecting: expected) } }.value
+        let result = await offMain { Result { try NoteWriter.save(data, to: url, expecting: expected) } }
         isSaving = false
         switch result {
         case .success(.saved(let state)), .success(.unchanged(let state)):
@@ -159,7 +155,7 @@ import Foundation
         await checkForOtherVersions()
         guard conflict == nil else { return }
         let url = url
-        guard let (_, state) = await Task.detached(priority: .userInitiated) { NoteWriter.read(url) }.value else {
+        guard let (_, state) = await offMain({ NoteWriter.read(url) }) else {
             if isDirty { conflict = .deletedOnDisk }
             return
         }
@@ -190,12 +186,12 @@ import Foundation
         for _ in 0..<3 {
             guard status == .ready, let base, let mine = liveText() else { return .conflict }
             let url = url, original = baseText
-            guard let (data, state) = await Task.detached(priority: .userInitiated, operation: { NoteWriter.read(url) }).value else { return .conflict }
+            guard let (data, state) = await offMain({ NoteWriter.read(url) }) else { return .conflict }
             if state == base { return .unchanged }
-            guard let merged = await Task.detached(priority: .userInitiated, operation: { Self.merged(mine, from: original, with: data) }).value else { return .conflict }
+            guard let merged = await offMain({ Self.merged(mine, from: original, with: data) }) else { return .conflict }
             guard let now = liveText(), TextMerge.same(now, mine), self.base == base else { continue }       // typed, or saved, meanwhile
             let bytes = Data(merged.utf8), expected = state.sha256
-            switch await Task.detached(priority: .userInitiated, operation: { Result { try NoteWriter.save(bytes, to: url, expecting: expected) } }).value {
+            switch await offMain({ Result { try NoteWriter.save(bytes, to: url, expecting: expected) } }) {
             case .success(.saved(let written)), .success(.unchanged(let written)): self.base = written
             case .failure(SaveError.conflict): continue                                                    // it changed again
             case .failure: return .conflict
@@ -231,11 +227,11 @@ import Foundation
     private func checkForOtherVersions() async {
         guard status == .ready, !isDirty, conflict == nil, let base else { return }
         let url = url, store = versions
-        let other = await Task.detached(priority: .userInitiated) { () -> ConflictingVersion? in
+        let other = await offMain { () -> ConflictingVersion? in
             let waiting = store.conflictingVersions(of: url)
             for version in waiting where DiskState(data: version.data) == base { store.resolve(version, of: url) }
             return waiting.first { DiskState(data: $0.data) != base }
-        }.value
+        }
         guard let other, status == .ready, !isDirty, conflict == nil, self.base == base else { return }
         conflict = .otherVersion(other)
     }
@@ -247,7 +243,7 @@ import Foundation
     func useOtherVersion(_ other: ConflictingVersion) async {
         guard let expected = base?.sha256 else { return }
         let url = url, data = other.data
-        switch await Task.detached(priority: .userInitiated, operation: { Result { try NoteWriter.save(data, to: url, expecting: expected) } }).value {
+        switch await offMain({ Result { try NoteWriter.save(data, to: url, expecting: expected) } }) {
         case .success:                      // the version is now the note itself, so loading it again settles it
             conflict = nil
             await reload(keepingPosition: false)
@@ -263,7 +259,7 @@ import Foundation
     func keepBoth(with other: ConflictingVersion) async {
         let url = url, data = other.data
         do {
-            let copy = try await Task.detached { try NoteWriter.saveCopy(data, besideNoteAt: url, label: "conflicted copy") }.value
+            let copy = try await offMain { try NoteWriter.saveCopy(data, besideNoteAt: url, label: "conflicted copy") }
             notify("The other version was saved as “\(copy.lastPathComponent)”.")
             await settle(other)
         } catch { errorMessage = "The other version could not be saved as a copy: \(error.localizedDescription)" }
@@ -278,10 +274,10 @@ import Foundation
     /// Whether iCloud no longer reports the version.
     private func resolve(_ other: ConflictingVersion) async -> Bool {
         let url = url, store = versions
-        return await Task.detached(priority: .userInitiated) {
+        return await offMain {
             store.resolve(other, of: url)
             return !store.conflictingVersions(of: url).contains(other)
-        }.value
+        }
     }
 
     // MARK: Resolving a conflict (each is the user's explicit choice)
@@ -302,7 +298,7 @@ import Foundation
         guard let snapshot = liveText() else { return }
         let data = Data(snapshot.utf8), url = url
         do {
-            let copy = try await Task.detached { try NoteWriter.saveCopy(data, besideNoteAt: url) }.value
+            let copy = try await offMain { try NoteWriter.saveCopy(data, besideNoteAt: url) }
             notify("Your edits were saved as “\(copy.lastPathComponent)”.")
             conflict = nil
             if liveText() == snapshot { await useDiskVersion() }   // anything typed meanwhile stays as unsaved edits
@@ -321,7 +317,7 @@ import Foundation
 
     func hold() {
         isHeld = true
-        autosave?.cancel()
+        autosave.cancel()
     }
 
     /// Writes the unsaved edits to the file where it still is, though it is held: the edits in the buffer, and those it left when it was let go of.
@@ -336,7 +332,7 @@ import Foundation
         guard let (data, taken, baseText) = leftEdits else { return }
         leftEdits = nil
         let url = url, notify = notify, expected = base?.sha256 ?? taken      // an edit that was saved since may have moved the baseline
-        if let message = await Task.detached(operation: { Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) }).value { notify(message) }
+        if let message = await offMain({ Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) }) { notify(message) }
     }
 
     /// The file is where it is going (`url`, or where it was if the move did not happen): what was typed since is saved there, soon.
@@ -354,7 +350,7 @@ import Foundation
 
     /// The note is gone (trashed): the buffer is let go of and nothing in it is written.
     func discard() {
-        autosave?.cancel()
+        autosave.cancel()
         isDirty = false
         leftEdits = nil
         liveText = { nil }
@@ -385,14 +381,14 @@ import Foundation
             await pending?.value
             guard let expected = base?.sha256 else { return }   // the in-flight save may have moved the baseline
             let baseText = self.baseText
-            if let message = await Task.detached(operation: { Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) }).value { notify(message) }
+            if let message = await offMain({ Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) }) { notify(message) }
         }
     }
 
     /// The buffer, the baseline it must still match on disk, and the text that baseline stands for, if there is anything to save. Marks
     /// the session clean.
     private func takePendingEdits() -> (data: Data, expected: String, baseText: String)? {
-        autosave?.cancel()
+        autosave.cancel()
         guard status == .ready, isDirty, let base, let text = liveText() else { return nil }
         isDirty = false
         return (Data(text.utf8), base.sha256, baseText)
@@ -405,9 +401,7 @@ import Foundation
         return merged
     }
 
-    nonisolated private static func name(of url: URL) -> String { url.deletingPathExtension().lastPathComponent }
-
-    nonisolated private static func mergedNotice(_ url: URL) -> String { "Changes made elsewhere to “\(name(of: url))” were merged with yours." }
+    nonisolated private static func mergedNotice(_ url: URL) -> String { "Changes made elsewhere to “\(NotePath.title(of: url))” were merged with yours." }
 
     /// Nil when the note was written (as the edits were, or merged with what changed in the file meanwhile, which is said); otherwise
     /// what happened to the edits.

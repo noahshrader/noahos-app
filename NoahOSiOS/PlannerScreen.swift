@@ -8,7 +8,7 @@ struct PlannerScreen: View {
     @Environment(PhoneVault.self) private var vault
 
     var body: some View {
-        if vault.url == nil {
+        if vault.vaultURL == nil {
             NavigationStack { NeedsVault() }
         } else if let folder = vault.plannerFolderNode?.id {
             @Bindable var vault = vault

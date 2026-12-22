@@ -134,7 +134,7 @@ nonisolated extension VaultIndex {
     mutating func list(_ record: NoteRecord) {
         notesByID[record.id] = record
         foldedTitles[record.id] = Array(NoteSearch.fold(record.title).utf8)
-        noteIDsByPathKey[PathKey.normalize(String(record.id.dropLast(3)))] = record.id
+        noteIDsByPathKey[PathKey.normalize(NotePath.withoutSuffix(record.id))] = record.id
         noteIDsByName[PathKey.normalize(record.title), default: []].append(record.id)
     }
 
@@ -142,7 +142,7 @@ nonisolated extension VaultIndex {
     mutating func unlist(_ record: NoteRecord) {
         notesByID[record.id] = nil
         foldedTitles[record.id] = nil
-        noteIDsByPathKey[PathKey.normalize(String(record.id.dropLast(3)))] = nil
+        noteIDsByPathKey[PathKey.normalize(NotePath.withoutSuffix(record.id))] = nil
         noteIDsByName[PathKey.normalize(record.title), default: []].removeAll { $0 == record.id }
     }
 
@@ -271,11 +271,11 @@ nonisolated enum VaultIndexer {
         while let found = walker.nextObject() as? String {
             if isCancelled() { return index }
             var rel = found
-            var name = (rel as NSString).lastPathComponent
+            var name = FolderPath.name(of: rel)
             // A file that is not on this device may be listed as a hidden stub, ".Note.md.icloud": it is still the file "Note.md".
             var isStub = false
             if name.hasPrefix("."), let real = ICloudFile.realName(ofStub: name), !real.hasPrefix(".") {
-                rel = ((rel as NSString).deletingLastPathComponent as NSString).appendingPathComponent(real)
+                rel = FolderPath.join(FolderPath.parent(of: rel), real)
                 name = real
                 isStub = true
                 if FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { continue }   // downloaded since: listed under its own name
@@ -286,7 +286,7 @@ nonisolated enum VaultIndexer {
             let url = root.appendingPathComponent(rel)
             let onDisk = isStub ? root.appendingPathComponent(found) : url      // what is there: the file, or its stub
             guard let values = try? onDisk.resourceValues(forKeys: fileKeys), values.isRegularFile == true else { continue }
-            if url.pathExtension.lowercased() == "md" {
+            if NotePath.isNote(name) {
                 let facts = FileFacts(values, isStub: isStub, url: url)
                 var tags: [String] = []
                 let old = previous?.notesByID[rel].flatMap { facts.matches($0) ? $0 : nil }   // the note as it was, if the file is the same
@@ -334,7 +334,7 @@ nonisolated enum VaultIndexer {
         func matches(_ note: NoteRecord) -> Bool { note.modified == modified && note.byteCount == byteCount && note.contentSkipped == skipped }
 
         func record(id: String, tags: [String], hasConflicts: Bool) -> NoteRecord {
-            NoteRecord(id: id, title: FolderPath.noteTitle(of: id), folder: FolderPath.parent(of: id), modified: modified, created: created, byteCount: byteCount,
+            NoteRecord(id: id, title: NotePath.title(of: id), folder: FolderPath.parent(of: id), modified: modified, created: created, byteCount: byteCount,
                        tags: tags, contentSkipped: skipped, hasConflictingVersions: hasConflicts)
         }
     }

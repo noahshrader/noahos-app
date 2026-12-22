@@ -7,10 +7,6 @@ extension VaultStore {
     /// Every editor there is: the main window's and those of the note windows.
     var openEditors: [NoteEditor] { [editor].compactMap { $0 } + windowEditors.values }
 
-    func saveOpenEditors() async {
-        for editor in openEditors { await editor.save() }
-    }
-
     /// The token of the window that shows `id`, making one if the note has none yet. Opening that window (`openWindow(value:)`)
     /// brings an open one to the front.
     func windowToken(for id: String) -> UUID? {

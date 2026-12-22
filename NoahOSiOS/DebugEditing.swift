@@ -167,8 +167,8 @@ enum EditScenario {
         s.check("…and the links to it follow", await s.wait(10) { disk().contains("[[Another]]") && !disk().contains("[[Other]]") })
         vault.rename("Notes/Another.md", to: "Bad/Name")
         try? await Task.sleep(for: .seconds(1))
-        s.check("a name that is not one is refused, and the note stays", exists("Notes/Another.md") && vault.notice != nil)
-        vault.notice = nil
+        s.check("a name that is not one is refused, and the note stays", exists("Notes/Another.md") && vault.errorMessage != nil)
+        vault.errorMessage = nil
         vault.newFolder(named: "Fresh", inFolder: "")
         s.check("a new folder starts with a note", await s.wait(10) { exists("Fresh/Untitled.md") })
         // a pin is written to the settings as they are on disk now, and taken away again
@@ -184,10 +184,10 @@ enum EditScenario {
         vault.togglePin("Notes/Another.md")
         s.check("pinning again takes it away", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot)?.pins == [] && !vault.isPinned("Notes/Another.md") })
         // a delete either happens, or is refused and says so (the simulator has no Trash), and never half-happens
-        vault.delete("Notes/Another.md")
-        _ = await s.wait(10) { !exists("Notes/Another.md") || vault.notice != nil }
-        s.check("deleting a note removes it, or says why not and leaves it", !exists("Notes/Another.md") || (exists("Notes/Another.md") && vault.notice != nil))
-        vault.notice = nil
+        vault.trash("Notes/Another.md")
+        _ = await s.wait(10) { !exists("Notes/Another.md") || vault.errorMessage != nil }
+        s.check("deleting a note removes it, or says why not and leaves it", !exists("Notes/Another.md") || (exists("Notes/Another.md") && vault.errorMessage != nil))
+        vault.errorMessage = nil
         // a folder's sort is written to the settings as they are on disk now, and the list follows it
         onDisk.pins = []
         try? VaultStateFile.save(onDisk, to: vaultRoot)

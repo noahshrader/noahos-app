@@ -236,9 +236,9 @@ import Foundation
     }
 
     @Test func foldersKeepTheirOwnSortAndTheRestShareTheDefault() {
-        #expect(SidebarItem.folder("A/B").sortKey == "A/B")
-        #expect(SidebarItem.allNotes.sortKey == "")
-        #expect(SidebarItem.tag("idea").sortKey == "")
+        #expect(SidebarItem.folder("A/B").folderPath == "A/B")
+        #expect(SidebarItem.allNotes.folderPath == "")
+        #expect(SidebarItem.tag("idea").folderPath == "")
     }
 
     @Test func aPlaceListsItsNotesInItsOwnSortWithThePinsFirst() {

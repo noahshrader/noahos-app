@@ -8,7 +8,7 @@ struct TimelineScreen: View {
     let open: (String) -> Void
 
     var body: some View {
-        TimelinePage(source: TimelineSource(root: vault.url, index: vault.index, state: vault.state), isCompact: true, background: Color(.systemBackground), open: open)
+        TimelinePage(source: TimelineSource(root: vault.vaultURL, index: vault.index, state: vault.state), isCompact: true, background: Color(.systemBackground), open: open)
             .navigationTitle("Timeline")
             .navigationBarTitleDisplayMode(.inline)
     }

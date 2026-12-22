@@ -367,6 +367,12 @@ final class EditorNSTextView: NSTextView {
     }
 }
 
+extension EditorNSTextView: StyledTextView {
+    var styledStorage: NSTextStorage? { textStorage }
+    func replaceAllText(with text: String) { string = text }
+    func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+}
+
 /// The note as editable Markdown with a live preview: the text view's string is exactly the file's text, and what
 /// shows is attributes only (`LivePreviewStyler`): headings, emphasis, lists, quotes and links look rendered, and the
 /// Markdown characters appear while the caret is in the element being edited. There is no separate source mode.
@@ -385,10 +391,9 @@ struct EditorTextView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.documentView = tv
         tv.delegate = context.coordinator
-        tv.textLayoutManager?.delegate = context.coordinator
-        tv.textContentStorage?.delegate = context.coordinator
+        context.coordinator.attach(to: tv)
         tv.onToggleTask = { [weak coordinator = context.coordinator] lineStart in coordinator?.toggleTask(atLineStart: lineStart) }
-        tv.onToggleFold = { [weak coordinator = context.coordinator, weak tv] key in if let tv { coordinator?.toggleFold(key, in: tv) } }
+        tv.onToggleFold = { [weak coordinator = context.coordinator] key in coordinator?.toggleFold(key) }
         tv.onAttach = { [weak coordinator = context.coordinator, weak tv] files, index, scratch in
             guard let tv, let coordinator else { return }
             coordinator.attach(files, at: index, in: tv, scratch: scratch)
@@ -397,12 +402,11 @@ struct EditorTextView: NSViewRepresentable {
         tv.onCleanUpFormatting = { [weak coordinator = context.coordinator] in coordinator?.editor.cleanUpFormatting() }
         tv.onClickBelowText = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedBelowText(in: tv) } }
         tv.onClickEmbed = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedEmbed(in: tv) } }
-        tv.onColumnWidthChange = { [weak coordinator = context.coordinator, weak tv] width in if let tv { coordinator?.columnWidthChanged(width, in: tv) } }
+        tv.onColumnWidthChange = { [weak coordinator = context.coordinator] width in coordinator?.columnWidthChanged(width) }
         context.coordinator.foldHover = tv.foldHover
         tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }
         context.coordinator.editCells(of: tv)
         context.coordinator.editProperties(of: tv)
-        context.coordinator.observeEdits(of: tv)
         tv.configureForMarkdown()   // every automatic substitution rewrites what the user typed: Markdown source must stay exactly as typed
         tv.drawsBackground = false
         tv.usesFindBar = true
@@ -442,65 +446,43 @@ struct EditorTextView: NSViewRepresentable {
         c.useEmbeds(of: editor, in: tv)
         c.use(typography, in: tv)
         (tv as? EditorNSTextView)?.header = header
-        if c.appliedLoad != editor.loadCount { c.show(editor.text, in: scroll, keepingPosition: editor.keepsPositionOnLoad); c.appliedLoad = editor.loadCount }
+        if c.appliedLoad != editor.loadCount { c.show(in: scroll, keepingPosition: editor.keepsPositionOnLoad); c.appliedLoad = editor.loadCount }
         tv.isEditable = editor.status == .ready
         scroll.window?.isDocumentEdited = editor.isDirty
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(editor) }
 
-    @MainActor final class Coordinator: NSObject, NSTextViewDelegate, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
+    @MainActor final class Coordinator: StyledTextCoordinator<EditorNSTextView>, NSTextViewDelegate {
         var editor: NoteEditor
         var appliedLoad = -1
-        private var isLoading = false
-        private let styler = LivePreviewStyler()
-        /// Where the text changed since it was last styled.
-        private var pending = PendingEdit.none
-        private var modelIsStale: Bool { pending != .none }   // the styler's model does not describe the text yet
-        private var changeVersion = 0, handledVersion = 0
-        private var editObserver: NSObjectProtocol?
-        var foldHover: FoldHover?
         init(_ editor: NoteEditor) {
             self.editor = editor
             super.init()
-            styler.foldsDidChange = { [weak self] folds in self?.editor.setFolds(folds) }
-        }
-        deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
-
-        /// AppKit sends no "text changed" notification when the undo manager undoes or redoes an edit, so the text view's
-        /// delegate would never hear of it. Every change to the characters passes through the text storage, which does
-        /// announce it: a change that `textDidChange` has not already handled is handled right after.
-        func observeEdits(of tv: NSTextView) {
-            guard let storage = tv.textStorage else { return }
-            editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak tv] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let tv, !self.isLoading, storage.editedMask.contains(.editedCharacters) else { return }
-                    self.pending.record(storage.editedRange)
-                    self.changeVersion += 1
-                    let version = self.changeVersion
-                    DispatchQueue.main.async { if self.handledVersion < version { self.textChanged(tv) } }
-                }
-            }
+            reportFolds = { [weak self] folds in self?.editor.setFolds(folds) }
+            styler.foldsDidChange = reportFolds   // editing a folded heading's text can change its key
         }
 
-        func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
-            guard let text = storage.textStorage, let paragraph = styler.paragraphForLayout(range, of: text) else { return nil }
-            return NSTextParagraph(attributedString: paragraph)
+        override func textWasChanged(in tv: EditorNSTextView) {
+            tv.window?.isDocumentEdited = true
+            editor.textDidChange()
+            selectionDidChange(tv)
+            tv.cells.tablesDidChange()
+            tv.properties.propertiesDidChange()
         }
 
-        func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
-            let fragment = PreviewFragment(textElement: textElement, range: textElement.elementRange)
-            fragment.hover = foldHover
-            return fragment
+        /// The styler knows whether the note opens with properties, which changes the room above its text.
+        override func noteWasStyled() {
+            view?.opensWithProperties = styler.model.properties != nil
+            super.noteWasStyled()
         }
 
         private var embedsEditor: ObjectIdentifier?
         private var embedsVersion = 0
-        private var restylesEmbeds = false
 
         /// What the editor of the properties needs of the note: its properties, a way to change its text, and the value it is editing to be marked.
         func editProperties(of tv: EditorNSTextView) {
-            tv.properties.block = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.properties } }
+            tv.properties.block = { [weak self] in self?.currentProperties }
             tv.properties.apply = { [weak self] edit in self?.editor.apply(edit) }
             tv.properties.activeChanged = { [weak self, weak tv] row in
                 guard let self, let storage = tv?.textStorage else { return }
@@ -510,11 +492,11 @@ struct EditorTextView: NSViewRepresentable {
 
         /// What the editor of a table's cells needs of the note: its tables, a way to change its text, and the cell it is editing to be marked.
         func editCells(of tv: EditorNSTextView) {
-            tv.cells.tables = { [weak self] in self.flatMap { $0.modelIsStale ? nil : $0.styler.model.tables } }
+            tv.cells.tables = { [weak self] in self?.currentTables }
             tv.cells.apply = { [weak self] edit in self?.editor.apply(edit) }
             tv.cells.removeTable = { [weak self] start in
-                guard let self, !modelIsStale else { return }
-                editor.apply(styler.model.removal(ofObject: styler.model.lineIndex(at: start)))
+                guard let self, let edit = removal(ofTableAt: start) else { return }
+                editor.apply(edit)
             }
             tv.cells.activeCellChanged = { [weak self, weak tv] active in
                 guard let self, let storage = tv?.textStorage else { return }
@@ -525,13 +507,10 @@ struct EditorTextView: NSViewRepresentable {
         /// Shows the files the note embeds, from where the editor says they are; and again when the vault's files change.
         /// (A note that is being opened is styled when it is shown.)
         func useEmbeds(of editor: NoteEditor, in tv: NSTextView) {
-            styler.embeds = editor.embeds
-            styler.displayScale = NSScreen.main?.backingScaleFactor ?? 2
-            styler.redraw = { [weak tv] in tv?.needsDisplay = true }
-            styler.diagramsDrawn = { [weak self, weak tv] in if let tv { self?.restyleEmbeds(in: tv) } }
+            showEmbeds(from: editor.embeds, displayScale: NSScreen.main?.backingScaleFactor ?? 2) { [weak tv] in tv?.needsDisplay = true }
             let id = ObjectIdentifier(editor)
             defer { embedsEditor = id; embedsVersion = editor.embedsVersion }
-            if embedsEditor == id, embedsVersion != editor.embedsVersion { restyleEmbeds(in: tv) }
+            if embedsEditor == id, embedsVersion != editor.embedsVersion { restyleObjectsSoon() }
         }
 
         /// A click below the last line: the caret goes to a blank line there, made if the last line has text (or is a picture).
@@ -556,23 +535,6 @@ struct EditorTextView: NSViewRepresentable {
             editor.attach(files, at: modelIsStale ? index : styler.model.placeOutsideObject(index), scratch: scratch)
         }
 
-        func columnWidthChanged(_ width: CGFloat, in tv: NSTextView) {
-            styler.columnWidth = width
-            restyleEmbeds(in: tv)
-        }
-
-        /// Makes the embedded files again, once the pass that asked for it is over (the text's width changes during a layout).
-        private func restyleEmbeds(in tv: NSTextView) {
-            guard !restylesEmbeds else { return }
-            restylesEmbeds = true
-            DispatchQueue.main.async { [weak self, weak tv] in
-                guard let self, let tv else { return }
-                restylesEmbeds = false
-                guard !modelIsStale, !tv.hasMarkedText(), let storage = tv.textStorage else { return }
-                styler.restyleObjects(in: storage)
-            }
-        }
-
         /// Restyles the note in a new type scale (the reading size was changed).
         func use(_ typography: Typography, in tv: NSTextView) {
             defer { (tv as? EditorNSTextView)?.inlineCodeCaret.look = styler.inlineCode }   // also the first time, when the scale is the styler's own
@@ -582,24 +544,16 @@ struct EditorTextView: NSViewRepresentable {
             (tv as? EditorNSTextView)?.properties.typography = typography
             guard let storage = tv.textStorage else { return }
             styler.restyleAll(storage, selection: tv.selectedRange())
-            noteWasStyled(in: tv)
+            noteWasStyled()
         }
 
-        /// Replaces the whole buffer (open, or reload after an external change). Clears undo: it must not undo into another file's text.
-        func show(_ text: String, in scroll: NSScrollView, keepingPosition: Bool) {
-            let tv = scroll.documentView as! NSTextView
-            let origin = scroll.contentView.bounds.origin, selected = tv.selectedRange()
-            (tv as? EditorNSTextView)?.cells.close(undoable: false)   // the text is not the one it was in
-            (tv as? EditorNSTextView)?.properties.close(undoable: false)
-            isLoading = true
-            tv.string = text
-            let caret = keepingPosition ? NSRange(location: min(editor.position(afterLoad: selected.location), (text as NSString).length), length: 0) : NSRange(location: 0, length: 0)
-            tv.setSelectedRange(caret)
-            if let storage = tv.textStorage { styler.restyleAll(storage, selection: tv.selectedRange(), folded: editor.folds) }
-            pending = .none; handledVersion = changeVersion
-            noteWasStyled(in: tv)
-            tv.undoManager?.removeAllActions()
-            isLoading = false
+        /// Shows the editor's text (open, or reload after an external change). Clears undo: it must not undo into another file's text.
+        func show(in scroll: NSScrollView, keepingPosition: Bool) {
+            let tv = scroll.documentView as! EditorNSTextView
+            let origin = scroll.contentView.bounds.origin
+            tv.cells.close(undoable: false)   // the text is not the one it was in
+            tv.properties.close(undoable: false)
+            load(from: editor.file, folded: editor.folds)
             defer { editor.didShowText() }
             if keepingPosition {
                 scroll.contentView.scroll(to: origin)
@@ -611,40 +565,9 @@ struct EditorTextView: NSViewRepresentable {
             selectionDidChange(tv)
         }
 
-        /// Styles what changed. Never mid-IME composition: the marked text must stay as the input method has it.
-        private func restyle(_ tv: NSTextView) {
-            guard !tv.hasMarkedText(), let storage = tv.textStorage else { return }
-            styler.textChanged(storage, selection: tv.selectedRange(), edited: pending.range)
-            pending = .none
-            noteWasStyled(in: tv)
-        }
-
-        /// The note was styled: what the styler now knows of it that the text view needs, which is what typed text looks like at the caret
-        /// and whether the note opens with properties.
-        private func noteWasStyled(in tv: NSTextView) {
-            (tv as? EditorNSTextView)?.opensWithProperties = styler.model.properties != nil
-            refreshTypingAttributes(of: tv)
-        }
-
-        /// What typed text looks like at the caret: the surrounding text's style, never a hidden marker's.
-        private func refreshTypingAttributes(of tv: NSTextView) {
-            guard let storage = tv.textStorage else { return }
-            tv.typingAttributes = styler.typingAttributes(in: storage, caret: tv.selectedRange().location)
-        }
-
         func textDidChange(_ notification: Notification) {
-            guard !isLoading, let tv = notification.object as? NSTextView else { return }
-            textChanged(tv)
-        }
-
-        private func textChanged(_ tv: NSTextView) {
-            handledVersion = changeVersion
-            restyle(tv)
-            tv.window?.isDocumentEdited = true
-            editor.textDidChange()
-            selectionDidChange(tv)
-            (tv as? EditorNSTextView)?.cells.tablesDidChange()
-            (tv as? EditorNSTextView)?.properties.propertiesDidChange()
+            guard !isLoading else { return }
+            textChanged()
         }
 
         // MARK: Caret
@@ -679,13 +602,9 @@ struct EditorTextView: NSViewRepresentable {
         /// Shows the address of a link the caret is in, and tells the formatting controls where the caret is.
         private func selectionDidChange(_ tv: NSTextView) {
             let selection = tv.selectedRange()
-            guard !modelIsStale, let storage = tv.textStorage else { return }
-            // a caret that ends up in what is folded away (typing after a folded heading, a search hit, a jump to a heading) opens it
-            if let fold = styler.fold(hidingOffset: selection.location) { setFolds(styler.folded.subtracting([fold.key]), in: tv) }
-            if !tv.hasMarkedText() {
-                styler.selectionChanged(storage, to: selection)
-                refreshTypingAttributes(of: tv)
-            }
+            guard !modelIsStale else { return }
+            openFold(hidingOffset: selection.location)   // a caret that ends up in what is folded away opens it
+            styleSelection(selection)
             // the caret is never in the properties, whatever put it there (a click, a key, an undo)
             if selection.length == 0, styler.model.isInProperties(selection.location) {
                 let rested = styler.model.restingCaret(selection.location, from: selection.location)
@@ -703,20 +622,6 @@ struct EditorTextView: NSViewRepresentable {
         func redrawHeadings(_ keys: [String], in tv: NSTextView) {
             guard !modelIsStale, !tv.hasMarkedText(), let storage = tv.textStorage else { return }
             styler.restyleHeadings(keys, in: storage)
-        }
-
-        /// The chevron beside a heading was clicked.
-        func toggleFold(_ key: String, in tv: NSTextView) {
-            guard !modelIsStale else { return }
-            setFolds(styler.foldsToggling(key), in: tv)
-            // a caret left inside what is now folded away goes to the end of its heading
-            if let caret = styler.caretOutOfFold(tv.selectedRange().location) { tv.setSelectedRange(NSRange(location: caret, length: 0)) }
-        }
-
-        /// Folds exactly these headings, and saves them with the note. Keys of headings that are gone are dropped.
-        private func setFolds(_ folds: Set<String>, in tv: NSTextView) {
-            guard let storage = tv.textStorage else { return }
-            editor.setFolds(styler.setFolds(folds, in: storage))
         }
 
         /// Files are LF-only (CR files open read-only), so pasted CR/CRLF is converted rather than letting it mix line endings in.
@@ -748,7 +653,7 @@ struct EditorTextView: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)):
                 edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location) : nil
             case #selector(NSResponder.deleteBackward(_:)):
-                if sel.length == 0, !modelIsStale, !tv.hasMarkedText(), sel.location == styler.model.textStart { editor.backspaceIntoTitle(textStart: sel.location); return true }   // the first line is the title's
+                if let textStart = caretAtTextStart() { editor.backspaceIntoTitle(textStart: textStart); return true }   // the first line is the title's
                 edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil
             case #selector(NSResponder.moveUp(_:)):
                 if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == styler.model.lineIndex(at: styler.model.textStart),

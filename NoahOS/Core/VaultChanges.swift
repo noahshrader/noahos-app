@@ -32,7 +32,7 @@ nonisolated struct VaultChanges: Sendable, Equatable {
         if components == [".noahos", "state.json"] { settings = true; return }
         guard VaultIndexer.isListed(components) else { return }
         if isFolder { needsScan = true; return }
-        let isNote = (last as NSString).pathExtension.lowercased() == "md"
+        let isNote = NotePath.isNote(last)
         if isNote { notes.insert(components.joined(separator: "/")) } else { needsScan = true }   // a stub (`.Note.md.icloud`) and an attachment are not a note's file
     }
 }

@@ -51,7 +51,7 @@ final class EmbedLook {
         case .missing: return notice("Not found in the vault")
         case .ambiguous: return notice("More than one file has this name")
         case .found(let path):
-            let url = root.appendingPathComponent(path), shown = (path as NSString).lastPathComponent
+            let url = root.appendingPathComponent(path), shown = FolderPath.name(of: path)
             switch ICloudFile.availability(of: url) {
             case .local: break
             case nil: return notice("Not found in the vault")         // it was there when the vault was read

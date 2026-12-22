@@ -38,7 +38,7 @@ extension VaultStore {
             s.check("typing for several seconds caused no scan of the vault", scansStarted == scans)
 
             // another device: a note changed, one made, one removed
-            try? Data("Changed elsewhere. See [[\(FolderPath.noteTitle(of: typed))]] #elsewhere\n".utf8).write(to: file(other))
+            try? Data("Changed elsewhere. See [[\(NotePath.title(of: typed))]] #elsewhere\n".utf8).write(to: file(other))
             try? Data("Made elsewhere. #elsewhere\n".utf8).write(to: file("\(folder)/Made elsewhere.md"))
             try? fm.removeItem(at: file(gone))
             s.check("a note changed elsewhere shows as changed", await s.wait(5) { index.texts[other]?.contains("Changed elsewhere") == true })

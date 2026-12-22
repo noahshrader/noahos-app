@@ -325,9 +325,9 @@ actor MCPToolbox {
         do { try MCPLedgerFile.update(in: vault.root) { $0.record(key, .init(path: id, sha: sha, at: vault.now(), source: c.source, tool: "create_note")) } }
         catch { /* The note is made. If only its record could not be written (the disk is full), a repeat of this call would make it again. */ }
 
-        let madeTitle = String(id.split(separator: "/").last?.dropLast(3) ?? Substring(title))
+        let madeTitle = NotePath.title(of: id)
         let nameIsFree = (index.noteIDsByName[PathKey.normalize(madeTitle)] ?? []).isEmpty   // the index does not have the new note yet
-        var value: [String: JSONValue] = ["status": "created", "path": .string(id), "link": .string(nameIsFree ? "[[\(madeTitle)]]" : "[[\(id.dropLast(3))]]"), "version": .string(DiskState.hash(Data(text.utf8)))]
+        var value: [String: JSONValue] = ["status": "created", "path": .string(id), "link": .string(nameIsFree ? "[[\(madeTitle)]]" : "[[\(NotePath.withoutSuffix(id))]]"), "version": .string(DiskState.hash(Data(text.utf8)))]
         let similar = index.notes.filter { policy.canRead(noteID: $0.id) && PathKey.normalize($0.title) == PathKey.normalize(title) }.map { JSONValue.string($0.id) }
         if !similar.isEmpty { value["similar_notes"] = .array(similar) }
         if !unresolved.isEmpty { value["unresolved_related"] = .array(unresolved.map(JSONValue.string)) }
@@ -434,15 +434,15 @@ actor MCPToolbox {
     static func resolve(_ path: String, in index: VaultIndex) -> String? {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         if index.notesByID[trimmed] != nil { return trimmed }
-        if index.notesByID[trimmed + ".md"] != nil { return trimmed + ".md" }
+        if index.notesByID[trimmed + NotePath.suffix] != nil { return trimmed + NotePath.suffix }
         if case .found(let id) = index.resolveNote(trimmed, from: "") { return id }
         return nil
     }
 
     /// `[[Name]]` if the name is the note's alone, else its path.
     static func link(to id: String, in index: VaultIndex) -> String {
-        let title = index.notesByID[id]?.title ?? String(id.dropLast(3))
-        return (index.noteIDsByName[PathKey.normalize(title)] ?? []).count == 1 ? "[[\(title)]]" : "[[\(id.dropLast(3))]]"
+        let title = index.notesByID[id]?.title ?? NotePath.title(of: id)
+        return (index.noteIDsByName[PathKey.normalize(title)] ?? []).count == 1 ? "[[\(title)]]" : "[[\(NotePath.withoutSuffix(id))]]"
     }
 
     /// Whether `folder` is, or would be, inside the vault once symbolic links are followed (so a link in the vault cannot lead a write out of it).

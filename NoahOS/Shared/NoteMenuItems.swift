@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// What a note's menu offers on the phone, one definition for the menu on the open note (the ellipsis at the top right, which acts on the
-/// text as it is typed) and for the menu on a note in a list (held down, which acts on the note's file): moving it to another folder, cleaning up
-/// its formatting, and enabling or disabling its properties. What the Mac's menu on a note has besides, the phone has elsewhere (pin is a swipe, and delete is a swipe and an item of the menu of a note held down, which asks first).
+/// What a note's menu offers, one definition for both apps and for each place the menu is: moving the note to another folder, cleaning up its
+/// formatting, and enabling or disabling its properties. On the phone it is the menu on the open note (the ellipsis at the top right, which acts on
+/// the text as it is typed) and on a note in a list (held down, which acts on the note's file); on the Mac, the menu on a note in the list. What a
+/// menu has besides is its own: the Mac's opens a window, pins, renames and deletes; the phone's pin is a swipe, and delete is a swipe and an item of
+/// the menu of a note held down, which asks first.
 struct NoteMenuItems: View {
     /// Whether the note can be changed: not one whose text is still in iCloud.
     var canEdit = true

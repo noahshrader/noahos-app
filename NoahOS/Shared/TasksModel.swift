@@ -43,7 +43,7 @@ import Observation
     private var manualOrder: [String: [String]] = [:]
     private var started = false
     private var needsRefresh = false
-    private var refreshTask: Task<Void, Never>?
+    private let refreshDebounce = Debouncer()
     private var temporaryCount = 0
 
     init(backend: ReminderBackend) {
@@ -94,12 +94,7 @@ import Observation
     }
 
     private func scheduleRefresh() {
-        refreshTask?.cancel()
-        refreshTask = Task {
-            try? await Task.sleep(for: .milliseconds(250))   // a change often arrives as several notifications
-            guard !Task.isCancelled else { return }
-            await refresh()
-        }
+        refreshDebounce.schedule(after: .milliseconds(250)) { [self] in await refresh() }   // a change often arrives as several notifications
     }
 
     /// The day moving on, the app coming forward and the clock or zone changing all bring the view up to date.

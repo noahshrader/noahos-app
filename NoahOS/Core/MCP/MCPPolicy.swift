@@ -89,7 +89,7 @@ nonisolated struct MCPPolicy: Sendable {
     /// which no setting can permit).
     static func folder(ofNote id: String) -> String? {
         let parts = id.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 2, parts.last?.lowercased().hasSuffix(".md") == true else { return nil }
+        guard parts.count >= 2, parts.last.map(NotePath.isNote) == true else { return nil }
         guard !parts.contains(where: { $0.isEmpty || $0.hasPrefix(".") }) else { return nil }
         return parts.dropLast().joined(separator: "/")
     }
@@ -97,7 +97,7 @@ nonisolated struct MCPPolicy: Sendable {
     /// Whether `id` is a Markdown note path a provider may name, anywhere in the vault (also at its root): no hidden or empty component.
     static func isNotePath(_ id: String) -> Bool {
         let parts = id.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard let last = parts.last, last.lowercased().hasSuffix(".md") else { return false }
+        guard let last = parts.last, NotePath.isNote(last) else { return false }
         return !parts.contains { $0.isEmpty || $0.hasPrefix(".") || $0 == ".." }
     }
 

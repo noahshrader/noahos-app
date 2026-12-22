@@ -21,7 +21,7 @@ struct PlannerProgressScreen: View {
             }
             .padding(.bottom, 24)
         }
-        .refreshable { vault.rescan() }
+        .refreshable { vault.reload() }
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -32,12 +32,7 @@ nonisolated enum GoalsSignals {
 
 /// The dates the goals check writes (`2026-12-07`, and an ISO 8601 time for when it was made) as Progress shows them.
 nonisolated enum GoalsDates {
-    private static func day(_ iso: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.date(from: iso)
-    }
+    private static func day(_ iso: String) -> Date? { CalendarDay(key: iso)?.date(in: Calendar(identifier: .gregorian)) }
 
     /// `Dec 7 – Dec 13`; a day that is not one is shown as it was written.
     static func range(_ start: String, _ end: String, locale: Locale = .current) -> String {

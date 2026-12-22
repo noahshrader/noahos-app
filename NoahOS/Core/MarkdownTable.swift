@@ -24,6 +24,40 @@ nonisolated struct MarkdownTable: Equatable, Sendable {
         MarkdownTable(rows: Array(repeating: Array(repeating: "", count: columns), count: max(rows, 1)), alignments: Array(repeating: .natural, count: max(columns, 1)))
     }
 
+    // MARK: Cells
+
+    /// A cell's place: its row (the header is row 0) and its column.
+    struct Cell: Equatable, Sendable { var row: Int, column: Int }
+
+    /// What a key does to go from a cell to another. Tab goes to the next cell in reading order (`next`) and Shift-Tab to the previous one,
+    /// Return to the cell below (`below`); both make a row when there is none after the last. The arrows go to the neighbour and stop at the
+    /// table's edge.
+    enum Move: Sendable { case next, previous, below, up, down, left, right }
+
+    /// Where a move ends: in a cell, or in the first cell that goes in a row to be made after the last.
+    enum Landing: Equatable, Sendable { case cell(Cell), newRow(Cell) }
+
+    func contains(_ cell: Cell) -> Bool { cell.row < rowCount && cell.column < columnCount }
+
+    /// Where `move` goes from `cell`. Nil if it goes nowhere.
+    func landing(from cell: Cell, _ move: Move) -> Landing? {
+        let (row, column) = (cell.row, cell.column)
+        switch move {
+        case .next:
+            if column + 1 < columnCount { return .cell(Cell(row: row, column: column + 1)) }
+            return row + 1 < rowCount ? .cell(Cell(row: row + 1, column: 0)) : .newRow(Cell(row: rowCount, column: 0))
+        case .previous:
+            if column > 0 { return .cell(Cell(row: row, column: column - 1)) }
+            return row > 0 ? .cell(Cell(row: row - 1, column: columnCount - 1)) : nil
+        case .below:
+            return row + 1 < rowCount ? .cell(Cell(row: row + 1, column: column)) : .newRow(Cell(row: rowCount, column: column))
+        case .up: return row > 0 ? .cell(Cell(row: row - 1, column: column)) : nil
+        case .down: return row + 1 < rowCount ? .cell(Cell(row: row + 1, column: column)) : nil
+        case .left: return column > 0 ? .cell(Cell(row: row, column: column - 1)) : nil
+        case .right: return column + 1 < columnCount ? .cell(Cell(row: row, column: column + 1)) : nil
+        }
+    }
+
     // MARK: Reading
 
     /// The cells of one line of a table: the text between unescaped pipes, trimmed, without the pipes at the edges.

@@ -63,3 +63,14 @@ nonisolated extension Array where Element == FolderNode {
         return (found ?? FolderNode(id: settings.folder, name: settings.name, children: nil, count: 0), others)
     }
 }
+
+nonisolated extension VaultState {
+    /// The vault's folders as the sidebar (the Mac's) and the tabs (the phone's) show them: the inbox's folder, with the folders in it (there before it
+    /// has a note, `separatingInbox`), and the planner's, with the years in it (once it is in the vault, `plannerFolder`), each apart, and all the
+    /// others together.
+    func sidebarSections(of tree: [FolderNode]) -> (inbox: FolderNode?, planner: FolderNode?, others: [FolderNode]) {
+        let (inbox, rest) = tree.separatingInbox(self.inbox)
+        let (planner, others) = rest.separatingFolder(plannerFolder)
+        return (inbox, planner, others)
+    }
+}

@@ -6,7 +6,7 @@ extension VaultStore {
     /// Obsidian-style table of three columns and seven rows, a heading, a table with aligned columns and a last line) checks tables:
     /// drawn as a grid whose lines under the first have no height, a cell edited in place and written into the note's text as it is
     /// typed, Tab and Return to go on (and to make a row at the end), one undo step for what was done in a cell, and a table made
-    /// by the toolbar's button. Real clicks and drags cannot be made here; what a click does is `TableCellEditing.edit`.
+    /// by the toolbar's button. Real clicks and drags cannot be made here; what a click does is `TableCellEditing.edit` (the session's, `TableCellSession.edit`).
     func runTablesScenario() {
         Task { @MainActor in
             let s = Scenario()

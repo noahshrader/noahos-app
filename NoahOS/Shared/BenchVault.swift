@@ -53,7 +53,7 @@ nonisolated enum BenchVault {
             }
             text += "Related: " + (0..<(2 + random.next(3))).map { _ in
                 let other = random.next(count)
-                return random.next(4) == 0 ? "[[\(ids[other].dropLast(3))]]" : "[[\(titles[other])]]"
+                return random.next(4) == 0 ? "[[\(NotePath.withoutSuffix(ids[other]))]]" : "[[\(titles[other])]]"
             }.joined(separator: ", ") + "\n\n"
             text += (0..<(1 + random.next(3))).map { _ in "#\(words[random.next(words.count)])" }.joined(separator: " ") + "\n"
             if n % 10 == 0 { text += "\n![[bench-\(random.next(attachmentCount)).png]]\n" }

@@ -33,12 +33,12 @@ nonisolated enum NoteWriter {
     /// nil to leave it. A note that cannot be edited is left alone, and so is one that changed since it was read (it is saved only if the
     /// file still holds what was read).
     static func rewrite(fileAt url: URL, _ change: (String) -> String?) throws {
-        guard let (data, state) = read(url) else { throw OperationError.notFound(url.deletingPathExtension().lastPathComponent) }
+        guard let (data, state) = read(url) else { throw OperationError.notFound(NotePath.title(of: url)) }
         guard case .editable(let text) = NoteContent.decode(data) else { throw OperationError.failed("It can’t be edited here, so it was left as it was.") }
         guard let changed = change(text) else { return }
         do { _ = try save(Data(changed.utf8), to: url, expecting: state.sha256) }
         catch SaveError.conflict { throw OperationError.failed("The note changed meanwhile, so it was left as it was.") }
-        catch SaveError.missing { throw OperationError.notFound(url.deletingPathExtension().lastPathComponent) }
+        catch SaveError.missing { throw OperationError.notFound(NotePath.title(of: url)) }
         catch SaveError.verifyFailed { throw OperationError.failed("The note could not be saved safely, so it was left as it was.") }
     }
 

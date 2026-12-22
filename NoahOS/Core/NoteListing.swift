@@ -92,11 +92,27 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
     /// The place that lists a note: its folder, or All Notes for a note at the vault's top.
     init(containing note: NoteRecord) { self = note.folder.isEmpty ? .allNotes : .folder(note.folder) }
 
-    /// The folder the place is, or "" (the vault's top) for All Notes and tags: where a note made there goes.
+    /// The folder the place is, or "" (the vault's top) for All Notes and tags: where a note made there goes, and whose sort order is in effect
+    /// (the open folder's own, or the shared default for All Notes and tags).
     var folderPath: String { if case .folder(let path) = self { path } else { "" } }
 
-    /// The folder whose sort order is in effect: the open folder's own, or the shared default ("") for All Notes and tags.
-    var sortKey: String { if case .folder(let path) = self { path } else { "" } }
+    /// What the list is called: the folder's name, the tag with its `#`, or All Notes.
+    var title: String {
+        switch self {
+        case .allNotes: "All Notes"
+        case .folder(let path): FolderPath.name(of: path)
+        case .tag(let name): "#" + name
+        }
+    }
+
+    /// The symbol that goes with `title`.
+    var symbol: String {
+        switch self {
+        case .allNotes: "tray.full"
+        case .folder: "folder"
+        case .tag: "number"
+        }
+    }
 }
 
 nonisolated extension VaultIndex {

@@ -24,7 +24,7 @@ extension VaultStore {
             await reread()
             s.check("and a deleted one is gone", !feedTopics.map(\.name).contains("Aardvark"))
 
-            follow(target: "The Value of Inconvenient Design", heading: nil, fromFolder: state.feed.folder, noteID: "Resources/Overview Summary.md")
+            followLink(target: "The Value of Inconvenient Design", heading: nil, fromFolder: state.feed.folder)
             try? await Task.sleep(for: .milliseconds(300))
             s.check("a link in a summary opens its note (\(noteSelection ?? "nil"))", noteSelection == "Resources/The Value of Inconvenient Design.md")
 
