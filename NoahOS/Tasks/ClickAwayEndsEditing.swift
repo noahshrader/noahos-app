@@ -47,8 +47,7 @@ private final class ClickMonitor {
     @MainActor static func endEditing(unlessInside event: NSEvent) {
         guard let window = event.window, let editing = window.firstResponder as? NSView, editing is NSText,
               let hit = window.contentView?.superview?.hitTest(event.locationInWindow) else { return }
-        let owner = (editing as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : nil } ?? editing
-        guard !hit.isDescendant(of: owner) else { return }
+        guard !hit.isDescendant(of: editing.textOwner) else { return }
         window.makeFirstResponder(nil)
     }
 }

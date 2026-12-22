@@ -2,9 +2,9 @@
 import AppKit
 
 extension VaultStore {
-    /// Debug builds only. `-devListFocus` (with `-devVault` on a disposable vault holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Other/D.md`) checks where the keyboard is
-    /// after notes and folders are chosen: choosing a note, in the list or by choosing a folder, selects it and leaves the keyboard where it was (not in the note's text, so no caret),
-    /// and the list's selection is shown as the list's own (accent) while the note is not being typed in, and as the inactive gray once it is.
+    /// Debug builds only. `-devListFocus` (with `-devVault` on a disposable vault, inside the app's container, holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Other/D.md`) clicks
+    /// notes in the list and a folder in the sidebar, from the note's text, and checks that the keyboard leaves the text: a note chosen is only selected, with no caret. It writes the
+    /// window's picture for each state (the list's selection is the accent while the text has no keyboard, gray once it has) to the container's `tmp`.
     func runListFocusScenario() {
         Task { @MainActor in
             let s = Scenario()

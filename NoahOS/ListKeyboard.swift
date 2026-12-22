@@ -1,38 +1,50 @@
 import AppKit
 import SwiftUI
 
-extension VaultStore {
-    /// Whether the keyboard is in the open note: its text, its title, or a table cell or property being written in. A caret there is the person's own, from a click.
-    var noteHasKeyboard: Bool {
-        guard let scroll = editor?.textView?.enclosingScrollView, let window = scroll.window, let responder = window.firstResponder as? NSView else { return false }
-        let owner = (responder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : nil } ?? responder      // the title's field editor is the field's
-        return owner.isDescendant(of: scroll)
+extension NSView {
+    /// The view that owns this one's text: a text field's field editor is the window's one text view, whose delegate is the field. Any other view is its own owner.
+    var textOwner: NSView {
+        (self as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : nil } ?? self
     }
+}
 
-    /// A note or a folder was chosen in a list, by a click: it is selected, and that is all. Choosing does not put the caret in a note, so the keyboard leaves the note's text
-    /// for the list that was clicked (as a click on a row that took the keyboard would have done), and the note's text is typed in only after a click into it.
-    /// Where the keyboard is already elsewhere (the list, from the arrow keys) nothing changes.
-    func leaveNote(forListClickedBy event: NSEvent? = NSApp.currentEvent) {
-        guard noteHasKeyboard, let window = editor?.textView?.window else { return }
-        var list: NSView? = event?.window === window ? window.contentView?.superview?.hitTest(event?.locationInWindow ?? .zero) : nil
+extension NSWindow {
+    /// Whether the keyboard is in a note's text: the text itself, or its title, or a table cell or property being written in (all of them under the note's text view).
+    /// A caret there is the person's own, from a click into the note.
+    var noteHasKeyboard: Bool {
+        var view = (firstResponder as? NSView)?.textOwner
+        while let current = view {
+            if current is EditorNSTextView { return true }
+            view = current.superview
+        }
+        return false
+    }
+}
+
+/// Choosing a note or a folder in a list selects it and does no more: the caret is in a note only after a click into it.
+@MainActor enum NoteKeyboard {
+    /// Takes the keyboard out of the note's text for the list that the current click is on, as a click on a row that took the keyboard would have. SwiftUI's rows do not take
+    /// it, so the text view would keep it and show a caret in the note that was chosen. Call it before the selection changes (the note shown is replaced by it, and the text
+    /// view is not the window's until the new note's is attached). Where the keyboard is already elsewhere (in the list, from the arrow keys) nothing changes.
+    static func leave() {
+        guard let event = NSApp.currentEvent, let window = event.window, window.noteHasKeyboard else { return }
+        var list = window.contentView?.superview?.hitTest(event.locationInWindow)
         while let view = list, !(view is NSTableView) { list = view.superview }
         if let list, list.acceptsFirstResponder, window.makeFirstResponder(list) { return }
         window.makeFirstResponder(nil)
     }
 }
 
-/// Keeps `VaultStore.noteSelectionIsAccented` true to where the keyboard is and whether the window is in front, for the note list it is placed behind (`.background`):
-/// it hears of every change of the window's first responder and of the window becoming or leaving the front.
+/// Tells `isAccented`, for the note list it is placed behind (`.background`), whether the open note's selection is shown in the accent: while the window is in front
+/// and the note's text has no keyboard. It hears of every change of the window's first responder and of the window coming to the front or leaving it.
 struct NoteSelectionWatch: NSViewRepresentable {
-    let store: VaultStore
-    /// The open note changes with the list's selection, and so what the keyboard is in.
-    let noteID: String?
+    @Binding var isAccented: Bool
 
     func makeNSView(context: Context) -> Anchor { Anchor() }
-    func updateNSView(_ view: Anchor, context: Context) { view.store = store; view.update() }
+    func updateNSView(_ view: Anchor, context: Context) { view.isAccented = $isAccented }
 
     final class Anchor: NSView {
-        weak var store: VaultStore?
+        var isAccented: Binding<Bool>? { didSet { update() } }
         private var responderWatch: NSKeyValueObservation?
         private var observers: [NSObjectProtocol] = []
 
@@ -42,19 +54,19 @@ struct NoteSelectionWatch: NSViewRepresentable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             guard let window else { return }
-            responderWatch = window.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.update() } }
-            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.update() } })
+            responderWatch = window.observe(\.firstResponder) { [weak self] _, _ in MainActor.assumeIsolated { self?.update() } }
+            observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.update() } }
             }
             update()
         }
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
-        func update() {
-            guard let store, let window else { return }
-            let accented = window.isKeyWindow && !store.noteHasKeyboard
-            if store.noteSelectionIsAccented != accented { store.noteSelectionIsAccented = accented }
+        private func update() {
+            guard let window, let isAccented else { return }
+            let accented = window.isKeyWindow && !window.noteHasKeyboard
+            if isAccented.wrappedValue != accented { isAccented.wrappedValue = accented }
         }
     }
 }

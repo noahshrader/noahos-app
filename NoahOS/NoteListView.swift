@@ -9,6 +9,8 @@ struct NoteListView: View {
     @State private var noteToDelete: NoteRecord?
     /// The Folders headings rolled up, one for each folder, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load(.notes)
+    /// Whether the open note's selection is shown in the accent: while the note's text has no keyboard (`NoteSelectionWatch`). Once the person clicks into the text it is the list's gray.
+    @State private var selectionIsAccented = true
 
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
@@ -39,7 +41,7 @@ struct NoteListView: View {
     /// What the list selects: the open note, or the Progress row while that view is shown.
     private var selection: Binding<String?> {
         Binding(get: { store.isProgressShown ? Planner.progressID : store.noteSelection },
-                set: { store.leaveNote(); if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
+                set: { NoteKeyboard.leave(); if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
     }
 
     var body: some View {
@@ -59,7 +61,7 @@ struct NoteListView: View {
         .environment(\.defaultMinListHeaderHeight, SectionBadge.minRowHeight)
         .scrollContentBackground(.hidden)
         .background(PinnedTitleChrome())
-        .background(NoteSelectionWatch(store: store, noteID: store.noteSelection))
+        .background(NoteSelectionWatch(isAccented: $selectionIsAccented))
         .background(RowDoubleClick {      // the first click of it selected the note; Progress is a view, not a note
             if !store.isProgressShown, let id = store.noteSelection { openInWindow(id) }
         })
@@ -99,14 +101,14 @@ struct NoteListView: View {
         }
     }
 
-    /// Whether the note `id` is shown selected in the accent: it is the open note, and its text has no keyboard (`VaultStore.noteSelectionIsAccented`).
-    private func isAccented(_ id: String) -> Bool { store.noteSelectionIsAccented && !store.isProgressShown && store.noteSelection == id }
+    /// Whether the note `id` is shown selected in the accent: it is the open note, and its text has no keyboard.
+    private func isAccented(_ id: String) -> Bool { selectionIsAccented && !store.isProgressShown && store.noteSelection == id }
 
     /// The selected note's highlight while the note's text has no keyboard: the sidebar's own selection blue, over the list's (gray) selection. Once the person clicks into
     /// the note it is not drawn, and the list's own gray shows.
     @ViewBuilder private func selectionBackground(of id: String) -> some View {
         if isAccented(id) {
-            RoundedRectangle(cornerRadius: 10).fill(Color.accentColor).padding(.horizontal, 9.5)
+            RoundedRectangle(cornerRadius: NoteRow.highlightRadius).fill(Color.accentColor).padding(.horizontal, NoteRow.highlightInset)
         }
     }
 
@@ -139,7 +141,7 @@ private struct ChildFolderRow: View {
     let folder: FolderNode
 
     var body: some View {
-        Button { store.leaveNote(); store.choose(.folder(folder.id)) } label: {
+        Button { NoteKeyboard.leave(); store.choose(.folder(folder.id)) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "folder").foregroundStyle(.secondary)
                 Text(folder.name).lineLimit(1).font(typography.font(.listTitle))
@@ -171,7 +173,7 @@ struct NoteRowModel: Equatable {
     /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
     let symbol: String?
     /// Whether the row is selected in the accent, which its text is white on.
-    var onAccent = false
+    let onAccent: Bool
 }
 
 private struct NoteRow: View, Equatable {
@@ -180,10 +182,15 @@ private struct NoteRow: View, Equatable {
     private static let inset: CGFloat = 4
     private static let textInset: CGFloat = 11.5
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
+    /// The accent highlight is the list's own (gray) selection in the accent: it has its corners and sits this far in from the row's edges.
+    static let highlightRadius: CGFloat = 10, highlightInset: CGFloat = 9.5
 
     let model: NoteRowModel
     private var note: NoteRecord { model.note }
     private var typography: Typography { model.typography }
+    /// White on the accent, else as the list sets text.
+    private var titleColor: Color { model.onAccent ? .white : .primary }
+    private var detailColor: Color { model.onAccent ? .white.opacity(0.75) : .secondary }
 
     var body: some View {
         #if DEBUG
@@ -191,10 +198,10 @@ private struct NoteRow: View, Equatable {
         #endif
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: model.onAccent ? .white : .secondary) }
+                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: detailColor) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(model.onAccent ? .white : .primary)
+                        Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(titleColor)
                         if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     }
                     HStack(spacing: 6) {
@@ -202,7 +209,7 @@ private struct NoteRow: View, Equatable {
                         if model.showsFolder { Text(note.folder).lineLimit(1) }
                     }
                     .font(typography.font(.listDetail))
-                    .foregroundStyle(model.onAccent ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(detailColor)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

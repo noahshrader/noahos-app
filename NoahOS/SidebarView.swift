@@ -11,7 +11,7 @@ struct SidebarView: View {
     private static let rowHeight: CGFloat = 32
     /// The folders' and tags' selection, in both lists.
     private var selection: Binding<SidebarItem?> {
-        Binding(get: { store.sidebarSelection }, set: { store.leaveNote(); store.choose($0) })
+        Binding(get: { store.sidebarSelection }, set: { NoteKeyboard.leave(); store.choose($0) })
     }
 
     var body: some View {

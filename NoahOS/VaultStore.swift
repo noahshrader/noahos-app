@@ -18,9 +18,6 @@ enum PlannerView { case timeline, progress }
     var isProgressShown: Bool { plannerView == .progress }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
-    /// Whether the note list shows its selected note in the accent (the sidebar's selection blue): while the note's text has no keyboard. Once the person clicks into the text it is gray
-    /// (`NoteSelectionWatch`), as it is while the window is not the one in front.
-    var noteSelectionIsAccented = true
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
     var windowEditors: [UUID: NoteEditor] = [:]
     /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
