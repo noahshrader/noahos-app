@@ -84,7 +84,7 @@ struct NoteListView: View {
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
     private func rowModel(of note: NoteRecord, symbol: String?) -> NoteRowModel {
         NoteRowModel(note: note, date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
-                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol)
+                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol, onAccent: isAccented(note.id))
     }
 
     private func rows(of group: NoteGroup) -> some View {
@@ -99,11 +99,14 @@ struct NoteListView: View {
         }
     }
 
-    /// The selected note's highlight while the note's text has no keyboard: the accent at 15%, over the list's own (gray) selection, so that it stays legible. Once the
-    /// person clicks into the note it is not drawn, and the list's own gray shows.
+    /// Whether the note `id` is shown selected in the accent: it is the open note, and its text has no keyboard (`VaultStore.noteSelectionIsAccented`).
+    private func isAccented(_ id: String) -> Bool { store.noteSelectionIsAccented && !store.isProgressShown && store.noteSelection == id }
+
+    /// The selected note's highlight while the note's text has no keyboard: the sidebar's own selection blue, over the list's (gray) selection. Once the person clicks into
+    /// the note it is not drawn, and the list's own gray shows.
     @ViewBuilder private func selectionBackground(of id: String) -> some View {
-        if store.noteSelectionIsAccented, !store.isProgressShown, store.noteSelection == id {
-            RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.15)).padding(.horizontal, 9.5)
+        if isAccented(id) {
+            RoundedRectangle(cornerRadius: 10).fill(Color.accentColor).padding(.horizontal, 9.5)
         }
     }
 
@@ -167,6 +170,8 @@ struct NoteRowModel: Equatable {
     let thumbnail: URL?
     /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
     let symbol: String?
+    /// Whether the row is selected in the accent, which its text is white on.
+    var onAccent = false
 }
 
 private struct NoteRow: View, Equatable {
@@ -186,10 +191,10 @@ private struct NoteRow: View, Equatable {
         #endif
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: .secondary) }
+                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: model.onAccent ? .white : .secondary) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(note.title).lineLimit(1).font(typography.font(.listTitle))
+                        Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(model.onAccent ? .white : .primary)
                         if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     }
                     HStack(spacing: 6) {
@@ -197,7 +202,7 @@ private struct NoteRow: View, Equatable {
                         if model.showsFolder { Text(note.folder).lineLimit(1) }
                     }
                     .font(typography.font(.listDetail))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(model.onAccent ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
