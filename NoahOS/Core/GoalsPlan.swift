@@ -68,15 +68,18 @@ nonisolated enum GoalsPlan {
 nonisolated enum GoalsContent: Equatable, Sendable {
     /// There is no progress note: no goals check has been made.
     case missing
+    /// The progress note is in the vault and its text is not read yet (a vault shown from its snapshot, which has no text, until the note is read): nothing is said of it until it is.
+    case loading
     /// The progress note is there, and the view cannot read it (what is wrong with it, in words).
     case unreadable(String)
     /// The areas of improvement are ranked, the first priority first.
     case ready(GoalsDashboard, areas: [GoalsDashboard.Area])
 
-    /// `progress` is the progress note's text, if there is a note; `plan` gives the development plan's text for a year.
-    static func make(progress: String?, plan: (_ year: Int) -> String?) -> GoalsContent {
+    /// `progress` is the progress note's text, if there is a note; `plan` gives the development plan's text for a year. `read` reads the note (a caller that asks often keeps
+    /// what it read: `VaultCore.goalsContent`).
+    static func make(progress: String?, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read, plan: (_ year: Int) -> String?) -> GoalsContent {
         guard let progress else { return .missing }
-        switch GoalsProgressNote.read(progress) {
+        switch read(progress) {
         case .unreadable(let problem): return .unreadable(problem)
         case .ready(let dashboard):
             let year = dashboard.developmentPlan?.year ?? Int(dashboard.periodEnd.prefix(4)) ?? 0
@@ -91,10 +94,20 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         if case .ready(let dashboard, _) = self { GoalsDates.date(dashboard.generatedAt) } else { nil }
     }
 
-    /// What Progress shows for a vault: the progress note and the development plan as the index last read them.
-    static func make(index: VaultIndex, state: VaultState) -> GoalsContent {
-        make(progress: index.texts[state.goals.progressNote]) { year in
+    /// What Progress shows for a vault: the progress note and the development plan as the index last read them; `loading` while the note is known and its text is not
+    /// (one iCloud has not downloaded is not read until it is opened, and is `missing`, as before).
+    static func make(index: VaultIndex, state: VaultState, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {
+        let path = state.goals.progressNote
+        if index.texts[path] == nil, let note = index.notesByID[path], !note.contentSkipped { return .loading }
+        return make(progress: index.texts[path], read: read) { year in
             state.planNote(in: index, year: year).flatMap { index.texts[$0.id] }
         }
+    }
+
+    /// The notes Progress is made from: the progress note, and this year's development plan. What a vault shown from its snapshot reads first (`VaultCore.readGoalsNotes`).
+    static func sources(index: VaultIndex, state: VaultState, year: Int = Calendar.current.component(.year, from: Date())) -> Set<String> {
+        var ids: Set<String> = [state.goals.progressNote]
+        if let plan = state.planNote(in: index, year: year) { ids.insert(plan.id) }
+        return ids
     }
 }

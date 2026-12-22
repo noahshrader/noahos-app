@@ -15,6 +15,8 @@ struct GoalsPage: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             switch content {
+            case .loading:
+                EmptyView()      // for the moment it takes to read the note: nothing, not that there is none
             case .missing:
                 SidebarNotice(title: "No goals check yet", text: "The weekly goals check writes its results to “\(progressNote)”. They show here once it has run.")
             case .unreadable(let problem):

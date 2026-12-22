@@ -119,7 +119,7 @@ struct NoteListView: View {
         switch entry {
         case .progress:
             let colors = RowTextColors(onAccent: isAccented(entry.id))
-            PlannerProgressRow(detail: store.goalsContent.updated?.formatted(Date.FormatStyle.noteDay) ?? "", titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
+            PlannerProgressRow(updated: store.goalsContent.updated, titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
                                iconColor: colors.detail, textColors: colors)
         case .note(let note, let symbol):
             NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()

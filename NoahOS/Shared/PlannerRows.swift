@@ -28,8 +28,8 @@ struct RowTextColors {
 /// The Progress row in the planner folder's first section: a view, not a note, so it is not a `NoteRow`: its icon, its title (`2026 Progress`) and under it when
 /// the goals check last wrote its results (`GoalsContent.updated`), as the list's notes are set, which the hosts set it in.
 struct PlannerProgressRow: View {
-    /// What it says under its title: the date, as the host's notes show theirs; none before the check has run.
-    let detail: String
+    /// When the goals check last wrote its results (`GoalsContent.updated`), shown under its title as the notes' rows show their day; none before it has run.
+    let updated: Date?
     let titleFont: Font
     let detailFont: Font
     /// How tall the row is: as tall as the list's notes where the host says (the Mac's), else as its text needs.
@@ -42,7 +42,7 @@ struct PlannerProgressRow: View {
             PlannerIcon(symbol: Planner.progressSymbol, color: iconColor)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Planner.progressTitle()).font(titleFont).foregroundStyle(textColors.title).lineLimit(1)
-                if !detail.isEmpty { Text(detail).font(detailFont).foregroundStyle(textColors.detail).lineLimit(1) }
+                if let updated { Text(updated, format: Date.FormatStyle.noteDay).font(detailFont).foregroundStyle(textColors.detail).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

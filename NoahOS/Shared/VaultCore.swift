@@ -210,7 +210,7 @@ import Observation
         Task {
             let snapshot = await offMain { VaultSnapshot.load(for: folder) }
             guard vaultURL == folder else { return }
-            if let snapshot, index.notes.isEmpty { adopt(snapshot) }
+            if let snapshot, index.notes.isEmpty { adopt(snapshot); readGoalsNotes() }
             reload()
         }
     }
@@ -294,7 +294,10 @@ import Observation
         let before = lastReconcile
         lastReconcile = Task {
             await before?.value
-            let known = ids.reduce(into: [String: NoteRecord]()) { $0[$1] = index.notesByID[$1] }
+            let known = ids.reduce(into: [String: NoteRecord]()) { known, id in
+                guard let note = index.notesByID[id], index.texts[id] != nil || note.contentSkipped else { return }      // a note whose text is not in the index yet is read
+                known[id] = note
+            }
             let readings = await offMain {
                 ids.reduce(into: [String: VaultIndexer.NoteReading]()) { $0[$1] = VaultIndexer.readNote($1, root: root, known: known[$1]) }
             }
@@ -361,8 +364,20 @@ import Observation
         }
     }
 
-    /// What the Goals and the Feed show of this vault: read from its notes.
-    var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state) }
+    /// What the Goals and the Feed show of this vault: read from its notes. The progress note is read once for each text it has, not each time Progress or its row is drawn.
+    var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state, read: readProgress) }
+    @ObservationIgnored private var progressReading: (text: String, reading: GoalsProgressNote.Reading)?
+
+    private func readProgress(_ text: String) -> GoalsProgressNote.Reading {
+        if let kept = progressReading, kept.text == text { return kept.reading }
+        let reading = GoalsProgressNote.read(text)
+        progressReading = (text, reading)
+        return reading
+    }
+
+    /// A vault shown from its snapshot has its notes and not their text, which its scan reads, all of it, before it is shown: the notes Progress is made from are read now,
+    /// alone, so that Progress and its row's date are there at once.
+    final func readGoalsNotes() { reconcile(GoalsContent.sources(index: index, state: state)) }
     var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
 
     // MARK: Settings

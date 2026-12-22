@@ -29,6 +29,20 @@ import Foundation
         #expect(GoalsContent.make(index: index, state: state) == .missing)
     }
 
+    @Test func progressIsLoadingWhileItsNoteIsKnownAndNotRead() {
+        let progress = NoteRecord(id: "Areas/NoahOS/Tasks/Goals Progress.md", title: "Goals Progress", folder: "Areas/NoahOS/Tasks", modified: .distantPast, created: .distantPast,
+                                  byteCount: 10, tags: [], contentSkipped: false)
+        let plan = note("2026 Development Plan", in: "Planner")
+        var index = VaultIndexer.listing(of: [progress, plan])
+        let state = VaultState()
+        #expect(GoalsContent.make(index: index, state: state) == .loading)      // as a vault shown from its snapshot has it
+        #expect(GoalsContent.sources(index: index, state: state, year: 2026) == [progress.id, plan.id])
+        index.texts[progress.id] = "nope"
+        #expect(GoalsContent.make(index: index, state: state) == .unreadable("The note is not valid JSON."))
+        let undownloaded = NoteRecord(id: progress.id, title: progress.title, folder: progress.folder, modified: .distantPast, created: .distantPast, byteCount: 10, tags: [], contentSkipped: true)
+        #expect(GoalsContent.make(index: VaultIndexer.listing(of: [undownloaded]), state: state) == .missing)      // not downloaded: not waited for
+    }
+
     @Test func aSummaryIsShownWithoutItsFrontmatterAndTitle() {
         #expect(Feed.body(of: "---\nupdated: today\n---\n# Design\n\n#### Themes\n- One\n") == "#### Themes\n- One")
         #expect(Feed.body(of: "#### Themes\n- One\n") == "#### Themes\n- One")

@@ -99,7 +99,7 @@ enum PlannerView { case timeline, progress }
         dismissSearch()
         sidebarSelection = .allNotes
         noteSelection = nil
-        if remembering, let snapshot = VaultSnapshot.load(for: url) { showScanned(snapshot) }   // what it had when it was last scanned, until it is scanned again
+        if remembering, let snapshot = VaultSnapshot.load(for: url) { showScanned(snapshot); readGoalsNotes() }   // what it had when it was last scanned, until it is scanned again
         reload()
         startWatching()
     }

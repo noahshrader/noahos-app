@@ -102,9 +102,9 @@ struct NoteListScreen: View {
         ForEach(group.entries) { entry in
             switch entry {
             case .progress:
-                PlannerProgressRow(detail: vault.goalsContent.updated?.formatted(date: .abbreviated, time: .shortened) ?? "", titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(entry.id)
+                PlannerProgressRow(updated: vault.goalsContent.updated, titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(entry.id)
             case .note(let note, let symbol):
-                NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(date: .abbreviated, time: .shortened), symbol: symbol),
+                NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay), symbol: symbol),
                         requestDelete: { noteToDelete = note }).equatable().tag(entry.id)
             }
         }
