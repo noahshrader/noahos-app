@@ -23,15 +23,17 @@ enum DeletionKind {
 
 extension View {
     /// The question that comes before a note or a folder is deleted, the same wherever it is asked (a swipe, a menu): it is asked when `item`
-    /// is set, and `delete` is called with it only if it is answered yes. `name` is what the item is called in the question.
+    /// is set, and `delete` is called with it only if it is answered yes. `name` is what the item is called in the question. It is an alert, a modal
+    /// in the middle of the screen with Delete and Cancel, and not a confirmation dialog, which the phone draws as a popover pointing at the row the swipe was on.
     func confirmingDeletion<Item>(of item: Binding<Item?>, kind: DeletionKind, named name: @escaping (Item) -> String,
                                   delete: @escaping (Item) -> Void) -> some View {
-        confirmationDialog(
+        alert(
             item.wrappedValue.map { "Delete “\(name($0))”?" } ?? "",
             isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
-            titleVisibility: .visible, presenting: item.wrappedValue
+            presenting: item.wrappedValue
         ) { item in
             Button("Delete", role: .destructive) { delete(item) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text(kind.consequence)
         }
