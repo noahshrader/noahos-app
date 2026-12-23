@@ -1,7 +1,6 @@
 import UIKit
 
-/// What the bars over the keyboard are made of, so that every one sits and looks the same: the note's formatting bar (`FormatBar`) and a
-/// reminder's (`ReminderKeyboardBar`). Each is a text view's `inputAccessoryView`, so it comes up and goes down with the keyboard, and at
+/// What the note's bar over the keyboard (`FormatBar`) is made of. It is a text view's `inputAccessoryView`, so it comes up and goes down with the keyboard, and at
 /// its right a bubble of Liquid Glass of its own puts the keyboard away.
 enum KeyboardBar {
     /// A capsule's height, and the room above it (the text) and below it (the keyboard), and at the sides.

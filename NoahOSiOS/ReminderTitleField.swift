@@ -1,37 +1,46 @@
 import SwiftUI
 import UIKit
 
-/// A reminder's title being written, a new one's or one written in place: the text, wrapped as the row shows it, with the keyboard up as soon as
-/// it is shown and, over the keyboard, the bar every text on the phone has (`ReminderKeyboardBar`, made like the note's `FormatBar`). A title is
-/// one line: Return, or a line break pasted in, ends it, and so does leaving it, by the bar or by a touch anywhere else, which does nothing more
-/// (`endsEditingOnTouchOutside`). `end` may be called more than once.
+/// A reminder's title, wrapped as the row shows it. It is one text view whether the title is being written or only shown, so that it is the same height and on the same
+/// baseline in both: the row's `Text` and a text view lay a line out differently (by the font's leading), and a row that changed one for the other moved, and the ones
+/// under it with it. Shown, it is read-only and takes no touch (a tap on the row starts the writing); being written, the keyboard is up as soon as it is, with nothing over
+/// it. A title is one line: Return, or a line break pasted in, ends it, and so does the keyboard going away (swiped down) or another text taking it, as a tap on another
+/// reminder's title does. `end` may be called more than once.
 struct ReminderTitleField: View {
     @Binding var text: String
     var placeholder = ""
-    /// Brings the details up, from a bubble on the bar beside the one that puts the keyboard away; nil for a reminder that has none yet.
-    var details: (() -> Void)?
+    /// Whether the title is being written; a new reminder's always is.
+    var isEditing = true
+    /// A done reminder is grey and struck through, as a checked item is in a note, until it is written.
+    var isCompleted = false
     let end: () -> Void
 
     var body: some View {
-        TitleTextView(text: $text, details: details, end: end)
+        TitleTextView(text: $text, isEditing: isEditing, isCompleted: isCompleted, end: end)
             .overlay(alignment: .topLeading) {
-                if text.isEmpty { Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false) }
+                if text.isEmpty, isEditing { Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false) }
             }
-            .alignmentGuide(.firstTextBaseline) { _ in UIFont.preferredFont(forTextStyle: .body).ascender }      // the row's circle sits on its first line
-            .endsEditingOnTouchOutside(true)
+            .alignmentGuide(.firstTextBaseline) { _ in UIFont.reminderTitle.ascender }      // the row's circle sits on its first line
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }      // the row's rule starts where the title does, as it did when the title was a `Text` (a list takes it from one)
     }
+}
+
+extension UIFont {
+    /// A reminder's title: the body font, the row's own text, which the row is laid out by (its baseline) as well as the text view drawn in.
+    static var reminderTitle: UIFont { .preferredFont(forTextStyle: .body) }
 }
 
 private struct TitleTextView: UIViewRepresentable {
     @Binding var text: String
-    let details: (() -> Void)?
+    let isEditing: Bool
+    let isCompleted: Bool
     let end: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
-        view.font = .preferredFont(forTextStyle: .body)      // the row's own text
+        view.font = .reminderTitle
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.isScrollEnabled = false
@@ -40,17 +49,14 @@ private struct TitleTextView: UIViewRepresentable {
         view.returnKeyType = .done
         view.delegate = context.coordinator
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let bar = ReminderKeyboardBar { [weak view] in view?.resignFirstResponder() }
-        view.inputAccessoryView = bar
-        context.coordinator.bar = bar
-        DispatchQueue.main.async { view.becomeFirstResponder() }      // once it is in the window
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
-        context.coordinator.field = self
-        context.coordinator.bar?.details = details
+        let coordinator = context.coordinator
+        coordinator.field = self
         if view.text != text { view.text = text }
+        coordinator.show(in: view, isEditing: isEditing, isCompleted: isCompleted)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: UITextView, context: Context) -> CGSize? {
@@ -60,9 +66,27 @@ private struct TitleTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var field: TitleTextView
-        var bar: ReminderKeyboardBar?
+        private var wasEditing = false
 
         init(_ field: TitleTextView) { self.field = field }
+
+        /// The title as it is now: written (editable, with the keyboard once it is in the window) or shown (read-only, taking no touch, grey and struck through if done).
+        func show(in view: UITextView, isEditing: Bool, isCompleted: Bool) {
+            let done = isCompleted && !isEditing
+            view.isEditable = isEditing
+            view.isSelectable = isEditing
+            view.isUserInteractionEnabled = isEditing
+            view.textColor = done ? .secondaryLabel : .label
+            let all = NSRange(location: 0, length: view.textStorage.length)
+            if done { view.textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: all) }
+            else { view.textStorage.removeAttribute(.strikethroughStyle, range: all) }
+            defer { wasEditing = isEditing }
+            if isEditing, !wasEditing {
+                DispatchQueue.main.async { [weak view] in view?.becomeFirstResponder() }      // once it is in the window, and not while the list is being made again
+            } else if !isEditing, view.isFirstResponder {
+                view.resignFirstResponder()
+            }
+        }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard text.contains(where: \.isNewline) else { return true }
@@ -80,24 +104,41 @@ private struct TitleTextView: UIViewRepresentable {
     }
 }
 
-/// The bar over the keyboard while a reminder's title is written: at the right, as on a note, the bubble that puts the keyboard away, and beside
-/// it, for a reminder that exists, one that brings its details up.
-final class ReminderKeyboardBar: UIView {
-    var details: (() -> Void)? { didSet { detailsBubble?.isHidden = details == nil } }
-    private var detailsBubble: UIVisualEffectView?
+/// Keeps the keyboard up while the writing moves from one title to another. A title that is let go of (its row is made again as the one tapped is
+/// opened) has the keyboard taken from it a moment before the new one's text view is in the window and has it, and the keyboard slid away and back
+/// at each tap. Before the move (`hold`), an invisible text view of the list's takes the keyboard, so that it never has no one; the
+/// title that is opened takes it from there, and if none does the keyboard is put away.
+@MainActor enum KeyboardHolder {
+    fileprivate static weak var view: UITextView?
+    #if DEBUG
+    static var isHolding: Bool { view?.isFirstResponder == true }      // for `-devTaskTitle`
+    #endif
 
-    init(close: @escaping () -> Void) {
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: KeyboardBar.height))
-        autoresizingMask = .flexibleHeight
-        backgroundColor = .clear
-        let closeBubble = KeyboardBar.closeBubble(in: self, close)
-        let detailsBubble = KeyboardBar.bubble(KeyboardBar.button("Details", "info.circle") { [weak self] in self?.details?() }, in: self)
-        detailsBubble.trailingAnchor.constraint(equalTo: closeBubble.leadingAnchor, constant: -KeyboardBar.margin.side).isActive = true
-        detailsBubble.isHidden = true
-        self.detailsBubble = detailsBubble
+    /// Called before the writing moves: if a title has the keyboard, the holder takes it.
+    static func hold() {
+        guard let holder = view, let window = holder.window, !holder.isFirstResponder, isWriting(in: window, except: holder) else { return }
+        holder.becomeFirstResponder()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if holder.isFirstResponder { holder.resignFirstResponder() } }
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    private static func isWriting(in view: UIView, except holder: UIView) -> Bool {
+        if view is UITextView, view !== holder, view.isFirstResponder { return true }
+        for subview in view.subviews where isWriting(in: subview, except: holder) { return true }      // a loop: not a lazy search, which asks each view twice
+        return false
+    }
+}
 
-    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: KeyboardBar.height) }
+/// The holder, in the list's background: not seen, not touched, and not in the way of the layout.
+struct KeyboardHolderView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.alpha = 0      // not hidden: a hidden view cannot take the keyboard
+        view.isUserInteractionEnabled = false
+        view.returnKeyType = .done
+        KeyboardHolder.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {}
+    static func dismantleUIView(_ view: UITextView, coordinator: ()) { if KeyboardHolder.view === view { KeyboardHolder.view = nil } }
 }

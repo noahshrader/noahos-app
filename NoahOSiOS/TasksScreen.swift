@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The person's Apple Reminders by day (`TasksModel`, the Mac's own model): check one off, change its title, date, repeat or notes,
-/// add one (by tapping the day's heading), delete one, or hold one and drag it to another place or day. Days with nothing due are left out, except today.
+/// add one (by tapping the day's heading), swipe one to the right (all the way: done; or to its details) or to the left (delete it), or hold one and drag it
+/// to another place or day. Days with nothing due are left out, except today.
 struct TasksScreen: View {
     @Environment(TasksModel.self) private var tasks
 
@@ -51,17 +52,21 @@ private struct TaskList: View {
                 case .heading(let section):
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
                                   toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
-                                  addReminder: { collapsed.expand(section); tasks.beginDraft(in: section) })
+                                  addReminder: { startDraft(in: section) })
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 case .reminder(let reminder):
                     TaskRow(reminder: reminder, isEditing: inline?.id == reminder.id, text: inlineText(of: reminder),
-                            begin: { endInline(); inline = InlineEdit(id: reminder.id, text: reminder.title) }, end: endInline, details: openDetails)
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
+                            begin: { beginWriting(reminder) }, end: { endInline(of: reminder.id) })
+                        .swipeActions(edge: .leading) {      // a long swipe does the first: done (or not done again)
+                            Button(reminder.isCompleted ? "Not Done" : "Done", systemImage: reminder.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle") { tasks.toggle(reminder.id) }.tint(.green)
+                            Button("Details", systemImage: "info.circle") { showDetails(of: reminder) }.tint(.blue)
+                        }
+                        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
                 case .room(let section):
-                    SectionRoom { collapsed.expand(section); tasks.beginDraft(in: section) }
+                    SectionRoom { startDraft(in: section) }
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 }
@@ -69,12 +74,34 @@ private struct TaskList: View {
             .onMove { from, to in move(from, to: to, in: lines) }
         }
         .listStyle(.plain)
+        .background { KeyboardHolderView().frame(width: 1, height: 1) }
         .environment(\.defaultMinListRowHeight, 0)
-        .scrollDismissesKeyboard(.never)      // the keyboard is put away by its bar's own bubble, not by a swipe, which the list's scrolling takes for its own
+        .scrollDismissesKeyboard(.interactively)      // the way out of writing a title is swiping the keyboard down; a tap on another title only moves the writing there
         .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
         .reminderSheets(editing: $editing)
+        #if DEBUG
+        .onAppear { TaskTitleScenario.beginEditing = { title in      // what a tap on the row does, for `-devTaskTitle`
+            guard let reminder = tasks.sections.flatMap(\.reminders).first(where: { $0.title == title }) else { return false }
+            beginWriting(reminder)
+            return true
+        } }
+        #endif
+    }
+
+    /// Starts writing this reminder's title, where it is: the one being written is kept, and the keyboard stays up on its way from one to the other.
+    private func beginWriting(_ reminder: Reminder) {
+        KeyboardHolder.hold()
+        endInline()
+        inline = InlineEdit(id: reminder.id, text: reminder.title)
+    }
+
+    /// A new reminder in a day: its heading unrolled, a line for it, and the keyboard kept up if a title had it.
+    private func startDraft(in section: ReminderSection) {
+        KeyboardHolder.hold()
+        collapsed.expand(section)
+        tasks.beginDraft(in: section)
     }
 
     private func inlineText(of reminder: Reminder) -> Binding<String> {
@@ -88,11 +115,14 @@ private struct TaskList: View {
         tasks.rename(edit.id, to: edit.text)
     }
 
-    /// Keeps the title, puts the keyboard away and brings the details up, which are the reminder's as the title now has it.
-    private func openDetails() {
-        guard let id = inline?.id else { return }
+    /// `endInline` for the title of this reminder, if it is the one being written: a title let go of late (its text view loses the keyboard to the one a tap
+    /// moved the writing to) must not end the one that has it now.
+    private func endInline(of id: String) { if inline?.id == id { endInline() } }
+
+    /// Brings the details up, which are the reminder's as a title being written now has it: it is kept (and the keyboard put away) first.
+    private func showDetails(of reminder: Reminder) {
         endInline()
-        editing = tasks.reminder(id)
+        editing = tasks.reminder(reminder.id)
     }
 
     /// A reminder moved in the list: into the day whose heading is above where it was let go (`TasksModel.drop`, as a drop on the Mac),
@@ -185,15 +215,13 @@ private struct SectionRoom: View {
     }
 }
 
-/// A reminder: its circle completes it, and a tap on the rest of the row writes its title where it is (Return or leaving it keeps it; the keyboard's
-/// bar puts it away and brings the details up).
+/// A reminder: its circle completes it, and a tap on the rest of the row writes its title where it is (Return, or swiping the keyboard down, keeps it).
 private struct TaskRow: View {
     let reminder: Reminder
     let isEditing: Bool
     @Binding var text: String
     let begin: () -> Void
     let end: () -> Void
-    let details: () -> Void
     @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
 
@@ -228,12 +256,8 @@ private struct TaskRow: View {
         .disabled(isSaving)
     }
 
-    @ViewBuilder private var title: some View {
-        if isEditing {
-            ReminderTitleField(text: $text, details: details, end: end)
-        } else {
-            Text(reminder.title).strikethrough(reminder.isCompleted).foregroundStyle(reminder.isCompleted ? Color.secondary : Color.primary)
-        }
+    private var title: some View {
+        ReminderTitleField(text: $text, isEditing: isEditing, isCompleted: reminder.isCompleted, end: end)
     }
 }
 
