@@ -38,14 +38,14 @@ struct GoalsPage: View {
     private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
 }
 
-/// This week's focus, above the rest, in a faint panel under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
+/// This week's focus, above the rest, in a panel tinted with the accent colour under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
 /// and what to do, with a line between one and the next (the focus's `reason` and `relatedArea` are in the note, and not shown).
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
     @Environment(\.typography) private var typography
 
     var body: some View {
-        GoalsBlock(title: "This Week’s Focus", spacing: 16, card: .filled) {
+        GoalsBlock(title: "This Week’s Focus", spacing: 16, card: .tinted) {
             let focuses = dashboard.thisWeeksFocus ?? []
             if focuses.isEmpty {
                 GoalsParagraph(text: nil, empty: "No focus for the week yet.")
@@ -230,7 +230,7 @@ struct AreasSection: View {
                 Spacer(minLength: 0)
                 if let status = card.status.flatMap(GoalsStatus.init(rawValue:)) { StatusPill(status: status) }
             }
-            Text(card.signal ?? "No strong signal this week.").noteText().foregroundStyle(.secondary)
+            Text(card.signal ?? "No strong signal this week.").noteText()
         }
     }
 }

@@ -30,11 +30,11 @@ extension PageSectionStyle {
 }
 
 enum SectionCard {
-    /// How a section's card is drawn: an outline and no fill, or a faint panel (a tint of the text's own
-    /// colour, so it is the lightest grey in light mode and the dark mode's equivalent, on both platforms), or none, for a section whose body is made
+    /// How a section's card is drawn: an outline and no fill, or a panel tinted with the accent colour, or none, for a section whose body is made
     /// of cards of its own.
-    enum Look { case outlined, filled, plain }
-    static let fill = Color.primary.opacity(0.05)
+    enum Look { case outlined, tinted, plain }
+    /// The tinted panel's fill: 10% of the accent colour (the blue), on both platforms.
+    static let tint = Color.accentColor.opacity(0.10)
     static let cornerRadius: CGFloat = 20
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
@@ -51,7 +51,7 @@ extension View {
         switch look {
         case .plain: self
         case .outlined: card.overlay(shape.strokeBorder(Color(Palette.separator)))
-        case .filled: card.background(shape.fill(SectionCard.fill))
+        case .tinted: card.background(shape.fill(SectionCard.tint))
         }
     }
 }

@@ -99,14 +99,18 @@ struct NoteListScreen: View {
     }
 
     private func rows(of group: NoteGroup) -> some View {
-        ForEach(group.entries) { entry in
-            switch entry {
-            case .progress:
-                PlannerProgressRow(updated: vault.goalsContent.updated, titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(entry.id)
-            case .note(let note, let symbol):
-                NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay), symbol: symbol),
-                        requestDelete: { noteToDelete = note }).equatable().tag(entry.id)
+        let entries = Array(group.entries.enumerated())
+        return ForEach(entries, id: \.element.id) { index, entry in
+            Group {
+                switch entry {
+                case .progress:
+                    PlannerProgressRow(updated: vault.goalsContent.updated, titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(entry.id)
+                case .note(let note, let symbol):
+                    NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay), symbol: symbol),
+                            requestDelete: { noteToDelete = note }).equatable().tag(entry.id)
+                }
             }
+            .cardRow(index, of: entries.count, when: group.isPlannerCard)
         }
     }
 
@@ -177,4 +181,9 @@ struct NoteRow: View, Equatable {
             Button("Delete", systemImage: "trash", role: .destructive, action: requestDelete)
         }
     }
+}
+
+extension NoteGroup {
+    /// Whether the section is the planner's year section, which is drawn as a card (`cardRow`): the only one with the Progress row and icons before its notes.
+    var isPlannerCard: Bool { progressAt != nil }
 }
