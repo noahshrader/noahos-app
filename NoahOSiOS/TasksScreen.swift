@@ -314,8 +314,7 @@ private struct ReminderSheets: ViewModifier {
                         ReminderSheet(edit: current, pickDate: { shown = .calendar })
                     case .calendar:
                         ReminderDateCalendar(date: current.wrappedValue.form.date,
-                                             done: { date in edit?.form.date = date; shown = .details },
-                                             cancel: cancelDate)
+                                             done: { date in edit?.form.date = date; shown = .details })
                     }
                 }
             }
@@ -392,8 +391,7 @@ private struct ReminderSheet: View {
                 if !Task.isCancelled { save() }
             }
         }
-        .presentationDetents([.medium])                  // the one height, so that scrolling the details never lifts the sheet: it is swiped down to close
-        .presentationContentInteraction(.scrolls)
+        .threeQuarterSheet()
         .onDisappear(perform: save)   // down, or away for the calendar: what was changed in the last moment is not lost
     }
 
@@ -404,16 +402,14 @@ private struct ReminderSheet: View {
     }
 }
 
-/// A date of its own for a reminder: a calendar in a drawer. The X leaves the date as it was; Done gives the one picked (both at the right of the bar).
+/// A date of its own for a reminder: a calendar in a drawer. Swiping it down leaves the date as it was; Done (at the right of the bar) gives the one picked.
 private struct ReminderDateCalendar: View {
     @State private var date: Date
     let done: (Date) -> Void
-    let cancel: () -> Void
 
-    init(date: Date, done: @escaping (Date) -> Void, cancel: @escaping () -> Void) {
+    init(date: Date, done: @escaping (Date) -> Void) {
         _date = State(initialValue: date)
         self.done = done
-        self.cancel = cancel
     }
 
     var body: some View {
@@ -425,10 +421,9 @@ private struct ReminderDateCalendar: View {
                 .navigationTitle("Date")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    CloseToolbarItem(action: cancel)      // the date is left as it was
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { done(date) } }
                 }
         }
-        .presentationDetents([.medium])
+        .threeQuarterSheet()
     }
 }

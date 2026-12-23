@@ -115,9 +115,8 @@ private struct ComparisonSheet<Choices: View>: View {
         }
         #if os(macOS)
         .frame(width: 540, height: 600)
-        #else
-        .presentationDetents([.large])
         #endif
+        .threeQuarterSheet()
     }
 }
 
