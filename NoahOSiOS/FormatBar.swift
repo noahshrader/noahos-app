@@ -3,8 +3,8 @@ import UIKit
 /// The bar above the keyboard, as Apple Notes has it: a capsule of Liquid Glass floating over the keyboard, with a button for each of the
 /// Mac's toolbar and Format menu's actions (`FormatAction`) and the rest of what the phone does: the heading levels in the menu on "Aa", then
 /// bold, italic, strikethrough, outdent and indent, a checklist, a bulleted and a numbered list, a quote, a link, code, a code block and a table. What the
-/// caret is in shows as pressed. The controls are spread evenly where they fit and scroll where they do not. To its right, a bubble of its
-/// own puts the keyboard away (dragging down on the note does it too, as does leaving the note).
+/// caret is in shows as pressed. The controls are spread evenly where they fit and scroll where they do not. The bar has no button for the keyboard: dragging
+/// down on the note puts it away, as does leaving the note.
 final class FormatBar: UIView {
     enum Action {
         case format(FormatAction)
@@ -13,7 +13,6 @@ final class FormatBar: UIView {
         case indent(Formatting.IndentDirection)
         case link
         case table
-        case closeKeyboard
     }
 
     var perform: (Action) -> Void = { _ in }
@@ -50,11 +49,9 @@ final class FormatBar: UIView {
         scroll.addSubview(row)
         capsule.contentView.addSubview(scroll)
 
-        let keyboard = KeyboardBar.closeBubble(in: self) { [weak self] in self?.perform(.closeKeyboard) }
-
         NSLayoutConstraint.activate([
             capsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: KeyboardBar.margin.side),
-            capsule.trailingAnchor.constraint(equalTo: keyboard.leadingAnchor, constant: -KeyboardBar.margin.side),
+            capsule.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -KeyboardBar.margin.side),
             capsule.topAnchor.constraint(equalTo: topAnchor, constant: KeyboardBar.margin.top),
             capsule.heightAnchor.constraint(equalToConstant: KeyboardBar.capsuleHeight),
             scroll.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: KeyboardBar.rowInset.side),

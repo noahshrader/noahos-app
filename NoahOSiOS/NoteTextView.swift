@@ -291,14 +291,12 @@ struct NoteTextView: UIViewRepresentable {
         // MARK: What the bar and the keys do
 
         private func perform(_ action: FormatBar.Action) {
-            guard let view else { return }
             switch action {
             case .format(let action): action.perform(in: formatting)
             case .heading(let level): formatting.toggle(level.map { .heading($0) } ?? .body)
             case .indent(let direction): indent(direction)
             case .link: insertLink()
             case .table: insertTable()
-            case .closeKeyboard: (view.cells.editingView ?? view).resignFirstResponder()
             }
             showFormat()
         }
