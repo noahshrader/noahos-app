@@ -33,7 +33,7 @@ struct NoteTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
-        view.textContainerInset = UIEdgeInsets(top: 8, left: PreviewFragment.gutter, bottom: 32, right: PreviewFragment.gutter)
+        view.textContainerInset = UIEdgeInsets(top: 8, left: PreviewFragment.gutter, bottom: 64, right: PreviewFragment.gutter)   // the room under the last line
         view.noteTitleView.font = coordinator.typography.platformFont(.noteTitle)
         view.noteTitleView.delegate = coordinator.titleDelegate
         view.configureForMarkdown()
