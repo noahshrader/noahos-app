@@ -58,8 +58,7 @@ private struct TaskList: View {
                 case .reminder(let reminder):
                     TaskRow(reminder: reminder, isEditing: inline?.id == reminder.id, text: inlineText(of: reminder),
                             begin: { beginWriting(reminder) }, end: { endInline(of: reminder.id) })
-                        .swipeActions(edge: .leading) {      // a long swipe does the first: done (or not done again)
-                            Button(reminder.isCompleted ? "Not Done" : "Done", systemImage: reminder.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle") { tasks.toggle(reminder.id) }.tint(.green)
+                        .swipeActions(edge: .leading) {      // short or long, a swipe brings up the details
                             Button("Details", systemImage: "info.circle") { showDetails(of: reminder) }.tint(.blue)
                         }
                         .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
@@ -82,6 +81,13 @@ private struct TaskList: View {
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
         .reminderSheets(editing: $editing)
         #if DEBUG
+        .task {      // `-devDetails` brings up the first reminder's details (`-devLongTitle`: under a name of several lines), which a swipe does
+            guard CommandLine.arguments.contains("-devDetails") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard var first = tasks.sections.flatMap(\.reminders).first else { return }
+            if CommandLine.arguments.contains("-devLongTitle") { first.title = "A task whose name is long enough to take three lines of the sheet's title, which must show whole" }
+            editing = first
+        }
         .onAppear { TaskTitleScenario.beginEditing = { title in      // what a tap on the row does, for `-devTaskTitle`
             guard let reminder = tasks.sections.flatMap(\.reminders).first(where: { $0.title == title }) else { return false }
             beginWriting(reminder)
@@ -193,7 +199,7 @@ private struct SectionHeader: View {
         FoldableHeader(name: section.title, isCollapsed: isCollapsed, canFold: !section.reminders.isEmpty,      // there is nothing to roll up in an empty day
                        hasRule: true, hint: "Adds a reminder to this day", tap: addReminder, fold: toggle) {
             Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
-            if let date = section.dateLabel { Text(date).font(.subheadline) }      // the heading's own colour
+            if let date = section.dateLabel { Text(date).font(.subheadline).foregroundStyle(.secondary) }      // a step lighter than the heading (Past Due, which is red, has no date)
         }
         .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
         .contentShape(Rectangle())
@@ -397,6 +403,10 @@ private struct ReminderSheet: View {
                     }
                     Toggle("Time", isOn: $edit.form.hasTime)
                     if edit.form.hasTime { DatePicker("Time", selection: $edit.form.time, displayedComponents: .hourAndMinute) }
+                } header: {
+                    // The reminder's name, in the size of a note's title (the form never edits it): the first section's heading, so it is not a row
+                    // with a shape of its own to cut a long name off, and it scrolls away with the rest. `SheetTitle` puts it where the Progress sheets' is.
+                    SheetTitle(reminder.title, inForm: true)
                 }
                 Section {
                     Picker("Repeat", selection: $edit.form.repetition) {
@@ -408,8 +418,8 @@ private struct ReminderSheet: View {
                 }
                 Section("Notes") { TextField("Notes", text: $edit.form.notes, axis: .vertical).lineLimit(3...8) }
             }
-            .navigationTitle("Details")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetForm()
+            .sheetTitleBar(reminder.title)      // the title is the form's first heading, which scrolls; the bar shows the name small once it has
             .task(id: edit.form) {
                 try? await Task.sleep(for: Self.settle)
                 if !Task.isCancelled { save() }

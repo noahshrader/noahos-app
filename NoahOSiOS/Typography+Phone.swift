@@ -34,7 +34,7 @@ extension EdgeInsets {
 }
 
 /// The room a plain list gives a section's header (UIKit's header margins above and below it, and `PhoneLayout.sectionGap` from the end of the
-/// section before to the heading), where the headings are rows of the list, not sections' headers (Tasks, where the days are rows so that a
+/// section before to the heading: a list of sections is set to it with `afterSection` as its `listSectionSpacing`, the notes lists), where the headings are rows of the list, not sections' headers (Tasks, where the days are rows so that a
 /// reminder can be dragged from one to another). The rows draw it themselves, not as insets, so that a tap anywhere in it lands on them: the
 /// heading row has `above` and `below` in it, and a row of `afterSection` ends each section. The list's `defaultMinListRowHeight` is 0 there, or
 /// those rows would be as tall as a reminder's.

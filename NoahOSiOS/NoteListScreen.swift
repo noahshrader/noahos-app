@@ -6,7 +6,7 @@ struct NoteListScreen: View {
     let place: SidebarItem?
     /// The place's notes in their groups (`PhoneVault.noteGroups`, `groups(for:)`).
     let groups: [NoteGroup]
-    /// The folders in the place, listed above its notes (`ChildFolderSection`) unless the person has hidden them in it, and what opens one; none
+    /// The folders in the place, listed under its notes (`ChildFolderSection`) unless the person has hidden them in it, and what opens one; none
     /// where the sidebar lists them (a tag, All Notes).
     var childFolders: [FolderNode] = []
     var openFolder: (_ folder: String) -> Void = { _ in }
@@ -18,11 +18,19 @@ struct NoteListScreen: View {
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
     @State private var showsTimeline = false
-    @State private var showsProgress = false
+    /// The part of Progress shown in a sheet (`PlannerProgressCards`).
+    @State private var progressPart: GoalsPage.Part?
 
     var body: some View {
-        List(selection: listSelection) {
-            if showsFolders && !foldersLast { foldersSection }
+        List(selection: $selection) {
+            if listsProgress {
+                Section {
+                    PlannerProgressCards(content: vault.goalsContent, open: { progressPart = $0 })
+                        .listRowInsets(EdgeInsets(top: 8, leading: SectionCard.inset, bottom: 8, trailing: SectionCard.inset))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
             ForEach(shownGroups) { group in
                 if group.title.isEmpty {      // a list with no sections
                     Section { rows(of: group) }
@@ -36,9 +44,10 @@ struct NoteListScreen: View {
                     }
                 }
             }
-            if showsFolders && foldersLast { foldersSection }
+            if showsFolders { foldersSection }      // every folder's list has its folders after its notes
         }
         .listStyle(.plain)
+        .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
         .refreshable { vault.reload() }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.trash($0.id) }
@@ -67,7 +76,7 @@ struct NoteListScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $showsProgress) { PlannerProgressScreen() }
+        .sheet(item: $progressPart) { PlannerProgressScreen(part: $0) }
         .navigationDestination(isPresented: $showsTimeline) {
             TimelineScreen { id in
                 showsTimeline = false
@@ -75,9 +84,10 @@ struct NoteListScreen: View {
             }
         }
         #if DEBUG
-        .task {      // Debug builds: opens the Timeline, Progress or a new note, for a screenshot
+        .task {      // Debug builds: opens the Timeline, This Week's Focus, Progress or a new note, for a screenshot
             if CommandLine.arguments.contains("-devTimeline") && isPlannerFolder { showsTimeline = true }
-            if CommandLine.arguments.contains("-devProgress") && isPlannerFolder { showsProgress = true }
+            if CommandLine.arguments.contains("-devFocus") && isPlannerFolder { progressPart = .focus }
+            if CommandLine.arguments.contains("-devProgress") && isPlannerFolder { progressPart = .rest }
             if CommandLine.arguments.contains("-devNewNote") { vault.newNote(inFolder: folder) }      // the note a New Note makes, for a screenshot
         }
         #endif
@@ -89,39 +99,28 @@ struct NoteListScreen: View {
         }
     }
 
-    /// What the list selects: the note to open, where the Progress row, which is a view, pushes it instead.
-    private var listSelection: Binding<String?> {
-        Binding(get: { selection }, set: { if $0 == Planner.progressID { showsProgress = true } else { selection = $0 } })
-    }
-
     private var foldersSection: some View {
         ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
     }
 
+    /// The group's notes as rows. Its Progress row is not one here: Progress is the cards above the list (`PlannerProgressCards`).
     private func rows(of group: NoteGroup) -> some View {
-        let entries = Array(group.entries.enumerated())
-        return ForEach(entries, id: \.element.id) { index, entry in
-            Group {
-                switch entry {
-                case .progress:
-                    PlannerProgressRow(updated: vault.goalsContent.updated, titleFont: .headline, detailFont: .subheadline, iconColor: .accentColor).tag(entry.id)
-                case .note(let note, let symbol):
-                    NoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay), symbol: symbol),
-                            requestDelete: { noteToDelete = note }).equatable().tag(entry.id)
-                }
-            }
-            .cardRow(index, of: entries.count, when: group.isPlannerCard)
+        let notes = group.entries.compactMap { entry -> (note: NoteRecord, symbol: String?)? in
+            if case .note(let note, let symbol) = entry { (note, symbol) } else { nil }
+        }
+        return ForEach(Array(notes.enumerated()), id: \.element.note.id) { index, entry in
+            NoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol),
+                    requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
+                .cardRow(index, of: notes.count, when: group.isPlannerCard)
         }
     }
 
     private func key(_ group: NoteGroup) -> String { CollapsedSections.key(place: place, heading: group.title) }
-    /// The notes' groups, with a heading for the notes where the folders above them have one.
+    /// The notes' groups, with a heading for the notes where the folders under them have a heading too.
     private var shownGroups: [NoteGroup] { showsFolders ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// Whether the list has the Progress row (the planner folder's list).
+    /// Whether the list has Progress, as the cards above it (the planner folder's list).
     private var listsProgress: Bool { vault.state.listsProgress(in: place) }
-    /// The planner folder's list has its folders after its notes, the others' before.
-    private var foldersLast: Bool { isPlannerFolder }
     /// Whether the list is the planner folder's, which has the Timeline of its pictures.
     private var isPlannerFolder: Bool { vault.state.isPlanner(place) }
 

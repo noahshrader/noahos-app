@@ -15,12 +15,6 @@ struct NoteListView: View {
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
 
-    /// The planner folder's list has its folders after its notes, the others' before.
-    private var foldersLast: Bool { store.state.isPlanner(store.sidebarSelection) }
-
-    /// Whether the folders come before the notes, which then do not start the list.
-    private var hasSectionAbove: Bool { !childFolders.isEmpty && !foldersLast }
-
     /// The notes' groups, with a heading for the notes where the folders have one.
     private var noteGroups: [NoteGroup] { childFolders.isEmpty ? store.noteGroups : store.noteGroups.underSections() }
 
@@ -34,7 +28,7 @@ struct NoteListView: View {
         if !childFolders.isEmpty {
             Section {
                 if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-            } header: { SectionBadge(title: ChildFolders.heading, isFirst: !foldersLast || noteGroups.isEmpty, isCollapsed: foldersCollapsed) }
+            } header: { SectionBadge(title: ChildFolders.heading, isFirst: noteGroups.isEmpty, isCollapsed: foldersCollapsed) }
         }
     }
 
@@ -49,15 +43,14 @@ struct NoteListView: View {
 
     var body: some View {
         List(selection: selection) {
-            if !foldersLast { foldersSection }
             ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                 if group.title.isEmpty {
                     rows(of: group)
                 } else {
-                    Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0 && !hasSectionAbove) }
+                    Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
                 }
             }
-            if foldersLast { foldersSection }
+            foldersSection      // every folder's list has its folders after its notes
         }
         .listSectionSeparator(.hidden)
         .environment(\.defaultMinListRowHeight, SectionBadge.minRowHeight)   // a section's title row is as tall as its bubble (see `SectionBadge`)
@@ -139,7 +132,7 @@ struct NoteListView: View {
     }
 }
 
-/// A folder in the open folder, listed above its notes: clicking it opens it, as in the sidebar (which has the folder's menu).
+/// A folder in the open folder, listed under its notes: clicking it opens it, as in the sidebar (which has the folder's menu).
 private struct ChildFolderRow: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography

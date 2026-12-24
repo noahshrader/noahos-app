@@ -131,6 +131,8 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     var developmentPlan: DevelopmentPlan?
     var weeklyAssessment: Assessment?
     var thisWeeksFocus: [Focus]?
+    /// The check's overview of the week's foci, in a few sentences: what the phone's This Week's Focus card says, the foci themselves being under it.
+    var thisWeeksFocusSummary: String?
     var yearRead: Read?
     var weeklyRead: WeeklyRead?
     var weeklyReflection: Reflection?

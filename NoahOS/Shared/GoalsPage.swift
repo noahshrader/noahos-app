@@ -5,9 +5,18 @@ import SwiftUI
 /// outside the app, and the page follows its note. The host puts it in a scroll view (it has no
 /// title). Its headings are set as the Feed sets those of a note (`Typography.gap`).
 struct GoalsPage: View {
+    /// What of the page is shown: all of it, or this week's focus alone, or all but it (the phone shows them in sheets of their own).
+    enum Part: Identifiable { case all, focus, rest; var id: Self { self } }
+
+    /// The heading of this week's focus, wherever it is named.
+    static let focusTitle = "This Week’s Focus"
+    /// What its section is called on a page of its own (`Part.focus`), which the host has titled `focusTitle`.
+    fileprivate static let focusSectionTitle = "Focus"
+
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
     let progressNote: String
+    var part = Part.all
 
     @Environment(\.typography) private var typography
     @Environment(\.pageSectionStyle) private var sectionStyle
@@ -22,36 +31,42 @@ struct GoalsPage: View {
             case .unreadable(let problem):
                 SidebarNotice(title: "The goals check cannot be read", text: "\(problem) It is in “\(progressNote)”.")
             case .ready(let dashboard, let areas):
-                FocusSection(dashboard: dashboard)
-                OverviewSection(dashboard: dashboard).padding(.top, sectionRoom)
-                LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom)
-                HabitsSection(dashboard: dashboard).padding(.top, sectionRoom)
-                if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom) }
-                SourceDetails(dashboard: dashboard).padding(.top, sectionStyle == nil ? typography.gap(from: .text, to: .other) : SectionCard.gap)      // as far from the last card as the sections are from each other
-                    .padding(.horizontal, sectionStyle?.inset ?? 0)       // in line with what is in the sections
+                if part != .rest { FocusSection(dashboard: dashboard, alone: part == .focus) }
+                if part != .focus {
+                    OverviewSection(dashboard: dashboard).padding(.top, part == .all ? sectionRoom : 0)
+                    LastWeekSection(dashboard: dashboard).padding(.top, sectionRoom)
+                    HabitsSection(dashboard: dashboard).padding(.top, sectionRoom)
+                    if AreasSection.hasContent(dashboard, areas) { AreasSection(dashboard: dashboard, areas: areas).padding(.top, sectionRoom) }
+                    SourceDetails(dashboard: dashboard).padding(.top, sectionStyle == nil ? typography.gap(from: .text, to: .other) : SectionCard.gap)      // as far from the last card as the sections are from each other
+                        .padding(.horizontal, sectionStyle?.inset ?? 0)       // in line with what is in the sections
+                }
             }
         }
     }
 
     /// The room above a section but the first: the room above a heading that the Feed gives its own (a host that sets the sections its own
-    /// way gives them theirs).
-    private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
+    /// way gives them theirs, `PageSectionStyle.sectionGap`).
+    private var sectionRoom: CGFloat { sectionStyle?.sectionGap ?? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) }
 }
 
 /// This week's focus, above the rest, in a panel tinted with the accent colour under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
 /// and what to do, with a line between one and the next (the focus's `reason` and `relatedArea` are in the note, and not shown).
+///
+/// On a page of its own (`alone`, the phone's sheet, titled This Week's Focus by its host) it is just "Focus", in the outlined card the other sections have; with the rest
+/// of the page it is This Week's Focus, in a tinted one.
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
+    let alone: Bool
     @Environment(\.typography) private var typography
 
     var body: some View {
-        GoalsBlock(title: "This Week’s Focus", spacing: 16, card: .tinted) {
+        GoalsBlock(title: alone ? GoalsPage.focusSectionTitle : GoalsPage.focusTitle, spacing: 16, card: alone ? .outlined : .tinted) {
             let focuses = dashboard.thisWeeksFocus ?? []
             if focuses.isEmpty {
                 GoalsParagraph(text: nil, empty: "No focus for the week yet.")
             } else {
                 ForEach(Array(focuses.enumerated()), id: \.offset) { index, focus in
-                    if index > 0 { Divider() }      // between the foci, not around them
+                    if index > 0 { SectionCard.Rule() }      // between the foci, not around them
                     VStack(alignment: .leading, spacing: 6) {
                         Text(focus.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         if let action = focus.action { Text(action).noteText() }
@@ -198,17 +213,14 @@ struct AreasSection: View {
         }
     }
 
-    /// The room the next card shows in at the right of the one in view, and between the cards.
-    private static let peek: CGFloat = 36, cardGap: CGFloat = 12
-
     @ViewBuilder private func cards(_ cards: [GoalsDashboard.Card]) -> some View {
         if !cards.isEmpty {
             #if os(iOS)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: Self.cardGap) {
+                HStack(alignment: .top, spacing: SectionCard.cardGap) {
                     ForEach(cards) { card in
                         areaCard(card).frame(maxHeight: .infinity, alignment: .top).sectionCard()
-                            .containerRelativeFrame(.horizontal) { width, _ in cards.count > 1 ? width - Self.peek - Self.cardGap : width }
+                            .containerRelativeFrame(.horizontal) { width, _ in cards.count > 1 ? width - SectionCard.peek - SectionCard.cardGap : width }
                     }
                 }
                 .scrollTargetLayout()
@@ -236,20 +248,22 @@ struct AreasSection: View {
 }
 
 extension AreasSection {
-    /// The chart with the ranking it numbers at its right, in the small size of the page's details; under it where the page is too narrow for both.
+    /// The chart with the ranking it numbers at its right, in the small size of the page's details, on every width: a name too long for
+    /// the room left wraps.
     private func ranking(_ areas: [GoalsDashboard.Area]) -> some View {
         let list = VStack(alignment: .leading, spacing: 4) {
             ForEach(areas) { area in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(area.placement)").monospacedDigit().foregroundStyle(.secondary).frame(width: 16, alignment: .trailing)
-                    Text(area.area)
+                    Text(area.area).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .font(typography.font(.listDetail))
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 24) { PriorityChart(areas: areas); list; Spacer(minLength: 0) }
-            VStack(spacing: 12) { PriorityChart(areas: areas); list }.frame(maxWidth: .infinity)
+        return HStack(alignment: .center, spacing: 24) {
+            PriorityChart(areas: areas).layoutPriority(1)
+            list
+            Spacer(minLength: 0)
         }
     }
 }

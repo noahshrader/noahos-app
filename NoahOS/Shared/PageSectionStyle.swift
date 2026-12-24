@@ -1,11 +1,14 @@
 import SwiftUI
 
 /// How a host sets the sections of Goals and of the Feed (each a heading over what it says) where it sets them its own way: a heading that rolls up over
-/// an outlined card (`foldingCards`: Progress on both platforms, and the phone's Feed). Without one (the Mac's Feed) a page sets its sections itself, as
+/// an outlined card (`foldingCards`: the Mac's Progress, and the phone's Feed), or, on the phone's Progress sheets, a card with its heading inside it (`headedCards`). Without one (the Mac's Feed) a page sets its sections itself, as
 /// headings in a flow.
 struct PageSectionStyle {
     /// The room between a section's edge and what it holds, which what stands under the sections lines up with.
     let inset: CGFloat
+    /// The room above a section but the first, where its own sections have none (a style that draws its sections' headings inside their cards); none where the headings
+    /// carry the room above them.
+    var sectionGap: CGFloat = 0
     /// A section: its `title` (as a host reads it out), what stands `accessory` to it on the heading's line, its `content` and the `card` it is in.
     let section: (_ title: String, _ accessory: AnyView, _ content: AnyView, _ card: SectionCard.Look) -> AnyView
 }
@@ -15,9 +18,9 @@ extension EnvironmentValues {
 }
 
 extension PageSectionStyle {
-    /// The sections as headings that roll up over outlined cards, on both platforms: each section's heading (`header`, which a platform sets in its own
+    /// The sections as headings that roll up over outlined cards, on the Mac and in the phone's Feed: each section's heading (`header`, which a platform sets in its own
     /// style: the phone's `FoldableHeader`, the Mac's `ProgressSectionHeader`) outside its card, with `insets` around it, and a chevron that rolls the card up or
-    /// opens it. What is rolled up is the host's (`isFolded`, `toggle`, by section title), which Progress keeps in the vault so that every device agrees
+    /// opens it. What is rolled up is the host's (`isFolded`, `toggle`, by section title), which Progress (the Mac's) keeps in the vault so that every device agrees
     /// (`VaultState.toggleProgressSection`) and the Feed on the device (`CollapsedSections`).
     static func foldingCards<Header: View>(
         insets: EdgeInsets, isFolded: @escaping (String) -> Bool, toggle: @escaping (String) -> Void,
@@ -35,12 +38,21 @@ enum SectionCard {
     enum Look { case outlined, tinted, plain }
     /// The tinted panel's fill: 10% of the accent colour (the blue), on both platforms.
     static let tint = Color.accentColor.opacity(0.10)
+    /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
+    static var outline: Color { Color(Palette.separator) }
     static let cornerRadius: CGFloat = 20
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
     /// which the phone's pages of cards are made to leave too, and the Mac's Progress.
-    static let gap: CGFloat = 32
+    static let gap: CGFloat = 24
+    /// A row of cards to swipe through (the phone's): the room the next card shows in at the right of the one in view, and between the cards.
+    static let peek: CGFloat = 36, cardGap: CGFloat = 12
+
+    /// A rule across a card, between its heading and what it says, or between two things it says: a line as thick as the card's outline, in its colour.
+    struct Rule: View {
+        var body: some View { outline.frame(height: 1) }
+    }
 }
 
 extension View {
@@ -50,7 +62,7 @@ extension View {
         let card = padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
         switch look {
         case .plain: self
-        case .outlined: card.overlay(shape.strokeBorder(Color(Palette.separator)))
+        case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
         case .tinted: card.background(shape.fill(SectionCard.tint))
         }
     }

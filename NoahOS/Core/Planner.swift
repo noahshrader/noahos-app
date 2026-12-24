@@ -19,23 +19,23 @@ nonisolated enum Planner {
     /// What the Progress row is called, and the title of the view it opens: the year, then Progress (`2026 Progress`).
     static func progressTitle(on date: Date = Date(), calendar: Calendar = .current) -> String { "\(yearTitle(on: date, calendar: calendar)) Progress" }
 
-    /// The icons before the planner's own rows: Progress, the day's note and the development plan.
-    static let progressSymbol = "target", dayNoteSymbol = "note.text", developmentPlanSymbol = "star"
+    /// The icons before the planner's own rows: Progress, the day's note and the development plan; and before the heading of This Week's Focus, which is a card of the phone's.
+    static let progressSymbol = "target", dayNoteSymbol = "note.text", developmentPlanSymbol = "star", focusSymbol = "scope"
 }
 
-/// The planner folder's first section, under the year: the development plan, the Progress row and the day's note, each note where there is one, with its icon.
+/// The planner folder's first section, under the year: the Progress row, then the day's note and the development plan, each note where there is one, with its icon.
 nonisolated struct PlannerSection: Equatable, Sendable {
     let title: String
     let plan: NoteRecord?
     let day: NoteRecord?
 
-    var notes: [NoteRecord] { [plan, day].compactMap { $0 } }
+    var notes: [NoteRecord] { [day, plan].compactMap { $0 } }
 
     var group: NoteGroup {
         var symbols: [String: String] = [:]
         if let plan { symbols[plan.id] = Planner.developmentPlanSymbol }
         if let day { symbols[day.id] = Planner.dayNoteSymbol }
-        return NoteGroup(title: title, notes: notes, progressAt: plan == nil ? 0 : 1, symbols: symbols)
+        return NoteGroup(title: title, notes: notes, progressAt: 0, symbols: symbols)
     }
 }
 

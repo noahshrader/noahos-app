@@ -163,13 +163,13 @@ import Foundation
         let index = VaultIndexer.listing(of: [today, "Journal/Loose.md", "Other/Loose.md"].map(NoteRecord.stub))
         let groups = NoteListing.groups(in: index, place: .folder("Journal"), state: s)
         #expect(Set(groups.flatMap(\.notes).map(\.id)) == [today, "Journal/Loose.md"])      // it is in the year's folder, and listed with the planner folder's own notes
-        #expect(groups.first?.entries.map(\.id) == [Planner.progressID, today] && groups.flatMap(\.notes).filter { $0.id == today }.count == 1)      // with no plan, Progress is first
+        #expect(groups.first?.entries.map(\.id) == [Planner.progressID, today] && groups.flatMap(\.notes).filter { $0.id == today }.count == 1)      // with no plan, Progress, then the day's note
         #expect(groups.first?.entries.first { $0.id == today } == .note(index.notesByID[today]!, symbol: Planner.dayNoteSymbol))
         #expect(Set(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id)) == ["Other/Loose.md"])
         #expect(!NoteListing.groups(in: index, place: .allNotes, state: s).flatMap(\.notes).isEmpty && s.plannerSection(in: .allNotes, of: index) == nil)
         let withPlan = VaultIndexer.listing(of: [today, "Journal/Development Plan.md", "Journal/Loose.md"].map(NoteRecord.stub))
         let section = NoteListing.groups(in: withPlan, place: .folder("Journal"), state: s).first
-        #expect(section?.entries.map(\.id) == ["Journal/Development Plan.md", Planner.progressID, today])      // the plan, Progress, the day's note
+        #expect(section?.entries.map(\.id) == [Planner.progressID, today, "Journal/Development Plan.md"])      // Progress, the day's note, the plan
         #expect(section?.symbols == ["Journal/Development Plan.md": Planner.developmentPlanSymbol, today: Planner.dayNoteSymbol])
     }
 
@@ -195,7 +195,7 @@ import Foundation
         #expect(s.plannerSection(in: .folder("Journal"), of: index)?.group.symbols == [plan: Planner.developmentPlanSymbol])      // the day's note is not there until it is made
         #expect(s.plannerSection(in: .folder("Other"), of: index) == nil)
         let groups = NoteListing.groups(in: index, place: .folder("Journal"), state: s)
-        #expect(groups.first?.title == String(year) && groups.first?.notes.map(\.id) == [plan] && groups.first?.entries.map(\.id) == [plan, Planner.progressID])      // the year's section: the plan, then Progress
+        #expect(groups.first?.title == String(year) && groups.first?.notes.map(\.id) == [plan] && groups.first?.entries.map(\.id) == [Planner.progressID, plan])      // the year's section: Progress, then the plan
         #expect(Set(groups.flatMap(\.notes).map(\.id)) == ["Journal/scratchpad.md", "Journal/Loose.md", plan, "Journal/\(year - 1) Development Plan.md", "Journal/\(year) Daily Regimen Development Plan.md"])
         #expect(!groups.dropFirst().flatMap(\.notes).map(\.id).contains(plan))      // the plan is in that section only
         #expect(Set(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id)) == ["Other/Scratchpad.md", "Other/\(year) Development Plan.md"])

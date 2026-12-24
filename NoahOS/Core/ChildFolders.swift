@@ -1,6 +1,6 @@
 import Foundation
 
-/// The child folders a note list shows above its notes (the immediate folders of the open folder, under a "Folders" heading that rolls up). They
+/// The child folders a note list shows under its notes, last (the immediate folders of the open folder, under a "Folders" heading that rolls up). They
 /// are shown in every folder that has some, and the person can roll the heading up, or hide the folders altogether, in one folder without
 /// doing it in the others: each is kept on the device, by folder (`CollapsedSections`: `notes` for the heading rolled up, `hiddenFolders` for
 /// the folders hidden), with the Hide Folders / Show Folders choice in the menu of the list's header.

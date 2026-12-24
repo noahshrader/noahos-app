@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The folders in a folder, as a "Folders" section above its notes: a heading that rolls up (`isCollapsed` and `toggle`, which the list answers for its folder),
+/// The folders in a folder, as a "Folders" section under its notes, last in the list: a heading that rolls up (`isCollapsed` and `toggle`, which the list answers for its folder),
 /// and a row for each folder, which opens its notes (`open`), has the menu the folders have (`FolderMenuItems`) held down, and a Delete swipe. What is
 /// added, renamed, moved or deleted is decided by the inbox's rules (`InboxSettings`), as in the sidebar.
 struct ChildFolderSection: View {
