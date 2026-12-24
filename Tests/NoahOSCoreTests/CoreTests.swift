@@ -250,6 +250,29 @@ import CryptoKit
         #expect(Formatting.toggle(.code, in: "a`` b", selection: NSRange(location: 2, length: 0)).applied(to: "a`` b") == "a b")
     }
 
+    @Test func inlineStyleLeavesBlockMarkersAndLineBreaksOut() {
+        func styled(_ inline: Formatting.Inline, _ text: String, _ selected: NSRange? = nil) -> String {
+            Formatting.toggle(inline, in: text, selection: selected ?? NSRange(location: 0, length: (text as NSString).length)).applied(to: text)
+        }
+        // a quote and the heading after it, selected whole (the selection ends after the line break, as a triple click leaves it)
+        let quote = "> I use my time.\n## Purpose\nTo create.\n"
+        #expect(styled(.bold, quote, NSRange(location: 0, length: 17)) == "> **I use my time.**\n## Purpose\nTo create.\n")
+        #expect(styled(.italic, quote) == "> *I use my time.*\n## *Purpose*\n*To create.*\n")
+        // lists and tasks: each item's text, not its marker
+        #expect(styled(.strike, "- a\n1. b\n- [ ] c") == "- ~~a~~\n1. ~~b~~\n- [ ] ~~c~~")
+        // blank lines are left alone, and spaces at the ends of the selection are not styled
+        #expect(styled(.bold, "one\n\ntwo") == "**one**\n\n**two**")
+        #expect(styled(.bold, " one ") == " **one** ")
+        // some lines styled already: the rest are styled, not those unstyled; all styled: it comes off all
+        #expect(styled(.bold, "**a**\nb") == "**a**\n**b**")
+        #expect(styled(.bold, "**a**\n**b**") == "a\nb")
+        // the selection after it is the styled text, from the first line to the last
+        let edit = Formatting.toggle(.bold, in: "- a\n- b", selection: NSRange(location: 0, length: 7))
+        #expect((edit.applied(to: "- a\n- b") as NSString).substring(with: edit.selection) == "a**\n- **b")
+        // only a marker selected: nothing to style
+        #expect(styled(.bold, "> ", NSRange(location: 0, length: 2)) == "> ")
+    }
+
     @Test func italicIsNotConfusedWithBold() {
         let bold = "x **word** y"
         let edit = Formatting.toggle(.italic, in: bold, selection: sel(bold, "word"))

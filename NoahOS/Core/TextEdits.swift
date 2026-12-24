@@ -54,7 +54,59 @@ nonisolated enum Formatting {
 
     /// Wraps the selection in the marker, or unwraps it if it is already wrapped (markers inside or just outside the selection).
     /// With no selection it inserts an empty pair with the caret between (or removes an empty pair the caret sits in).
+    ///
+    /// Only the text of a line is styled, never what is not text (a quote's `>`, a list's marker, a heading's `#`s, the line break): a selection of
+    /// several lines is styled a line at a time, as Markdown has no span across blocks, and wraps those that are not styled yet if only some are.
     static func toggle(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit {
+        guard sel.length > 0 else { return toggleSpan(inline, in: text, selection: sel) }
+        let edits = textRanges(in: text, selection: sel).map { toggleSpan(inline, in: text, selection: $0) }
+        guard !edits.isEmpty else { return TextEdit(range: NSRange(location: sel.location, length: 0), replacement: "", selection: sel) }
+        func growth(_ edit: TextEdit) -> Int { edit.replacement.utf16.count - edit.range.length }
+        let adding = edits.filter { growth($0) > 0 }
+        let chosen = adding.isEmpty ? edits : adding      // every line has the style: it comes off them all
+        return combined(chosen, in: text as NSString)
+    }
+
+    /// The text of each line the selection touches, where it is selected: after the line's marker and indentation, without the spaces at its ends, and
+    /// not a line with nothing in it, or a fence of a code block.
+    private static func textRanges(in text: String, selection sel: NSRange) -> [NSRange] {
+        let ns = text as NSString
+        var ranges: [NSRange] = []
+        var location = ns.lineRange(for: NSRange(location: sel.location, length: 0)).location
+        while location < NSMaxRange(sel) {
+            let lineRange = ns.lineRange(for: NSRange(location: location, length: 0))
+            defer { location = NSMaxRange(lineRange) }
+            let raw = ns.substring(with: lineRange).trimmingCharacters(in: .newlines)
+            guard !raw.hasPrefix("```") else { continue }
+            let line = Line(raw)
+            let start = max(lineRange.location + (raw as NSString).length - (line.content as NSString).length, sel.location)
+            var end = min(lineRange.location + (raw as NSString).length, NSMaxRange(sel))
+            var from = start
+            while from < end, isSpace(ns.character(at: from)) { from += 1 }
+            while end > from, isSpace(ns.character(at: end - 1)) { end -= 1 }
+            if end > from { ranges.append(NSRange(location: from, length: end - from)) }
+        }
+        return ranges
+    }
+
+    private static func isSpace(_ unit: unichar) -> Bool { unit == 0x20 || unit == 0x09 }
+
+    /// The edits (at least one), which are of different lines and so apart, as the one edit from the first's start to the last's end, with the selection from the first's to the last's.
+    private static func combined(_ edits: [TextEdit], in ns: NSString) -> TextEdit {
+        guard edits.count > 1, let first = edits.first, let last = edits.last else { return edits[0] }
+        let window = NSRange(location: first.range.location, length: NSMaxRange(last.range) - first.range.location)
+        var replacement = "", at = window.location, shift = 0
+        for (index, edit) in edits.enumerated() {
+            replacement += ns.substring(with: NSRange(location: at, length: edit.range.location - at)) + edit.replacement
+            at = NSMaxRange(edit.range)
+            if index < edits.count - 1 { shift += edit.replacement.utf16.count - edit.range.length }      // what the edits before the last add to where it is
+        }
+        let end = NSMaxRange(last.selection) + shift
+        return TextEdit(range: window, replacement: replacement, selection: NSRange(location: first.selection.location, length: end - first.selection.location))
+    }
+
+    /// One span of a line: wrapped in the marker, or unwrapped if it already is.
+    private static func toggleSpan(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit {
         if let edit = unwrap(inline, in: text, selection: sel) { return edit }
         let ns = text as NSString
         let marker = inline.rawValue, m = (marker as NSString).length
