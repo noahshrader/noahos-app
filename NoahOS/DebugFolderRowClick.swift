@@ -12,8 +12,7 @@ extension VaultStore {
             sidebarSelection = .folder("Notes")
             _ = await s.wait(5) { noteGroups.flatMap(\.notes).count == 1 }
             try? await Task.sleep(for: .seconds(1))
-            let outlines = NSApp.windows.compactMap { $0.contentView }.flatMap(Self.outlineViews(in:))
-            guard let list = outlines.max(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }), let window = list.window, list.numberOfRows > 0 else {
+            guard let list = Self.noteListOutline(), let window = list.window, list.numberOfRows > 0 else {
                 s.check("found the note list's outline view", false); s.finish()
             }
             NSApp.activate(); window.makeKeyAndOrderFront(nil)

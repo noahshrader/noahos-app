@@ -91,6 +91,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devEmbeds") { runEmbedScenario(); return }
         if CommandLine.arguments.contains("-devClicks") { runClickScenario(); return }
         if CommandLine.arguments.contains("-devCodeBlocks") { runCodeBlockScenario(); return }
+        if CommandLine.arguments.contains("-devFolderTrail") { runFolderTrailScenario(); return }
         if CommandLine.arguments.contains("-devTags") { runTagScenario(); return }
         if CommandLine.arguments.contains("-devWindows") { runWindowScenario(); return }
         if CommandLine.arguments.contains("-devTopStrip") { runTopStripScenario(); return }

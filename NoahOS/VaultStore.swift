@@ -35,6 +35,8 @@ enum PlannerView { case timeline, progress }
     @ObservationIgnored private var restoredPlace: LastPlace?
     /// Set when a vault is opened, cleared when its first scan is shown, which is when it is known whether it has a Scratchpad (`ensureScratchpad`).
     @ObservationIgnored private var keepsScratchpadAfterScan = false
+    /// The folders opened from one another's lists to get to the open one, which the list's back button goes back through (`openChildFolder`, `goBackInFolders`).
+    var folderTrail = FolderTrail()
     /// The folder whose name is being edited in the sidebar, by path (`beginRenameFolder`).
     var renamingFolder: String?
     /// The folder a new folder is being named in, by path (`beginNewFolder`): its row is first among that folder's folders, in the sidebar.
@@ -143,6 +145,7 @@ enum PlannerView { case timeline, progress }
     override func sidebarSelectionChanged() {
         if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
         plannerView = nil
+        folderTrail.placeChanged(to: sidebarSelection)
         Signposts.measure("folder.switch") { refreshList() }
         rememberPlace()
     }

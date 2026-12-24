@@ -66,6 +66,7 @@ struct NoteListView: View {
         .background(RowDoubleClick {      // the first click of it selected the note; Progress is a view, not a note
             if !store.isProgressShown, let id = store.noteSelection { openInWindow(id) }
         })
+        .background(ScrollsToTop(place: store.sidebarSelection))
         .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { store.trash($0.id) }
@@ -145,7 +146,7 @@ private struct ChildFolderRow: View {
     let folder: FolderNode
 
     var body: some View {
-        Button { NoteKeyboard.leave(); store.choose(.folder(folder.id)) } label: {
+        Button { NoteKeyboard.leave(); store.openChildFolder(folder.id) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "folder").foregroundStyle(.secondary)
                 Text(folder.name).lineLimit(1).font(typography.font(.listTitle))
@@ -236,8 +237,8 @@ struct ListHeader: View {
     var body: some View {
         @Bindable var store = store
         HStack {
-            if let parent = store.state.plannerParent(of: store.sidebarSelection) {
-                HeaderIconButton(title: "Back", systemImage: "chevron.backward", help: "Back to \(FolderPath.name(of: parent))") { store.sidebarSelection = .folder(parent) }
+            if let previous = store.folderBackTarget {
+                HeaderIconButton(title: "Back", systemImage: "chevron.backward", help: "Back to \(previous.title)") { store.goBackInFolders() }
             }
             HStack(spacing: 8) {
                 Image(systemName: store.place.symbol).fontWeight(.regular)   // the name is semibold, its icon is not
@@ -313,6 +314,36 @@ private struct SectionBadge: View {
             .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
             .padding(.vertical, -Self.listPadding)
             .padding(.bottom, isFirst ? 0 : Self.noteGap)
+    }
+}
+
+/// Puts the list it is behind (`coveredList`) at its top, under the header, whenever the place it shows changes. The list keeps the offset it was scrolled to when its rows
+/// are replaced, so a folder opened from the bottom of another's list, if it is the taller, would open scrolled down. It is scrolled as the place changes, before
+/// the list has the new rows: scrolled after, the section title pinned at the old offset stays drawn over the new list's first one until the person scrolls.
+private struct ScrollsToTop: NSViewRepresentable {
+    /// The place the list shows.
+    let place: SidebarItem?
+
+    func makeNSView(context: Context) -> Anchor { Anchor(place: place) }
+    func updateNSView(_ view: Anchor, context: Context) { view.show(place) }
+
+    final class Anchor: NSView {
+        private var place: SidebarItem?
+
+        init(place: SidebarItem?) {
+            self.place = place
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        func show(_ new: SidebarItem?) {
+            guard new != place else { return }
+            place = new
+            guard let scroll = coveredList else { return }
+            scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: -scroll.contentInsets.top))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
     }
 }
 

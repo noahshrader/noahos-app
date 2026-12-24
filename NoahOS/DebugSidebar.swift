@@ -198,5 +198,10 @@ extension VaultStore {
     static func outlineViews(in view: NSView) -> [NSOutlineView] {
         (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlineViews(in:))
     }
+
+    /// The note list's outline view: the rightmost of the windows' outline views (the sidebar's is left of it).
+    static func noteListOutline() -> NSOutlineView? {
+        NSApp.windows.compactMap { $0.contentView }.flatMap(outlineViews(in:)).max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
 }
 #endif

@@ -26,6 +26,20 @@ extension VaultStore {
         openFirstNote()
     }
 
+    /// A folder listed under the open folder's notes was clicked: it opens as a sidebar click opens it, with the way back to the folder it was opened from.
+    func openChildFolder(_ path: String) {
+        if let from = sidebarSelection { folderTrail.open(from: from, to: .folder(path)) }
+        choose(.folder(path))
+    }
+
+    /// Where the list's back button goes: the place the open one was opened from, if it is still in the vault.
+    var folderBackTarget: SidebarItem? { folderTrail.previous.flatMap { $0.isAvailable(in: index, inbox: state.inbox) ? $0 : nil } }
+
+    /// The list's back button: one step back through the folders opened from one another.
+    func goBackInFolders() {
+        if let place = folderTrail.goBack() { choose(place) }
+    }
+
     /// The open folder's first note is the open note (see `choose`); nothing changes if what is shown is not a folder.
     func openFirstNote() {
         if case .folder? = sidebarSelection { noteSelection = (dailyNoteListed ?? noteGroups.first?.notes.first)?.id }

@@ -209,18 +209,6 @@ import Foundation
         #expect(Scratchpad.note(in: top)?.id == "scratchpad.md")
     }
 
-    @Test func aFolderInsideThePlannerFolderGoesBackUpToTheFolderAboveIt() {
-        var s = VaultState()
-        s.goals.plannerFolder = "Journal"
-        #expect(s.plannerParent(of: .folder("Journal/2026")) == nil)      // dailies are not kept: no planner
-        s.dailyNote.enabled = true
-        #expect(s.plannerParent(of: .folder("Journal/2026")) == "Journal")
-        #expect(s.plannerParent(of: .folder("Journal/2026/March")) == "Journal/2026")      // one level at a time
-        #expect(s.plannerParent(of: .folder("Journal")) == nil)      // the planner folder itself is the top of it
-        #expect(s.plannerParent(of: .folder("Other/2026")) == nil && s.plannerParent(of: .folder("Journal 2/2026")) == nil)
-        #expect(s.plannerParent(of: .allNotes) == nil && s.plannerParent(of: .tag("a")) == nil && s.plannerParent(of: nil) == nil)
-    }
-
     @Test func aDaysNoteIsInTheYearsFolderInTheCurrentPlannerFolder() {
         var s = VaultState()
         #expect(s.dailyNotePath(on: date(2026, 12, 19)) == "Planner/2026/2026-12-19.md")
