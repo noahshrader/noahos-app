@@ -42,15 +42,20 @@ struct NoteListView: View {
     }
 
     var body: some View {
+        // The list's selection is the open note (or Progress). Nothing in it can be chosen but those rows (`rows(of:)` says so): every other row, the folders now and any
+        // added later, is not, by the one `selectionDisabled` over all of them. A folder's row would otherwise be chosen by its id, a folder's path, and open as a note.
         List(selection: selection) {
-            ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
-                if group.title.isEmpty {
-                    rows(of: group)
-                } else {
-                    Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
+            Group {
+                ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
+                    if group.title.isEmpty {
+                        rows(of: group)
+                    } else {
+                        Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
+                    }
                 }
+                foldersSection      // every folder's list has its folders after its notes
             }
-            foldersSection      // every folder's list has its folders after its notes
+            .selectionDisabled()
         }
         .listSectionSeparator(.hidden)
         .environment(\.defaultMinListRowHeight, SectionBadge.minRowHeight)   // a section's title row is as tall as its bubble (see `SectionBadge`)
@@ -92,6 +97,7 @@ struct NoteListView: View {
             .listRowInsets(NoteRow.insets)
             .listRowBackground(selectionBackground(of: entry.id))
             .tag(entry.id)
+            .selectionDisabled(false)      // the only rows that may be chosen
             .listRowSeparator(.hidden, edges: entry.id == entries.first?.id ? .top : [])   // no line under a section's title,
             .listRowSeparator(.hidden, edges: entry.id == entries.last?.id ? .bottom : [])  // or at its end; the lines between rows stay
         }
