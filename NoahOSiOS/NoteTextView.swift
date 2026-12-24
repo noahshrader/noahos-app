@@ -463,6 +463,26 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     /// brought above it.
     private var keyboardObserver: NSObjectProtocol?
 
+    /// Shake and three-finger undo go to the first responder, whose undo manager they use: with the keyboard down the text is not it, so the stand-in is, for the
+    /// same undo manager. It takes over when the text lets go of being the first responder and nothing else has it (not another field, not a table's cell).
+    private lazy var undoStandIn: UndoStandIn = {
+        let standIn = UndoStandIn()
+        standIn.text = self
+        addSubview(standIn)
+        return standIn
+    }()
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { DispatchQueue.main.async { [weak self] in self?.standInForUndo() } }
+        return resigned
+    }
+
+    private func standInForUndo() {
+        guard window != nil, UIResponder.current == nil else { return }
+        _ = undoStandIn.becomeFirstResponder()
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if let keyboardObserver { NotificationCenter.default.removeObserver(keyboardObserver); self.keyboardObserver = nil }
@@ -639,4 +659,32 @@ final class TitleDelegate: NSObject, UITextViewDelegate {
     }
 
     func textViewDidEndEditing(_ textView: UITextView) { commit(textView.text) }
+}
+
+/// A view that is nothing to see or touch and can be the first responder, with the text's undo manager (`NoteUITextView.undoStandIn`).
+private final class UndoStandIn: UIView {
+    weak var text: UITextView?
+
+    override var canBecomeFirstResponder: Bool { true }
+    override var undoManager: UndoManager? { text?.undoManager }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        alpha = 0
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+}
+
+private extension UIResponder {
+    private static weak var found: UIResponder?
+    @objc private func foundAsFirstResponder() { Self.found = self }
+
+    /// The first responder, or nil when there is none: an action with no target goes to the first responder, and up the chain from it.
+    static var current: UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(foundAsFirstResponder), to: nil, from: nil, for: nil)
+        return found
+    }
 }

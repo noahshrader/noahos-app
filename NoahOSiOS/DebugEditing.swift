@@ -54,6 +54,19 @@ enum EditScenario {
         await tick()
         s.check("undo twice is the note as it was", tv.text == original)
 
+        // the keyboard goes down: the text lets go of being the first responder, and shake and three-finger undo (which use the first responder's undo manager) have a stand-in
+        put(0)
+        type("zz")
+        await tick()
+        _ = tv.resignFirstResponder()
+        try? await Task.sleep(for: .milliseconds(300))
+        let standIn = tv.subviews.first { $0.isFirstResponder }
+        s.check("with the keyboard down a stand-in is the first responder, with the text's undo manager", standIn?.undoManager === tv.undoManager && tv.undoManager?.canUndo == true)
+        standIn?.undoManager?.undo()
+        await tick()
+        s.check("…and undoing there is the note as it was", tv.text == original)
+        _ = tv.becomeFirstResponder()
+
         // bold on a selection, and again
         put(range(of: "text").location, length: 4)
         bar(.format(.bold))
