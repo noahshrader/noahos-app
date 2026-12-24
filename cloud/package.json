@@ -1,0 +1,25 @@
+{
+  "name": "noahos-cloud",
+  "private": true,
+  "type": "module",
+  "description": "NoahOS cloud MCP: read replica and contribution queue (Vercel functions over Supabase Postgres)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "tsx scripts/smoke.ts"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
