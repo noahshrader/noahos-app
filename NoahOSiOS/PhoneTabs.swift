@@ -68,12 +68,12 @@ struct PhoneTabs: View {
     var body: some View {
         @Bindable var vault = vault
         TabView(selection: shownPlace) {
-            if isShown(.planner) {      // while dailies are enabled in Settings on the Mac
+            if isShown(.planner) {      // while the planner is enabled in Settings
                 Tab(value: PhoneNavigation.Place.planner) { PlannerScreen().searchPage() } label: { icon(.planner) }
             }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
             Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
-            if isShown(.inbox) {      // while the inbox is enabled in Settings on the Mac
+            if isShown(.inbox) {      // while the inbox is enabled in Settings
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
             }
             Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { icon(.scratchpad) }

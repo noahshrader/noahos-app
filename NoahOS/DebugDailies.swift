@@ -75,13 +75,13 @@ extension VaultStore {
             await dailies.roll(on: newYearDay)
             check("a stray folder of a year the planner has is merged in, nothing replaced", exists("Planner/2025/old.md") && file("Planner/2025/p.md") != "clash" && file("2025/p.md") == "clash" && !exists("2025/old.md"))
 
-            dailies.setEnabled(false)
+            updateState { $0.dailyNote.enabled = false }
             await dailies.roll(on: day(nextYear, 1, 2))
             check("off again, the next day makes nothing", !exists("Planner/\(nextYear)/\(DailyNote.name(for: day(nextYear, 1, 2))).md") && state.pins.first == "Planner/\(nextYear)/\(newYearName).md")
             settings.flush()
             check("the settings are in the state file", (file(".noahos/state.json") ?? "").contains("\"pinnedDay\" : \"\(newYearName)\""))
             if CommandLine.arguments.contains("-devHold") {      // to look at the Settings window, opened through the app menu's item as ⌘, would
-                dailies.setEnabled(true)
+                updateState { $0.dailyNote.enabled = true }
                 NSApp.activate(ignoringOtherApps: true)
                 let appMenu = NSApp.mainMenu?.items.first?.submenu
                 if let item = appMenu?.items.first(where: { $0.title.hasPrefix("Settings") }), let appMenu { appMenu.performActionForItem(at: appMenu.index(of: item)) }

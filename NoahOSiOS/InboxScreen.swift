@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The inbox: the folder chosen in Settings on the Mac, with the folders in it, in a tab of their own (`FolderTab`, `PhoneVault.inboxTab`),
+/// The inbox: the folder chosen in Settings, with the folders in it, in a tab of their own (`FolderTab`, `PhoneVault.inboxTab`),
 /// which opens in the notes of the folder. The folder is left out of the Notes tab's folders.
 struct InboxScreen: View {
     @Environment(PhoneVault.self) private var vault
@@ -13,7 +13,7 @@ struct InboxScreen: View {
             FolderTab(root: inbox.id, folder: $vault.inboxTab.folder, note: $vault.inboxTab.note)
         } else {
             NavigationStack {
-                ContentUnavailableView("No inbox folder", systemImage: "tray", description: Text("Choose one in NoahOS's Settings on the Mac, under Inbox."))
+                ContentUnavailableView("No inbox folder", systemImage: "tray", description: Text("Choose one in NoahOS's Settings, under Inbox."))
                     .toolbar { SearchToolbarItem() }
             }
         }

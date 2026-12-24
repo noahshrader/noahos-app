@@ -221,6 +221,14 @@ nonisolated struct VaultIndex: Sendable {
     static let empty = VaultIndex()
 }
 
+extension VaultIndex {
+    /// The notes whose path has every word of `query` (case aside), in the vault's order, the first `limit`: what a picker of a note offers as it is typed in.
+    func notes(withPathContaining query: String, limit: Int = 40) -> [NoteRecord] {
+        let words = query.split(separator: " ")
+        return Array(notes.lazy.filter { note in words.allSatisfy { note.id.localizedCaseInsensitiveContains($0) } }.prefix(limit))
+    }
+}
+
 /// The one ordering used for folder names, tags and titles: Finder-style natural order ("Note 2" before "Note 10").
 nonisolated func naturalOrder(_ a: String, _ b: String) -> Bool { a.localizedStandardCompare(b) == .orderedAscending }
 

@@ -341,6 +341,15 @@ import Foundation
         return NoteRecord(id: id, title: (id as NSString).deletingPathExtension, folder: "", modified: d, created: d, byteCount: 0, tags: [], contentSkipped: false)
     }
 
+    @Test func aNotePickerOffersTheNotesWhosePathHasEveryWord() {
+        var index = VaultIndex()
+        index.notes = [note("Resources/Day Template.md", 1), note("Resources/Other.md", 2), note("Planner/day.md", 3)]
+        #expect(index.notes(withPathContaining: "day temp").map(\.id) == ["Resources/Day Template.md"])
+        #expect(index.notes(withPathContaining: "DAY").map(\.id) == ["Resources/Day Template.md", "Planner/day.md"])      // case aside, in the vault's order
+        #expect(index.notes(withPathContaining: "").count == 3 && index.notes(withPathContaining: "", limit: 2).count == 2)
+        #expect(index.notes(withPathContaining: "nothing").isEmpty)
+    }
+
     @Test func pinnedNotesComeFirstInTheSortOrderNotThePinOrder() {
         let notes = [note("a.md", 1), note("b.md", 2), note("c.md", 3)]
         let groups = NoteListing.groups(notes, sort: .modified, pinned: ["c.md", "gone.md", "a.md"], now: Date(timeIntervalSince1970: 1_800_000_000))

@@ -32,16 +32,6 @@ import Observation
     var settings: DailyNoteSettings { store.state.dailyNote }
     var hasVault: Bool { store.vaultURL != nil }
     var plannerFolder: String { store.state.goals.plannerFolder }
-    var plannerChoices: [String] { store.folderChoices(including: plannerFolder) }
-
-    func setEnabled(_ enabled: Bool) {
-        store.updateState { $0.dailyNote.enabled = enabled }
-        if enabled { rollSoon() }
-    }
-
-    func setTemplate(_ path: String?) { store.updateState { $0.dailyNote.template = path } }
-
-    func setPlannerFolder(_ folder: String) { store.updateState { $0.goals.plannerFolder = folder } }
 
     // MARK: Rolling over to today
 

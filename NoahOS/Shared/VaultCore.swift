@@ -352,6 +352,14 @@ import Observation
     /// The sidebar's folders, in the order the vault's settings give them, with a move or a rename that is still being made already shown.
     var folderTree: [FolderNode] { state.orderedFolders(of: index, pending: pendingFolderMove) }
 
+    /// The folders a setting can name: every folder in the vault, and `chosen` even if it has no notes yet (a folder shows in the vault
+    /// only once it holds a note), in natural order.
+    func folderChoices(including chosen: String) -> [String] {
+        var all = folderTree.paths
+        if !all.contains(where: { $0.caseInsensitiveCompare(chosen) == .orderedSame }) { all.append(chosen) }
+        return all.sorted { naturalOrder($0, $1) }
+    }
+
     final func searchChanged() {
         searchDebounce.cancel()
         guard isSearching else { searchResults = []; snippets = [:]; return }

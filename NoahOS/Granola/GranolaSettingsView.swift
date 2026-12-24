@@ -37,8 +37,6 @@ struct GranolaSettingsSection: View {
                 ForEach(model.folderChoices, id: \.self) { Text($0).tag($0) }
             }
             .disabled(!model.hasVault)
-
-            if !model.hasVault { Text("Open a vault to change these settings.").font(.callout).foregroundStyle(.secondary) }
         } header: {
             Text("Granola")
         }
