@@ -31,10 +31,19 @@ extension NSTextView {
     }
 }
 
+/// A text view of Markdown source, which nothing rewrites: not as it is typed (`configureForMarkdown`), and not once it is written, by the Edit
+/// menu's Substitutions (a toggle, the panel's Replace All) or Check Document Now, which would turn a note's `---` fences into `—` and its
+/// straight quotes into curly ones, so that its properties and code stop being what they were. Every text view that edits a note's text is one.
+class MarkdownSourceTextView: NSTextView {
+    override var enabledTextCheckingTypes: NSTextCheckingTypes { get { 0 } set {} }
+    override func checkTextInDocument(_ sender: Any?) {}
+    override func checkTextInSelection(_ sender: Any?) {}
+}
+
 /// The text view. Its additions: a click on a task's checkbox toggles the task, and one on a heading's chevron folds the
 /// heading, instead of moving the caret; and a header (the
 /// note's title) that is part of the document, so that it scrolls away with the text.
-final class EditorNSTextView: NSTextView {
+final class EditorNSTextView: MarkdownSourceTextView {
     var onToggleTask: ((_ lineStart: Int) -> Void)?
     var onToggleFold: ((_ key: String) -> Void)?
     /// Files were dropped on the note or pasted into it (`IncomingFiles`), to be brought in and embedded at a place in the text,

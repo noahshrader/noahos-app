@@ -2,7 +2,7 @@ import AppKit
 
 /// The text view that shows over a table's cell, or a property's value, while it is edited. It has an undo history of its own, so that
 /// undo there undoes what was typed there; the note's history gets one step for all of it when it is left.
-final class InlineEditTextView: NSTextView {
+final class InlineEditTextView: MarkdownSourceTextView {
     var onResign: (() -> Void)?
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }

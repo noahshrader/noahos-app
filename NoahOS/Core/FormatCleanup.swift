@@ -4,8 +4,8 @@ import Foundation
 /// lines and trailing spaces go, headings are put on the levels the notes use (2, 4, 5, 6) without bold in them, `**Label**` lines
 /// become headings, bullets are all `-`, lists lose indentation that is not nesting, HTML pasted from the web (aside, headings, lists,
 /// links, tables, bold, italic, code) becomes markdown, and broken or wrapped tables are repaired. Frontmatter, fenced code,
-/// `$$` maths and callouts are never touched. Afterwards every line is compared with what it was (headings, bullets, tasks, numbers,
-/// quotes by their kind, nesting and text), and if cleaning changed what any line is, the note is left as it was.
+/// `$$` maths and callouts are never touched (the frontmatter is the editor's own, `MarkdownBlocks`). Afterwards every line is compared with what
+/// it was (headings, bullets, tasks, numbers, quotes by their kind, nesting and text), and if cleaning changed what any line is, the note is left as it was.
 ///
 /// Apart from the safety check on `$`: the plugin put protected blocks back with a replacement string, in which `$$` meant `$`, and
 /// numbered them alike for code and maths, so a note holding both mixed them up; either way the check refused the result and the note
@@ -413,16 +413,14 @@ nonisolated enum FormatCleanup {
 
     // MARK: Front matter, lines, protected blocks
 
-    /// Where the frontmatter ends (UTF-16 offset, after its closing fence's line), 0 if the note has none.
+    /// Where the frontmatter ends (UTF-16 offset, after its closing fence's line), 0 if the note has none. It is the frontmatter the editor shows as
+    /// the note's properties (`MarkdownBlocks`, the one scan every reader of a note uses), so what is a property block there is never cleaned here,
+    /// whatever its closing fence looks like (indented, `...`, with a line of dashes inside).
     private static func frontmatterEnd(_ text: String) -> Int {
+        guard let front = MarkdownBlocks.scan(text).frontmatter else { return 0 }
         let ns = text as NSString
-        guard let opening = Pattern.frontmatterOpening.first(in: text) else { return 0 }
-        let close = ns.range(of: "\n---", options: .literal, range: NSRange(location: opening.end, length: ns.length - opening.end))
-        guard close.location != NSNotFound else { return 0 }
-        var end = NSMaxRange(close)
-        while end < ns.length, ns.character(at: end) == 0x20 || ns.character(at: end) == 0x09 { end += 1 }
-        if end < ns.length, ns.character(at: end) != 0x0A { return 0 }
-        return end < ns.length ? end + 1 : end
+        let end = NSMaxRange(front)
+        return end < ns.length && ns.character(at: end) == 0x0A ? end + 1 : end      // the text's line endings are `\n` by now
     }
 
     private static func stripLeadingBlankLines(_ text: String) -> String { Pattern.leadingBlankLines.replace(text, with: "") }
@@ -608,7 +606,6 @@ nonisolated private struct Pattern: Sendable {
     static let spaceRun = Pattern(#"[ \t]+"#)
     static let spaceRun2 = Pattern(#"[ \t]{2,}"#)
     static let word = Pattern(#"\S+"#)
-    static let frontmatterOpening = Pattern(#"^---[ \t]*\n"#)
 
     static let codeFence = Pattern("^```[\\s\\S]*?^```", .anchorsMatchLines)
     static let mathBlock = Pattern(#"\$\$[\s\S]*?\$\$"#)

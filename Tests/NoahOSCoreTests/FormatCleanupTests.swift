@@ -36,6 +36,21 @@ import Foundation
         #expect(cleaned("\u{FEFF}\n\u{A0} \nFirst.\n") == "First.\n")
     }
 
+    @Test func propertiesAreNeverCleanedWhateverTheirFenceLooksLike() {
+        // Each is frontmatter to the editor (`MarkdownBlocks`), so each is left as written, a list in it included, and only the note under it is cleaned.
+        let fences = ["---\ntitle: A\ntags:\n - a\n - b\n  ---\n\n# Body\n",      // an indented closing fence
+                      "---\ntitle: A\ntags:\n  - a\n  - b\n...\n\n# Body\n",      // closed by `...`
+                      "---\ntitle: A\n----\ntags:\n  - a\n---\n\n# Body\n",      // a line of dashes inside
+                      "---\ntitle: A\ntags:\n  - a\n---\n\n# Body\n"]
+        for note in fences {
+            let front = MarkdownBlocks.scan(note).frontmatter.map { (note as NSString).substring(with: $0) }
+            #expect(front != nil)
+            let result = cleaned(note)
+            #expect(result.hasPrefix((front ?? "") + "\n## Body"), "\(note.debugDescription) became \(result.debugDescription)")      // the heading under it is cleaned, the properties are not
+            #expect(MarkdownBlocks.scan(result).frontmatter.map { (result as NSString).substring(with: $0) } == front)
+        }
+    }
+
     @Test func aBoldLabelBeforeProseIsAHeadingButNotBeforeAList() {
         #expect(cleaned("## Top\n**Notes**\nSome prose.\n") == "## Top\n#### Notes\nSome prose.\n")
         #expect(cleaned("## Top\n**Notes**\n- one\n") == "## Top\n**Notes**\n- one\n")
