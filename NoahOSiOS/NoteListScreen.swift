@@ -22,32 +22,35 @@ struct NoteListScreen: View {
     @State private var progressPart: GoalsPage.Part?
 
     var body: some View {
-        // The list's selection is the open note, which the split view shows: only a note's row may be chosen, so every other row (the progress cards, the folders in
-        // `ChildFolderSection`) is `selectionDisabled`. A tap on one that could be chosen takes the phone to the note screen, with no note open.
+        // The list's selection is the open note, which the split view shows. Nothing in it can be chosen but a note's row (`rows(of:)` says so): every other row, the
+        // progress cards and the folders now, and any added later, is not, by the one `selectionDisabled` over all of them. A tap on a row that could be chosen would
+        // take the phone to the note screen with no note open.
         List(selection: $selection) {
-            if listsProgress {
-                Section {
-                    PlannerProgressCards(content: vault.goalsContent, open: { progressPart = $0 })
-                        .listRowInsets(EdgeInsets(top: 8, leading: SectionCard.inset, bottom: 8, trailing: SectionCard.inset))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .selectionDisabled()
-                }
-            }
-            ForEach(shownGroups) { group in
-                if group.title.isEmpty {      // a list with no sections
-                    Section { rows(of: group) }
-                } else {
+            Group {
+                if listsProgress {
                     Section {
-                        if !isCollapsed(group) { rows(of: group) }
-                    } header: {
-                        FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), tap: { toggle(group) }, fold: { toggle(group) }) {
-                            Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
+                        PlannerProgressCards(content: vault.goalsContent, open: { progressPart = $0 })
+                            .listRowInsets(EdgeInsets(top: 8, leading: SectionCard.inset, bottom: 8, trailing: SectionCard.inset))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+                ForEach(shownGroups) { group in
+                    if group.title.isEmpty {      // a list with no sections
+                        Section { rows(of: group) }
+                    } else {
+                        Section {
+                            if !isCollapsed(group) { rows(of: group) }
+                        } header: {
+                            FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), tap: { toggle(group) }, fold: { toggle(group) }) {
+                                Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
+                            }
                         }
                     }
                 }
+                if showsFolders { foldersSection }      // every folder's list has its folders after its notes
             }
-            if showsFolders { foldersSection }      // every folder's list has its folders after its notes
+            .selectionDisabled()
         }
         .listStyle(.plain)
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
@@ -116,6 +119,7 @@ struct NoteListScreen: View {
             NoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol,
                                           canPin: !group.isPlannerSection),
                     requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
+                .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
         }
     }

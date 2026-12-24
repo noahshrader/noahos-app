@@ -29,7 +29,6 @@ struct ChildFolderSection: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .selectionDisabled()      // see the list's note, `NoteListScreen`
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if !inbox.protects(folder.id) {
                             Button("Delete", systemImage: "trash", role: .destructive) { folderToDelete = folder.id }
