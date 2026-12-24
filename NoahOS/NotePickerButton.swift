@@ -11,15 +11,16 @@ struct NotePickerButton: View {
 
     var body: some View {
         Button { isPresented = true } label: {
-            Text(label.text).foregroundStyle(label.isMissing ? .red : .primary)
+            Text(label).foregroundStyle(selection != nil && chosen == nil ? .red : .primary)
         }
         .popover(isPresented: $isPresented, arrowEdge: .bottom) { picker }
     }
 
-    private var label: (text: String, isMissing: Bool) {
-        guard let selection else { return ("Choose a note…", false) }
-        let chosen = store.index.chosenTitle(selection)
-        return (chosen.title, chosen.isMissing)
+    private var chosen: NoteRecord? { selection.flatMap { store.index.notesByID[$0] } }
+
+    private var label: String {
+        guard let selection else { return "Choose a note…" }
+        return chosen?.title ?? NotePath.title(of: selection)
     }
 
     private var picker: some View {
@@ -30,7 +31,11 @@ struct NotePickerButton: View {
                 Button {
                     choose(note.id); isPresented = false
                 } label: {
-                    NotePickerRow(note: note).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(note.title)
+                        if !note.folder.isEmpty { Text(note.folder).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

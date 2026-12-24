@@ -6,6 +6,12 @@ nonisolated enum FolderPath {
     /// `name` inside `parent`.
     static func join(_ parent: String, _ name: String) -> String { parent.isEmpty ? name : parent + "/" + name }
 
+    /// The folder a person typed, as a path in the vault. It cannot lead out of the vault: empty, `.` and `..` parts are dropped (and with nothing left, it is the top of
+    /// the vault, `""`).
+    static func cleaned(_ typed: String) -> String {
+        typed.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "." && $0 != ".." }.joined(separator: "/")
+    }
+
     /// The folder `path` is in (`""` for the top level).
     static func parent(of path: String) -> String { (path as NSString).deletingLastPathComponent }
 

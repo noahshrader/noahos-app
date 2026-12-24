@@ -5,20 +5,194 @@
 	<key>PreferenceSpecifiers</key>
 	<array>
 		<dict>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
 			<key>FooterText</key>
 			<string>Turn this on and go back to NoahOS: it asks for the folder in iCloud Drive that holds your notes, and the switch turns itself off again.</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Choose Another Folder</string>
-			<key>Key</key>
-			<string>chooseAnotherFolder</string>
 			<key>DefaultValue</key>
 			<false/>
+			<key>Key</key>
+			<string>chooseAnotherFolder</string>
+			<key>Title</key>
+			<string>Choose Another Folder</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>How notes are listed in every folder, except those you sorted yourself with Sort By in the list's header.</string>
+			<key>Title</key>
+			<string>General</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>modified</string>
+			<key>Key</key>
+			<string>defaultSortField</string>
+			<key>Title</key>
+			<string>Default Sort</string>
+			<key>Titles</key>
+			<array>
+				<string>Date Modified</string>
+				<string>Date Created</string>
+				<string>Title</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>modified</string>
+				<string>created</string>
+				<string>title</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>descending</string>
+			<key>Key</key>
+			<string>defaultSortDirection</string>
+			<key>Title</key>
+			<string>Default Order</string>
+			<key>Titles</key>
+			<array>
+				<string>Ascending</string>
+				<string>Descending</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>ascending</string>
+				<string>descending</string>
+			</array>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>What arrives to be sorted later is put in the inbox's folder, a tab of its own. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted. Type the folder's path in the vault; empty is the vault's top.</string>
+			<key>Title</key>
+			<string>Inbox</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>inboxEnabled</string>
+			<key>Title</key>
+			<string>Enable Inbox</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string>Inbox</string>
+			<key>Key</key>
+			<string>inboxFolder</string>
+			<key>KeyboardType</key>
+			<string>Alphabet</string>
+			<key>Title</key>
+			<string>Inbox Folder</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>The planner folder, with the years in it, is the Planner tab. Every day gets a note in the year's folder, made from the day template and pinned at the top; the Mac makes it, when it is open. Type the template's and the folder's paths in the vault.</string>
+			<key>Title</key>
+			<string>Planner</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>plannerEnabled</string>
+			<key>Title</key>
+			<string>Enable Planner</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string>Resources/Templates/Day Template.md</string>
+			<key>Key</key>
+			<string>plannerTemplate</string>
+			<key>KeyboardType</key>
+			<string>Alphabet</string>
+			<key>Title</key>
+			<string>Day Template</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string>Planner</string>
+			<key>Key</key>
+			<string>plannerFolder</string>
+			<key>KeyboardType</key>
+			<string>Alphabet</string>
+			<key>Title</key>
+			<string>Planner Folder</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>The dots at the Timeline's edge show how far through your life the day you are looking at is. Type the birthday as 2026-12-16 and the age you mean to get to, from 1 to 120.</string>
+			<key>Title</key>
+			<string>Timeline</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string></string>
+			<key>Key</key>
+			<string>timelineBirthday</string>
+			<key>KeyboardType</key>
+			<string>NumbersAndPunctuation</string>
+			<key>Title</key>
+			<string>Birthday</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string>80</string>
+			<key>Key</key>
+			<string>timelineEndingAge</string>
+			<key>KeyboardType</key>
+			<string>NumberPad</string>
+			<key>Title</key>
+			<string>Ending Age</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
 		</dict>
 	</array>
 </dict>

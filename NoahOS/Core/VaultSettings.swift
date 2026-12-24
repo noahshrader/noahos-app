@@ -52,7 +52,7 @@ import Observation
     @ObservationIgnored private var root: URL?
     @ObservationIgnored private let writer = VaultStateWriter()
     /// Which reading of the file is in progress, so that a late one for a vault that was left is ignored.
-    @ObservationIgnored private var loading: UUID?
+    private var loading: UUID?      // observed, so that what waits for the file (`isLoading`) can follow it
     @ObservationIgnored private var editsWhileLoading: [(inout VaultState) -> Void] = []
     /// Counts the changes made, and whether the one in progress is the file's own content being taken up (which is not written back).
     @ObservationIgnored private var version = 0

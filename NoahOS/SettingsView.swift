@@ -13,9 +13,7 @@ struct SettingsView: View {
             if store.vaultURL == nil { Section { Text("Open a vault to change these settings.").foregroundStyle(.secondary) } }
             GeneralSettingsSection(vault: store)
             InboxSettingsSection(vault: store)
-            PlannerSettingsSection(vault: store, didEnable: dailies.rollSoon) { selection, choose in
-                LabeledContent("Day Template") { NotePickerButton(selection: selection, choose: choose) }
-            }
+            PlannerSettingsSection(vault: store, didEnable: dailies.rollSoon)
             TimelineSettingsSection(vault: store)
             GranolaSettingsSection()
             MCPSettingsSection()

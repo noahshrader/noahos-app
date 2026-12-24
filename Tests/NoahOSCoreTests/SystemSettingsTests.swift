@@ -1,0 +1,93 @@
+import Foundation
+import Testing
+@testable import NoahOSCore
+
+@Suite struct SystemSettingsTests {
+    /// A page of its own, so that the tests do not share the app's.
+    private func defaults() -> UserDefaults {
+        let name = "SystemSettingsTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    private var state: VaultState {
+        var state = VaultState()
+        state.defaultSort = .title
+        state.inbox.folder = "Sort Later"
+        state.dailyNote.enabled = true
+        state.timeline.birthday = "1990-02-03"
+        return state
+    }
+
+    @Test func theSettingsAreWhatTheVaultHas() {
+        let settings = SystemSettings(state)
+        #expect(settings.sortField == .title && settings.sortDirection == .ascending && settings.inboxFolder == "Sort Later" && settings.plannerEnabled)
+        #expect(settings.birthday == "1990-02-03" && settings.endingAge == 80 && settings.template == "Resources/Templates/Day Template.md")
+        #expect(SystemSettings(values: settings.values, fallback: SystemSettings(VaultState())) == settings)      // what the page holds reads back as it was
+    }
+
+    @Test func whatIsTypedThatIsNoUseIsIgnored() {
+        let base = SystemSettings(state)
+        let typed: [String: Any] = ["timelineBirthday": "2026-02-30", "timelineEndingAge": "200", "defaultSortField": "size", "inboxFolder": " ../Notes//Inbox/ ", "plannerTemplate": "  "]
+        let settings = SystemSettings(values: typed, fallback: base)
+        #expect(settings.birthday == base.birthday && settings.endingAge == base.endingAge && settings.sortField == base.sortField)
+        #expect(settings.inboxFolder == "Notes/Inbox")      // a folder is cleaned, and cannot lead out of the vault
+        #expect(settings.template == "")                    // blank is no template
+        #expect(SystemSettings(values: ["timelineBirthday": "", "timelineEndingAge": " 90 "], fallback: base).birthday == "")
+        #expect(SystemSettings(values: ["timelineEndingAge": "90"], fallback: base).endingAge == 90)
+    }
+
+    @Test func onlyWhatThePersonChangedIsTaken() {
+        let base = SystemSettings(state)
+        var page = base
+        page.sortDirection = .descending
+        page.inboxEnabled = false
+        var meanwhile = state            // another device changed these while the person did, and the sort field is one they changed too
+        meanwhile.defaultSort = .created
+        meanwhile.inbox.folder = "Elsewhere"
+        let applied = page.applied(to: meanwhile, changedFrom: base)
+        #expect(applied.defaultSort == .created && applied.inbox.enabled == false && applied.inbox.folder == "Elsewhere")      // `created` keeps what the other device said of the field, with the person's order
+        var cleared = base
+        cleared.template = ""
+        cleared.birthday = ""
+        let without = cleared.applied(to: state, changedFrom: base)
+        #expect(without.dailyNote.template == nil && without.timeline.birthday == nil)
+        #expect(base.applied(to: state, changedFrom: base) == state)      // no change, nothing touched
+    }
+
+    @Test func aChangeOnThePageIsFoundOnceTheVaultIsMirroredThere() {
+        let page = defaults()
+        #expect(SystemSettings.pageChange(in: page, comparedTo: state) == nil)      // nothing was mirrored yet: nothing to tell a change from
+        SystemSettings.mirror(state, to: page)
+        #expect(page.string(forKey: "defaultSortField") == "title" && page.bool(forKey: "plannerEnabled") && page.string(forKey: "timelineEndingAge") == "80")
+        #expect(SystemSettings.pageChange(in: page, comparedTo: state) == nil)
+        page.set(false, forKey: "plannerEnabled")
+        page.set("1991-05-06", forKey: "timelineBirthday")
+        page.set("nonsense", forKey: "defaultSortDirection")
+        var changed = state
+        SystemSettings.pageChange(in: page, comparedTo: state)?(&changed)
+        #expect(changed.dailyNote.enabled == false && changed.timeline.birthday == "1991-05-06" && changed.defaultSort == .title)
+        SystemSettings.mirror(changed, to: page)
+        #expect(page.string(forKey: "defaultSortDirection") == "ascending")      // what was no use is put back
+        #expect(SystemSettings.pageChange(in: page, comparedTo: changed) == nil)
+    }
+
+    /// `Root.plist` is what the Settings app shows: its keys are the settings' keys, and its choices the ones read back.
+    @Test func theSettingsPageHasTheSettingsKeysAndChoices() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("NoahOSiOS/Settings.bundle/Root.plist")
+        let plist = try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let specifiers = try #require(plist["PreferenceSpecifiers"] as? [[String: Any]])
+        let keys = specifiers.compactMap { $0["Key"] as? String }
+        #expect(Set(SystemSettings.Key.allCases.map(\.rawValue)).isSubset(of: keys) && keys.count == Set(keys).count)
+        func values(_ key: SystemSettings.Key) -> [String] { specifiers.first { $0["Key"] as? String == key.rawValue }?["Values"] as? [String] ?? [] }
+        #expect(values(.sortField) == NoteSortField.allCases.map(\.systemValue))
+        #expect(values(.sortDirection) == NoteSortDirection.allCases.map(\.systemValue))
+        // what the page shows before the vault has been mirrored there is what a vault with no settings has
+        let fresh = SystemSettings(VaultState()).values
+        for key in SystemSettings.Key.allCases {
+            let shown = specifiers.first { $0["Key"] as? String == key.rawValue }?["DefaultValue"]
+            #expect((shown as? NSObject)?.isEqual(fresh[key.rawValue]) == true, "\(key.rawValue)")
+        }
+    }
+}

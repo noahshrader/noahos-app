@@ -365,11 +365,8 @@ nonisolated enum DailyNote {
         return CalendarDay(date, calendar: gregorian).key
     }
 
-    /// The planner folder the setting names, as a path in the vault. It cannot lead out of the vault: empty, `.` and `..` parts are dropped (and with
-    /// nothing left, it is the top of the vault, `""`).
-    static func plannerFolder(_ setting: String) -> String {
-        setting.split(separator: "/").filter { $0 != "." && $0 != ".." }.joined(separator: "/")
-    }
+    /// The planner folder the setting names, as a path in the vault (`FolderPath.cleaned`).
+    static func plannerFolder(_ setting: String) -> String { FolderPath.cleaned(setting) }
 
     /// The folder the year's daily notes are kept in, in the planner folder: `Planner/2026`.
     static func yearFolder(for date: Date, planner: String, calendar: Calendar = .current) -> String {

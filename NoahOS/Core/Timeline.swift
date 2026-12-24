@@ -8,6 +8,8 @@ import Foundation
 /// Kept in the vault's state, so that the Mac and the phone have the same.
 nonisolated struct TimelineSettings: Codable, Equatable, Sendable {
     static let defaultEndingAge = 80
+    /// The ages the person can say they mean to get to.
+    static let endingAges = 1...120
 
     /// The day they were born (`2026-12-16`); none until they say, and then there are no dots.
     var birthday: String?

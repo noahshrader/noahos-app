@@ -77,7 +77,6 @@ private struct FolderSidebar: View {
     @State private var folderToRename: String?
     /// The folder the person has asked to delete, and has not yet answered the question about.
     @State private var folderToDelete: String?
-    @State private var showsSettings = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -100,13 +99,6 @@ private struct FolderSidebar: View {
             ToolbarItem(placement: .topBarTrailing) {      // right of search; the Feed has a back arrow to the notes
                 NavigationLink { FeedScreen() } label: { Label(RightSidebarTab.feed.title, systemImage: RightSidebarTab.feed.symbol) }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("More", systemImage: "ellipsis") { Button("Settings", systemImage: "gearshape") { showsSettings = true } }
-            }
         }
-        .sheet(isPresented: $showsSettings) { SettingsScreen() }
-        #if DEBUG
-        .task { if CommandLine.arguments.contains("-devSettings") { showsSettings = true } }      // Debug builds: opens Settings, for a screenshot
-        #endif
     }
 }

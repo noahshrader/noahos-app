@@ -81,7 +81,14 @@ struct PhoneTabs: View {
         .onChange(of: navigation.place) { vault.endSearch() }
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
         .task { vault.takeFolderRequestFromSettings() }
-        .onChange(of: scenePhase) { if scenePhase == .active { vault.takeFolderRequestFromSettings() } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                vault.takeFolderRequestFromSettings()
+                vault.reconcileSystemSettings()      // what was changed in the Settings app
+            }
+        }
+        .task(id: vault.settings.isLoading) { vault.reconcileSystemSettings() }      // a vault's settings have been read (or were): what the page shows is those
+        .onChange(of: vault.state) { if scenePhase == .active { vault.reconcileSystemSettings() } }      // not while away: the person may be changing the page
         .environment(navigation)
     }
 
