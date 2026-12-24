@@ -4,6 +4,7 @@ import { Policy, parseSettings } from "./settings.js";
 import { json as jsonText, loadConfig } from "./store.js";
 import { fold, parentOf, pathKey, titleOf, withoutSuffix } from "./text.js";
 import { json, text, type Deps } from "./http.js";
+import { acknowledge, listContributions, pendingOps, resolve } from "./queue.js";
 
 /** What one note is stored with at most (bytes of its text): a larger one is reported, never cut. */
 export const MAX_NOTE_BYTES = 1_000_000;
@@ -56,6 +57,10 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
       const result = await removeNotes(sql, body);
       return json(result.needsConfirmation ? 409 : 200, result);
     }
+    case "pending": return json(200, await pendingOps(sql, (deps.now ?? (() => new Date()))()));
+    case "ack": return json(200, await acknowledge(sql, (deps.now ?? (() => new Date()))(), body));
+    case "contributions": return json(200, await listContributions(sql));
+    case "resolve": return json(200, await resolve(sql, (deps.now ?? (() => new Date()))(), policy, body));
     default: return json(404, { error: "No such operation." });
   }
 }

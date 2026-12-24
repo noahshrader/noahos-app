@@ -147,3 +147,48 @@ export function prettyText(value: unknown): string {
 export function naturalCompare(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
 }
+
+// MARK: Writing (`NoteProperties`, `MCPToolbox`)
+
+/** Whether `text` has more than `limit` characters, as a person counts them (`String.count`). Text with no more UTF-16 units than that cannot. */
+export function exceeds(text: string, limit: number): boolean {
+  if (text.length <= limit) return false;
+  let n = 0;
+  for (const _ of new Intl.Segmenter().segment(text)) if (++n > limit) return true;
+  return false;
+}
+
+/** `NoteProperties.quoted`: a value in double quotes. */
+export function quoted(text: string): string {
+  return '"' + text.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\t", "\\t") + '"';
+}
+
+/** `NoteProperties.written`: `2026-12-15`, or with a time `2026-12-15T09:30`, in the time zone. */
+export function written(date: Date, timeZone: string, hasTime: boolean): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const day = `${get("year")}-${get("month")}-${get("day")}`;
+  return hasTime ? `${day}T${get("hour")}:${get("minute")}` : day;
+}
+
+/** `String.capitalized` for a kind such as `next_step` once its underscores are spaces. */
+export function capitalizedWords(text: string): string {
+  return text.split(" ").map((w) => (w ? w[0]!.toUpperCase() + w.slice(1).toLowerCase() : w)).join(" ");
+}
+
+/** `MCPToolbox.property`: the value of a property in a note's header, as written. */
+export function propertyValue(text: string, name: string): string | null {
+  if (!(text.startsWith("---\n") || text.startsWith("---\r\n"))) return null;
+  let offset = text.indexOf("\n") + 1;
+  while (offset <= text.length) {
+    let end = text.indexOf("\n", offset);
+    if (end < 0) end = text.length;
+    const line = text.slice(offset, end).replace(/\r$/, "");
+    const trimmed = line.trim();
+    if (trimmed === "---" || trimmed === "...") return null;
+    if (line.startsWith(name + ":")) return line.slice(name.length + 1).replace(/^[ \t]+|[ \t]+$/g, "");
+    if (end >= text.length) break;
+    offset = end + 1;
+  }
+  return null;
+}

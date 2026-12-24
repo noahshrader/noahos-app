@@ -1,4 +1,4 @@
-import { isNote, isWithin, pathKey, trimAll } from "./text.js";
+import { isNote, isWithin, pathKey, trimAll, withoutSuffix } from "./text.js";
 
 /** The sign-in provider (`MCPOAuthSettings`). */
 export interface ProviderSettings {
@@ -20,6 +20,8 @@ export interface CloudSettings {
   publicURL: string;
   cloudAll: boolean;
   cloudFolders: string[];
+  /** The copy holds every note of the vault (so a name that is unique in the copy is unique in the vault: `[[Name]]` is safe to write). */
+  namesComplete: boolean;
   timeZone: string;
   defaultInstructions: string;
 }
@@ -46,6 +48,7 @@ export function parseSettings(raw: unknown): CloudSettings {
     publicURL: typeof o.publicURL === "string" ? o.publicURL : "",
     cloudAll: o.cloudAll !== false,
     cloudFolders: strings(o.cloudFolders),
+    namesComplete: o.namesComplete === true,
     timeZone: typeof o.timeZone === "string" && o.timeZone ? o.timeZone : "UTC",
     defaultInstructions: typeof o.defaultInstructions === "string" ? o.defaultInstructions : "",
   };
@@ -58,6 +61,21 @@ function validName(raw: string): string | null {
   if (!name || name.includes("/") || name.includes(":") || name.startsWith(".")) return null;
   if (new TextEncoder().encode(name).length > 200) return null;
   return name;
+}
+
+/** `VaultOperations.validNoteName`: the name a note may have (without a `.md` typed), or why it cannot be one (the Swift messages). */
+export function noteName(raw: string): { name: string } | { problem: string } {
+  const check = (text: string): { name: string } | { problem: string } => {
+    const name = trimAll(text);
+    if (!name) return { problem: "A name can’t be empty." };
+    if (name.includes("/") || name.includes(":")) return { problem: "A name can’t contain “/” or “:”." };
+    if (name.startsWith(".")) return { problem: "A name can’t start with a period." };
+    if (new TextEncoder().encode(name).length > 200) return { problem: "That name is too long." };
+    return { name };
+  };
+  const first = check(raw);
+  if ("problem" in first) return first;
+  return isNote(first.name) ? check(withoutSuffix(first.name)) : first;
 }
 
 /** `MCPPolicy.validFolder`: a folder path a provider may name, or null. */
@@ -98,6 +116,17 @@ function clean(folders: string[]): string[] {
   return out;
 }
 
+/** `MCPPolicy.spelled`: `path` with its leading folders spelled as the longest of `existing` that matches them spells them. */
+function spelled(path: string, existing: string[]): string {
+  const parts = path.split("/").filter((p) => p !== "");
+  for (let count = parts.length; count >= 1; count--) {
+    const prefix = parts.slice(0, count).join("/");
+    const match = existing.find((e) => pathKey(e) === pathKey(prefix));
+    if (match !== undefined) return [match, ...parts.slice(count)].join("/");
+  }
+  return path;
+}
+
 const within = (path: string, folder: string) => isWithin(pathKey(path), pathKey(folder));
 
 /** What a connection may touch (`MCPPolicy`). */
@@ -120,6 +149,18 @@ export class Policy {
     if (this.settings.writeAll) return isNotePath(noteID);
     const folder = folderOfNote(noteID);
     return folder !== null && this.writableFolders.some((f) => within(folder, f));
+  }
+
+  /** `MCPPolicy.writableFolder`: the folder to write in, spelled as the setting spells it, if `requested` is one a provider may write in; null if not. Empty is the inbox. */
+  writableFolder(requested: string | undefined, existing: string[] = []): string | null {
+    if (requested === undefined || requested.replace(/^[\p{Zs}\t]+|[\p{Zs}\t]+$/gu, "") === "") return this.inbox;
+    const path = validFolder(requested);
+    if (path === null) return null;
+    if (this.settings.writeAll) return spelled(path, existing);
+    for (const allowed of this.writableFolders) {
+      if (within(path, allowed)) return [allowed, ...path.split("/").slice(allowed.split("/").length)].join("/");
+    }
+    return null;
   }
 
   canReadFolder(folder: string): boolean {

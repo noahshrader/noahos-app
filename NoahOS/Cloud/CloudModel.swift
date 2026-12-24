@@ -13,12 +13,15 @@ import Observation
     private let defaults: UserDefaults
     private let makeTransport: (URL, String) -> any CloudTransport
     @ObservationIgnored private var engine: CloudSyncEngine?
+    @ObservationIgnored private var applier: CloudContributionApplier?
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var engineKey = ""
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var debounce: Task<Void, Never>?
     @ObservationIgnored private var runAgain = false
     @ObservationIgnored private var confirmAgain = false
     @ObservationIgnored private var emptyAgain = false
+    @ObservationIgnored private var contributionsAgain = false
 
     private(set) var isEnabled: Bool
     private(set) var hasToken: Bool
@@ -28,6 +31,11 @@ import Observation
     private(set) var problem: String?
     /// The cloud held back the removal of many notes: how many, for the person to confirm.
     private(set) var confirmation: CloudSyncEngine.Confirmation?
+    /// What AI tools added in the cloud: those waiting for this Mac and those that ended without being applied, with the reason.
+    private(set) var contributions = CloudContributionList(items: [], counts: [:])
+    private(set) var lastApplied: Date?
+    private(set) var applied: CloudContributionApplier.Report?
+    private(set) var contributionProblem: String?
     var serverAddress: String { didSet { defaults.set(serverAddress, forKey: Self.serverKey) } }
 
     /// The defaults are the app's own; a debug check passes its own so that it touches neither the person's settings nor their Keychain, and a fake cloud.
@@ -48,6 +56,31 @@ import Observation
             MainActor.assumeIsolated { self?.syncSoon(after: .seconds(10)) }   // the network takes a moment after a wake
         }
         store.indexChanged = { [weak self] in self?.syncSoon(after: .seconds(10)) }
+        // While the app is in use, contributions made in the cloud are picked up every five minutes (a light call: the notes themselves are not compared).
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(300))
+                guard let self else { return }
+                if self.isEnabled, NSApp.isActive { self.run(contributionsOnly: true) }
+            }
+        }
+    }
+
+    /// Whether the copy leaves out the inbox, so that AI tools cannot add notes while it does (a note added must be one the copy can hold).
+    var inboxIsLeftOut: Bool {
+        guard isEnabled, !settings.cloudAll else { return false }
+        return !CloudScope(settings).includes(MCPPolicy(settings).inbox + "/Note.md")
+    }
+    func includeInbox() { setFolders(settings.cloudFolders + [MCPPolicy(settings).inbox]) }
+
+    /// The person's choice for a contribution that was not applied: try again, put a new note in the inbox, or let it go.
+    func resolve(_ item: CloudContributionItem, _ choice: CloudContributionApplier.Choice) {
+        guard let (_, applier) = clients() else { return }
+        Task {
+            do { try await applier.resolve(item.id, choice); contributionProblem = nil }
+            catch { contributionProblem = error.localizedDescription; return }
+            run(contributionsOnly: true)
+        }
     }
 
     // MARK: What is copied
@@ -109,33 +142,65 @@ import Observation
         }
     }
 
-    private func run(confirmingRemovals: Bool = false, emptying: Bool = false) {
-        guard emptying || isEnabled else { return }
-        guard isSyncing == false else {      // asked again while a run is under way: done once it ends, deletion and confirmation included
-            if emptying { emptyAgain = true } else { runAgain = true; confirmAgain = confirmAgain || confirmingRemovals }
-            return
-        }
-        guard let root = store.vaultURL else { return }
+    /// The two ends of the cloud's endpoints, made again when the address or the token changes.
+    private func clients() -> (CloudSyncEngine, CloudContributionApplier)? {
         guard let server = URLSessionCloudTransport.serverURL(serverAddress), let token = tokens.load() else {
             problem = "Set the server address and the device token to copy notes to the cloud."
-            return
+            return nil
         }
         let key = server.absoluteString + "#" + String(token.hashValue)
-        if engine == nil || engineKey != key { engine = CloudSyncEngine(transport: makeTransport(server, token)); engineKey = key }
-        guard let engine else { return }
+        if engine == nil || applier == nil || engineKey != key {
+            let transport = makeTransport(server, token)
+            engine = CloudSyncEngine(transport: transport); applier = CloudContributionApplier(transport: transport); engineKey = key
+        }
+        guard let engine, let applier else { return nil }
+        return (engine, applier)
+    }
+
+    /// One run: what AI tools added in the cloud is applied to the vault first, then (unless `contributionsOnly`) the copy is brought up to date.
+    private func run(confirmingRemovals: Bool = false, emptying: Bool = false, contributionsOnly: Bool = false) {
+        guard emptying || isEnabled else { return }
+        guard isSyncing == false else {      // asked again while a run is under way: done once it ends, deletion and confirmation included
+            if emptying { emptyAgain = true }
+            else if contributionsOnly { contributionsAgain = true }
+            else { runAgain = true; confirmAgain = confirmAgain || confirmingRemovals }
+            return
+        }
+        guard let root = store.vaultURL, let (engine, applier) = clients() else { return }
         var settings = store.state.mcp
         if emptying { settings.cloudAll = false; settings.cloudFolders = [] }
-        let input = CloudSyncEngine.Input(root: root, index: store.index, settings: settings, scanComplete: !store.isIndexing, confirmRemovals: confirmingRemovals)
+        var input = CloudSyncEngine.Input(root: root, index: store.index, settings: settings, scanComplete: !store.isIndexing, confirmRemovals: confirmingRemovals)
         isSyncing = true
         task = Task {
             defer {
                 isSyncing = false
+                if contributionsAgain, !emptyAgain, !runAgain { contributionsAgain = false; run(contributionsOnly: true) }
                 if emptyAgain { emptyAgain = false; runAgain = false; confirmAgain = false; run(emptying: true) }
                 else if runAgain {
                     let confirm = confirmAgain
                     runAgain = false; confirmAgain = false
                     if confirm { run(confirmingRemovals: true) } else { syncSoon(after: .seconds(2)) }
                 }
+            }
+            if !emptying {
+                // What AI tools added while this Mac was off, before the copy is compared with the vault.
+                var wrote = false
+                do {
+                    let done = try await applier.run(.init(root: root, settings: store.state.mcp))
+                    if done.total > 0 { applied = done; lastApplied = Date() }
+                    wrote = done.applied > 0
+                    contributions = try await applier.list()
+                    contributionProblem = nil
+                } catch is CancellationError {
+                } catch { contributionProblem = error.localizedDescription; wrote = await applier.wroteInLastRun > 0 }      // a run cut short may have written some
+                if wrote {
+                    // The vault is read again before the copy is compared with it: compared with the index from before, a note just made would be missing from it, and the
+                    // cloud would take it out of the copy until the next run.
+                    await store.refreshIndex()
+                    input.index = store.index
+                    input.scanComplete = !store.isIndexing
+                }
+                if contributionsOnly { return }
             }
             do {
                 let result = try await engine.sync(input)

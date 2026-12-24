@@ -46,7 +46,7 @@ import os
     /// The provider ChatGPT-style clients sign in with, from the vault's settings.
     var oauth: MCPOAuthSettings { settings.provider }
     var hasVault: Bool { store.vaultURL != nil }
-    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) || debugForcesOn }
+    var isEnabled: Bool { !debugForcesOff && (UserDefaults.standard.bool(forKey: Self.enabledKey) || debugForcesOn) }
     var publicURL: String {
         #if DEBUG
         // `-devMCPPublicURL <address>` (Debug builds): the address of a temporary tunnel, without changing the saved one.
@@ -205,6 +205,15 @@ import os
     }
 
     // MARK: Debug
+
+    /// `-devCloudLive` runs the app on a disposable vault: the Mac's own MCP server must not serve it behind the person's tunnel.
+    private var debugForcesOff: Bool {
+        #if DEBUG
+        CommandLine.arguments.contains("-devCloudLive")
+        #else
+        false
+        #endif
+    }
 
     private var debugForcesOn: Bool {
         #if DEBUG

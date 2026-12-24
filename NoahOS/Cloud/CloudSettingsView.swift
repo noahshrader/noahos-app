@@ -19,6 +19,8 @@ struct CloudSettingsSection: View {
             if !model.isConfigured { connection }
             else if model.isEnabled { status }
             scope
+            if model.inboxIsLeftOut { inboxWarning }
+            if model.isEnabled, model.isConfigured { contributionsSection }
             DisclosureGroup("Connection") { connection }
             if !model.isEnabled, model.isConfigured {
                 Text("AI tools can read this copy when your Mac is off. Your vault stays the original, and nothing is copied until you turn this on.")
@@ -38,7 +40,7 @@ struct CloudSettingsSection: View {
             Button("Turn Off, Keep the Copy") { model.turnOff(deletingCopy: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your notes on this Mac and in iCloud are not changed either way. A copy that is kept goes on being read by AI tools, but is not updated.")
+            Text("Your notes on this Mac and in iCloud are not changed either way. A copy that is kept goes on being read by AI tools, but is not updated, and what they add meanwhile waits in the cloud until you turn this on again.")
         }
     }
 
@@ -104,6 +106,63 @@ struct CloudSettingsSection: View {
                 }
                 if model.settings.cloudFolders.isEmpty { Text("None: nothing is copied.").foregroundStyle(.secondary) }
             }
+        }
+    }
+
+    // MARK: What AI tools added
+
+    private var inboxWarning: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("AI tools can’t add notes while the copy leaves out the inbox.").foregroundStyle(.orange)
+            Text("A note they add must be one the copy can hold, so that they can read it straight away. Include the inbox (“\(MCPPolicy(model.settings).inbox)”) in the copy to let them.")
+                .font(.callout).foregroundStyle(.secondary)
+            Button("Include the Inbox") { model.includeInbox() }
+        }
+    }
+
+    private func counts(_ status: String) -> Int { model.contributions.counts[status] ?? 0 }
+
+    @ViewBuilder private var contributionsSection: some View {
+        let waiting = counts("pending") + counts("retry")
+        LabeledContent("Added by AI tools") {
+            Text(waiting > 0 ? "\(waiting) waiting for this Mac" : (model.lastApplied.map { "Last added \($0.formatted(.relative(presentation: .named)))" } ?? "Nothing waiting"))
+                .foregroundStyle(.secondary)
+        }
+        if let problem = model.contributionProblem { Text(problem).font(.callout).foregroundStyle(.red) }
+        ForEach(model.contributions.items) { item in contributionRow(item) }
+        Text("What AI tools add while this Mac is off is written to your vault when NoahOS next runs here. Nothing is lost: what can’t be added stays listed with the reason.")
+            .font(.callout).foregroundStyle(.secondary)
+    }
+
+    private func contributionRow(_ item: CloudContributionItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: item.status == "failed" ? "exclamationmark.triangle" : item.status == "skipped_edited" ? "hand.raised" : "clock").foregroundStyle(item.status == "failed" ? .orange : .secondary)
+                Text(item.title ?? (item.path as NSString).lastPathComponent).lineLimit(1)
+                Text("from \(item.source)").foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                Text(Self.statusText(item)).foregroundStyle(.secondary)
+            }
+            if let why = item.lastError, !why.isEmpty { Text(why).font(.callout).foregroundStyle(.secondary) }
+            if item.canRetry || item.canPutInInbox || item.status != "pending" {
+                HStack {
+                    if item.canRetry { Button("Retry") { model.resolve(item, .retry) } }
+                    if item.canPutInInbox { Button("Put in Inbox") { model.resolve(item, .inbox) } }
+                    Button("Dismiss", role: .destructive) { model.resolve(item, .dismiss) }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private static func statusText(_ item: CloudContributionItem) -> String {
+        let what = item.kind == "append" ? "addition" : item.kind == "replace" ? "update" : "note"
+        switch item.status {
+        case "pending": return "Waiting for this Mac"
+        case "retry": return "Will try again (\(item.attempts) of 5)"
+        case "failed": return "Could not be added"
+        case "skipped_edited": return "Left alone: the \(what) is out of date"
+        default: return item.status
         }
     }
 

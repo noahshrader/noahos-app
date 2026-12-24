@@ -84,11 +84,15 @@ describe("protocol", () => {
     expect(r.instructions).toContain("Be kind.");
     expect(r.instructions).not.toContain("title: x");
   });
-  it("offers the read tools only in this phase", async () => {
-    const res = await handleMcp(rpcRequest("tools/list", {}, await provider.token()), deps);
-    const tools = ((await res.json()) as any).result.tools.map((t: any) => t.name);
-    expect(tools).toEqual(["get_instructions", "get_context", "search_notes", "list_notes", "read_note"]);
-    expect((await tool("create_note", { title: "x", content: "y", source: "z" })).isError).toBe(true);
+  it("offers all seven tools to a contributor and the five read tools to a read-only connection", async () => {
+    const list = async () => ((await (await handleMcp(rpcRequest("tools/list", {}, await provider.token()), deps)).json()) as any).result.tools.map((t: any) => t.name);
+    expect(await list()).toEqual(["get_instructions", "get_context", "search_notes", "list_notes", "read_note", "create_note", "append_to_note"]);
+    expect((await sync("settings", { settings: { ...SETTINGS, provider: { ...SETTINGS.provider, scope: "read" } } })).status).toBe(200);
+    expect(await list()).toEqual(["get_instructions", "get_context", "search_notes", "list_notes", "read_note"]);
+    const refused = await tool("create_note", { title: "x", content: "y", source: "z" });
+    expect(refused.isError).toBe(true);
+    expect(refused.value.error).toBe("This connection can read but not contribute.");
+    expect((await sync("settings", { settings: SETTINGS })).status).toBe(200);
   });
 });
 
@@ -126,7 +130,7 @@ describe("tools", () => {
   });
   it("gives the context and the instructions", async () => {
     const c = (await tool("get_context")).value;
-    expect(c).toMatchObject({ now: "2026-12-11T09:30:00Z", weekday: "Friday", can_contribute: false, read_everything: true, inbox: "AI/Inbox", instruction_topics: ["Goals review"] });
+    expect(c).toMatchObject({ now: "2026-12-11T09:30:00Z", weekday: "Friday", can_contribute: true, read_everything: true, inbox: "AI/Inbox", instruction_topics: ["Goals review"] });
     expect(c.readable_folders).toEqual(["AI", "Areas", "Private", "Projects"]);
     expect((await tool("get_instructions")).value).toEqual({ instructions: "Be kind.", topics: ["Goals review"] });
     expect((await tool("get_instructions", { topic: "goals-review" })).value).toEqual({ topic: "Goals review", instructions: "Review the goals weekly." });

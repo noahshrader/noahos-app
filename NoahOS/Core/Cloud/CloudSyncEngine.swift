@@ -48,13 +48,15 @@ actor CloudSyncEngine {
         var report = Report()
         let scope = CloudScope(input.settings)
 
-        // 1. The cloud learns the settings (permissions, sign-in, what is copied) and drops what fell out of scope.
-        let settings: JSONValue = try .object(["settings": CloudWire.settingsJSON(input.settings)])
+        let inScope = input.index.notes.filter { scope.includes($0.id) }
+
+        // 1. The cloud learns the settings (permissions, sign-in, what is copied) and drops what fell out of scope. It is told whether it holds every note of the vault, since only then
+        //    can it know that the name of a note is its alone (a note an AI adds links to others by name only then).
+        let settings: JSONValue = try .object(["settings": CloudWire.settingsJSON(input.settings, namesComplete: inScope.count == input.index.notes.count)])
         let pushed: CloudSettingsAnswer = try await call("settings", settings)
         report.purged = pushed.purged
 
         // 2. What this Mac holds.
-        let inScope = input.index.notes.filter { scope.includes($0.id) }
         var entries: [CloudManifestEntry] = []
         var hashes: [String: String] = [:]      // the links hash of each listed note
         for note in inScope {
@@ -164,7 +166,7 @@ actor CloudSyncEngine {
         catch { throw CloudError(message: "The cloud's answer was not understood.") }
     }
 
-    private static func reason(status: Int, data: Data) -> String {
+    static func reason(status: Int, data: Data) -> String {
         switch status {
         case 401: return "The cloud does not accept this Mac's device token."
         case 503: return "The cloud copy is switched off at the server."

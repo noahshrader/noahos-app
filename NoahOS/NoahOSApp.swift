@@ -27,6 +27,7 @@ import SwiftUI
         _mcp = State(initialValue: MCPModel(store: store))
         #if DEBUG
         // A cloud check never lets the app's own model reach the person's Keychain or server while it runs.
+        if CommandLine.arguments.contains("-devCloudLive"), let live = CloudModel.makeLive(store: store) { _cloud = State(initialValue: live); return }
         if CommandLine.arguments.contains("-devCloud") { _cloud = State(initialValue: CloudModel.makeDebug(store: store, server: DebugCloudServer())); return }
         #endif
         _cloud = State(initialValue: CloudModel(store: store))

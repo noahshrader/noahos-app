@@ -5,24 +5,52 @@ import Foundation
 nonisolated final class DebugCloudServer: CloudTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _log: [String] = []
-    private var _holding = false, _failing = false, _stale = false
+    private var _holding = false, _failing = false, _stale = false, _failingPending = false
+    private var _offered: [String] = []      // operations (as the cloud's JSON) offered until they are acknowledged
+    private var _listing = #"{"items":[],"counts":{}}"#
+    private var _manifests: [[String]] = []
     var log: [String] { lock.withLock { _log } }
+    /// The paths each manifest listed, in order.
+    var manifests: [[String]] { lock.withLock { _manifests } }
     /// A manifest request waits for this to go false: a copy under way.
     var holding: Bool { get { lock.withLock { _holding } } set { lock.withLock { _holding = newValue } } }
     var failing: Bool { get { lock.withLock { _failing } } set { lock.withLock { _failing = newValue } } }
     /// The manifest says one note is gone, and the removal of it is held back until it is confirmed.
     var stale: Bool { get { lock.withLock { _stale } } set { lock.withLock { _stale = newValue } } }
 
+    /// The next `pending` request fails (the cloud does not answer) while this is true.
+    var failingPending: Bool { get { lock.withLock { _failingPending } } set { lock.withLock { _failingPending = newValue } } }
+    /// An operation to offer, as a person's contribution made in the cloud: a new note.
+    func offerNote(id: String, title: String, folder: String, text: String) {
+        let op = #"{"id":"\#(id)","tool":"create_note","kind":"create","source":"Claude","connection":"ChatGPT","path":"\#(folder)/\#(title).md","title":"\#(title)","folder":"\#(folder)","text":\#(String(data: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), encoding: .utf8) ?? "\"\""),"bodySha":"x","createdAt":"\#(ISO8601DateFormatter().string(from: Date().addingTimeInterval(-30)))","attempts":0}"#
+        lock.withLock { _offered.append(op) }
+    }
+    /// What Settings lists (the cloud's `contributions` answer).
+    func listing(_ json: String) { lock.withLock { _listing = json } }
+
     func post(_ operation: String, body: Data) async throws -> (status: Int, data: Data) {
         let json = JSONValue.parse(body)
         switch operation {
+        case "pending":
+            lock.withLock { _log.append("pending") }
+            if failingPending { throw CloudError(message: "The cloud did not answer.") }
+            return (200, Data(#"{"ops":[\#(lock.withLock { _offered }.joined(separator: ","))]}"#.utf8))
+        case "ack":
+            let id = json?["id"]?.string ?? "", state = json?["state"]?.string ?? ""
+            lock.withLock { _log.append("ack:\(state)"); if state != "retry" { _offered.removeAll { $0.contains("\"id\":\"\(id)\"") } } }
+            return (200, Data(#"{"ok":true}"#.utf8))
+        case "contributions": return (200, Data(lock.withLock { _listing }.utf8))
+        case "resolve":
+            lock.withLock { _log.append("resolve:\(json?["action"]?.string ?? "")") }
+            return (200, Data(#"{"ok":true}"#.utf8))
         case "settings":
             let all = json?["settings"]?["cloudAll"]?.bool ?? true
             let folders = json?["settings"]?["cloudFolders"]?.array?.count ?? 0
             lock.withLock { _log.append("settings:" + (all || folders > 0 ? "copying" : "nothing")) }
             return (200, Data(#"{"ok":true,"purged":0}"#.utf8))
         case "manifest":
-            lock.withLock { _log.append("manifest") }
+            let paths = json?["entries"]?.array?.compactMap { $0["path"]?.string } ?? []
+            lock.withLock { _log.append("manifest"); _manifests.append(paths) }
             while holding { try await Task.sleep(for: .milliseconds(20)) }
             if failing { throw CloudError(message: "The cloud did not answer.") }
             return (200, Data(#"{"need":[],"needLinks":[],"stale":\#(stale ? #"["Gone.md"]"# : "[]"),"unchanged":0,"outOfScope":0}"#.utf8))
@@ -54,6 +82,23 @@ extension CloudModel {
     }
 }
 
+extension CloudModel {
+    /// Debug builds only. `-devCloudLive` (with `-devVault` on a disposable vault): the app as it is, with the cloud copy on against the server and device token in the environment
+    /// (`NOAHOS_DEV_CLOUD_URL`, `NOAHOS_DEV_CLOUD_TOKEN`), but with a settings domain of its own and the token in memory, so that the person's settings and Keychain are not touched.
+    static func makeLive(store: VaultStore) -> CloudModel? {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["NOAHOS_DEV_CLOUD_URL"], let token = env["NOAHOS_DEV_CLOUD_TOKEN"] else { return nil }
+        let suite = "com.noahshrader.NoahOSNotes.devCloudLive"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(true, forKey: "cloud.enabled")
+        defaults.set(url, forKey: "cloud.server")
+        let tokens = DebugCloudTokens()
+        try? tokens.save(token)
+        return CloudModel(store: store, defaults: defaults, tokens: tokens)
+    }
+}
+
 extension VaultStore {
     /// Debug builds only. `-devCloud` (with `-devVault` on a disposable vault of a few notes, inside the app's container) drives the real `CloudModel`, the one Settings shows, against a
     /// fake cloud that can be held, made to fail, or made to ask for a confirmation: what Settings' buttons do while a copy is under way, and that the model never stays "syncing".
@@ -76,7 +121,7 @@ extension VaultStore {
             model.turnOn()
             s.check("turning it on copies the notes", await s.wait(10) { model.report != nil } && model.lastSync != nil)
             s.check("…and the model is not left syncing", await settled())
-            s.check("…having told the cloud what it holds", server.log.starts(with: ["settings:copying", "manifest"]) && model.report?.inScope == index.notes.count)
+            s.check("…having asked for contributions first, then told the cloud what it holds", server.log.starts(with: ["pending", "settings:copying", "manifest"]) && model.report?.inScope == index.notes.count)
 
             // 2. Turn off and delete the copy while a copy is under way: the deletion is not lost.
             server.holding = true
@@ -120,7 +165,53 @@ extension VaultStore {
             model.syncNow()
             s.check("…and the next copy works and clears it", await s.wait(10) { model.problem == nil && !model.isSyncing } && model.problem == nil)
 
-            // 6. Turning it off for good stops everything.
+            // 6. What AI tools added in the cloud is applied to the vault by a run, and the list Settings shows follows the cloud.
+            let before = server.log.filter { $0 == "manifest" }.count
+            server.offerNote(id: "dev/1", title: "From the cloud", folder: "AI/Inbox", text: "---\nsource: \"Claude\"\n---\n\nAdded while the Mac was off.\n")
+            model.syncNow()
+            s.check("a contribution made in the cloud is written to the vault by a run", await s.wait(10) { FileManager.default.fileExists(atPath: self.vaultURL!.appendingPathComponent("AI/Inbox/From the cloud.md").path) })
+            s.check("…and acknowledged as applied, and the model says when", await s.wait(10) { server.log.contains("ack:applied") && model.lastApplied != nil && model.applied?.applied == 1 })
+            s.check("…and the vault is read again, so the note is in it", await s.wait(10) { index.notesByID["AI/Inbox/From the cloud.md"] != nil })
+            s.check("…and the copy was still compared with the vault in that run", await s.wait(10) { server.log.filter { $0 == "manifest" }.count > before })
+            s.check("…with the new note already in what the Mac said it holds (else the cloud would take it out of the copy)", server.manifests.count > before && server.manifests[before].contains("AI/Inbox/From the cloud.md"))
+            _ = await settled()
+            s.check("…and the text is as the cloud rendered it", (try? String(contentsOf: vaultURL!.appendingPathComponent("AI/Inbox/From the cloud.md"), encoding: .utf8)) == "---\nsource: \"Claude\"\n---\n\nAdded while the Mac was off.\n")
+
+            server.listing(#"{"items":[{"id":"dev/2","tool":"create_note","kind":"create","source":"ChatGPT","status":"failed","path":"Areas/Gone.md","title":"Gone","lastError":"The folder is no longer allowed.","attempts":5,"createdAt":"2026-12-24T10:00:00Z","canRetry":true,"canPutInInbox":true}],"counts":{"failed":1}}"#)
+            model.syncNow()
+            s.check("a contribution that could not be added is listed with its reason", await s.wait(10) { model.contributions.items.first?.lastError == "The folder is no longer allowed." } && model.contributions.items.first?.canPutInInbox == true)
+            _ = await settled()
+            let manifestsBefore = server.log.filter { $0 == "manifest" }.count
+            model.resolve(model.contributions.items[0], .inbox)
+            s.check("Put in Inbox tells the cloud", await s.wait(10) { server.log.contains("resolve:inbox") })
+            _ = await s.wait(10) { !model.isSyncing }
+            model.resolve(model.contributions.items[0], .retry)
+            s.check("Retry tells the cloud", await s.wait(10) { server.log.contains("resolve:retry") })
+            _ = await settled()
+            s.check("…and a choice only looks at the contributions again, not at every note", server.log.filter { $0 == "manifest" }.count == manifestsBefore)
+            model.resolve(model.contributions.items[0], .dismiss)
+            s.check("Dismiss tells the cloud", await s.wait(10) { server.log.contains("resolve:dismiss") })
+            _ = await settled()
+
+            // A cloud that does not answer for the contributions: said, not stuck, and the copy is still brought up to date.
+            server.failingPending = true
+            let manifestsWhileFailing = server.log.filter { $0 == "manifest" }.count
+            model.syncNow()
+            s.check("a failure to ask for contributions is said", await s.wait(10) { model.contributionProblem != nil })
+            s.check("…and the model is not left syncing, and the copy was still compared", await settled() && server.log.filter { $0 == "manifest" }.count > manifestsWhileFailing)
+            server.failingPending = false
+            model.syncNow()
+            s.check("…and the next run clears it", await s.wait(10) { model.contributionProblem == nil && !model.isSyncing })
+
+            // The inbox: with chosen folders that leave it out, AI tools cannot add notes, and Settings offers the fix.
+            s.check("with all folders the inbox is not left out", !model.inboxIsLeftOut)
+            model.setFolders(["Areas"]); model.setCopiesAll(false)
+            s.check("with chosen folders that leave out the inbox, it is said", model.inboxIsLeftOut)
+            model.includeInbox()
+            s.check("including it fixes that", !model.inboxIsLeftOut && model.settings.cloudFolders.contains("AI/Inbox"))
+            model.setCopiesAll(true)
+
+            // 7. Turning it off for good stops everything.
             model.turnOff(deletingCopy: false)
             let calls = server.log.count
             model.settingsChanged(); model.vaultOpened()

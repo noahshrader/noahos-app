@@ -1,6 +1,7 @@
 import type { Sql } from "./sql.js";
 import { Policy, validFolder, type CloudSettings } from "./settings.js";
 import { noteByPath, readFilter, resolveNote, withinFilter, json } from "./store.js";
+import { Contributor, KINDS } from "./contributions.js";
 import { cut, fold, naturalCompare, pathKey, prettyText, snippet, timestamp, titleOf, trimAll, weekday, withoutProperties, words } from "./text.js";
 
 export interface Principal {
@@ -74,9 +75,39 @@ export function toolJSON(t: ToolDefinition) {
   };
 }
 
-/** Phase 1 is read only: the contribution tools are not offered yet, whatever the scope says. */
-export function toolsFor(_scope: Principal["scope"]): ToolDefinition[] {
-  return readTools;
+/** The tools that add to the vault, word for word as `MCPToolbox.writeTools` has them. */
+export const writeTools: ToolDefinition[] = [
+  {
+    name: "create_note", title: "Create a note", readOnly: false,
+    description: "Adds a new note to the person's inbox, with where it came from. Use this for anything you contribute unless the person asked you to put it in a particular place (then pass `folder`, which must be one you may write in). It never changes an existing note. Give a `contribution_id` that stays the same for the same contribution (a scheduled review of one week always uses the same id), so that doing it twice adds nothing twice. If the same contribution was already made, the answer says so and nothing is written.",
+    inputSchema: schema({
+      title: { type: "string", description: "The note's name. Short and specific." },
+      content: { type: "string", description: "The note's text, in Markdown. Do not repeat the title as a heading." },
+      source: { type: "string", description: "Which AI tool you are, for example \"ChatGPT\" or \"Claude\"." },
+      kind: { type: "string", enum: KINDS, description: "What this is: an observation (what you saw), a recommendation (what you suggest), a decision (what the person decided), a fact (established, say how you know), a learning, an obstacle or a next step." },
+      contribution_id: { type: "string", description: "A stable key for this contribution, for example \"goals-review/2026-W51\"." },
+      related: { type: "array", items: { type: "string" }, description: "Notes this relates to, by path or name: they are linked from the note." },
+      properties: { type: "object", additionalProperties: { type: "string" }, description: "More properties for the note's header, such as {\"goal\": \"Health\"}." },
+      folder: { type: "string", description: "Only if the person asked you to put the note in a particular folder." },
+      on_duplicate: { type: "string", enum: ["skip", "update"], description: "If this contribution_id was used before: `skip` (default) leaves the note; `update` replaces your own text in it, unless the person has edited it." },
+    }, ["title", "content", "source"]),
+  },
+  {
+    name: "append_to_note", title: "Add to a note", readOnly: false,
+    description: "Adds a dated section at the end of an existing note. Only for notes you may write in, and only when the person asked you to add to a note: otherwise use create_note. It never changes what is already in the note. Give a `contribution_id` to make repeating it harmless.",
+    inputSchema: schema({
+      path: { type: "string", description: "The note's path." },
+      content: { type: "string", description: "What to add, in Markdown." },
+      source: { type: "string", description: "Which AI tool you are." },
+      kind: { type: "string", enum: KINDS, description: "What this is, as for create_note." },
+      contribution_id: { type: "string", description: "A stable key for this contribution." },
+      expected_version: { type: "string", description: "The version read_note gave, to be sure the note has not changed since you read it." },
+    }, ["path", "content", "source"]),
+  },
+];
+
+export function toolsFor(scope: Principal["scope"]): ToolDefinition[] {
+  return scope === "contribute" ? [...readTools, ...writeTools] : readTools;
 }
 
 // MARK: Instructions (`MCPInstructions`)
@@ -133,8 +164,8 @@ export class Toolbox {
 
   async call(name: string, args: Record<string, unknown>, principal: Principal): Promise<ToolResult> {
     if (!toolsFor(principal.scope).some((t) => t.name === name)) {
-      const isWrite = name === "create_note" || name === "append_to_note";
-      return failure(isWrite ? "Adding notes is not available from the cloud copy yet." : `There is no tool called “${name}”.`);
+      const isWrite = writeTools.some((t) => t.name === name);
+      return failure(isWrite ? "This connection can read but not contribute." : `There is no tool called “${name}”.`);
     }
     switch (name) {
       case "get_instructions": return this.getInstructions(args);
@@ -142,6 +173,8 @@ export class Toolbox {
       case "search_notes": return this.searchNotes(args);
       case "list_notes": return this.listNotes(args);
       case "read_note": return this.readNote(args);
+      case "create_note": return new Contributor(this.sql, this.settings, this.now).create(args, principal);
+      case "append_to_note": return new Contributor(this.sql, this.settings, this.now).append(args, principal);
       default: return failure(`There is no tool called “${name}”.`);
     }
   }
@@ -166,22 +199,29 @@ export class Toolbox {
     return this.policy.readsEverything ? this.topFolders() : this.policy.readableFolders;
   }
 
+  /** The folders to offer for writing: those the person allowed (or, with everything open, the top-level folders), as far as the copy holds them. */
+  private async writableList(): Promise<string[]> {
+    const policy = this.policy;
+    if (policy.writesEverything) return this.topFolders();
+    return policy.writableFolders.filter((f) => policy.inCloudScope(`${f}/x.md`));
+  }
+
   private async getContext(principal: Principal): Promise<ToolResult> {
     const policy = this.policy;
     const tz = this.settings.timeZone;
     const recent = await this.sql.query<{ path: string; source: string; created_at: Date }>(
-      "select path, source, created_at from contributions where tool = 'create_note' and status <> 'dismissed' order by created_at desc limit 200");
+      "select path, source, created_at from contributions where tool = 'create_note' and status in ('pending', 'retry', 'applied') order by created_at desc limit 200");
     const topics = (await this.topics()).map((t) => t.title);
     const now = this.now();
     return ok({
       now: timestamp(now, tz),
       weekday: weekday(now, tz),
       connection: principal.label,
-      can_contribute: false, // phase 1 of the cloud copy: read only
+      can_contribute: principal.scope === "contribute",
       read_everything: policy.readsEverything,
       write_everything: policy.writesEverything,
       readable_folders: await this.readableList(),
-      writable_folders: [],
+      writable_folders: await this.writableList(),
       inbox: policy.inbox,
       instruction_topics: topics,
       recent_contributions: recent.filter((r) => policy.canRead(r.path)).slice(0, 10).map((r) => ({ path: r.path, source: r.source, at: timestamp(new Date(r.created_at), tz) })),

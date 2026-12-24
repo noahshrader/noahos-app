@@ -65,10 +65,11 @@ nonisolated enum CloudWire {
     }
 
     /// The settings the cloud is told: the vault's MCP settings as they are written in its state file, with what the server cannot know.
-    static func settingsJSON(_ settings: MCPSettings, timeZone: String = TimeZone.current.identifier) throws -> JSONValue {
+    static func settingsJSON(_ settings: MCPSettings, timeZone: String = TimeZone.current.identifier, namesComplete: Bool = false) throws -> JSONValue {
         let encoder = JSONEncoder()
         guard case .object(var object) = try JSONDecoder().decode(JSONValue.self, from: encoder.encode(settings)) else { return .null }
         object["timeZone"] = .string(timeZone)
+        object["namesComplete"] = .bool(namesComplete)
         object["defaultInstructions"] = .string(MCPInstructions.defaultGeneral)
         return .object(object)
     }

@@ -52,7 +52,7 @@ export function deviceToken() {
 export const SETTINGS = {
   readAll: true, writeAll: true, readFolders: [], writeFolders: [], inboxFolder: "AI/Inbox", instructionsFolder: "AI/Instructions",
   provider: { issuer: ISSUER, audience: AUDIENCE, allowedSubjects: ["user_1"], scope: "contribute" },
-  publicURL: ORIGIN, cloudAll: true, cloudFolders: [], timeZone: "UTC", defaultInstructions: "# Default instructions",
+  publicURL: ORIGIN, cloudAll: true, cloudFolders: [], namesComplete: true, timeZone: "UTC", defaultInstructions: "# Default instructions",
 };
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
