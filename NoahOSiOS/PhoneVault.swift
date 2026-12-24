@@ -25,8 +25,8 @@ import Observation
     func groups(for place: SidebarItem) -> [NoteGroup] { lists.groups(in: index, place: place, state: state) }
 
     /// What a note's row shows, as values, so that a row is drawn again when these change and not whenever the index or the settings do.
-    func rowModel(of note: NoteRecord, detail: String, symbol: String? = nil) -> NoteRowModel {
-        NoteRowModel(note: note, detail: detail, isPinned: isPinned(note.id),
+    func rowModel(of note: NoteRecord, detail: String, symbol: String? = nil, canPin: Bool = true) -> NoteRowModel {
+        NoteRowModel(note: note, detail: detail, isPinned: isPinned(note.id), canPin: canPin,
                      thumbnail: vaultURL.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol)
     }
 

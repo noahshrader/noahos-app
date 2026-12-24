@@ -109,9 +109,10 @@ struct NoteListScreen: View {
             if case .note(let note, let symbol) = entry { (note, symbol) } else { nil }
         }
         return ForEach(Array(notes.enumerated()), id: \.element.note.id) { index, entry in
-            NoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol),
+            NoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol,
+                                          canPin: !group.isPlannerSection),
                     requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
-                .cardRow(index, of: notes.count, when: group.isPlannerCard)
+                .cardRow(index, of: notes.count, when: group.isPlannerSection)
         }
     }
 
@@ -141,6 +142,8 @@ struct NoteRowModel: Equatable {
     /// Under the title: the date the list is sorted by, or the snippet of a search.
     let detail: String
     let isPinned: Bool
+    /// Whether the row can be pinned or unpinned: not the planner's own notes.
+    let canPin: Bool
     /// The picture of the note's thumbnail, if it has one.
     let thumbnail: URL?
     /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
@@ -171,7 +174,7 @@ struct NoteRow: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }
         }
-        .noteRowSwipeActions(isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
+        .noteRowSwipeActions(canPin: model.canPin, isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
@@ -180,9 +183,4 @@ struct NoteRow: View, Equatable {
             Button("Delete", systemImage: "trash", role: .destructive, action: requestDelete)
         }
     }
-}
-
-extension NoteGroup {
-    /// Whether the section is the planner's year section, which is drawn as a card (`cardRow`): the only one with the Progress row and icons before its notes.
-    var isPlannerCard: Bool { progressAt != nil }
 }

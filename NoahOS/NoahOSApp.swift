@@ -86,7 +86,7 @@ import SwiftUI
             CommandMenu("Note") {
                 Button(focusedEditor.map { store.isPinned($0.noteID) } == true ? "Unpin Note" : "Pin Note") { if let id = focusedEditor?.noteID { store.togglePin(id) } }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
-                    .disabled(focusedEditor == nil)
+                    .disabled(focusedEditor.map { !store.canPin($0.noteID) } ?? true)
                 Button("Rename…") { if let id = focusedEditor?.noteID { store.beginRename(id) } }
                     .keyboardShortcut("r", modifiers: [.command, .option])
                     .disabled(focusedEditor == nil)

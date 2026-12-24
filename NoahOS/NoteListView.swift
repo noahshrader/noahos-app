@@ -88,7 +88,7 @@ struct NoteListView: View {
     private func rows(of group: NoteGroup) -> some View {
         let entries = group.entries
         return ForEach(entries) { entry in
-            row(entry)
+            row(entry, canPin: !group.isPlannerSection)
             .listRowInsets(NoteRow.insets)
             .listRowBackground(selectionBackground(of: entry.id))
             .tag(entry.id)
@@ -108,7 +108,7 @@ struct NoteListView: View {
         }
     }
 
-    @ViewBuilder private func row(_ entry: NoteGroup.Entry) -> some View {
+    @ViewBuilder private func row(_ entry: NoteGroup.Entry, canPin: Bool) -> some View {
         switch entry {
         case .progress:
             let colors = RowTextColors(onAccent: isAccented(entry.id))
@@ -116,10 +116,10 @@ struct NoteListView: View {
                                iconColor: colors.detail, textColors: colors)
         case .note(let note, let symbol):
             NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
-            .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
+            .noteRowSwipeActions(canPin: canPin, isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
             .contextMenu {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
-                Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) }
+                if canPin { Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) } }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
                 NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
                               destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox),

@@ -417,8 +417,15 @@ import Observation
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
 
-    /// Pins the note, or takes its pin away.
-    func togglePin(_ id: String) { updateState { $0.togglePin(id) } }
+    /// Whether the note can be pinned or unpinned: not the planner's own notes, the day's note and the development plan, which stand in the list's
+    /// year section whatever the pins say (`NoteGroup.isPlannerSection`).
+    func canPin(_ id: String) -> Bool {
+        guard let planner = state.plannerFolder else { return true }
+        return state.plannerSection(in: .folder(planner), of: index)?.notes.contains { $0.id == id } != true
+    }
+
+    /// Pins the note, or takes its pin away (not one that cannot be: `canPin`).
+    func togglePin(_ id: String) { if canPin(id) { updateState { $0.togglePin(id) } } }
 
     /// What the note's menu can do with its properties, as the index last read the note (an open note's own menu has the text as it is typed).
     func propertiesChange(for id: String) -> PropertiesChange? { index.texts[id].flatMap { NoteProperties.change(for: $0) } }

@@ -10,8 +10,6 @@ struct GoalsPage: View {
 
     /// The heading of this week's focus, wherever it is named.
     static let focusTitle = "This Week’s Focus"
-    /// What its section is called on a page of its own (`Part.focus`), which the host has titled `focusTitle`.
-    fileprivate static let focusSectionTitle = "Focus"
 
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
@@ -52,7 +50,7 @@ struct GoalsPage: View {
 /// This week's focus, above the rest, in a panel tinted with the accent colour under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
 /// and what to do, with a line between one and the next (the focus's `reason` and `relatedArea` are in the note, and not shown).
 ///
-/// On a page of its own (`alone`, the phone's sheet, titled This Week's Focus by its host) it is just "Focus", in the outlined card the other sections have; with the rest
+/// On a page of its own (`alone`, the phone's sheet, titled This Week's Focus by its host) it is just the foci, in the outlined card the other sections have, with no heading of its own; with the rest
 /// of the page it is This Week's Focus, in a tinted one.
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
@@ -60,17 +58,23 @@ private struct FocusSection: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        GoalsBlock(title: alone ? GoalsPage.focusSectionTitle : GoalsPage.focusTitle, spacing: 16, card: alone ? .outlined : .tinted) {
-            let focuses = dashboard.thisWeeksFocus ?? []
-            if focuses.isEmpty {
-                GoalsParagraph(text: nil, empty: "No focus for the week yet.")
-            } else {
-                ForEach(Array(focuses.enumerated()), id: \.offset) { index, focus in
-                    if index > 0 { SectionCard.Rule() }      // between the foci, not around them
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(focus.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        if let action = focus.action { Text(action).noteText() }
-                    }
+        if alone {
+            VStack(alignment: .leading, spacing: 16) { foci }.sectionCard(.outlined)      // no heading: the sheet's title says what it is
+        } else {
+            GoalsBlock(title: GoalsPage.focusTitle, spacing: 16, card: .tinted) { foci }
+        }
+    }
+
+    @ViewBuilder private var foci: some View {
+        let focuses = dashboard.thisWeeksFocus ?? []
+        if focuses.isEmpty {
+            GoalsParagraph(text: nil, empty: "No focus for the week yet.")
+        } else {
+            ForEach(Array(focuses.enumerated()), id: \.offset) { index, focus in
+                if index > 0 { SectionCard.Rule() }      // between the foci, not around them
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(focus.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    if let action = focus.action { Text(action).noteText() }
                 }
             }
         }

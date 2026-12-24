@@ -4,7 +4,7 @@ import SwiftUI
 /// grab handle showing (it goes down with a swipe): the weekly goals check's results, read from its note in the vault (the Mac's own `GoalsPage`), in one
 /// scroll under the sheet's title (`SheetTitle`, as the reminder's details have), with the bar above it staying and showing the name small once the title
 /// has scrolled away (`sheetTitleBar`). Each section is an outlined card with its heading small inside it at the top left and nothing that rolls up
-/// (`PageSectionStyle.headedCards`): the focus sheet has the one, "Focus", with the foci in it; the other, under the year's Progress title, has the rest.
+/// (`PageSectionStyle.headedCards`): the focus sheet has the one, with the foci in it and no heading (the sheet's title is its heading); the other, under the year's Progress title, has the rest.
 /// Nothing is written.
 struct PlannerProgressScreen: View {
     @Environment(PhoneVault.self) private var vault

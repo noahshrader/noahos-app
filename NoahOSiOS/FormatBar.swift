@@ -44,6 +44,7 @@ final class FormatBar: UIView {
         row.translatesAutoresizingMaskIntoConstraints = false
         for control in row.arrangedSubviews { control.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumControlWidth).isActive = true }
         let scroll = UIScrollView()
+        scroll.cornerConfiguration = .capsule()      // the row is cut off by the capsule's own curve where it scrolls under an end of it, not by a rectangle inside it
         scroll.showsHorizontalScrollIndicator = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(row)
@@ -54,16 +55,17 @@ final class FormatBar: UIView {
             capsule.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -KeyboardBar.margin.side),
             capsule.topAnchor.constraint(equalTo: topAnchor, constant: KeyboardBar.margin.top),
             capsule.heightAnchor.constraint(equalToConstant: KeyboardBar.capsuleHeight),
-            scroll.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: KeyboardBar.rowInset.side),
-            scroll.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -KeyboardBar.rowInset.side),
-            scroll.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: KeyboardBar.rowInset.vertical),
-            scroll.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -KeyboardBar.rowInset.vertical),
-            row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-            row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-            row.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-            row.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
-            row.widthAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor),      // spread across the capsule where they fit
+            // The scroll view is the whole capsule, so that what it cuts off is cut off by the capsule's shape; the room round the controls is the row's.
+            scroll.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: capsule.contentView.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: KeyboardBar.rowInset.side),
+            row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -KeyboardBar.rowInset.side),
+            row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: KeyboardBar.rowInset.vertical),
+            row.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -KeyboardBar.rowInset.vertical),
+            row.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor, constant: -2 * KeyboardBar.rowInset.vertical),
+            row.widthAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * KeyboardBar.rowInset.side),      // spread across the capsule where they fit
         ])
     }
 

@@ -194,6 +194,7 @@ import Foundation
         #expect(s.listsProgress(in: .folder("Journal")) && !s.listsProgress(in: .folder("Other")) && !s.listsProgress(in: .allNotes))      // a view, not a note: the planner folder's row
         #expect(s.plannerSection(in: .folder("Journal"), of: index)?.group.symbols == [plan: Planner.developmentPlanSymbol])      // the day's note is not there until it is made
         #expect(s.plannerSection(in: .folder("Other"), of: index) == nil)
+        #expect(s.plannerSection(in: .folder("Journal"), of: index)?.group.isPlannerSection == true && NoteGroup(title: "Pinned", notes: []).isPlannerSection == false)      // the year section's notes are not pinned or unpinned
         let groups = NoteListing.groups(in: index, place: .folder("Journal"), state: s)
         #expect(groups.first?.title == String(year) && groups.first?.notes.map(\.id) == [plan] && groups.first?.entries.map(\.id) == [Planner.progressID, plan])      // the year's section: Progress, then the plan
         #expect(Set(groups.flatMap(\.notes).map(\.id)) == ["Journal/scratchpad.md", "Journal/Loose.md", plan, "Journal/\(year - 1) Development Plan.md", "Journal/\(year) Daily Regimen Development Plan.md"])

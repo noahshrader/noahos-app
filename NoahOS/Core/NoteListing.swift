@@ -76,6 +76,10 @@ nonisolated struct NoteGroup: Identifiable, Equatable, Sendable {
     /// The icon before a note's title, by note id: the planner's section's notes (`PlannerSection`), and no others.
     var symbols: [String: String] = [:]
 
+    /// Whether the group is the planner's year section (the only one with the Progress row and icons before its notes): the day's note and the development plan,
+    /// which are where they are by what they are, so a pin neither puts them there nor takes them out, and they are not pinned or unpinned in the list.
+    var isPlannerSection: Bool { progressAt != nil }
+
     /// A row of the group: a note, with its icon where it has one, or the Progress row (a view, not a note) among them.
     enum Entry: Identifiable, Equatable, Sendable {
         case note(NoteRecord, symbol: String?), progress
