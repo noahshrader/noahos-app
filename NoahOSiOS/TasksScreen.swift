@@ -63,10 +63,10 @@ private struct TaskList: View {
                             Button("Details", systemImage: "info.circle") { showDetails(of: reminder) }.tint(.blue)
                         }
                         .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil)
+                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil, fill: SectionCard.tint)
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
-                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil)
+                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil, fill: SectionCard.tint)
                 case .room(let section):
                     SectionRoom { startDraft(in: section) }
                         .listRowInsets(.listRowSides)
@@ -189,7 +189,7 @@ private enum TaskLine: Identifiable {
         return lines
     }
 
-    /// Where each line of Today's reminders (and the draft among them) is in the one card they are drawn as, as the pinned notes are: its place among them
+    /// Where each line of Today's reminders (and the draft among them) is in the one card they are drawn as (the pinned notes' card, in the Week's Focus card's tint): its place among them
     /// and how many there are. The other days' lines have none.
     static func cardPlaces(in lines: [TaskLine]) -> [String: (index: Int, count: Int)] {
         var places: [String: (index: Int, count: Int)] = [:]
