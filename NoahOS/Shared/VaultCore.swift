@@ -99,6 +99,9 @@ import Observation
         refreshList()
     }
 
+    /// Told, once the index is shown or patched, that it may be different (the Mac's cloud copy follows it). Set by the app; not part of the vault's state.
+    @ObservationIgnored final var indexChanged: (() -> Void)?
+
     /// The scan is shown. `attachmentsChanged`: the vault's files other than notes are not as they were, which an open note's embedded files may show.
     func scanShown(attachmentsChanged: Bool) {}
 
@@ -278,6 +281,7 @@ import Observation
             scansShown += 1
             isIndexing = false
             scanShown(attachmentsChanged: attachmentsChanged)
+            indexChanged?()
             if isSearching { searchChanged() }
             checkConflictsIfDue(in: root)
         }
@@ -331,6 +335,7 @@ import Observation
         let before = state
         if let change { updateState(change) }
         if state == before { refreshList() }      // a change to the settings refreshes the list; without one it is refreshed here
+        indexChanged?()
         if isSearching { searchChanged() }
     }
 

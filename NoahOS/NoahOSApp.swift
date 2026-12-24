@@ -6,6 +6,7 @@ import SwiftUI
     @State private var granola: GranolaModel
     @State private var dailies: DailiesModel
     @State private var mcp: MCPModel
+    @State private var cloud: CloudModel
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
 
@@ -24,6 +25,7 @@ import SwiftUI
         _granola = State(initialValue: GranolaModel.makeDefault(store: store))
         _dailies = State(initialValue: DailiesModel(store: store))
         _mcp = State(initialValue: MCPModel(store: store))
+        _cloud = State(initialValue: CloudModel(store: store))
     }
 
     /// The note of the focused window: the main window's open note, or a note window's. The Note and Format menus act on it.
@@ -36,9 +38,9 @@ import SwiftUI
                 .environment(store)
                 .environment(tasks)
                 .environment(granola)
-                .task { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened() }
-                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened() }
-                .onChange(of: store.state.mcp) { mcp.settingsChanged() }
+                .task { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened(); cloud.vaultOpened() }
+                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened(); cloud.vaultOpened() }
+                .onChange(of: store.state.mcp) { mcp.settingsChanged(); cloud.settingsChanged() }
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
@@ -114,6 +116,7 @@ import SwiftUI
                 .environment(granola)
                 .environment(dailies)
                 .environment(mcp)
+                .environment(cloud)
         }
     }
 }

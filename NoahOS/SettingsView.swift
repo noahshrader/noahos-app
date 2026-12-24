@@ -17,6 +17,7 @@ struct SettingsView: View {
             TimelineSettingsSection(vault: store)
             GranolaSettingsSection()
             MCPSettingsSection()
+            CloudSettingsSection()
         }
         .formStyle(.grouped)
         .frame(width: 520, height: Self.height)

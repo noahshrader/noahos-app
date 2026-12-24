@@ -25,6 +25,10 @@ nonisolated struct MCPSettings: Codable, Equatable, Sendable {
     var provider = MCPOAuthSettings()
     /// The address the server is reached at from outside, as a provider is told it (a tunnel's).
     var publicURL = ""
+    /// With a cloud copy of the notes turned on (a choice this Mac makes, `CloudModel`): every note an AI tool could read is copied, or only the notes in
+    /// `cloudFolders` (with `cloudAll` off). What is copied is always also within what `readAll`/`readFolders` let a tool read.
+    var cloudAll = true
+    var cloudFolders: [String] = []
 
     init() {}
 
@@ -39,6 +43,8 @@ nonisolated struct MCPSettings: Codable, Equatable, Sendable {
         instructionsFolder = try c.decodeIfPresent(String.self, forKey: .instructionsFolder) ?? instructionsFolder
         provider = try c.decodeIfPresent(MCPOAuthSettings.self, forKey: .provider) ?? provider
         publicURL = try c.decodeIfPresent(String.self, forKey: .publicURL) ?? publicURL
+        cloudAll = try c.decodeIfPresent(Bool.self, forKey: .cloudAll) ?? true
+        cloudFolders = try c.decodeIfPresent([String].self, forKey: .cloudFolders) ?? cloudFolders
     }
 
     /// The settings after a folder moved or was renamed.
@@ -46,6 +52,7 @@ nonisolated struct MCPSettings: Codable, Equatable, Sendable {
         func follow(_ path: String) -> String { FolderPath.afterMoving(path, from: old, to: new) }
         readFolders = readFolders.map(follow)
         writeFolders = writeFolders.map(follow)
+        cloudFolders = cloudFolders.map(follow)
         inboxFolder = follow(inboxFolder)
         instructionsFolder = follow(instructionsFolder)
     }
