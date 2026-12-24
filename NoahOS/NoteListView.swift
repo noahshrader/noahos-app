@@ -113,7 +113,7 @@ struct NoteListView: View {
         case .progress:
             let colors = RowTextColors(onAccent: isAccented(entry.id))
             PlannerProgressRow(updated: store.goalsContent.updated, titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
-                               iconColor: colors.icon, textColors: colors)
+                               textColors: colors)
         case .note(let note, let symbol):
             NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
             .noteRowSwipeActions(canPin: canPin, isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })

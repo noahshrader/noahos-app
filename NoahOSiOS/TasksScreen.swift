@@ -63,10 +63,10 @@ private struct TaskList: View {
                             Button("Details", systemImage: "info.circle") { showDetails(of: reminder) }.tint(.blue)
                         }
                         .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
-                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil, fill: SectionCard.tint)
+                        .todayCard(cards[line.id])
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
-                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil, fill: SectionCard.tint)
+                        .todayCard(cards[line.id])
                 case .room(let section):
                     SectionRoom { startDraft(in: section) }
                         .listRowInsets(.listRowSides)
@@ -151,6 +151,13 @@ private struct InlineEdit {
     var text: String
 }
 
+private extension View {
+    /// The row as part of Today's card at `place` (nil: not in it): the pinned notes' card (`cardRow`), in the tint of the Week's Focus card.
+    func todayCard(_ place: TaskLine.CardPlace?) -> some View {
+        cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: SectionCard.tint)
+    }
+}
+
 /// A line of the list: a day's heading, a reminder, the new one being typed, or the room that ends a day.
 private enum TaskLine: Identifiable {
     case heading(ReminderSection)
@@ -189,14 +196,18 @@ private enum TaskLine: Identifiable {
         return lines
     }
 
-    /// Where each line of Today's reminders (and the draft among them) is in the one card they are drawn as (the pinned notes' card, in the Week's Focus card's tint): its place among them
-    /// and how many there are. The other days' lines have none.
-    static func cardPlaces(in lines: [TaskLine]) -> [String: (index: Int, count: Int)] {
-        var places: [String: (index: Int, count: Int)] = [:]
+    /// Where a line is in Today's card.
+    struct CardPlace {
+        let index: Int, count: Int
+    }
+
+    /// Where each line of Today's reminders (and the draft among them) is in the one card they are drawn as; the other days' lines are not in the result.
+    static func cardPlaces(in lines: [TaskLine]) -> [String: CardPlace] {
+        var places: [String: CardPlace] = [:]
         var run: [String] = []
         var inToday = false
         func close() {
-            for (index, id) in run.enumerated() { places[id] = (index, run.count) }
+            for (index, id) in run.enumerated() { places[id] = CardPlace(index: index, count: run.count) }
             run = []
         }
         for line in lines {

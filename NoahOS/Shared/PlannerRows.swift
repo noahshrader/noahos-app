@@ -14,7 +14,7 @@ struct PlannerIcon: View {
     }
 }
 
-/// The colours of a list row's text: as the list sets text, or white where the row is selected in the accent (the Mac's note list). The notes' rows and the Progress row take them from here.
+/// The colours of a list row's text and, in the planner's, its icon: as the list sets them, or white where the row is selected in the accent (the Mac's note list). The notes' rows and the Progress row take them from here.
 struct RowTextColors {
     let title: Color
     let detail: Color
@@ -37,12 +37,11 @@ struct PlannerProgressRow: View {
     let detailFont: Font
     /// How tall the row is: as tall as the list's notes where the host says (the Mac's), else as its text needs.
     var height: CGFloat?
-    var iconColor: Color = .accentColor
     var textColors = RowTextColors()
 
     var body: some View {
         HStack(spacing: PlannerIcon.spacing) {
-            PlannerIcon(symbol: Planner.progressSymbol, color: iconColor)
+            PlannerIcon(symbol: Planner.progressSymbol, color: textColors.icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Planner.progressTitle()).font(titleFont).foregroundStyle(textColors.title).lineLimit(1)
                 if let updated { Text(updated, format: Date.FormatStyle.noteDay).font(detailFont).foregroundStyle(textColors.detail).lineLimit(1) }
