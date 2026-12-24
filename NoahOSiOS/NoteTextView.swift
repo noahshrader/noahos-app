@@ -213,7 +213,7 @@ struct NoteTextView: UIViewRepresentable {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 return false
             }
-            if !replacement.isEmpty, formatting.typeStyled(replacement, at: range, in: tv) { return false }
+            if !replacement.isEmpty, formatting.intercept(typed: replacement, at: range, in: tv) { return false }
             let selection = tv.selectedRange
             if replacement == "\n", range.length == 0, !tv.isComposing {
                 guard let edit = Formatting.returnKey(in: tv.text, caret: range.location) else { return true }

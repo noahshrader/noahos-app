@@ -92,6 +92,13 @@ final class PreviewFragment: NSTextLayoutFragment {
     /// First text line, relative to the fragment.
     private var firstLine: CGRect { textLineFragments.first?.typographicBounds ?? CGRect(x: 0, y: 0, width: 0, height: 20) }
 
+    /// The fragment's height without the empty line TextKit puts under a last paragraph that ends with a line break: that line is
+    /// where the caret goes next, not part of this paragraph, and a code block's box drawn over it would take it in.
+    private var paragraphHeight: CGFloat {
+        guard textLineFragments.count > 1, let extra = textLineFragments.last, extra.characterRange.length == 0 else { return layoutFragmentFrame.height }
+        return extra.typographicBounds.minY
+    }
+
     /// Where the middle of a bullet or checkbox goes, relative to the fragment: level with the middle of the text's lower-case
     /// letters. The line is taller than its text (see `Typography.lineHeight`) and the text sits at its bottom, so the middle of the
     /// line is too high. The baseline is worked out from the role's font and not read from the line's glyphs: a list item with
@@ -225,7 +232,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         let line = firstLine
         let left = point.x + leftEdge           // the container's left edge, in the drawing context
 
-        if case .codeBlock(let shape) = decoration.kind { drawBox(shape, left: left, padding: padding, width: width, top: point.y, height: height, in: context) }
+        if case .codeBlock(let shape) = decoration.kind { drawBox(shape, left: left, padding: padding, width: width, top: point.y, height: paragraphHeight, in: context) }
         super.draw(at: point, in: context)
 
         withDrawingContext(context) {

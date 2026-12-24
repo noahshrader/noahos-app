@@ -642,7 +642,7 @@ struct EditorTextView: NSViewRepresentable {
             let isUndoing = tv.undoManager.map { $0.isUndoing || $0.isRedoing } == true
             if !modelIsStale, !isLoading, !isUndoing, (tv as? EditorNSTextView)?.properties.isWriting != true,
                styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }
-            if let typed = replacementString, !isUndoing, editor.formatting.typeStyled(typed, at: range, in: tv) { return false }
+            if let typed = replacementString, !isUndoing, editor.formatting.intercept(typed: typed, at: range, in: tv) { return false }
             guard let s = replacementString, s.contains("\r") else { return true }
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             tv.insertText(normalized, replacementRange: range)

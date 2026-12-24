@@ -35,6 +35,24 @@ import Foundation
         #expect(Formatting.returnKey(in: "```\ncode\n```", caret: 8) == nil)
     }
 
+    @Test func theThirdBacktickOnALineOfItsOwnMakesTheBlock() {
+        // the caret ends on the empty line inside, and the block is closed, so that no fence is shown
+        #expect(apply(Formatting.fenceTyped("`", at: NSRange(location: 2, length: 0), in: "``"), to: "``") == "```\n\n```")
+        let after = "Intro\n``"
+        let edit = Formatting.fenceTyped("`", at: NSRange(location: 8, length: 0), in: after)
+        #expect(apply(edit, to: after) == "Intro\n```\n\n```" && edit?.selection == NSRange(location: 10, length: 0))
+        #expect(LivePreviewModel.parse("Intro\n```\n\n```").isHiddenFence(1))
+    }
+
+    @Test func aBacktickThatIsNotTheThirdOnItsLineIsTypedAsItIs() {
+        #expect(Formatting.fenceTyped("`", at: NSRange(location: 1, length: 0), in: "`") == nil)                  // the second
+        #expect(Formatting.fenceTyped("`", at: NSRange(location: 6, length: 0), in: "word``") == nil)             // after other text
+        #expect(Formatting.fenceTyped("`", at: NSRange(location: 1, length: 0), in: "``x") == nil)                // not at the end of the line
+        #expect(Formatting.fenceTyped("`", at: NSRange(location: 2, length: 1), in: "``x") == nil)                // replacing a selection
+        #expect(Formatting.fenceTyped("x", at: NSRange(location: 2, length: 0), in: "``") == nil)                 // another character
+        #expect(Formatting.fenceTyped("`", at: NSRange(location: 8, length: 0), in: "```\na\n``\n```") == nil)     // inside a code block
+    }
+
     @Test func downFromTheLastLineOfACodeBlockMakesALineBelow() {
         let text = "```\ncode\n```"
         let edit = LivePreviewModel.parse(text).lineBelowCodeBlock(from: 8)

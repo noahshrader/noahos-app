@@ -120,6 +120,19 @@ import Foundation
         return true
     }
 
+    /// The third backtick typed on a line of its own makes a code block (`Formatting.fenceTyped`). False if it is not for this.
+    private func typeFence(_ typed: String, at range: NSRange, in tv: EditableText) -> Bool {
+        guard !tv.isComposing, let edit = Formatting.fenceTyped(typed, at: range, in: tv.content) else { return false }
+        tv.apply(edit, selection: nil)
+        return true
+    }
+
+    /// What the text views ask of every change a person types: whether it is made here instead (styles that were asked for, a code
+    /// block that was begun), in which case the view is to leave it. False: it is typed as it is.
+    func intercept(typed: String, at range: NSRange, in tv: EditableText) -> Bool {
+        typeStyled(typed, at: range, in: tv) || typeFence(typed, at: range, in: tv)
+    }
+
     // MARK: Blocks
 
     func toggle(_ prefix: Formatting.Prefix) {

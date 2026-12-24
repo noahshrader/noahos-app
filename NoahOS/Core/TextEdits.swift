@@ -346,6 +346,19 @@ nonisolated enum Formatting {
         return nil
     }
 
+    /// The third backtick typed on a line with nothing else on it: the block is made then, as Return on its opening fence makes it, closed,
+    /// with the caret on an empty line inside, so that no fence is ever shown. Nil if it is not for this: it is typed as it is.
+    static func fenceTyped(_ typed: String, at range: NSRange, in text: String) -> TextEdit? {
+        guard typed == "`", range.length == 0 else { return nil }
+        let ns = text as NSString
+        let line = lineBounds(of: range, in: ns)
+        guard NSMaxRange(line) == range.location, ns.substring(with: line) == "``" else { return nil }
+        let model = LivePreviewModel.parse(text)
+        guard model.codeBlock(containing: model.lineIndex(at: range.location)) == nil else { return nil }   // in code, backticks are text
+        let opening = "```\n"
+        return TextEdit(range: line, replacement: opening + "\n```", selection: NSRange(location: line.location + opening.utf16.count, length: 0))
+    }
+
     /// Fences the lines the selection touches as a code block, or removes the fences when the selection is in one.
     static func toggleCodeBlock(in text: String, selection sel: NSRange) -> TextEdit? {
         let ns = text as NSString
