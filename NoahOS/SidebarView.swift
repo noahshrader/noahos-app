@@ -55,7 +55,7 @@ struct SidebarView: View {
                     Section {
                         DisclosureGroup("Tags", isExpanded: $tagsExpanded) {
                             ForEach(store.index.tags) { tag in
-                                Label(tag.name, systemImage: "number")
+                                Label { Text(tag.name) } icon: { SidebarIcon(systemImage: "number") }
                                     .badge(tag.count)
                                     .tag(SidebarItem.tag(tag.name))
                             }
@@ -188,8 +188,18 @@ private struct FolderRow: View {
             InlineNameField(systemImage: systemImage, name: $name, isFocused: $isTyping,
                             submit: { store.renameFolder(folder.id, to: name) }, cancel: { store.renamingFolder = nil })
         } else {
-            Label(folder.name, systemImage: systemImage)
+            Label { Text(folder.name) } icon: { SidebarIcon(systemImage: systemImage) }
         }
+    }
+}
+
+/// A sidebar row's icon in the accent, as the phone's are; white on the highlight of the chosen row, which is the accent itself.
+private struct SidebarIcon: View {
+    @Environment(\.backgroundProminence) private var prominence
+    let systemImage: String
+
+    var body: some View {
+        Image(systemName: systemImage).foregroundStyle(prominence == .increased ? Color.white : Color.accentColor)
     }
 }
 
@@ -208,7 +218,7 @@ private struct InlineNameField: View {
                 .focused(isFocused)
                 .onSubmit(submit)
                 .onExitCommand(perform: cancel)
-        } icon: { Image(systemName: systemImage) }
+        } icon: { SidebarIcon(systemImage: systemImage) }
     }
 }
 
