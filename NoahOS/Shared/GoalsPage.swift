@@ -228,21 +228,32 @@ struct AreasSection: View {
 }
 
 extension AreasSection {
-    /// The chart with the ranking it numbers at its right, in the small size of the page's details, on every width: a name too long for
-    /// the room left wraps.
+    /// The chart with the ranking it numbers, in the small size of the page's details. Where the width allows it the ranking is one column at the
+    /// chart's right; where not (the phone) it is two columns under the chart, and a name too long for its column wraps.
     private func ranking(_ areas: [GoalsDashboard.Area]) -> some View {
-        let list = VStack(alignment: .leading, spacing: 4) {
-            ForEach(areas) { area in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(area.placement)").monospacedDigit().foregroundStyle(.secondary).frame(width: 16, alignment: .trailing)
-                    Text(area.area).fixedSize(horizontal: false, vertical: true)
+        let chart = PriorityChart(areas: areas)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 24) {
+                chart
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(areas) { rankingRow($0) }
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .center, spacing: 16) {
+                chart
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: 2), alignment: .leading, spacing: 4) {
+                    ForEach(areas) { rankingRow($0) }
                 }
             }
         }
         .font(typography.font(.listDetail))
-        return HStack(alignment: .center, spacing: 24) {
-            PriorityChart(areas: areas).layoutPriority(1)
-            list
+    }
+
+    private func rankingRow(_ area: GoalsDashboard.Area) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(area.placement)").monospacedDigit().foregroundStyle(.secondary).frame(width: 16, alignment: .trailing)
+            Text(area.area).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
     }
