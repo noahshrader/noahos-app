@@ -22,6 +22,8 @@ struct NoteListScreen: View {
     @State private var progressPart: GoalsPage.Part?
 
     var body: some View {
+        // The list's selection is the open note, which the split view shows: only a note's row may be chosen, so every other row (the progress cards, the folders in
+        // `ChildFolderSection`) is `selectionDisabled`. A tap on one that could be chosen takes the phone to the note screen, with no note open.
         List(selection: $selection) {
             if listsProgress {
                 Section {
@@ -29,7 +31,7 @@ struct NoteListScreen: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: SectionCard.inset, bottom: 8, trailing: SectionCard.inset))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .selectionDisabled()      // only a note's row is chosen: the list's selection is the open note, which the split view shows
+                        .selectionDisabled()
                 }
             }
             ForEach(shownGroups) { group in
