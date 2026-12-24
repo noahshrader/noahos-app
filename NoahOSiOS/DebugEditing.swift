@@ -60,7 +60,7 @@ enum EditScenario {
         await tick()
         _ = tv.resignFirstResponder()
         try? await Task.sleep(for: .milliseconds(300))
-        let standIn = tv.subviews.first { $0.isFirstResponder }
+        let standIn = tv.window?.subviews.first { $0.isFirstResponder }
         s.check("with the keyboard down a stand-in is the first responder, with the text's undo manager", standIn?.undoManager === tv.undoManager && tv.undoManager?.canUndo == true)
         standIn?.undoManager?.undo()
         await tick()

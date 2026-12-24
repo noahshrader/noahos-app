@@ -462,38 +462,58 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     /// bar is glass, and shows it), and the room the keyboard takes is a bottom inset, so that the end of the note and the caret can still be
     /// brought above it.
     private var keyboardObserver: NSObjectProtocol?
+    private var keyboardHideObserver: NSObjectProtocol?
 
     /// Shake and three-finger undo go to the first responder, whose undo manager they use: with the keyboard down the text is not it, so the stand-in is, for the
-    /// same undo manager. It takes over when the text lets go of being the first responder and nothing else has it (not another field, not a table's cell).
+    /// same undo manager. It takes over when the text lets go of being the first responder and nothing else has it (not another field, not a table's cell), and
+    /// when the keyboard is down, not while it is going down: taking the focus then stops it going, and leaves the bar above it where it was.
+    /// It is in the window, not in the text: the bar above the keyboard is the first responder's, or that of a responder after it in the chain, so in the text it
+    /// would have the text's bar, which would stay up with no keyboard under it.
     private lazy var undoStandIn: UndoStandIn = {
         let standIn = UndoStandIn()
         standIn.text = self
-        addSubview(standIn)
         return standIn
     }()
+    private var isKeyboardUp = false
+    private var standsInWhenKeyboardIsDown = false
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { DispatchQueue.main.async { [weak self] in self?.standInForUndo() } }
+        if resigned {
+            if isKeyboardUp { standsInWhenKeyboardIsDown = true }
+            else { DispatchQueue.main.async { [weak self] in self?.standInForUndo() } }
+        }
         return resigned
     }
 
+    private func keyboardDidHide() {
+        guard standsInWhenKeyboardIsDown else { return }
+        standsInWhenKeyboardIsDown = false
+        standInForUndo()
+    }
+
     private func standInForUndo() {
-        guard window != nil, UIResponder.current == nil else { return }
+        guard let window, UIResponder.current == nil else { return }
+        if undoStandIn.superview !== window { window.addSubview(undoStandIn) }
         _ = undoStandIn.becomeFirstResponder()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if let keyboardObserver { NotificationCenter.default.removeObserver(keyboardObserver); self.keyboardObserver = nil }
-        guard window != nil else { return }
+        for observer in [keyboardObserver, keyboardHideObserver].compactMap({ $0 }) { NotificationCenter.default.removeObserver(observer) }
+        keyboardObserver = nil; keyboardHideObserver = nil
+        guard window != nil else { undoStandIn.removeFromSuperview(); return }      // the note is left: so is its stand-in
         keyboardObserver = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated { self?.keyboardWillChange(note) }
+        }
+        keyboardHideObserver = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyboardDidHide() }
         }
     }
 
     private func keyboardWillChange(_ note: Notification) {
         guard let window, let info = note.userInfo, let screenFrame = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        isKeyboardUp = screenFrame.minY < window.screen.bounds.maxY
         let keyboard = window.screen.coordinateSpace.convert(screenFrame, to: self)
         // What the keyboard covers of the view; the safe area at the bottom is already in the adjusted inset.
         let inset = max(0, bounds.maxY - keyboard.minY - safeAreaInsets.bottom)
