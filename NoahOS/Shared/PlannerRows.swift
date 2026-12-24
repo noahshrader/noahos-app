@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The icon before a planner row's text, vertically centred in a column of its own: the Progress row's, and the day's note's and the development plan's
-/// in the planner's section (`NoteGroup.symbols`). Grey on the Mac, the accent on the phone, as the folders' icons are.
+/// in the planner's section (`NoteGroup.symbols`). The accent, on the Mac and the phone, as the folders' icons are.
 struct PlannerIcon: View {
     let symbol: String
     let color: Color
@@ -18,8 +18,11 @@ struct PlannerIcon: View {
 struct RowTextColors {
     let title: Color
     let detail: Color
+    /// A planner row's icon (`PlannerIcon`): the accent, or white on the row selected in it.
+    let icon: Color
 
     init(onAccent: Bool = false) {
+        icon = onAccent ? .white : .accentColor
         title = onAccent ? .white : .primary
         detail = onAccent ? .white.opacity(0.75) : .secondary
     }
@@ -34,7 +37,7 @@ struct PlannerProgressRow: View {
     let detailFont: Font
     /// How tall the row is: as tall as the list's notes where the host says (the Mac's), else as its text needs.
     var height: CGFloat?
-    var iconColor: Color = .secondary
+    var iconColor: Color = .accentColor
     var textColors = RowTextColors()
 
     var body: some View {

@@ -113,7 +113,7 @@ struct NoteListView: View {
         case .progress:
             let colors = RowTextColors(onAccent: isAccented(entry.id))
             PlannerProgressRow(updated: store.goalsContent.updated, titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
-                               iconColor: colors.detail, textColors: colors)
+                               iconColor: colors.icon, textColors: colors)
         case .note(let note, let symbol):
             NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
             .noteRowSwipeActions(canPin: canPin, isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
@@ -194,7 +194,7 @@ private struct NoteRow: View, Equatable {
         #endif
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: colors.detail) }
+                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: colors.icon) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)
