@@ -29,6 +29,7 @@ struct ChildFolderSection: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .selectionDisabled()      // a folder opens by its button, and is not the list's selection (the open note, which the split view shows)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if !inbox.protects(folder.id) {
                             Button("Delete", systemImage: "trash", role: .destructive) { folderToDelete = folder.id }

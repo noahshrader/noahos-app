@@ -29,6 +29,7 @@ struct NoteListScreen: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: SectionCard.inset, bottom: 8, trailing: SectionCard.inset))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        .selectionDisabled()      // only a note's row is chosen: the list's selection is the open note, which the split view shows
                 }
             }
             ForEach(shownGroups) { group in
