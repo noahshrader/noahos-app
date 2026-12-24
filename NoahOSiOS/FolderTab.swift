@@ -22,9 +22,8 @@ struct FolderTab: View {
         } detail: {
             NoteDetail(id: note)
         }
-        .onAppear { if note != nil { column = .detail } }      // a note chosen before the tab was first shown (a search)
+        .showingDetail(of: note, in: $column, otherwise: .sidebar)
         .onChange(of: root) { folder = nil; note = nil; column = .sidebar }      // another folder is the tab's
-        .onChange(of: note) { _, id in if id != nil { column = .detail } }      // a note opened from elsewhere (a link in the Feed, a search)
     }
 
     /// The folders opened, from the tab's own down to the one open: opening one adds it, and going back drops it.

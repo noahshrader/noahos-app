@@ -41,12 +41,23 @@ struct FolderBrowser: View {
         } detail: {
             NoteDetail(id: note)
         }
-        .onAppear { if note != nil { column = .detail } }      // a note chosen before the tab was first shown (a search)
-        .onChange(of: note) { _, id in if id != nil { column = .detail } }      // a note opened from elsewhere (a link in the Feed, a search)
+        .showingDetail(of: note, in: $column, otherwise: .content)
         .task(id: vault.index.notes.count) {
             // a vault with no folders has no sidebar worth showing: go straight to its notes
             if vault.folderTree.isEmpty, folder == .allNotes { column = .content }
         }
+    }
+}
+
+extension View {
+    /// Keeps a split view's compact column with the note: the detail while a note is open (one chosen before the tab was shown, or opened from elsewhere, a link or a search),
+    /// and `list` once there is none, if the detail was showing: a note that is closed (deleted, moved, or let go of by the list) leaves the screen that held it, which
+    /// would otherwise stay, and a folder opened from the list would come up as an empty "No note selected".
+    func showingDetail(of note: String?, in column: Binding<NavigationSplitViewColumn>, otherwise list: NavigationSplitViewColumn) -> some View {
+        onAppear { if note != nil { column.wrappedValue = .detail } }
+            .onChange(of: note) { _, id in
+                if id != nil { column.wrappedValue = .detail } else if column.wrappedValue == .detail { column.wrappedValue = list }
+            }
     }
 }
 
