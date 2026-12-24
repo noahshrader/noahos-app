@@ -80,6 +80,9 @@ nonisolated struct NoteGroup: Identifiable, Equatable, Sendable {
     /// which are where they are by what they are, so a pin neither puts them there nor takes them out, and they are not pinned or unpinned in the list.
     var isPlannerSection: Bool { progressAt != nil }
 
+    /// Whether the group is the "Pinned" section, which a list has only when some of its notes are pinned.
+    var isPinnedSection: Bool { title == NoteListing.pinnedTitle }
+
     /// A row of the group: a note, with its icon where it has one, or the Progress row (a view, not a note) among them.
     enum Entry: Identifiable, Equatable, Sendable {
         case note(NoteRecord, symbol: String?), progress

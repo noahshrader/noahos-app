@@ -108,11 +108,12 @@ struct NoteListScreen: View {
         let notes = group.entries.compactMap { entry -> (note: NoteRecord, symbol: String?)? in
             if case .note(let note, let symbol) = entry { (note, symbol) } else { nil }
         }
+        let isCard = group.isPlannerSection || group.isPinnedSection      // the year's section and the pinned notes are each one card, as Apple Notes draws its groups
         return ForEach(Array(notes.enumerated()), id: \.element.note.id) { index, entry in
             NoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol,
                                           canPin: !group.isPlannerSection),
                     requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
-                .cardRow(index, of: notes.count, when: group.isPlannerSection)
+                .cardRow(index, of: notes.count, when: isCard)
         }
     }
 

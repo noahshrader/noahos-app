@@ -346,6 +346,7 @@ import Foundation
         let groups = NoteListing.groups(notes, sort: .modified, pinned: ["c.md", "gone.md", "a.md"], now: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(groups.first?.title == "Pinned" && groups.first?.notes.map(\.id) == ["a.md", "c.md"])      // c was pinned first, a is newer
         #expect(groups.dropFirst().flatMap(\.notes).map(\.id) == ["b.md"])          // a pinned note is not repeated below
+        #expect(groups.map(\.isPinnedSection) == [true, false])      // only the Pinned section is told as one (a list draws it as a card)
     }
 
     @Test func pinnedNotesFollowTheSortWhicheverWayItRuns() {
