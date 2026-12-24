@@ -47,6 +47,7 @@ private struct TaskList: View {
             // from a drag that started in it. Headings can be moved too (`moveDisabled` would stop a row being let go where one is, which is the only
             // place under a day with nothing in it, and the end of every day); one that is moved goes back (`move`), as does a day's room.
             let lines = TaskLine.lines(of: tasks.sections, draft: tasks.draft, collapsed: collapsed)
+            let cards = TaskLine.cardPlaces(in: lines)
             ForEach(lines) { line in
                 switch line {
                 case .heading(let section):
@@ -62,8 +63,10 @@ private struct TaskList: View {
                             Button("Details", systemImage: "info.circle") { showDetails(of: reminder) }.tint(.blue)
                         }
                         .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
+                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil)
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
+                        .cardRow(cards[line.id]?.index ?? 0, of: cards[line.id]?.count ?? 0, when: cards[line.id] != nil)
                 case .room(let section):
                     SectionRoom { startDraft(in: section) }
                         .listRowInsets(.listRowSides)
@@ -184,6 +187,27 @@ private enum TaskLine: Identifiable {
             lines.append(.room(section))
         }
         return lines
+    }
+
+    /// Where each line of Today's reminders (and the draft among them) is in the one card they are drawn as, as the pinned notes are: its place among them
+    /// and how many there are. The other days' lines have none.
+    static func cardPlaces(in lines: [TaskLine]) -> [String: (index: Int, count: Int)] {
+        var places: [String: (index: Int, count: Int)] = [:]
+        var run: [String] = []
+        var inToday = false
+        func close() {
+            for (index, id) in run.enumerated() { places[id] = (index, run.count) }
+            run = []
+        }
+        for line in lines {
+            switch line {
+            case .heading(let section): close(); inToday = section.kind == .today
+            case .reminder, .draft: if inToday { run.append(line.id) }
+            case .room: close(); inToday = false
+            }
+        }
+        close()
+        return places
     }
 }
 
