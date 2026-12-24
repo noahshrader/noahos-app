@@ -420,6 +420,7 @@ private struct ReminderSheet: View {
             }
             .sheetForm()
             .sheetTitleBar(reminder.title)      // the title is the form's first heading, which scrolls; the bar shows the name small once it has
+            .sheetCloseButton()
             .task(id: edit.form) {
                 try? await Task.sleep(for: Self.settle)
                 if !Task.isCancelled { save() }
@@ -457,6 +458,7 @@ private struct ReminderDateCalendar: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { done(date) } }
                 }
+                .sheetCloseButton()
         }
         .threeQuarterSheet()
     }

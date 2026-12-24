@@ -33,15 +33,21 @@ extension PageSectionStyle {
 }
 
 enum SectionCard {
-    /// How a section's card is drawn: an outline and no fill, or a panel tinted with the accent colour, or none, for a section whose body is made
-    /// of cards of its own.
-    enum Look { case outlined, tinted, plain }
+    /// How a section's card is drawn: an outline and no fill, or a panel tinted with the accent colour, or the grey panel (a card inside a card).
+    enum Look { case outlined, tinted, panel }
     /// The tinted panel's fill: the accent colour (the blue) faintly, on both platforms: 10% of it in the light appearance, and 18% in the
     /// dark, where the same 10% is washed out against the near-black page.
     struct Tint: ShapeStyle {
         func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? 0.18 : 0.10) }
     }
     static let tint = Tint()
+    /// The grey panel: the system's own for a panel on a plain background, which the planner's year section and its cards, and the areas'
+    /// cards, are drawn on. (The Mac has no such background; its faint fill is the nearest.)
+    #if os(iOS)
+    static let panel = Color(.secondarySystemBackground)
+    #else
+    static let panel = Color(nsColor: .quaternarySystemFill)
+    #endif
     /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
     static var outline: Color { Color(Palette.separator) }
     static let cornerRadius: CGFloat = 20
@@ -65,9 +71,9 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: SectionCard.cornerRadius, style: .continuous)
         let card = padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
         switch look {
-        case .plain: self
         case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
         case .tinted: card.background(shape.fill(SectionCard.tint))
+        case .panel: card.background(shape.fill(SectionCard.panel))
         }
     }
 }

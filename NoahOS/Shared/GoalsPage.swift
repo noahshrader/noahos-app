@@ -196,8 +196,8 @@ private enum HabitColor {
     }
 }
 
-/// Where each area of improvement stands: the plan's ranking as a chart, under the heading with no card around it, and a card of its own for each
-/// area the check read: stacked on the Mac, and in a row to swipe through on the phone, with the next card showing at the right.
+/// Where each area of improvement stands, in a card under its heading like the page's other sections: the plan's ranking as a chart, and a grey
+/// card inside it for each area the check read, stacked.
 struct AreasSection: View {
     let dashboard: GoalsDashboard
     let areas: [GoalsDashboard.Area]
@@ -209,33 +209,9 @@ struct AreasSection: View {
     }
 
     var body: some View {
-        GoalsBlock(title: "Areas of Improvement", spacing: 16, card: .plain) {
-            if areas.count >= PriorityChart.minimumAreas {
-                ranking(areas).padding(.vertical, 16)      // room round the chart, which has no card to set it apart
-            }
-            cards(dashboard.categoryAlignmentCards ?? [])
-        }
-    }
-
-    @ViewBuilder private func cards(_ cards: [GoalsDashboard.Card]) -> some View {
-        if !cards.isEmpty {
-            #if os(iOS)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: SectionCard.cardGap) {
-                    ForEach(cards) { card in
-                        areaCard(card).frame(maxHeight: .infinity, alignment: .top).sectionCard()
-                            .containerRelativeFrame(.horizontal) { width, _ in cards.count > 1 ? width - SectionCard.peek - SectionCard.cardGap : width }
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollClipDisabled()      // the next card slides in from the screen's edge, not the page's
-            #else
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(cards) { card in areaCard(card).sectionCard() }
-            }
-            #endif
+        GoalsBlock(title: "Areas of Improvement", spacing: 16) {
+            if areas.count >= PriorityChart.minimumAreas { ranking(areas) }
+            ForEach(dashboard.categoryAlignmentCards ?? []) { card in areaCard(card).sectionCard(.panel) }
         }
     }
 
@@ -272,18 +248,17 @@ extension AreasSection {
     }
 }
 
-/// When the check was made, and what it covered.
+/// When the check was made, and what it covered: each detail is its label with its value under it, a line of room between them.
 private struct SourceDetails: View {
     let dashboard: GoalsDashboard
     @Environment(\.typography) private var typography
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 14) {      // a line of room between one detail and the next
             ForEach(rows, id: \.0) { label, value in
-                HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 0) {      // each is its label, grey, with its value under it
                     Text(label).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(value).multilineTextAlignment(.trailing)
+                    Text(value)
                 }
             }
         }

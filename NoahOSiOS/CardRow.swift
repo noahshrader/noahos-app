@@ -6,11 +6,6 @@ extension View {
     func cardHeading() -> some View { font(.subheadline.weight(.semibold)) }
 }
 
-extension SectionCard {
-    /// The phone's grey panel: the system's own for a panel on a plain background (`secondarySystemBackground`), which the planner's year section and its cards are drawn on.
-    static let panel = Color(.secondarySystemBackground)
-}
-
 extension View {
     /// The content in a card of `fill` (`SectionCard.panel` or `SectionCard.tint`), with room inside, as wide as it is given.
     func cardPanel<Fill: ShapeStyle>(_ fill: Fill) -> some View {

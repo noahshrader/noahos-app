@@ -92,6 +92,14 @@ private struct ComparisonSheet<Choices: View>: View {
     @ViewBuilder let choices: Choices
 
     var body: some View {
+        #if os(iOS)
+        NavigationStack { page.sheetCloseButton().navigationBarTitleDisplayMode(.inline) }.threeQuarterSheet()
+        #else
+        page
+        #endif
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -116,7 +124,6 @@ private struct ComparisonSheet<Choices: View>: View {
         #if os(macOS)
         .frame(width: 540, height: 600)
         #endif
-        .threeQuarterSheet()
     }
 }
 

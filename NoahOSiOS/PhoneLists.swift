@@ -86,7 +86,7 @@ extension PageSectionStyle {
                     Text(title).cardHeading().accessibilityAddTraits(.isHeader)
                     accessory
                 }
-                if card != .plain { SectionCard.Rule() }      // a rule between the heading and what the card says (a section with no card of its own, the areas', has its heading above its cards)
+                SectionCard.Rule()      // a rule between the heading and what the card says
                 content
             }
             .sectionCard(card)

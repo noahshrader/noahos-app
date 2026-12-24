@@ -53,10 +53,26 @@ extension View {
         contentMargins(.top, 0, for: .scrollContent).environment(\.defaultMinListHeaderHeight, 0)
     }
 
+    /// The system's close button, the glass X, at the top right of a phone sheet's bar: it closes the sheet, as a swipe down does. Every sheet has one,
+    /// in its navigation stack's content (the Mac's sheets have buttons of their own).
+    func sheetCloseButton() -> some View { modifier(SheetCloseButton()) }
+
     /// The small title in the bar of a sheet whose `SheetTitle` is the first thing in what this scrolls: the bar is always there, as it
     /// is on a sheet with a plain title, and is empty until the title in the content has gone up under it, when the name comes up in it.
     func sheetTitleBar(_ title: String) -> some View {
         modifier(SheetTitleBar(title: title))
+    }
+}
+
+private struct SheetCloseButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
+        #else
+        content
+        #endif
     }
 }
 
@@ -85,14 +101,15 @@ private struct SheetTitleBar: ViewModifier {
 #endif
 
 extension View {
-    /// How every sheet on the phone comes up: at three quarters of the screen, the one height, so it never goes up to full height (what
-    /// does not fit scrolls and never lifts it), with its grab handle showing at the top centre, on the system's own background (the glass).
-    /// It has no close button: it is swiped down. The Mac's sheets have a size of their own.
-    @ViewBuilder func threeQuarterSheet() -> some View {
+    /// How every sheet on the phone comes up: at three quarters of the screen, with its grab handle showing at the top centre, on the system's own background (the
+    /// glass). By default that is its one height, so it never goes up to full height (what does not fit scrolls and never lifts it); `canGoFull` lets a flick up take
+    /// it to the full height of the screen too, and a flick down bring it back to three quarters (a page long enough to want the room: Progress's).
+    /// It is swiped down, or closed with its close button (`sheetCloseButton`). The Mac's sheets have a size of their own.
+    @ViewBuilder func threeQuarterSheet(canGoFull: Bool = false) -> some View {
         #if os(iOS)
-        presentationDetents([.fraction(0.75)])
+        presentationDetents(canGoFull ? [.fraction(0.75), .large] : [.fraction(0.75)])
             .presentationDragIndicator(.visible)
-            .presentationContentInteraction(.scrolls)
+            .presentationContentInteraction(canGoFull ? .resizes : .scrolls)
         #else
         self
         #endif
