@@ -18,11 +18,15 @@ struct SearchToolbarItem: ToolbarContent {
 
 /// The search page: what a search finds, and nothing else (empty until something is typed), over whichever screen its button was tapped
 /// on. Its field is the one that types, with the keyboard up: it opens out from the button to the left across the top, and the button stays
-/// as the close. Choosing a note ends the search and shows the note in Notes.
+/// as the close. Choosing a note ends the search and shows the note in Notes, and so does pulling the keyboard down (a way to cancel, as in Apple Notes); the
+/// keyboard's Search key puts it away and keeps what was found.
 struct SearchScreen: View {
     @Environment(PhoneVault.self) private var vault
     @Environment(PhoneNavigation.self) private var navigation
     @State private var noteToDelete: NoteRecord?
+    @FocusState private var isTyping: Bool
+    /// Whether the keyboard was put away with its Search key, which keeps the results, and not pulled down, which cancels.
+    @State private var keepsResults = false
 
     var body: some View {
         NavigationStack {
@@ -36,8 +40,13 @@ struct SearchScreen: View {
             .overlay {
                 if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
             }
+            .scrollDismissesKeyboard(.interactively)
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .safeAreaBar(edge: .top, spacing: 0) { SearchBar() }
+            .safeAreaBar(edge: .top, spacing: 0) { SearchBar(isTyping: $isTyping, keepsResults: $keepsResults) }
+            .onChange(of: isTyping) { _, isTyping in
+                if isTyping { keepsResults = false }
+                else if !keepsResults && noteToDelete == nil { vault.endSearch() }      // a confirmation over the results takes the focus too
+            }
         }
         .background(Color(.systemBackground))
     }
@@ -51,7 +60,8 @@ struct SearchScreen: View {
 /// The search field and the close button, in the place of the top bar's buttons.
 private struct SearchBar: View {
     @Environment(PhoneVault.self) private var vault
-    @FocusState private var isTyping: Bool
+    var isTyping: FocusState<Bool>.Binding
+    @Binding var keepsResults: Bool
     /// Whether the field has opened out yet, which it does as the page appears.
     @State private var isOpen = false
 
@@ -63,11 +73,12 @@ private struct SearchBar: View {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Search", text: $vault.searchText)
-                            .focused($isTyping)
+                            .focused(isTyping)
+                            .onAppear { isTyping.wrappedValue = true }      // once the field is there: a focus asked for before it is would be dropped, as a keyboard pulled down
                             .submitLabel(.search)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .onSubmit { isTyping = false }        // the keyboard goes, the results stay
+                            .onSubmit { keepsResults = true; isTyping.wrappedValue = false }        // the keyboard goes, the results stay
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 44)
@@ -75,7 +86,7 @@ private struct SearchBar: View {
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
                 }
-                Button { vault.endSearch() } label: {
+                Button { isTyping.wrappedValue = false; vault.endSearch() } label: {      // the keyboard goes down with the page, not after its fade
                     Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
@@ -87,7 +98,6 @@ private struct SearchBar: View {
         .padding(.horizontal, 16)
         .onAppear {
             withAnimation(.smooth) { isOpen = true }
-            isTyping = true
         }
     }
 }
