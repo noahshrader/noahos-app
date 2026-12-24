@@ -22,7 +22,7 @@ struct PlannerProgressCards: View {
         .scrollClipDisabled()      // the next card slides in from the screen's edge, not the list's
     }
 
-    private func card<Glimpse: View>(_ title: String, symbol: String, fill: Color, opens part: GoalsPage.Part, @ViewBuilder glimpse: () -> Glimpse) -> some View {
+    private func card<Glimpse: View, Fill: ShapeStyle>(_ title: String, symbol: String, fill: Fill, opens part: GoalsPage.Part, @ViewBuilder glimpse: () -> Glimpse) -> some View {
         Button { open(part) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {      // the heading after its icon: the icon in the accent colour, as the planner's rows' are, the text as a card's heading is

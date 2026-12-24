@@ -13,7 +13,7 @@ extension SectionCard {
 
 extension View {
     /// The content in a card of `fill` (`SectionCard.panel` or `SectionCard.tint`), with room inside, as wide as it is given.
-    func cardPanel(_ fill: Color) -> some View {
+    func cardPanel<Fill: ShapeStyle>(_ fill: Fill) -> some View {
         padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: SectionCard.cornerRadius, style: .continuous).fill(fill))
     }

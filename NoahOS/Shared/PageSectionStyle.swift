@@ -36,8 +36,12 @@ enum SectionCard {
     /// How a section's card is drawn: an outline and no fill, or a panel tinted with the accent colour, or none, for a section whose body is made
     /// of cards of its own.
     enum Look { case outlined, tinted, plain }
-    /// The tinted panel's fill: 10% of the accent colour (the blue), on both platforms.
-    static let tint = Color.accentColor.opacity(0.10)
+    /// The tinted panel's fill: the accent colour (the blue) faintly, on both platforms: 10% of it in the light appearance, and 18% in the
+    /// dark, where the same 10% is washed out against the near-black page.
+    struct Tint: ShapeStyle {
+        func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? 0.18 : 0.10) }
+    }
+    static let tint = Tint()
     /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
     static var outline: Color { Color(Palette.separator) }
     static let cornerRadius: CGFloat = 20
