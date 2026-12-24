@@ -1,0 +1,183 @@
+# NoahOS Cloud MCP: read replica and contribution queue
+
+**Status:** Phase 0 complete and approved (December 24, 2026). Implementation not started.
+**Repository:** [noahshrader/noahos-app](https://github.com/noahshrader/noahos-app)
+**Revision:** replaces the first draft, which proposed general two-way Markdown sync. That is dropped (see section 8).
+
+## 1. Objective
+
+Make NoahOS available to ChatGPT, Claude and other authorized MCP clients when the Mac is asleep, offline or off. They read the last synchronized copy of the notes in folders the person chose, and make the same contributions they can make today (create a note, append a section). Contributions reach the vault the next time NoahOS runs on the Mac, and reach iPhone and iPad through iCloud as usual.
+
+The iCloud vault and its plain Markdown files stay the only source of truth. Supabase holds a disposable copy and a short queue of contributions not yet applied.
+
+## 2. Architecture
+
+    ChatGPT / Claude / other MCP clients
+                   |  HTTPS, OAuth (WorkOS, unchanged)
+            Vercel: one MCP function + a few sync endpoints
+                   |
+            Supabase Postgres (private, RLS on, no public access)
+                   |  HTTPS, device token
+            NoahOS on the Mac  <->  iCloud vault  <->  iPhone / iPad
+
+Two channels, each one-directional:
+
+- **Read replica (Mac to cloud).** The Mac uploads the notes in scope: all folders by default once cloud sync is turned on, or the chosen ones (section 4). It is derived data: it can be deleted and rebuilt from the vault at any time, so it carries no data-loss risk.
+- **Contribution queue (cloud to Mac).** The cloud validates a contribution, renders the exact text to write, stores it, and answers the AI. The Mac later applies it with the existing safe writer and acknowledges it. Cloud to Mac traffic is only "create this file" or "append this section" (and the existing `on_duplicate: update`, section 5). A note the cloud holds is never written over a note on disk, so no merge engine, change cursor or base revisions are needed.
+
+Everything else is unchanged: iOS keeps using iCloud, the Mac keeps writing the same files, and the Swift MCP stays in the code as a fallback.
+
+### Cost
+
+$0 per month: Vercel Hobby (personal, non-commercial) and one Supabase Free project. Nothing paid is added. The real vault is 2,140 notes, 13.4 MB (largest 105 KB), about 3% of the 500 MB database. Storage stays bounded: the replica holds one version of each note, with no history, and applied contribution payloads are pruned after 30 days (the id, path and hash stay, so duplicates are still recognized).
+
+Free-tier facts to re-verify at setup: Supabase pauses a Free project after about a week of low activity ([docs](https://supabase.com/docs/guides/platform/free-project-pausing)); Vercel Hobby allows 4.5 MB request bodies, 300 s functions and is non-commercial ([limits](https://vercel.com/docs/functions/limitations)). A daily Vercel cron that runs one trivial query keeps the project from pausing. A note that exceeds the body limit is skipped and reported; uploads are batched to about 1 MB.
+
+## 3. Phase 0 findings
+
+Verified against the current code (HEAD 31310ce); the baseline is 41 passing MCP tests (`swift test --filter MCPTests`).
+
+- **Auth ports easily.** The server is only an OAuth resource server. WorkOS issues the tokens; the server checks the RS256 signature, issuer, audience, expiry and an allow list of subjects, and publishes `/.well-known/oauth-protected-resource` ([MCPAuth.swift](NoahOS/Core/MCP/MCPAuth.swift), [MCPJWT.swift](NoahOS/Core/MCP/MCPJWT.swift)). In TypeScript this is about 100 lines with `jose`. With the same public URL, the existing ChatGPT and Claude connectors keep working; cutover is a DNS change. WorkOS puts its client ID in the token audience, so a test deployment can use the same provider.
+- **The JSON-RPC layer is stateless** ([MCPServer.swift](NoahOS/Core/MCP/MCPServer.swift), about 110 lines) and ports directly. No MCP SDK and no Next.js: one plain Vercel function matches the current responses exactly.
+- **The tools run on the in-memory `VaultIndex`, not only on files.** Search, backlinks, name resolution and folder counts come from the index. Cloud equivalents: search in Postgres (every word must match, case and accent insensitive); the Mac computes `linked_from` per note and uploads it; names resolve through normalized title and path key columns; folder counts come from the replica.
+- **The ledger** becomes a `contributions` table with a unique `contribution_id`, which makes concurrent Vercel invocations safe. Rows are never deleted, so a note the person removed is not recreated. It is seeded once from the vault ledger (5 entries today). `create_note` and `append_to_note` share one key space today and keep doing so.
+- **Open editors are already protected**: the local MCP writes through `NoteWriter` and the editor session merges the disk change itself. The Mac applier uses the same path, so [TextMerge.swift](NoahOS/Core/TextMerge.swift) and [NoteFileSession.swift](NoahOS/Core/NoteFileSession.swift) are not touched.
+- The Mac app already has the incoming-network entitlement; the "NO" in `MCP-PLAN.md` is stale and irrelevant to the hosted design.
+- iCloud files that are evicted are not read by the index. The first sync skips and reports them; it never uploads an empty placeholder and never treats them as deleted.
+- No blockers found.
+
+## 4. Decisions
+
+- Approved: replica plus contribution queue; general two-way sync is out.
+- Cloud sync is **opt-in: off until the person turns it on** (December 24, 2026, revised). Once on, **all folders is the default**, with an option to choose specific folders instead. This mirrors the existing MCP settings (`readAll` / `readFolders`): a switch, plus a list used when the switch is off.
+- Turning it on shows a confirmation first: how many notes and MB will be uploaded, which top-level folders that includes (Meetings, with its Granola transcripts, is named explicitly), and the choice to pick specific folders instead. Nothing is uploaded before the person confirms. With all folders, folders created later are included automatically.
+- What is stored is **the cloud scope ∩ what the existing MCP permissions let an AI read** (the inbox and instructions folders always count as readable, as today). A note the AI could never read is never uploaded, and narrowing the MCP permissions later also narrows the cloud copy at the next sync. With the current MCP default ("Everything"), all folders means every note. Hidden folders and non-Markdown files (including `_attachments`) are never included.
+- Contributions are applied only while NoahOS is running on the Mac. No launch at login for now.
+- Everything stays within free tiers. Nothing paid is added without asking.
+- The cloud answers MCP calls from the replica, filtered again by the existing MCP read/write permissions, which the Mac pushes with each sync. A write is accepted only into a folder that is writable and in the stored set. With all folders this always includes the inbox; with specific folders and no inbox among them, `create_note` says so and writes nothing, and Settings points this out with a one-tap fix.
+
+## 5. Behavior
+
+### Tool contract
+
+Same seven tools, schemas and response shapes. The only deliberate additions are on write responses made while the Mac has not yet applied them: an extra `"sync": "pending"` field and a message saying the note appears in the vault when the Mac next syncs. Timestamps are emitted in the Mac's time zone, which the Mac pushes with the settings.
+
+### Reads
+
+Served from the replica. A write the Mac has not applied yet is visible to reads at once: the cloud stores the rendered note (or appended text) in the replica row, marked with its `contribution_id`. While a row carries that marker, a Mac push never overwrites it; only the acknowledgement clears the marker.
+
+### create_note, append_to_note
+
+1. Validate as today (policy, size limits, properties, related links, `expected_version` against the replica's version).
+2. Insert the contribution under its unique id. If the id exists, answer `duplicate` exactly as the Swift code does: `note_deleted` when the contribution was applied and its note is no longer in the replica, otherwise the plain duplicate message. The unique constraint, not an in-process lock, decides races.
+3. Render the text with the same rules as `MCPToolbox.noteText` and `section`, choose the path, store the pending replica row, and answer.
+4. A queue cap (200 pending) rejects further writes with a clear message, so the free tier cannot fill unnoticed.
+
+### on_duplicate: update (preserved)
+
+The cloud keeps, per contribution, the hash of what the AI wrote (`body_sha`, as in the ledger). On a repeat with `on_duplicate: update`:
+
+- The cloud compares the replica's current body hash with `body_sha`. If they differ, the person has edited the note: answer `duplicate` with `edited_by_person`, write nothing.
+- If they match, queue a `replace` operation carrying the expected file hash, update the pending replica row, and answer `updated` with `"sync": "pending"`.
+- The Mac applies `replace` with `NoteWriter.save(expecting:)`, the same check the Swift code makes. If the file no longer matches (edited since the last push), the operation ends as `skipped_edited`, the note is left alone, and the next push restores the true text in the replica. The person's edit always wins; the AI is told on its next call (`edited_by_person`).
+- `update` applies only to notes created through `create_note`, as today.
+
+### Applying contributions on the Mac
+
+The Mac asks for pending operations (on launch, wake, app activation, Sync Now, and every 5 minutes while the app is active), applies each in order, and acknowledges. Before writing it re-checks the **current** vault permissions, so a policy change made while offline is honored. It consults the vault ledger by contribution id first, so a crash between writing and acknowledging acknowledges as applied and never writes twice. It updates the vault ledger as today.
+
+Every operation ends in exactly one state, and none is dropped silently:
+
+- `applied`: written; the acknowledgement carries the actual path (a name collision becomes "Title 2.md") and file hash, and the cloud corrects its row.
+- `skipped_edited` / `skipped_duplicate`: nothing written, by design (the cases above, or the text is already in the note).
+- `retry`: a transient failure (file changed while appending, iCloud file not yet downloaded, disk error). Retried with backoff up to 5 attempts.
+- `failed`: attempts exhausted, or a permanent problem: target note gone, note not editable as text, folder no longer permitted or not inside the vault. The full text stays in `contributions` with the reason.
+
+Settings lists pending and failed contributions with the reason. Failed ones offer **Retry**, **Dismiss**, and, for new notes, **Put in Inbox** (the inbox is always writable). Nothing is deleted without that choice. A dismissed contribution keeps its id so a repeat is still a duplicate.
+
+### Keeping the replica fresh and removing stale notes
+
+- Incremental: when the index changes, the Mac debounces and uploads the notes that changed in the selected folders and sends explicit removals for notes that left the index. Moves and renames are a removal plus an upload.
+- Full reconcile on launch, wake, vault open, Sync Now and once a day: the Mac sends a manifest (path and hash) of the selection. The cloud answers which paths it needs, then deletes replica rows in the selection that are not in the manifest. Rows with a pending marker are never deleted by this.
+- A removal is trusted only from a completed scan. A scan that is partial, interrupted, or running while the vault is offline sends no removals. Evicted iCloud notes keep their existing replica row.
+- Mass-removal guard: if one reconcile would remove more than 25% of the replica (and more than 20 notes), the cloud refuses it and Settings shows "Many notes would be removed from the cloud copy. Confirm?" Sync Now then confirms.
+- Switching from all folders to specific folders, removing a folder from the selection, or narrowing the MCP read permissions purges what falls out of scope as soon as the cloud receives the change. Turning cloud sync off asks whether to also delete the cloud copy (default: yes, delete), and the kill switch can do the same from the dashboard.
+- The cloud denies reads of out-of-scope notes immediately on receiving the change. A scope change made on the Mac while it is offline cannot reach the server until it is online (Settings states this).
+- Notes in the replica whose paths violate the policy are not served, whatever is stored.
+
+## 6. Security
+
+- Only Vercel talks to Supabase, with the service-role key held in Vercel environment variables. RLS is on with no policies, so the public anon key reads nothing.
+- The Mac authenticates to the sync endpoints with a random device token stored in the Keychain (same pattern as the Granola credential store); Supabase stores only its hash. This is separate from MCP client OAuth.
+- MCP requests: validated JWT (issuer, audience, expiry, signature, subject allow list), scope enforced, path rules from `MCPPolicy` ported and tested for traversal and hidden paths, on every read and write path including backlinks and recent contributions.
+- Remote kill switch: an `enabled` flag in the config row, editable in the Supabase dashboard, makes the MCP endpoint and sync endpoints refuse everything while the Mac is offline. Allowed subjects live in the same row (pushed by the Mac) and can also be edited there.
+- No note bodies, queries or tokens in logs.
+- Development uses invented notes only. No real note is uploaded until cutover is approved.
+
+## 7. Data model (Supabase)
+
+- `config` (one row): `enabled`, policy (the MCP read/write settings, inbox and instructions folders, provider issuer/audience/allowed subjects/scope), the cloud scope (all, or `cloud_folders`), default instructions text, time zone, device token hash, last full reconcile time.
+- `notes`: `path` (key), `sha`, `title`, normalized title and path keys, `folder`, `modified`, `created`, `body`, `linked_from`, `pending_contribution_id`.
+- `contributions`: `contribution_id` (key), tool, source, connection, `status`, `op` (rendered text or section, target path, expected hash), `path`, `body_sha`, attempts, last error, timestamps.
+
+## 8. What was dropped from the first draft, and why
+
+Three-way merge and editor-session reuse, a change cursor, base revisions, rename and delete propagation to the vault, sync-loop avoidance, compare-and-swap on cloud notes, and per-note conflict surfacing. They exist to reconcile edits to the same note on two sides. AI tools cannot edit, rename or delete, so the cloud never changes an existing note's bytes, and the replica is overwritten from the Mac. If a direct cloud editor or iOS-to-cloud sync is ever added, they would return then.
+
+## 9. Mac changes
+
+- [MCPSettings.swift](NoahOS/Core/MCP/MCPSettings.swift): `cloudAll` (default true, used once cloud sync is on) and `cloudFolders` (used when `cloudAll` is off), both vault-level, with `cloudFolders` following folder moves like the other folder settings. Older settings files decode with sync off. The on/off switch is per Mac and defaults to off.
+- New `NoahOS/Core/Cloud/`: upload batches, manifest diff, applier and a protocol for the HTTP client (so it is unit-tested with a fake server). Foundation only.
+- [MCPTools.swift](NoahOS/Core/MCP/MCPTools.swift): the write code for create and append is extracted so the local MCP tools and the applier share it.
+- A Cloud section in the existing Settings screen: on/off (off by default, with the confirmation described in section 4), all folders or specific folders, connection status, last sync, pending and failed contributions, Sync Now, and the "can't reach the server while offline" caveat. No other settings redesign.
+- A hook where the index changes in [VaultCore.swift](NoahOS/Shared/VaultCore.swift) and a wake and activation trigger.
+- Device token in the Keychain.
+- iOS unchanged. The TypeScript lives in a new top-level `cloud/` folder outside the Xcode project and Swift package.
+
+## 10. Phases
+
+**Phase 1: hosted read-only MCP.** Create the free Supabase project and Vercel project (private, on a `vercel.app` address, not the real domain). Schema, one MCP function with auth and the five read tools, the cloud on/off switch with its confirmation and the all-or-specific-folders choice in Settings, manifest and batch upload, stale-note removal. Invented scratch vault only. Parity: record Swift tool requests and responses on the scratch vault and replay them against the TypeScript. Prove a remote client reads synced content with the Mac off.
+
+**Phase 1 status (December 24, 2026): built, deployed to staging and verified except for a real AI client's read with the Mac off.**
+
+- Deployed: Vercel project `noahos-cloud` (Hobby, region iad1, next to the Supabase database in us-east-1) at https://noahos-cloud.vercel.app, with `DATABASE_URL` and `CRON_SECRET` as sensitive variables; Supabase schema applied with row security on for all three tables; the Mac is paired (device token kept outside the repo). The real domain, the Cloudflare tunnel and the real vault are untouched, and the cloud copy is off in the app by default.
+- Done: `cloud/` (schema, MCP function with sign-in, five read tools, sync endpoints, keepalive, setup scripts, README); on the Mac, `Core/Cloud` (scope, manifest and upload engine, transport), the `CloudModel`, the Keychain token store and the Settings section ("Cloud copy": off by default, a confirmation that shows what would be copied, all folders or chosen folders, Sync Now, removal confirmation). The Release build is installed in /Applications (restart NoahOS to get it).
+- Verified: 21 cloud tests on an in-process Postgres, including a parity check that replays about 60 recorded calls from the Swift MCP tools (two permission scenarios, a third for chosen folders) and gets the same answers; the Swift end-to-end test of the Mac engine (first copy, unchanged, edit, links-only change, folder narrowing, held-back removals, an iCloud stub kept, turning off) against the real cloud handlers locally and then against the live deployment; the full Swift suite (794 tests); Mac Debug and Release builds and the iOS build. The live run found one real bug the local database could not show (the Postgres driver encodes JSON parameters twice unless they are cast through text); fixed, and every JSON parameter now goes through `::text::jsonb`.
+- Live smoke test: `cloud/scripts/smoke.ts` (`npm run smoke`) runs the sync endpoints and the tools' SQL through the real driver against the deployment, touches only `Smoke/` notes, cleans up even if it crashes, and fails on the double-encoding bug when that is put back. Run it after every deployment.
+- Review (December 24, 2026), fixed and tested: the public Supabase roles kept full table grants, including TRUNCATE, which row security does not cover (revoked by migration 0002; a test reproduces Supabase's default grants and fails without it; the smoke test checks the publishable key reads and writes nothing); an unexpected server error could have logged a database message quoting a note (now a plain 500, logged by kind only); recent contributions were not filtered by permissions (now they are); in the Mac model, a sync that ended after "turn off and delete" left it stuck as syncing, and a confirmation or a deletion asked for during a sync was lost (all three fixed). No change to the architecture.
+- Staging data: five invented notes ("Demo") and the real sign-in provider settings (WorkOS issuer, client ID, the allowed person) are loaded for the read test. The Mac's next sync replaces the settings, and removes the demo notes.
+- Not yet verified: a ChatGPT or Claude connector reading the invented notes through https://noahos-cloud.vercel.app/mcp with the Mac off (needs the person's sign-in).
+- Deviations from the plan as written: the sync protocol is manifest-based (every run starts from what the Mac holds, so there are no incremental delete events to lose); search folds text on the server when a note is stored, so matching needs no Postgres extension; in this read-only phase `get_context` reports `can_contribute: false` and no writable folders, and only the read tools are listed; `get_context` and `list_notes` list the top-level folders of the notes that were copied, not empty folders.
+- Left for later phases as planned: contributions (Phase 2), the real vault and the DNS cutover (Phase 3). The existing Mac MCP and tunnel are untouched.
+
+**Phase 2: contributions.** `create_note` and `append_to_note` with the unique-id queue, pending overlay, `on_duplicate: update`, Mac applier, all states in section 5, Settings list of pending and failed. Test offline and reconnect, crash between write and acknowledgement, concurrent identical calls, a deleted contribution, a policy change while offline, and a folder removed from the selection or a switch from all folders to specific ones.
+
+**Phase 3: hardening and cutover.** Keepalive cron, kill switch, size and queue limits, log review, ChatGPT and Claude against the staging address, Mac-off test, iCloud propagation to the phone. Document setup, rollback and data export. Only after approval: select real folders, seed the ledger, and move `notes.noahshrader.com` from the Cloudflare tunnel to Vercel (rollback is switching the DNS record back). After cutover the Mac listener is off by default and stays as a fallback.
+
+Report results and genuine blockers at the end of each phase.
+
+## 11. Acceptance tests
+
+- Remote MCP lists, searches and reads a synced note with the Mac shut down.
+- A note created through the cloud while the Mac is off is readable and searchable at once, appears once in the intended folder when NoahOS runs, and a repeat of the same id adds nothing.
+- Concurrent identical requests produce one contribution. A crash after writing and before acknowledging produces no second note.
+- `on_duplicate: update` replaces the AI's own text when the note is unedited, and is refused (`edited_by_person`) when the person edited it, including an edit that lands between the cloud's check and the Mac's write.
+- A contribution that cannot be applied ends in a visible `failed` state with its text kept; Retry, Dismiss and Put in Inbox work; nothing is lost or silently dropped.
+- A note deleted or moved on the Mac leaves the replica after the next completed reconcile; a partial or interrupted scan, an evicted iCloud file and the mass-removal guard remove nothing wrongly.
+- Cloud sync is off on a fresh install and uploads nothing until the confirmation. Once on, all folders is the default and includes folders created later; specific folders uploads only those; a note the MCP permissions would not let an AI read is never uploaded.
+- Removing a folder from the selection, switching to specific folders, or narrowing MCP permissions denies it and clears its replica rows once the server receives the change.
+- Unauthorized subjects, missing, invalid or expired tokens, read-only clients, unselected folders, hidden paths and traversal are refused; the kill switch stops everything with the Mac offline.
+- No credentials or note content in logs, public database access or the app bundle.
+- Offline editing, iCloud, Markdown interoperability and the existing 41 MCP tests and the rest of the suite are unaffected; cloud sync can be turned off without touching any local file.
+
+## 12. Out of scope
+
+General two-way sync, proprietary formats, vault migration, a web editor, multi-user use, iOS-to-Supabase sync, attachments and images, AI model changes, launch at login, paid infrastructure, unrelated refactors. No change to the real vault, permissions, DNS, live connections or cloud configuration until explicitly approved.
+
+## 13. Effort
+
+About 3 focused days: roughly 1 to 1.5 for the cloud side, 1 to 1.5 for the Mac side, 1 for parity tests, hardening and cutover. An estimate, not a guarantee. The main risks are exact text parity between Swift and TypeScript and the apply and failure states, which is why they are tested against recorded Swift output.
+
+## 14. Instructions for the implementing session
+
+Work through Phases 1 to 3 in order on a disposable test vault, only after approval. Reuse the existing writer, hashes, permissions and MCP tests. Preserve the seven-tool contract and contribution behavior. Prefer a small, reliable solution. Never overwrite or delete a note, and do not replace the Mac MCP or the iCloud workflow until the acceptance tests pass. No unrelated features, no web app, no paid services. Keep this plan updated with decisions and verified deviations.
