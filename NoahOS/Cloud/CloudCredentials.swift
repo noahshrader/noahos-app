@@ -1,9 +1,16 @@
 import Foundation
 import Security
 
+/// Where the device token is kept: the Keychain (a debug check keeps one in memory instead).
+nonisolated protocol CloudTokenStore: Sendable {
+    func load() -> String?
+    func save(_ token: String) throws
+    func remove()
+}
+
 /// The device token the Mac proves itself to the cloud functions with, in this Mac's Keychain: never in the vault (which iCloud copies to other devices),
 /// never in a file the app writes, never printed.
-nonisolated final class KeychainCloudTokenStore: @unchecked Sendable {
+nonisolated final class KeychainCloudTokenStore: CloudTokenStore, @unchecked Sendable {
     private let service: String
     private let account: String
 

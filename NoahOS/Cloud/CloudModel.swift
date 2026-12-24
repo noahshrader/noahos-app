@@ -9,7 +9,9 @@ import Observation
     private static let enabledKey = "cloud.enabled", serverKey = "cloud.server"
 
     let store: VaultStore
-    private let tokens = KeychainCloudTokenStore()
+    private let tokens: any CloudTokenStore
+    private let defaults: UserDefaults
+    private let makeTransport: (URL, String) -> any CloudTransport
     @ObservationIgnored private var engine: CloudSyncEngine?
     @ObservationIgnored private var engineKey = ""
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -26,12 +28,17 @@ import Observation
     private(set) var problem: String?
     /// The cloud held back the removal of many notes: how many, for the person to confirm.
     private(set) var confirmation: CloudSyncEngine.Confirmation?
-    var serverAddress: String { didSet { UserDefaults.standard.set(serverAddress, forKey: Self.serverKey) } }
+    var serverAddress: String { didSet { defaults.set(serverAddress, forKey: Self.serverKey) } }
 
-    init(store: VaultStore) {
+    /// The defaults are the app's own; a debug check passes its own so that it touches neither the person's settings nor their Keychain, and a fake cloud.
+    init(store: VaultStore, defaults: UserDefaults = .standard, tokens: any CloudTokenStore = KeychainCloudTokenStore(),
+         makeTransport: @escaping (URL, String) -> any CloudTransport = { URLSessionCloudTransport(server: $0, token: $1) }) {
         self.store = store
-        isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
-        serverAddress = UserDefaults.standard.string(forKey: Self.serverKey) ?? ""
+        self.defaults = defaults
+        self.tokens = tokens
+        self.makeTransport = makeTransport
+        isEnabled = defaults.bool(forKey: Self.enabledKey)
+        serverAddress = defaults.string(forKey: Self.serverKey) ?? ""
         hasToken = tokens.load() != nil
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -69,14 +76,14 @@ import Observation
     /// The person saw what would be copied and agreed.
     func turnOn() {
         isEnabled = true
-        UserDefaults.standard.set(true, forKey: Self.enabledKey)
+        defaults.set(true, forKey: Self.enabledKey)
         syncSoon(after: .zero)
     }
 
     /// Stops copying. With `deletingCopy`, also empties the cloud copy (nothing is in scope any more), which takes the next run; the vault is never touched.
     func turnOff(deletingCopy: Bool) {
         isEnabled = false
-        UserDefaults.standard.set(false, forKey: Self.enabledKey)
+        defaults.set(false, forKey: Self.enabledKey)
         debounce?.cancel()
         confirmation = nil
         if deletingCopy { run(emptying: true) }
@@ -114,7 +121,7 @@ import Observation
             return
         }
         let key = server.absoluteString + "#" + String(token.hashValue)
-        if engine == nil || engineKey != key { engine = CloudSyncEngine(transport: URLSessionCloudTransport(server: server, token: token)); engineKey = key }
+        if engine == nil || engineKey != key { engine = CloudSyncEngine(transport: makeTransport(server, token)); engineKey = key }
         guard let engine else { return }
         var settings = store.state.mcp
         if emptying { settings.cloudAll = false; settings.cloudFolders = [] }
