@@ -5,7 +5,7 @@ extension VaultStore {
     /// Debug builds only. `-devCodeBlocks` (with `-devVault` and `-devNote` on a disposable vault, any note with text) checks how a code block
     /// is made and left: the third backtick typed on a line of its own makes the block at once, closed, with the caret inside it and no
     /// fence to see; backticks typed in code, or after other text, are only backticks; a click below a block that ends the note puts the
-    /// caret on a line of its own under it.
+    /// caret on a line of its own under it, and Backspace there takes the line away again.
     func runCodeBlockScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -36,6 +36,8 @@ extension VaultStore {
             tv.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
             await settle(); await settle()
             s.check("a click below the block makes a line under its closing fence and the caret goes to it", tv.string.hasSuffix("two\n```\n") && tv.selectedRange() == NSRange(location: length(), length: 0))
+            tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))); await settle()
+            s.check("Backspace on that line takes it away and puts the caret at the end of the code", tv.string.hasSuffix("two\n```") && tv.selectedRange() == NSRange(location: 18, length: 0))
             if let name = LaunchArguments.value(after: "-devPicture") { window.writeDebugPicture(named: name) }
             s.finish()
         }

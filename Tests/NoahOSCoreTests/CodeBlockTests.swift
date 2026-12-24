@@ -83,6 +83,16 @@ import Foundation
         #expect(apply(edit, to: text) == "code\nmore")
     }
 
+    @Test func backspaceOnTheEmptyLineUnderACodeBlockTakesTheLineAwayAndGoesBackIntoTheCode() {
+        // (text, the caret on the empty line, what is left, the end of the code)
+        let cases: [(String, Int, String, Int)] = [("```\ncode\n```\n", 13, "```\ncode\n```", 8), ("a\n```\ncode\n```\n\nb", 15, "a\n```\ncode\n```\nb", 10)]
+        for (text, caret, left, codeEnd) in cases {
+            let edit = LivePreviewModel.parse(text).backspace(at: caret, in: text)
+            #expect(apply(edit, to: text) == left)
+            #expect(edit?.selection == NSRange(location: codeEnd, length: 0))
+        }
+    }
+
     @Test func theLineBreaksBesideAHiddenFenceAreNotDeleted() {
         let text = "a\n```\ncode\n```\nb"
         let m = LivePreviewModel.parse(text)

@@ -407,9 +407,11 @@ nonisolated struct LivePreviewModel: Sendable {
             if let block = codeBlock(containing: index), block.hidesFences, index == block.opener + 1 {
                 return Formatting.toggleCodeBlock(in: text, selection: NSRange(location: caret, length: 0))
             }
-            // the closing fence before this line is not there to delete: the caret goes to the end of the code
+            // the closing fence before this line is not there to delete: the caret goes to the end of the code, and an empty line (the one Down
+            // makes under a block) is taken away on the way, so that Backspace undoes it
             if index >= 2, isHiddenFence(index - 1) {
-                return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
+                let removed = line.range.length == 0 ? NSRange(location: caret - 1, length: 1) : NSRange(location: caret, length: 0)
+                return TextEdit(range: removed, replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
             }
         }
         // a heading under an empty line: the empty line goes, and the heading moves up as it is, as it moves down, still a heading, when a
