@@ -51,6 +51,21 @@ import Foundation
         }
     }
 
+    @Test func propertiesThatSmartPunctuationRewroteAreRestored() {
+        let smart = "\u{2014}\nsource: \u{201C}ChatGPT\u{201D}\ntags:\n  - a\n\u{2014}\nNot a fence \u{201C}here\u{201D}\n"
+        let expected = "---\nsource: \"ChatGPT\"\ntags:\n  - a\n---\nNot a fence \u{201C}here\u{201D}\n"
+        #expect(FormatCleanup.clean(smart) == .cleaned(expected))
+        #expect(MarkdownBlocks.scan(expected).frontmatter != nil)
+        #expect(cleaned("\u{FEFF}\u{2014}\nkind: fact\n\u{2014}\nText\n") == "\u{FEFF}---\nkind: fact\n---\nText\n")
+    }
+
+    @Test func aNoteThatOnlyOpensWithAnEmDashIsNotRestored() {
+        // The lines between are not properties, or nothing closes them: it is text, and its dashes and quotes are its own.
+        for note in ["\u{2014}\nSome \u{201C}text\u{201D}\n\u{2014}\n", "\u{2014}\nkey: \u{201C}v\u{201D}\n", "\u{2014}\n\u{2014}\nkey: v\n", "\u{2014} a\nkey: v\n\u{2014}\n"] {
+            #expect(!cleaned(note).hasPrefix("---"), "\(note.debugDescription)")
+        }
+    }
+
     @Test func aBoldLabelBeforeProseIsAHeadingButNotBeforeAList() {
         #expect(cleaned("## Top\n**Notes**\nSome prose.\n") == "## Top\n#### Notes\nSome prose.\n")
         #expect(cleaned("## Top\n**Notes**\n- one\n") == "## Top\n**Notes**\n- one\n")

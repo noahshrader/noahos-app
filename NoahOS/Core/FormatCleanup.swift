@@ -19,9 +19,10 @@ nonisolated enum FormatCleanup {
     }
 
     static func clean(_ raw: String) -> Result {
-        let cleaned = conservative(raw)
+        let repaired = restoringSmartenedProperties(raw)
+        let cleaned = conservative(repaired)
         if cleaned == raw { return .unchanged }
-        return preservesContent(raw, cleaned) ? .cleaned(cleaned) : .declined
+        return preservesContent(repaired, cleaned) ? .cleaned(cleaned) : .declined
     }
 
     /// What to tell the person when a note is left as it was because cleaning it would have changed what its lines are.
@@ -423,6 +424,24 @@ nonisolated enum FormatCleanup {
         return end < ns.length && ns.character(at: end) == 0x0A ? end + 1 : end      // the text's line endings are `\n` by now
     }
 
+    private static let straightQuotes: [Character: Character] = ["\u{201C}": "\"", "\u{201D}": "\"", "\u{2018}": "'", "\u{2019}": "'"]
+
+    /// A note's properties after a smart-punctuation pass (Edit > Substitutions, a keyboard's smart dashes and quotes) rewrote them: the
+    /// fences `---` are `—` and the quotes in the values are curly, so the block is no longer properties. Where a note opens with a line of
+    /// one em dash, and a line of one closes a block of nothing but property lines (`key: value`, list items, indented lines), the fences
+    /// are put back and the quotes in the block made straight, as the app writes them. Any other note is returned as it was.
+    private static func restoringSmartenedProperties(_ raw: String) -> String {
+        var rows = lines(of: normalizeLineEndings(raw))
+        let bom = rows[0].hasPrefix("\u{FEFF}") ? "\u{FEFF}" : ""
+        guard rows[0] == bom + "\u{2014}", let close = rows.indices.dropFirst().first(where: { rows[$0] == "\u{2014}" }), close > 1,
+              Pattern.propertyKey.matches(in: rows[1]).count == 1,
+              rows[1..<close].allSatisfy({ Pattern.propertyLine.matches(in: $0).count == 1 }) else { return raw }
+        rows[0] = bom + "---"
+        rows[close] = "---"
+        for i in 1..<close { rows[i] = String(rows[i].map { straightQuotes[$0] ?? $0 }) }
+        return rows.joined(separator: "\n")
+    }
+
     private static func stripLeadingBlankLines(_ text: String) -> String { Pattern.leadingBlankLines.replace(text, with: "") }
 
     private static func normalizeLineEndings(_ text: String) -> String { Pattern.lineEnding.replace(text, with: "\n") }
@@ -606,6 +625,8 @@ nonisolated private struct Pattern: Sendable {
     static let spaceRun = Pattern(#"[ \t]+"#)
     static let spaceRun2 = Pattern(#"[ \t]{2,}"#)
     static let word = Pattern(#"\S+"#)
+    static let propertyKey = Pattern(#"^[\w-]+:"#)
+    static let propertyLine = Pattern(#"^(?:[\w-]+:.*|[ \t]*-([ \t].*)?|[ \t]+\S.*|[ \t]*)$"#)
 
     static let codeFence = Pattern("^```[\\s\\S]*?^```", .anchorsMatchLines)
     static let mathBlock = Pattern(#"\$\$[\s\S]*?\$\$"#)
