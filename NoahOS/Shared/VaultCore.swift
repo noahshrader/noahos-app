@@ -62,6 +62,8 @@ import Observation
     @ObservationIgnored private var scansShown = 0
     /// How many scans of the whole vault have been started: the lists are kept up to date without one (`reconcile`), and a scenario checks it.
     @ObservationIgnored private(set) var scansStarted = 0
+    /// How many times `adopt` has changed the index: a scan that found nothing new leaves it where it was.
+    @ObservationIgnored private(set) var indexRevision = 0
     /// The reading of changed notes that was last asked for: the next waits for it, so that what is read first is shown first.
     @ObservationIgnored private var lastReconcile: Task<Void, Never>?
     /// The watcher asked for a scan while a folder was being moved or a note renamed, moved, trashed or made (shown already, the disk still catching up): the scan is made
@@ -213,7 +215,7 @@ import Observation
         Task {
             let snapshot = await offMain { VaultSnapshot.load(for: folder) }
             guard vaultURL == folder else { return }
-            if let snapshot, index.notes.isEmpty { adopt(snapshot); readGoalsNotes() }
+            if let snapshot, index.notes.isEmpty { showScanned(snapshot); readGoalsNotes() }
             reload()
         }
     }
@@ -277,12 +279,15 @@ import Observation
             arriving.forEach { $0() }
             let attachmentsChanged = result.attachmentPaths != index.attachmentPaths
             if remembers { snapshots.keep(result, unlessSameAs: index, for: root) }
+            let revision = indexRevision
             showScanned(result)
             scansShown += 1
             isIndexing = false
             scanShown(attachmentsChanged: attachmentsChanged)
-            indexChanged?()
-            if isSearching { searchChanged() }
+            if indexRevision != revision {      // a scan that found nothing new tells nothing to the cloud copy and does not search again
+                indexChanged?()
+                if isSearching { searchChanged() }
+            }
             checkConflictsIfDue(in: root)
         }
         scanTask = task
@@ -316,6 +321,7 @@ import Observation
 
     /// Every note's conflict flag, asked about in the background (`ConflictFlagCheck`) once the scan has put the notes in.
     private func checkConflictsIfDue(in root: URL) {
+        guard ICloudFile.isInICloud(root) else { return }      // a vault that is not in iCloud has no versions from another device to find
         conflicts.runIfDue(root: root, notes: index.notes) { [self] flags in
             guard vaultURL == root, let patched = index.applying(conflictFlags: flags) else { return }
             let shown = index
@@ -325,8 +331,13 @@ import Observation
         }
     }
 
-    /// Makes `result` the index shown. For `showScanned`, and the first scan's snapshot.
-    final func adopt(_ result: VaultIndex) { index = result }
+    /// Makes `result` the index shown. For `showScanned`, and the first scan's snapshot. An index that shows the vault as the one shown does is not set: nothing that reads
+    /// the index is drawn again for a scan that found nothing new.
+    final func adopt(_ result: VaultIndex) {
+        guard !result.hasSameContent(as: index) else { return }
+        index = result
+        indexRevision += 1
+    }
 
     /// Shows an index made from the one shown (`VaultIndexPatching`) and, in the same step, the change it brings to the vault's settings (a pin that follows its note): the
     /// list is made once, from both. The scan that follows confirms it.

@@ -45,6 +45,16 @@ import Observation
     /// The note just made, which the editor puts the caret in when it opens.
     var noteToFocus: String?
 
+    /// When the app last stopped being active: nil while it is, and before it ever was (a launch scans on its own).
+    @ObservationIgnored private var resignedAt: Date?
+    /// How long the app can be away (the notification shade, the app switcher, a call) without a writer that is not announced having had time to change the vault.
+    @ObservationIgnored var briefAbsence: TimeInterval = 30      // (a scenario shortens it)
+
+    /// Whether the app has come back from a stay long enough that the vault is scanned again. Not after a launch, whose own scan is on its way, and not after a moment away.
+    private var wasAwayLongEnoughToScan: Bool {
+        resignedAt.map { Date().timeIntervalSince($0) >= briefAbsence } ?? false
+    }
+
     /// The notes open in the reader screens (`OpenReaders`).
     @ObservationIgnored let readers = OpenReaders()
 
@@ -53,14 +63,17 @@ import Observation
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.resignedAt = Date()
                 self.snapshots.flush()
                 BackgroundWork.keepRunning("settings") { await self.settings.flushed() }      // a pin or a sort just changed is in the file before the app is suspended
             }
         }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.reload(priority: .utility)   // changes made by a writer that skips file coordination are not announced
-                self?.settings.refresh()           // and another device may have changed the settings while this app was in the background
+                guard let self else { return }
+                if self.wasAwayLongEnoughToScan { self.reload(priority: .utility) }   // changes made by a writer that skips file coordination are not announced
+                self.resignedAt = nil
+                self.settings.refresh()           // and another device may have changed the settings while this app was in the background
             }
         }
         #if DEBUG

@@ -196,7 +196,8 @@ extension VaultStore {
             saveLastPlace()                                  // what the last step left to be kept is kept before this place is
             LastPlace(sidebar: .folder("Other"), note: "Other/C.md").save(for: root)
             open(root)
-            s.check("a vault shows what it had when it was last scanned, before it is scanned again", index.notes.count == 3 && isIndexing)
+            // the snapshot is read off the main actor, and shown as soon as it is; it has no texts, which the scan that follows has
+            s.check("a vault shows what it had when it was last scanned, before it is scanned again", await s.waitClosely(5) { index.notes.count == 3 } && index.texts.isEmpty && isIndexing)
             s.check("…and is where it was left, with the note open", sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
             s.check("…and stays there when the scan comes", await s.wait(10) { !isIndexing } && sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
 
@@ -204,6 +205,7 @@ extension VaultStore {
             sidebarSelection = .folder("Notes")
             noteSelection = "Notes/B.md"
             open(root)
+            _ = await s.wait(5) { index.notes.count == 3 }
             s.check("where the person went since is where it opens", sidebarSelection == .folder("Notes") && noteSelection == "Notes/B.md")
 
             saveLastPlace()                                  // what the last step left to be kept is kept before this place is

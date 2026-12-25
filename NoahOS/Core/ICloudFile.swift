@@ -24,6 +24,11 @@ nonisolated enum ICloudFile {
         return String(name.dropFirst().dropLast(".icloud".count))
     }
 
+    /// Whether the item (a vault's folder) is kept in iCloud. Only there can a note have conflicting versions from another device.
+    static func isInICloud(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+    }
+
     /// A file whose bytes are not on this device although it is listed under its own name (APFS "dataless"): reading it would download it.
     static func isDataless(_ url: URL) -> Bool {
         var st = stat()

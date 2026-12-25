@@ -4,8 +4,9 @@ import Foundation
 /// about the notes that changed, and every note is asked about here, in the background, at most once in `interval`: what is found is given
 /// to the store to put into its index when it is known.
 @MainActor final class ConflictFlagCheck {
-    /// How long the notes' flags are trusted: the notes that changed are asked about by the scans, and the rest again no sooner than this.
-    static let interval: TimeInterval = 60
+    /// How long the notes' flags are trusted: the notes that changed are asked about by the scans (a conflict is a change), and the rest again no sooner than this,
+    /// as a safety net.
+    static let interval: TimeInterval = 300
 
     private var task: Task<Void, Never>?
     private var checkedAt: Date?

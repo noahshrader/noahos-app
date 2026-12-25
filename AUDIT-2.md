@@ -268,11 +268,27 @@ Not done now: Phase A put a key at 13 ms at 50 KB and about 30 ms at 200 KB, whi
 
 *Done when:* typing in the 200 KB note stays under one frame of main-thread work, and the spliced-model property test holds.
 
-### Phase G: Scans, launch and the index (M)
+### Phase G: Scans, launch and the index (M). Done (2026-12-25), with what was left below
 
 P10 (skip the iOS foreground scan when away under about 30 s and the root is unchanged; slow the conflict check or run it only on iCloud vaults), P11 (the Mac loads its snapshot off main as iOS does), P14 (skip republishing an equal index; observed small values for tags, counts, thumbnails), search re-run only when results could change.
 
 *Done when:* a foreground return on the benchmark vault costs no scan, and a scan that changes nothing redraws nothing.
+
+#### Phase G: done
+
+**Done.**
+
+- **P14** (the half that makes "a scan that changes nothing redraws nothing" true): `adopt` does not set the index when the scan's has the same content (`VaultIndex.hasSameContent(as:)`: the notes, folders, tags, files, texts, links and pictures, not the time the scan took), so nothing that reads the index is drawn again; `indexChanged` (the Mac's cloud copy) and the search follow only an index that changed (`indexRevision`). A phone check fails without it.
+- **P10**: the phone scans on coming forward only after a stay of 30 s or more. Not after launch (its own scan is on the way: it used to cancel and restart it), and not after the notification shade, the app switcher or a call. The settings are still read each time. The iCloud conflict check of every note runs only for a vault that is in iCloud (`ICloudFile.isInICloud`; a local vault has no versions from another device), and no more than every 5 minutes, not every minute: a conflict is a change to a note, which the scans ask about, so this is the safety net.
+- **P11**: the Mac reads the snapshot off the main thread, as the phone does (`startFirstScan`, now one function for both, showing the snapshot through `showScanned`, where the phone used to bypass its own and the list was not made until the scan).
+- **Search** is not run again after a scan that changed nothing (the same `indexRevision`).
+
+**Not done.**
+
+- **P14's other half**: tags, counts and thumbnails as small observed values. The views that read the whole `index` are redrawn when it changes, which is now only when something did; splitting it would touch every list for a gain I have no measurement of.
+- **P11 is not timed**: a snapshot of a few thousand notes decodes in a few milliseconds here; the 100 ms is the audit's figure for 10,000.
+
+**Checks.** 3 new unit tests (834 pass). Phone, `-devPhoneOps` (37; 5 new: a scan that finds nothing new does not touch the index, which fails without the guard; no scan on coming forward at launch or after a moment away; a scan after a longer stay), `-devNavigation` and `-devEdit`. Mac: `-devRemember` (its snapshot check now waits for the snapshot, which is read off main), `-devLaunch`, `-devSharedState`, `-devSequences` and `-devWindows` pass. `-devChanges` fails "one note changed draws its row again and the others not" (4 or 5 rows against 1 to 2) the same way on the code before this phase, on 3 of 4 runs (it passed once with 2): not caused here, and not looked into. `-devWorkflow` was not run (it needs its own fixture).
 
 ### Phase H: One voice and one set of tokens (M)
 

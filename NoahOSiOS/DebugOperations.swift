@@ -149,6 +149,32 @@ enum PhoneOperationScenario {
         vault.settings.flush()
         s.check("…and is in the file", VaultStateFile.onDisk(in: root)?.pins.contains(pin) == true)
 
+        // G: a scan that finds nothing new redraws nothing, and a foreground return after a moment costs no scan
+        final class Flag { var set = false }
+        let touched = Flag()
+        _ = await s.wait(10) { !vault.isIndexing }
+        withObservationTracking { _ = vault.index } onChange: { touched.set = true }
+        let scans = vault.scansStarted
+        vault.reload()
+        s.check("a scan was made", vault.scansStarted == scans + 1)
+        _ = await s.wait(30) { !vault.isIndexing }
+        try? await Task.sleep(for: .milliseconds(300))
+        s.check("a scan that finds nothing new does not touch the index", !touched.set)
+        let center = NotificationCenter.default
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)      // as at launch: its own scan is on its way
+        try? await Task.sleep(for: .milliseconds(300))
+        s.check("coming forward with no stay away costs no scan", vault.scansStarted == scans + 1)
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(300))
+        s.check("…nor after a moment away", vault.scansStarted == scans + 1)
+        vault.briefAbsence = 0.05
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(100))
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        s.check("a stay longer than that is scanned for what changed meanwhile", await s.wait(5) { vault.scansStarted == scans + 2 })
+        _ = await s.wait(30) { !vault.isIndexing }
+
         // C3, the other way: what another device writes to the file reaches the phone, and does not undo what it has not written yet
         var other = VaultStateFile.onDisk(in: root) ?? VaultState()
         other.togglePin(ids[7])

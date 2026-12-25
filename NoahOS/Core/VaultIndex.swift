@@ -222,6 +222,13 @@ nonisolated struct VaultIndex: Sendable {
 }
 
 extension VaultIndex {
+    /// Whether `other` shows the vault exactly as this does: the same notes, folders, tags, files, texts, links and pictures. Not how long it took to make. The
+    /// rest of an index (the backlinks, the folded texts, the lookup tables) is made from these, so it is the same when they are.
+    func hasSameContent(as other: VaultIndex) -> Bool {
+        notes.count == other.notes.count && skippedContentCount == other.skippedContentCount && notes == other.notes && folders == other.folders && tags == other.tags
+            && attachmentPaths == other.attachmentPaths && links == other.links && imageRefs == other.imageRefs && keptThumbnails == other.keptThumbnails && texts == other.texts
+    }
+
     /// The notes whose path has every word of `query` (case aside), in the vault's order, the first `limit`: what a picker of a note offers as it is typed in.
     func notes(withPathContaining query: String, limit: Int = 40) -> [NoteRecord] {
         let words = query.split(separator: " ")

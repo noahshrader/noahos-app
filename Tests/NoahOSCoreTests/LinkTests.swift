@@ -230,3 +230,33 @@ import Foundation
         #expect(given.count == 2)
     }
 }
+
+@Suite struct IndexContentTests {
+    @Test func aScanThatFoundNothingNewShowsTheVaultAsItWas() {
+        let v = ScratchVault()
+        v.write("A.md", "one [[B]] #tag"); v.write("Sub/B.md", "two"); v.write("pic.png", "x")
+        let first = VaultIndexer.build(root: v.root)
+        let again = VaultIndexer.build(root: v.root, previous: first, conflicts: .changedOnly)
+        #expect(again.hasSameContent(as: first))
+        let fresh = VaultIndexer.build(root: v.root)       // read from nothing: new strings, the same vault (and not the same time to make)
+        #expect(fresh.hasSameContent(as: first))
+    }
+
+    @Test func anythingTheListsOrSearchShowChangesIt() {
+        let v = ScratchVault()
+        v.write("A.md", "one"); v.write("Sub/B.md", "two")
+        let first = VaultIndexer.build(root: v.root)
+        v.write("A.md", "one, edited")                                   // a text
+        #expect(!VaultIndexer.build(root: v.root, previous: first, conflicts: .changedOnly).hasSameContent(as: first))
+        v.write("A.md", "one")
+        v.write("C.md", "three")                                          // a note
+        #expect(!VaultIndexer.build(root: v.root).hasSameContent(as: first))
+        try? FileManager.default.removeItem(at: v.root.appendingPathComponent("C.md"))
+        v.write("Other/pic.png", "x")                                     // a file that is not a note
+        #expect(!VaultIndexer.build(root: v.root).hasSameContent(as: first))
+    }
+
+    @Test func aFolderOutsideICloudHasNoVersionsFromAnotherDeviceToFind() {
+        #expect(!ICloudFile.isInICloud(ScratchVault().root))
+    }
+}
