@@ -74,3 +74,13 @@ nonisolated enum CloudWire {
         return .object(object)
     }
 }
+
+/// One entry of the vault's ledger, as the cloud is told of it.
+nonisolated struct CloudLedgerEntry: Codable, Equatable, Sendable {
+    var id: String
+    var tool: String
+    var path: String
+    var sha: String
+    var source: String
+    var at: String
+}

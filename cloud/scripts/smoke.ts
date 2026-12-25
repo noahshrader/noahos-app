@@ -136,6 +136,10 @@ else {
       check("update rewrites what still waits", upd.status === "updated", upd);
       const appended = (await contributor.append({ path: notes[1]!.path, content: `Appended by the smoke test.`, source: "Smoke", contribution_id: id("append"), kind: "learning" }, writer)).value as any;
       check("append_to_note queues a section and shows it at once", appended.status === "appended" && (await call("read_note", { path: notes[1]!.path })).content?.includes("Appended by the smoke test."), appended);
+      const seeded = (await sync("ledger", { entries: [{ id: id("ledger"), tool: "create_note", path: `${dir}/Old.md`, sha: sha("old"), source: "Smoke", at: "2026-11-01T08:00:00Z" }] })).body;
+      check("the Mac's earlier contribution is taken in", seeded.added === 1, seeded);
+      const old = (await contributor.create({ title: "Old", content: "Made earlier.", source: "Smoke", folder: `${dir}`, contribution_id: id("ledger") }, writer)).value as any;
+      check("…and its id is a duplicate here", old.status === "duplicate", old);
       const queue = (await sync("pending", {})).body;
       const ours = (queue.ops as any[]).filter((o) => o.id.startsWith(`smoke/${run}/`));
       check("the Mac is offered both, oldest first, as rendered", ours.length === 2 && ours[0].kind === "create" && ours[0].text.includes(`Made again, ${word}.`) && ours[1].kind === "append", ours.map((o) => o.kind));

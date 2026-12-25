@@ -4,11 +4,14 @@ import { Policy, parseSettings } from "./settings.js";
 import { json as jsonText, loadConfig } from "./store.js";
 import { fold, parentOf, pathKey, titleOf, withoutSuffix } from "./text.js";
 import { json, text, type Deps } from "./http.js";
-import { acknowledge, listContributions, pendingOps, resolve } from "./queue.js";
+import { acknowledge, listContributions, pendingOps, resolve, seedLedger } from "./queue.js";
 
 /** What one note is stored with at most (bytes of its text): a larger one is reported, never cut. */
 export const MAX_NOTE_BYTES = 1_000_000;
 const MAX_BODY_CHARS = 4_000_000;
+/** What the notes' text may add up to (bytes). The free database holds 500 MB, and each note is stored twice (as written and folded for search) with its indexes. */
+export const DEFAULT_MAX_TOTAL_BYTES = 120_000_000;
+const maxTotalBytes = () => { const n = Number(process.env.CLOUD_MAX_BYTES); return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_TOTAL_BYTES; };
 /** More removals than this, and more than a quarter of the copy, wait for the person to confirm. */
 export const MASS_REMOVAL_MIN = 20;
 export const MASS_REMOVAL_SHARE = 0.25;
@@ -59,6 +62,7 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
     }
     case "pending": return json(200, await pendingOps(sql, (deps.now ?? (() => new Date()))()));
     case "ack": return json(200, await acknowledge(sql, (deps.now ?? (() => new Date()))(), body));
+    case "ledger": return json(200, await seedLedger(sql, body));
     case "contributions": return json(200, await listContributions(sql));
     case "resolve": return json(200, await resolve(sql, (deps.now ?? (() => new Date()))(), policy, body));
     default: return json(404, { error: "No such operation." });
@@ -146,6 +150,17 @@ async function putNotes(sql: Sql, policy: Policy, body: Record<string, unknown>)
       modified: n.modified, created: n.created, body: n.body, title_folded: fold(title), body_folded: fold(n.body),
       linked_from: linked, links_hash: typeof n.linksHash === "string" ? n.linksHash : "",
     });
+  }
+  // The free database must not fill unnoticed: past the limit a note is refused (the Mac says so), never cut and never silently dropped.
+  if (rows.length) {
+    const used = Number((await sql.query<{ n: string | number }>(
+      "select coalesce(sum(octet_length(body)), 0) as n from notes where path not in (select jsonb_array_elements_text($1::text::jsonb))", [jsonText(rows.map((r) => r.path))]))[0]?.n ?? 0);
+    let total = used;
+    for (let i = 0; i < rows.length; i++) {
+      const size = Buffer.byteLength(String(rows[i]!.body), "utf8");
+      if (total + size > maxTotalBytes()) { rejected.push({ path: String(rows[i]!.path), reason: "the cloud copy is full (free storage limit)" }); rows.splice(i, 1); i--; }
+      else total += size;
+    }
   }
   let stored = 0;
   for (let i = 0; i < rows.length; i += 100) {

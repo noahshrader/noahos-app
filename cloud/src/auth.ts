@@ -76,7 +76,7 @@ export class Authenticator {
           return { granted: false, reason: `sign-in by “${subject}” is not allowed`, forbidden: true };
         }
         const client = typeof payload.client_id === "string" ? payload.client_id : typeof payload.azp === "string" ? payload.azp : undefined;
-        return { granted: true, principal: { label: clientLabel(client), scope: provider.scope }, subject };
+        return { granted: true, principal: { label: clientLabel(client), scope: provider.scope, client: client?.slice(0, 200) }, subject };
       } catch (e) {
         if (e instanceof errors.JWKSNoMatchingKey && attempt === 0) continue; // a key may have been added since: ask once more
         return { granted: false, reason: reasonFor(e), forbidden: false };

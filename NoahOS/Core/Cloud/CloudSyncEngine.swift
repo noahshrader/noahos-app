@@ -42,6 +42,11 @@ actor CloudSyncEngine {
     private struct Cached { var modified: Date; var size: Int; var sha: String }
     private var cache: [String: Cached] = [:]
 
+    /// The ledger entries the cloud was already told of in this session (it keeps the first it hears of an id, so nothing is sent twice).
+    private var ledgerSent: Set<String> = []
+    /// Notes the cloud refused (the copy is full), with the hash refused: not sent again unchanged until the copy has room again, and still reported each time.
+    private var refused: [String: (sha: String, reason: String)] = [:]
+
     init(transport: CloudTransport) { self.transport = transport }
 
     func sync(_ input: Input) async throws -> Report {
@@ -55,6 +60,12 @@ actor CloudSyncEngine {
         let settings: JSONValue = try .object(["settings": CloudWire.settingsJSON(input.settings, namesComplete: inScope.count == input.index.notes.count)])
         let pushed: CloudSettingsAnswer = try await call("settings", settings)
         report.purged = pushed.purged
+
+        // 1b. What AI tools contributed through this Mac's own MCP (the vault's ledger), so that an id used there is a duplicate in the cloud too, whether or not its note is still there
+        //     or in the copy: an old contribution must never bring back a note the person deleted. Only ids and paths go, never text.
+        //     Not when nothing is to be copied (the copy turned off and deleted): then nothing at all is sent.
+        if input.settings.cloudAll || !input.settings.cloudFolders.isEmpty { try await seedLedger(root: input.root) }
+        if pushed.purged > 0 { refused = [:] }
 
         // 2. What this Mac holds.
         var entries: [CloudManifestEntry] = []
@@ -85,11 +96,14 @@ actor CloudSyncEngine {
             let sent: CloudNotesAnswer = try await call("notes", Wrapped(notes: batch))
             report.uploaded += sent.stored
             report.rejected += sent.rejected
+            let sha = Dictionary(batch.map { ($0.path, $0.sha) }, uniquingKeysWith: { a, _ in a })
+            for r in sent.rejected { if let h = sha[r.path] { refused[r.path] = (h, r.reason) } }
             batch = []; batchSize = 0
         }
         for id in answer.need {
             try Task.checkCancellation()
             guard let note = input.index.notesByID[id], let (data, state) = NoteWriter.read(input.root.appendingPathComponent(id)), data.count <= Self.maxNoteBytes else { continue }
+            if let before = refused[id], before.sha == state.sha256 { report.rejected.append(.init(path: id, reason: before.reason)); continue }
             let upload = Self.upload(for: note, data: data, sha: state.sha256, index: input.index, scope: scope)
             batch.append(upload); batchSize += data.count
             if batchSize >= Self.batchBytes || batch.count >= Self.batchNotes { try await flush() }
@@ -112,10 +126,25 @@ actor CloudSyncEngine {
             } else {
                 let (status, removal): (Int, CloudRemoveAnswer) = try await callAllowing([200, 409], "remove", RemoveRequest(paths: answer.stale, confirm: input.confirmRemovals))
                 report.removed = removal.removed
+                if removal.removed > 0 { refused = [:] }      // room again: what was refused is tried again next time
                 if status == 409 || removal.needsConfirmation { report.confirmation = Confirmation(count: removal.count, total: removal.total) }
             }
         }
         return report
+    }
+
+    private struct LedgerSeed: Encodable { var entries: [CloudLedgerEntry] }
+
+    private func seedLedger(root: URL) async throws {
+        guard let ledger = try? MCPLedgerFile.load(in: root) else { return }      // unreadable: nothing to say, and the file is never touched
+        let new = ledger.entries.filter { !ledgerSent.contains($0.key) }.sorted { $0.key < $1.key }
+        for start in stride(from: 0, to: new.count, by: 500) {
+            try Task.checkCancellation()
+            let chunk = new[start..<min(start + 500, new.count)]
+            let (status, _): (Int, JSONValue) = try await callAllowing([200, 404], "ledger", LedgerSeed(entries: chunk.map { CloudLedgerEntry(id: $0.key, tool: $0.value.tool, path: $0.value.path, sha: $0.value.sha, source: $0.value.source, at: CloudWire.iso($0.value.at)) }))
+            if status == 404 { return }      // a cloud not yet updated to know of it: the copy goes on, and it is told at the next sync that finds it
+            ledgerSent.formUnion(chunk.map(\.key))
+        }
     }
 
     /// A note as the cloud is sent it: its text as `read_note` gives it, the hash of its file, and who links to it among the notes in scope.

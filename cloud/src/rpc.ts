@@ -15,7 +15,7 @@ export class RpcServer {
     private settings: CloudSettings,
     private version = "cloud-1",
     private now: () => Date = () => new Date(),
-    private log: (tool: string, isError: boolean) => void = () => {},
+    private log: (tool: string, isError: boolean, client?: string) => void = () => {},
   ) {}
 
   async handle(rawBody: string, principal: Principal): Promise<RpcReply> {
@@ -35,7 +35,7 @@ export class RpcServer {
       case "initialize": {
         const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
         const version = SUPPORTED.includes(asked) ? asked : SUPPORTED[0];
-        this.log("initialize", false);
+        this.log("initialize", false, principal.client);
         return this.reply(id, {
           protocolVersion: version,
           capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
@@ -46,7 +46,7 @@ export class RpcServer {
       case "ping": return this.reply(id, {});
       case "tools/list": {
         const tools = toolsFor(principal.scope);
-        this.log("tools/list", false);
+        this.log("tools/list", false, principal.client);
         return this.reply(id, { tools: tools.map(toolJSON) });
       }
       case "tools/call": {
@@ -54,7 +54,7 @@ export class RpcServer {
         if (!name) return this.reply(id, toolAnswer({ error: "The request names no tool." }, true));
         const args = (params.arguments && typeof params.arguments === "object" ? params.arguments : {}) as Record<string, Json>;
         const result = await toolbox.call(name, args, principal);
-        this.log(name, result.isError);
+        this.log(name, result.isError, principal.client);
         return this.reply(id, toolAnswer(result.value, result.isError));
       }
       case "prompts/list":

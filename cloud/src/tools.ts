@@ -7,6 +7,8 @@ import { cut, fold, naturalCompare, pathKey, prettyText, snippet, timestamp, tit
 export interface Principal {
   label: string;
   scope: "read" | "contribute";
+  /** The client identifier the sign-in token names (a public identifier: a URL or an id the provider made), which `label` is made from. */
+  client?: string;
 }
 
 export interface ToolResult {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Sql } from "../src/sql.js";
 import { handleMcp, type Deps } from "../src/http.js";
 import { handleSync } from "../src/sync.js";
-import { QUEUE_LIMIT, bodyHash } from "../src/contributions.js";
+import { QUEUE_LIMIT, bodyHash, sha256 } from "../src/contributions.js";
 import { pruneContributions } from "../src/queue.js";
 import { ORIGIN, SETTINGS, deviceToken, fakeProvider, rpcRequest, sha, testDatabase, upload } from "./helpers.js";
 
@@ -406,5 +406,83 @@ describe("a contribution that ended unapplied", () => {
     await ack("u", "skipped_edited", { error: "The note was edited." });
     expect((await sync("contributions")).body.items[0]).toMatchObject({ status: "skipped_edited", canRetry: false });
     expect((await sync("resolve", { id: "u", action: "retry" })).body.ok).toBe(false);
+  });
+});
+
+describe("the Mac's earlier contributions (its ledger)", () => {
+  const entry = (id: string, extra: Record<string, unknown> = {}) => ({ id, tool: "create_note", path: "AI/Inbox/Old.md", sha: sha("old"), source: "Claude", at: "2026-11-01T08:00:00Z", ...extra });
+
+  it("makes an id the Mac accepted before a duplicate here, and queues nothing for the Mac", async () => {
+    const r = await sync("ledger", { entries: [entry("old/1"), entry("old/2", { tool: "append_to_note", path: "Areas/Garden.md" })] });
+    expect(r.body).toEqual({ ok: true, added: 2 });
+    expect((await create({ contribution_id: "old/1" })).value).toMatchObject({ status: "duplicate", path: "AI/Inbox/Old.md" });
+    expect((await tool("append_to_note", { path: "Areas/Garden.md", content: "More.", source: "Claude", contribution_id: "old/2" })).value.status).toBe("duplicate");
+    expect(await pending()).toEqual([]);
+    expect((await sql.query("select 1 from notes where path = 'AI/Inbox/Old.md'")).length).toBe(0);
+  });
+
+  it("keeps a deleted note deleted: an old id, an update of it, the same text without an id, and an id whose note was outside the copy", async () => {
+    const text = sha256("Old\nMade earlier.");
+    await sync("ledger", { entries: [entry("old/1"), entry(`content:${text}`), entry("old/out", { path: "Private/Secret.md" })] });
+    expect((await sync("ledger", { entries: [] })).body.added).toBe(0);
+    for (const args of [{ contribution_id: "old/1" }, { contribution_id: "old/1", on_duplicate: "update", content: "Changed my mind." }, {}]) {
+      const r = await create({ title: "Old", content: "Made earlier.", ...args });
+      expect(r.value, JSON.stringify(args)).toMatchObject({ status: "duplicate", path: "AI/Inbox/Old.md", note_deleted: true });
+    }
+    expect((await create({ contribution_id: "old/out", folder: "AI/Inbox" })).value).toMatchObject({ status: "duplicate", note_deleted: true });
+    // An addition to a note that is gone is refused before the id is even looked at (as the Mac's own tool does): an error, nothing written, nothing queued.
+    await sync("ledger", { entries: [entry("old/gone", { tool: "append_to_note", path: "Areas/Deleted note.md" })] });
+    const gone = await tool("append_to_note", { path: "Areas/Deleted note.md", content: "This should never be added.", source: "Claude", contribution_id: "old/gone" });
+    expect(gone.isError).toBe(true);
+    expect(gone.value.error).toBe("There is no note “Areas/Deleted note.md” that you may read.");
+    expect(await pending()).toEqual([]);
+    expect((await sql.query("select path from notes where path in ('AI/Inbox/Old.md', 'Private/Secret.md', 'Areas/Deleted note.md')")).length).toBe(0);
+    // A note of the same name made now, by a new contribution, is a different matter and is allowed.
+    expect((await create({ title: "Old", content: "Something new.", contribution_id: "new/1" })).value.status).toBe("created");
+  });
+
+  it("never changes a contribution that is already here, and says the same twice once", async () => {
+    await create({ contribution_id: "k" });
+    expect((await sync("ledger", { entries: [entry("k", { path: "Elsewhere.md" })] })).body.added).toBe(0);
+    expect((await contribution("k")).status).toBe("pending");
+    expect((await sync("ledger", { entries: [entry("new")] })).body.added).toBe(1);
+    expect((await sync("ledger", { entries: [entry("new")] })).body.added).toBe(0);
+  });
+
+  it("takes in only well-formed entries, at most 500 at a time", async () => {
+    const bad = [entry("a", { tool: "delete_note" }), entry("b", { sha: "nope" }), entry("c\nd"), { id: "e" }, null, entry("f", { path: 5 }), entry("g".repeat(201)), entry("h", { path: "x".repeat(1025) }), entry("i", { path: "" })];
+    expect((await sync("ledger", { entries: bad })).body.added).toBe(0);
+    const many = Array.from({ length: 600 }, (_, i) => entry(`many/${i}`));
+    expect((await sync("ledger", { entries: many })).body.added).toBe(500);
+  });
+
+  it("lets on_duplicate: update replace the AI's own unedited text in a note the Mac's MCP made", async () => {
+    const original = "---\nsource: \"Claude\"\ncontributed: 2026-11-01T08:00\ncontribution_id: \"old/u\"\nconnection: \"ChatGPT\"\n---\n\nSlept badly twice.\n";
+    await sync("notes", { notes: [upload("AI/Inbox/Old.md", original)] });
+    await sync("ledger", { entries: [entry("old/u", { sha: bodyHash(original) })] });
+    const r = await create({ contribution_id: "old/u", title: "Old", on_duplicate: "update", content: "Slept badly three times." });
+    expect(r.value).toMatchObject({ status: "updated", path: "AI/Inbox/Old.md" });
+    expect((await pending())[0]).toMatchObject({ kind: "replace", path: "AI/Inbox/Old.md" });
+  });
+
+  it("refuses the ledger without the device token", async () => {
+    const res = await handleSync(new Request(`${ORIGIN}/api/sync/ledger`, { method: "POST", headers: { authorization: "Bearer wrong" }, body: JSON.stringify({ entries: [entry("x")] }) }), deps);
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("the storage limit", () => {
+  it("refuses a note that would pass it, says why, and still takes one that replaces a note within it", async () => {
+    process.env.CLOUD_MAX_BYTES = "400";
+    try {
+      const body = (n: number) => "x".repeat(n);
+      const first = (await sync("notes", { notes: [upload("Areas/Big.md", body(200))] })).body;
+      expect(first.stored).toBe(1);
+      const over = (await sync("notes", { notes: [upload("Areas/Bigger.md", body(300))] })).body;
+      expect(over.stored).toBe(0);
+      expect(over.rejected).toEqual([{ path: "Areas/Bigger.md", reason: "the cloud copy is full (free storage limit)" }]);
+      // The same note replaced by a longer text does not count its old text twice.
+      expect((await sync("notes", { notes: [upload("Areas/Big.md", body(250))] })).body.stored).toBe(1);
+    } finally { delete process.env.CLOUD_MAX_BYTES; }
   });
 });

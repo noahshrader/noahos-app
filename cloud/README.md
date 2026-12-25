@@ -47,8 +47,48 @@ beside real use:
    - `PUBLIC_URL`: only for a staging address that is not the one the person connects tools to; leave unset otherwise.
 4. NoahOS, Settings, Cloud copy, Connection: the server address (the project's `https://….vercel.app`) and the device token. Then turn the copy on.
 
-Nothing here changes your vault. Turning the copy off (and choosing to delete it) empties the database tables; the remote kill switch is `update config set enabled = false`
+Nothing here changes your vault. Turning the copy off and choosing to delete it removes every note from the database and sends nothing else (not even the ledger). The contribution records stay: their ids and paths, so that a repeat is still a duplicate, the text of those not yet applied (so it is never lost), and the text of applied ones until the keepalive drops it after 30 days. To remove them too: `delete from contributions;` in the SQL editor, after Settings shows nothing waiting; the remote kill switch is `update config set enabled = false`
 in the Supabase SQL editor, which makes every endpoint refuse, with the Mac off.
+
+## Limits (what keeps the free tiers from filling)
+
+- A note over 1 MB is not copied (the Mac says which). The notes' text may add up to 120 MB (`CLOUD_MAX_BYTES` changes it): past it a note is refused with "the cloud copy is full", never cut; Settings says how many were not copied, and the Mac does not send them again unchanged until the copy has shrunk. The database holds each note twice (as written and folded for search) plus indexes, so 120 MB of text stays well under Supabase Free's 500 MB.
+- 200 contributions at most wait for the Mac; a new one is refused with a message until the Mac has run. The text of contributions applied more than 30 days ago is dropped by the daily keepalive (their ids stay, so a repeat is still a duplicate).
+- Logs: one line per tool call (its name, whether it failed, and the sign-in token's client identifier, which is public: a URL or an id the provider made), one per refused sign-in (the reason), one per unexpected error (its kind). Never a note, a query, a path or a token. `npx vercel logs --since 1h` reads them.
+- Kill switch: `update config set enabled = false;` in the Supabase SQL editor stops the MCP endpoint and the sync endpoints at once, with the Mac off. `true` turns them on again.
+
+## Export
+
+    DATABASE_URL='...' npx tsx scripts/export.ts ~/noahos-cloud-export.json            # contributions, settings, list of notes
+    DATABASE_URL='...' npx tsx scripts/export.ts ~/noahos-cloud-export.json --notes    # and the notes' text (a copy of the vault: keep the file private)
+
+The vault is the source of truth, so the notes can always be copied again; the contributions are the only thing the cloud holds that the vault may not yet (those not yet applied).
+
+## Cutover: notes.noahshrader.com from the Mac's tunnel to Vercel
+
+Only after the staging checks pass with the real vault's chosen folders. Existing connections keep working: the address, the sign-in provider and the tools are the same, and
+the cloud accepts the address the Mac pushed as its own (`publicURL`) as the token's audience.
+
+1. In NoahOS, Settings, Cloud copy: choose the folders (or all), see what would be copied, turn it on, and wait for the first copy. The Mac pushes its settings, its ledger of earlier contributions and every note in scope.
+2. Run the checks against staging with the real notes: `npm run smoke`, and one read and one write from ChatGPT at the staging address.
+3. Vercel, the project's Domains: add `notes.noahshrader.com` (`noahshrader.com` is already in the same Vercel team, for the website; Vercel shows the DNS record it wants for the subdomain). Do not remove the tunnel yet.
+4. Cloudflare, DNS: change the record for `notes` from the tunnel's CNAME to the record Vercel showed, **DNS only** (grey cloud, no proxy). Note the old value first: it is the rollback.
+5. Check: `SMOKE_URL=https://notes.noahshrader.com SMOKE_TOKEN=... npm run smoke`, then ChatGPT on its existing connection, with NoahOS closed. Vercel issues the certificate a few minutes after the record changes; the address may refuse connections until then.
+6. Settings, MCP: turn the Mac's own server off (the tunnel can stay installed). The Mac applies what AI tools add whenever NoahOS runs.
+
+### Rollback (minutes)
+
+1. Cloudflare, DNS: put the old tunnel record back (the value noted in step 4). Start the tunnel and turn the Mac's MCP server on in Settings.
+2. Contributions made in the cloud that the Mac has not applied yet are not lost: with the cloud copy still on, run NoahOS until Settings shows nothing waiting, and only then turn the copy off. Applied ones are in the vault and in its ledger, so the Mac's own MCP treats a repeat as a duplicate.
+3. Optional: `update config set enabled = false;` so the cloud answers nothing, and export first if you want to keep a record.
+
+## What the ledger sends
+
+With the copy on, the Mac sends its vault ledger (the record of what AI tools contributed through its own MCP) once per session: each contribution's id, tool, the path of its note, the hash of what the AI wrote, the AI's name and the time. Never note text. It includes notes outside the copied folders and notes since deleted, so that an old contribution can never make a deleted note again in the cloud.
+
+## Clients
+
+ChatGPT has been tested end to end (reads, writes, duplicates, the Mac applying them). Claude has not: the organization the person's Claude account belongs to does not allow custom connectors. The server speaks the same MCP and sign-in either client uses, and labels a connection from the sign-in token's client identifier (`chatgpt.com`/`openai.com` → ChatGPT, `claude.ai`/`anthropic.com` → Claude), as the Mac's own server does.
 
 ## Free-tier notes
 

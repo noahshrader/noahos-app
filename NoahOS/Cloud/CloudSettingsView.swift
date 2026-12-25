@@ -65,6 +65,11 @@ struct CloudSettingsSection: View {
             Text("\(report.inScope) notes in the copy" + (report.unavailable > 0 ? ", \(report.unavailable) not on this Mac yet (iCloud)" : "")
                  + (report.tooLarge.isEmpty ? "" : ", \(report.tooLarge.count) too large to copy"))
                 .font(.callout).foregroundStyle(.secondary)
+            if let first = report.rejected.first {
+                // The cloud refused some notes (most often: the copy has reached the free storage limit). They are not in the copy, so AI tools cannot read them there.
+                Text("\(report.rejected.count) \(report.rejected.count == 1 ? "note was" : "notes were") not copied: \(first.reason).")
+                    .font(.callout).foregroundStyle(.orange)
+            }
         }
         if let confirmation = model.confirmation {
             VStack(alignment: .leading, spacing: 6) {

@@ -93,6 +93,22 @@ import Foundation
         #expect(try MCPLedgerFile.load(in: vault.root).entries["k"]?.path == "AI/Inbox/Sleep review.md")
     }
 
+    @Test func anOldContributionCannotBringBackANoteThePersonDeleted() async throws {
+        let vault = ScratchVault()
+        // The ledger remembers an earlier create (its note was deleted since): the cloud, which did not know the id, offers it again.
+        _ = try MCPLedgerFile.update(in: vault.root) { $0.record("k", .init(path: "AI/Inbox/Sleep review.md", sha: MCPToolbox.bodyHash(Self.text), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note")) }
+        let cloud = Cloud(); cloud.offer(op())
+        let report = try await run(cloud, input(vault))
+        #expect(report.skipped == 1 && report.applied == 0)
+        #expect(cloud.acks.first?.state == "skipped_duplicate")
+        #expect(read(vault, "AI/Inbox/Sleep review.md") == nil && read(vault, "AI/Inbox/Sleep review 2.md") == nil)
+        // The same for an addition whose note was deleted, and for a replacement of a deleted note.
+        let more = Cloud(); more.offer(op("ap", kind: "append", path: "Areas/Gone.md", section: "## Note from Claude, 2026-12-11\n\nHi.\n"), op("rp", kind: "replace", path: "AI/Inbox/Gone.md", expectBodySha: "x"))
+        let again = try await run(more, input(vault))
+        #expect(again.failed == 2 && again.applied == 0)
+        #expect(read(vault, "Areas/Gone.md") == nil && read(vault, "AI/Inbox/Gone.md") == nil)      // nothing is made for a note that is not there
+    }
+
     @Test func whatWasAddedToANoteMadeUnderAnotherNameGoesToThatNote() async throws {
         let vault = ScratchVault()
         vault.write("AI/Inbox/Sleep review.md", "The person's own note, from the phone.\n")

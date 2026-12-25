@@ -169,3 +169,27 @@ export async function pruneContributions(sql: Sql, now: Date, days = 30) {
   const before = new Date(now.getTime() - days * 86_400_000).toISOString();
   return (await sql.query("update contributions set op = '{}'::jsonb where status in ('applied', 'skipped_duplicate', 'dismissed') and applied_at < $1::timestamptz and op <> '{}'::jsonb returning contribution_id", [before])).length;
 }
+
+/**
+ * The Mac's own record of what AI tools contributed through it (its vault ledger), taken in as contributions that are done: so that an id the Mac's MCP accepted before is a duplicate
+ * here too, and `on_duplicate: update` can still replace the AI's own text. Rows already here are never changed (an id decides once). Nothing is shown or queued for the Mac.
+ */
+export async function seedLedger(sql: Sql, body: Record<string, unknown>) {
+  const list = Array.isArray(body.entries) ? body.entries.slice(0, 500) : [];
+  const rows: Record<string, string>[] = [];
+  for (const item of list) {
+    const e = item as Record<string, unknown> | null;
+    if (!e || typeof e.id !== "string" || !e.id || e.id.length > 200 || e.id.includes("\n")) continue;
+    if (e.tool !== "create_note" && e.tool !== "append_to_note") continue;
+    if (typeof e.path !== "string" || !e.path || e.path.length > 1024 || !isSha(e.sha)) continue;
+    const at = typeof e.at === "string" && !Number.isNaN(Date.parse(e.at)) ? new Date(e.at).toISOString() : new Date(0).toISOString();
+    rows.push({ id: e.id, tool: e.tool, source: typeof e.source === "string" ? e.source.slice(0, 60) : "", path: e.path, sha: e.sha, at });
+  }
+  if (!rows.length) return { ok: true, added: 0 };
+  const done = await sql.query(
+    `insert into contributions (contribution_id, tool, source, connection, status, op, path, body_sha, created_at, applied_at)
+     select id, tool, source, 'NoahOS', 'applied', '{}'::jsonb, path, sha, at::timestamptz, at::timestamptz
+     from jsonb_to_recordset($1::text::jsonb) as r(id text, tool text, source text, path text, sha text, at text)
+     on conflict (contribution_id) do nothing returning contribution_id`, [json(rows)]);
+  return { ok: true, added: done.length };
+}

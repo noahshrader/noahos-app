@@ -74,11 +74,17 @@ import Foundation
         func body(of operation: String) -> JSONValue? { lock.withLock { _bodies[operation] }.flatMap(JSONValue.parse) }
         var manifest = #"{"need":[],"needLinks":[],"stale":["Gone.md"],"unchanged":0,"outOfScope":0}"#
         var status = 200
+        var ledgerStatus = 200
+        var notesAnswer = #"{"stored":0,"rejected":[]}"#
+        var settingsAnswer = #"{"ok":true,"purged":0}"#
+        func count(_ operation: String) -> Int { calls.filter { $0 == operation }.count }
         func post(_ operation: String, body: Data) async throws -> (status: Int, data: Data) {
             lock.withLock { _calls.append(operation); _bodies[operation] = body }
             switch operation {
-            case "settings": return (200, Data(#"{"ok":true,"purged":0}"#.utf8))
+            case "ledger": return (ledgerStatus, Data(#"{"ok":true}"#.utf8))
+            case "settings": return (200, Data(settingsAnswer.utf8))
             case "manifest": return (200, Data(manifest.utf8))
+            case "notes": return (200, Data(notesAnswer.utf8))
             case "remove": return (status, Data(#"{"ok":false,"needsConfirmation":true,"count":30,"total":40,"removed":0}"#.utf8))
             default: return (200, Data(#"{"stored":0,"rejected":[]}"#.utf8))
             }
@@ -108,6 +114,65 @@ import Foundation
         #expect(report.tooLarge == ["Areas/Huge.md"])
         let listed = script.body(of: "manifest")?["entries"]?.array?.compactMap { $0["path"]?.string } ?? []
         #expect(listed == ["Areas/Small.md"])   // not listed, so the cloud drops an older copy of it rather than keep serving it
+    }
+
+    @Test func theVaultsLedgerIsToldToTheCloudOnceWhetherOrNotItsNotesAreStillThere() async throws {
+        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
+        let now = Date()
+        _ = try MCPLedgerFile.update(in: vault.root) {
+            $0.record("in/1", .init(path: "Areas/A.md", sha: String(repeating: "a", count: 64), at: now, source: "Claude", tool: "append_to_note"))
+            $0.record("out/1", .init(path: "Private/B.md", sha: String(repeating: "b", count: 64), at: now, source: "Claude", tool: "create_note"))
+        }
+        var settings = MCPSettings(); settings.cloudAll = false; settings.cloudFolders = ["Areas"]
+        let script = Script()
+        script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":1,"outOfScope":0}"#
+        let engine = CloudSyncEngine(transport: script)
+        let input = CloudSyncEngine.Input(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: settings, scanComplete: true)
+        _ = try await engine.sync(input)
+        let sent = script.body(of: "ledger")?["entries"]?.array ?? []
+        #expect(sent.compactMap { $0["id"]?.string } == ["in/1", "out/1"])      // "Private/B.md" is not in the copy and is not even a note any more: its id still goes
+        #expect(sent.first?["path"]?.string == "Areas/A.md" && sent.first?["tool"]?.string == "append_to_note" && sent.first?["sha"]?.string == String(repeating: "a", count: 64))
+        #expect(sent.allSatisfy { $0["body"] == nil && $0["text"] == nil })      // no note text goes with it
+        _ = try await engine.sync(input)
+        #expect(script.calls.filter { $0 == "ledger" }.count == 1)      // told once, not at every sync
+        let old = Script(); old.ledgerStatus = 404      // a cloud that does not know of it yet: the copy still goes on, and the ledger is offered again next time
+        old.manifest = script.manifest
+        let older = CloudSyncEngine(transport: old)
+        _ = try await older.sync(input); _ = try await older.sync(input)
+        #expect(old.calls.filter { $0 == "ledger" }.count == 2 && old.calls.filter { $0 == "manifest" }.count == 2)
+        let before = try Data(contentsOf: MCPLedgerFile.url(in: vault.root))
+        _ = try await engine.sync(input)
+        #expect(try Data(contentsOf: MCPLedgerFile.url(in: vault.root)) == before)      // the vault's ledger is only read
+    }
+
+    @Test func turningTheCopyOffAndDeletingItSendsNoLedger() async throws {
+        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
+        _ = try MCPLedgerFile.update(in: vault.root) { $0.record("k", .init(path: "Areas/A.md", sha: String(repeating: "a", count: 64), at: Date(), source: "Claude", tool: "create_note")) }
+        var nothing = MCPSettings(); nothing.cloudAll = false; nothing.cloudFolders = []
+        let script = Script()
+        script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":0,"outOfScope":0}"#
+        _ = try await CloudSyncEngine(transport: script).sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: nothing, scanComplete: true))
+        #expect(script.count("settings") == 1 && script.count("ledger") == 0)
+    }
+
+    @Test func aNoteTheCloudRefusedIsSaidEachTimeButNotSentAgainUntilThereIsRoom() async throws {
+        let vault = ScratchVault(); vault.write("Areas/Big.md", "big")
+        let script = Script()
+        script.manifest = #"{"need":["Areas/Big.md"],"needLinks":[],"stale":[],"unchanged":0,"outOfScope":0}"#
+        script.notesAnswer = #"{"stored":0,"rejected":[{"path":"Areas/Big.md","reason":"the cloud copy is full (free storage limit)"}]}"#
+        let engine = CloudSyncEngine(transport: script)
+        let input = CloudSyncEngine.Input(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: MCPSettings(), scanComplete: true)
+        let first = try await engine.sync(input)
+        #expect(first.rejected.map(\.reason) == ["the cloud copy is full (free storage limit)"] && script.count("notes") == 1)
+        let second = try await engine.sync(input)
+        #expect(second.rejected.count == 1 && script.count("notes") == 1)      // said again, not sent again
+        script.settingsAnswer = #"{"ok":true,"purged":3}"#      // the copy shrank: there may be room
+        _ = try await engine.sync(input)
+        #expect(script.count("notes") == 2)
+        vault.write("Areas/Big.md", "edited")      // an edited note is a new text, and is tried again
+        script.settingsAnswer = #"{"ok":true,"purged":0}"#
+        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: MCPSettings(), scanComplete: true))
+        #expect(script.count("notes") == 3)
     }
 
     @Test func theSettingsTheCloudIsToldAreTheVaultsWithNothingSecret() async throws {
@@ -159,6 +224,33 @@ import Foundation
         request.httpBody = JSONValue.object(["name": .string(name), "args": args]).data()
         let (data, _) = try await URLSession.shared.data(for: request)
         return JSONValue.parse(data)?["value"] ?? .null
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NOAHOS_CLOUD_TEST_DEV"] != nil))
+    func anIdTheMacsOwnMCPAcceptedBeforeIsADuplicateInTheCloudAfterTheNextSync() async throws {
+        let t = transport()
+        let vault = ScratchVault()
+        vault.write("Areas/Garden.md", "Tomatoes.\n")
+        let settings = MCPSettings()
+        _ = try MCPLedgerFile.update(in: vault.root) {
+            $0.record("old/1", .init(path: "AI/Inbox/Old.md", sha: String(repeating: "c", count: 64), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note"))
+            $0.record("old/2", .init(path: "Areas/Garden.md", sha: String(repeating: "d", count: 64), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "append_to_note"))
+            $0.record("content:" + DiskState.hash(Data(("Old\nNo id given.").utf8)), .init(path: "AI/Inbox/Old.md", sha: String(repeating: "c", count: 64), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note"))
+        }
+        let engine = CloudSyncEngine(transport: t)
+        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: settings, scanComplete: true))
+        let again = try await asAnAI("create_note", ["title": "Old", "content": "Made earlier through the Mac.", "source": "Claude", "contribution_id": "old/1"])
+        #expect(again["status"]?.string == "duplicate" && again["path"]?.string == "AI/Inbox/Old.md" && again["note_deleted"]?.bool == true)      // the note is not there: deleted, and not made again
+        let updated = try await asAnAI("create_note", ["title": "Old", "content": "Changed my mind.", "source": "Claude", "contribution_id": "old/1", "on_duplicate": "update"])
+        #expect(updated["status"]?.string == "duplicate" && updated["note_deleted"]?.bool == true)
+        let appendAgain = try await asAnAI("append_to_note", ["path": "Areas/Garden.md", "content": "Added earlier.", "source": "Claude", "contribution_id": "old/2"])
+        #expect(appendAgain["status"]?.string == "duplicate")
+        let noId = try await asAnAI("create_note", ["title": "Old", "content": "No id given.", "source": "Claude"])      // an AI that sends no id: the text decides
+        #expect(noId["status"]?.string == "duplicate" && noId["note_deleted"]?.bool == true)
+        let (_, status) = try await t.post("status", body: Data("{}".utf8))
+        #expect(JSONValue.parse(status)?["pending"]?.int == 0)
+        var off = settings; off.cloudAll = false
+        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: off, scanComplete: true))
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NOAHOS_CLOUD_TEST_DEV"] != nil))
