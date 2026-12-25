@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Debug builds only. `-devPhoneOps` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes 2,000 notes in it, so that a scan takes long enough to race) drives the
 /// phone's operations through the real `PhoneVault` while scans race them, prints `SCENARIO` lines to stderr, and exits. A check that fails
@@ -91,6 +91,27 @@ enum PhoneOperationScenario {
         let written = VaultStateFile.onDisk(in: root)
         s.check("…and all three are in the file", written?.sort(for: .folder(folder)) == sorted && written?.foldedHeadings(in: fold) == ["Heading"] && written?.pins.contains(early) == true)
         vault.togglePin(early)
+
+        // B5: a folder renamed while a note in it is open and typed in: the screen stays, and what is typed, before and during, is saved in the new place
+        if let note = vault.index.notes.first(where: { $0.folder == "Meetings" }) {
+            vault.sidebarSelection = .folder("Meetings")
+            vault.noteSelection = note.id
+            if let tv = await EditScenario.find(s, where: { $0.contains("# \(note.title)") }) {
+                let renamedNote = "Meetings Renamed/" + (note.id as NSString).lastPathComponent
+                _ = await s.wait(10) { !vault.isOperating }      // the blank note made above was let go of, and is being thrown away
+                tv.typeAtEnd(" typed before ")
+                vault.renameFolder("Meetings", to: "Meetings Renamed")
+                _ = await s.wait(20) { !exists(note.id) }      // the files have moved, and the scan that shows them there has not landed: what is typed now is typed while the folder moves
+                tv.typeAtEnd("and during")
+                s.check("a folder renamed under an open note shows at once", vault.pendingFolderMove != nil)
+                s.check("…the files move, and the note is open under its new name", await s.wait(20) { vault.pendingFolderMove == nil && !vault.isOperating && exists(renamedNote) && !exists(note.id) } && vault.noteSelection == renamedNote)
+                s.check("…and what was typed before and during is saved in the note where it is now, not as a copy",
+                        await s.wait(10) { (try? String(contentsOf: root.appendingPathComponent(renamedNote), encoding: .utf8))?.hasSuffix(" typed before and during") == true }
+                        && !fm.fileExists(atPath: root.appendingPathComponent("Meetings").path))
+                s.check("…in the same text view", await EditScenario.find(s, where: { $0.contains("# \(note.title)") }) === tv)
+            } else { s.check("the note in the folder opened", false) }
+            vault.noteSelection = nil
+        }
 
         // a folder renamed or moved shows its new place at once, and what the settings hold for it follows
         func nodes(_ tree: [FolderNode]) -> [FolderNode] { tree.flatMap { [$0] + nodes($0.children ?? []) } }

@@ -158,8 +158,9 @@ import Foundation
         await checkForOtherVersions()
         guard conflict == nil else { return }
         let url = url
-        guard let (_, state) = await offMain({ NoteWriter.read(url) }) else {
-            if isDirty { conflict = .deletedOnDisk }
+        let (reading, exists) = await offMain { (NoteWriter.read(url), FileManager.default.fileExists(atPath: url.path)) }
+        guard let (_, state) = reading else {
+            if isDirty, !exists { conflict = .deletedOnDisk }      // a read that failed is not a deletion (iCloud, a moment's refusal): it is looked at again
             return
         }
         if state.sha256 == base.sha256 { self.base = state; return }      // our own save, or a touch: nothing to do
@@ -184,7 +185,7 @@ import Foundation
     /// The file changed under unsaved edits. If the changes are to other lines, the edits and the file are merged, the merge is written
     /// over exactly the file that was merged (`NoteWriter`'s check, as for any save), and the note shows it: it is then saved, with
     /// both sides' changes, and the person is told. Nothing is done unless the buffer is still what was merged: more typing starts
-    /// again from the file.
+    /// again from the file, and so does typing while the merge is written (what is written is then `mine` with the changes, which the next pass takes as the baseline).
     private func mergeWithDisk() async -> Merge {
         for _ in 0..<3 {
             guard status == .ready, let base, let mine = liveText() else { return .conflict }
@@ -194,11 +195,19 @@ import Foundation
             guard let merged = await offMain({ Self.merged(mine, from: original, with: data) }) else { return .conflict }
             guard let now = liveText(), TextMerge.same(now, mine), self.base == base else { continue }       // typed, or saved, meanwhile
             let bytes = Data(merged.utf8), expected = state.sha256
+            let written: DiskState
             switch await offMain({ Result { try NoteWriter.save(bytes, to: url, expecting: expected) } }) {
-            case .success(.saved(let written)), .success(.unchanged(let written)): self.base = written
+            case .success(.saved(let disk)), .success(.unchanged(let disk)): written = disk
             case .failure(SaveError.conflict): continue                                                    // it changed again
             case .failure: return .conflict
             }
+            guard let after = liveText(), TextMerge.same(after, mine) else {
+                // typed in (or let go of) while it was written: the file has the edits with the changes merged in, which the buffer does not. The baseline stays the file that was
+                // merged with, so that the buffer is never saved over those changes (a save is refused, and merges): what was typed is a change to `mine`, and goes in the same way.
+                baseText = mine
+                continue
+            }
+            self.base = written
             baseText = merged
             isDirty = false
             changedOnDisk = false
@@ -342,7 +351,8 @@ import Foundation
     func release(at newURL: URL? = nil) {
         if let newURL { url = newURL }
         isHeld = false
-        if isDirty, liveText() != nil { scheduleAutosave() }
+        if leftEdits != nil { Task { await inSaveOrder { await self.writeLeftEdits() } } }      // typed after the file was written for the move, and the buffer let go of since
+        else if isDirty, liveText() != nil { scheduleAutosave() }
     }
 
     /// The move is over: `release`, and the file is looked at again, since the links in the note itself may have been rewritten with it.
@@ -377,7 +387,7 @@ import Foundation
         let pending = saveChain
         let edits = takePendingEdits()
         liveText = { nil }
-        if isHeld { leftEdits = edits; return }       // the file is moving: they are written where it is when it has moved (`saveBeforeMove`)
+        if isHeld { leftEdits = edits ?? leftEdits; return }       // the file is moving: they are written where it is when it has moved (`saveBeforeMove`, `release`)
         guard let (data, _, _) = edits else { return }
         let url = url, notify = notify
         Task {

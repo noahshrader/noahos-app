@@ -53,18 +53,14 @@ enum NavigationScenario {
         guard let first = editor(5), let root = vault.vaultURL else { s.check("the note is open to type in", false); s.finish() }
         let file = root.appendingPathComponent(TypingBench.id(5))
         func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
-        func type(_ text: String, in tv: NoteUITextView) {
-            tv.selectedRange = NSRange(location: (tv.text as NSString).length, length: 0)
-            if tv.delegate?.textView?(tv, shouldChangeTextIn: tv.selectedRange, replacementText: text) ?? true { tv.insertText(text) }
-        }
-        type(" typed-before ", in: first)
+        first.typeAtEnd(" typed-before ")
         s.check("typing before leaving the tab is saved", await s.wait(8) { disk().contains("typed-before") })
         navigation.place = .tasks
         await pause(2)
         navigation.place = .notes
         await pause(2)
         guard let again = editor(5) else { s.check("the note is on the screen after the tab is back", false); s.finish() }
-        type(" typed-after ", in: again)
+        again.typeAtEnd(" typed-after ")
         s.check("typing after the tab is back is saved", await s.wait(8) { disk().contains("typed-after") })
         s.finish()
     }

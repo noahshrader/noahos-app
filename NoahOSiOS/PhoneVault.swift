@@ -51,7 +51,11 @@ import Observation
     init() {
         super.init(setsAsideUnreadable: false, place: nil)      // the phone does not move a file of the vault aside, and opens on the folders
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.snapshots.flush() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.snapshots.flush()
+                BackgroundWork.keepRunning("settings") { await self.settings.flushed() }      // a pin or a sort just changed is in the file before the app is suspended
+            }
         }
         NotificationCenter.default.addObserver(forName: PlatformApp.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -147,6 +151,7 @@ import Observation
     }
 
     func open(_ folder: URL, scopeStarted started: Bool, remembering: Bool = true) {
+        readers.flush()                                   // while the old vault is still accessible
         beginOpening(folder, scopeStarted: started, remembering: remembering)
         readers.reset()
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
@@ -187,6 +192,16 @@ import Observation
     override func sidebarSelectionChanged() {
         sidebarSteps = []
         super.sidebarSelectionChanged()
+    }
+
+    /// The folder's notes moved, or went: the screens open on them follow, as they do for a note renamed.
+    override func relocateOpenNotes(_ newID: @escaping (String) -> String?) {
+        var moves: [String: String] = [:], gone: Set<String> = []
+        for id in readers.ids {
+            if let new = newID(id) { if new != id { moves[id] = new } } else { gone.insert(id) }
+        }
+        if !moves.isEmpty { openNotesMoved(moves) }
+        if !gone.isEmpty { openNotesLeft(gone, neighbour: nil) }
     }
 
     override func openSessions(of id: String) -> [NoteFileSession] { readers.sessions(of: id) }

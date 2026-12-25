@@ -174,7 +174,7 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 
 **The checks:** `-devNavigation` is now eight checks that fail before the change (the note just left did not show, the tab brought it back uninvited, Back left the note open) and pass after, and `-devEdit` still passes whole. The Inbox and Planner tabs share the modifier and were not driven separately, and neither was the iPad's regular width; run them on the device.
 
-### Phase C: No lost typing (M)
+### Phase C: No lost typing (M). Done (2026-12-25), with what is left below
 
 1. B1 (re-read the buffer after the merge write, loop), B2, B3 in `NoteFileSession`, each with a unit test that types during the write.
 2. B7: flush a held or conflicted session on backgrounding (copy if needed), with an expiration handler. B8: flush settings.
@@ -183,6 +183,26 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 5. B9: a timeout that surfaces "still working" and releases the ledger.
 
 *Done when:* each window has a failing-before test, and `-devPhoneOps` and `-devSequences` pass.
+
+#### Phase C: done
+
+**Fixed, each with a check that fails without it.**
+
+- **B1** (`NoteFileSession.mergeWithDisk`): text typed while a merge is written was wiped from the view or left unsaved. The buffer is looked at again after the write; if it changed, the baseline stays the file that was merged with (the buffer is never saved over the other side's lines: a save is refused and merges), and what was typed goes in on the next pass, so what was typed is in the file with both sides' changes. **B2** is the same fix (a close while the merge is written finds the baseline unmoved, and merges); it has no test of its own, since the timing cannot be made exact.
+- **B3**: a second `close()` while the file moves no longer erases the edits the first left, and edits left after the write for the move are written when the file is released (`release`), not never.
+- **B4** and the phone half of **P13**: the phone's own saves patch the index (`didSave`), as the Mac's do, so a note reopened at once is seeded with what was saved.
+- **B5**: a folder renamed or moved (both apps) holds the sessions of the notes in it from the first save until the files are where they are going, as a note's rename does, and the screens follow in the same step that shows the notes in their new places. The phone's screens follow (`PhoneVault.relocateOpenNotes`): the same text view stays, with what was typed before and during, saved in the new place and not as a copy. A folder trashed holds and then discards them as a note's trash does.
+- **B8**: the settings are in the file before the app is suspended (`BackgroundWork`, which keeps the app running until the write is done or the system takes the time back). **B7**, the part that is safe: the save on leaving the front uses the same helper, which has the expiration handler the old call lacked.
+- **C4**: opening another vault writes what is typed first, while the old one is still reachable (the Mac does).
+- **C5**: a read that failed while the file is there is no longer "This Note Is Gone".
+
+**Not done, with the reason.**
+
+- **B6** remainder: a note renamed, or made, inside a folder while it is being trashed is not refused. It needs a state for "a folder operation is on the way" that the note operations read; the ledger cannot be used (the folder's own scan waits for it). A window of about the length of a trash; no case seen.
+- **B7** remainder: a held or conflicted session is not written when the app leaves the front. A conflict is the person's to resolve, and writing a copy under it would change what the sheet offers when they return; a held session is released within a second or so. Neither loses text unless the app is also killed at that moment.
+- **B9** (a timeout on file work that hangs) and **C6** (a watcher callback from the vault just left): no case seen, and a timeout that gave up on a coordinated write would be a guess at what a safe time is.
+
+**Checks.** 4 new unit tests (826 pass), 4 new phone checks in `-devPhoneOps` (the folder rename under an open note; the "same text view" and "saved in the new place" checks fail on the old code), `-devEdit`, `-devNavigation`, and on the Mac `-devSequences` and `-devWindows` pass; `-devSidebar` passes its folder-move checks and fails two mouse-click timing checks (a click that took 3 s to select), which this does not touch.
 
 ### Phase D: Errors are seen on the phone (S)
 

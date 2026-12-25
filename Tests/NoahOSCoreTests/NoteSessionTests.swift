@@ -275,6 +275,45 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         #expect(f.disk == "A!!\nB\nC!\n" && f.session.text == "A!!\nB\nC!\n")
     }
 
+    @Test func textTypedWhileAMergeIsWrittenIsKeptAndSavedWithIt() async throws {
+        let f = try Fixture("A\nB\nC\n")
+        await f.open()
+        f.type("A!\nB\nC\n")
+        try f.changeOnDisk("A\nB\nC!\n")
+        // the person types as the merged file lands on disk: the buffer is what was typed, which does not have what changed on disk
+        var typed = false
+        f.session.liveText = { [f] in
+            if f.disk == "A!\nB\nC!\n" { typed = true }
+            return typed ? "A!!\nB\nC\n" : "A!\nB\nC\n"
+        }
+        await f.session.diskMayHaveChanged()
+        #expect(f.disk == "A!!\nB\nC!\n" && !f.session.isDirty && f.session.conflict == nil)      // what was typed is in the file, with both sides' changes
+        #expect(f.session.text == "A!!\nB\nC!\n" && f.session.baseText == f.disk)
+    }
+
+    @Test func editsLeftByASecondCloseWhileTheFileMovesAreNotLost() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.type("Typed\n")
+        f.session.hold()
+        f.session.close()
+        f.session.close()                                          // the screen is let go of again (nothing is unsaved now: it was taken the first time)
+        await f.session.saveBeforeMove()
+        #expect(f.disk == "Typed\n")
+    }
+
+    @Test func editsLeftAfterTheWriteBeforeTheMoveAreWrittenWhenTheFileIsReleased() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.session.hold()
+        f.type("Typed before\n")
+        await f.session.saveBeforeMove()
+        f.type("Typed before, and after\n")                       // typed after the file was written for the move, and the screen is let go of before it has moved
+        f.session.close()
+        f.session.release()
+        #expect(await eventually { f.disk == "Typed before, and after\n" })
+    }
+
     @Test func aDeletedNoteKeepsTheEditsAndOffersACopy() async throws {
         let f = try Fixture("Hello\n")
         await f.open()
@@ -284,6 +323,16 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         #expect(f.session.conflict == .deletedOnDisk)
         await f.session.saveMineAsCopy()
         #expect(FileManager.default.fileExists(atPath: f.folder.appendingPathComponent("Note (my edits).md").path))
+    }
+
+    @Test func aFileThatCannotBeReadRightNowIsNotADeletion() async throws {
+        let f = try Fixture("Hello\n")
+        await f.open()
+        f.type("Mine\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: f.url.path)      // there, and refused (as a download in progress or a moment's refusal is)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: f.url.path) }
+        await f.session.diskMayHaveChanged()
+        #expect(f.session.conflict == nil && f.session.isDirty)
     }
 
     @Test func leavingWritesUnsavedEditsOrKeepsACopy() async throws {

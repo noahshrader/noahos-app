@@ -24,9 +24,7 @@ enum EditScenario {
         func tick() async { try? await Task.sleep(for: .milliseconds(120)) }
         func bar(_ action: FormatBar.Action) { tv.formatBar.perform(action) }
         /// What the keyboard does: asks the delegate, and inserts what it lets through.
-        func type(_ string: String) {
-            if tv.delegate?.textView?(tv, shouldChangeTextIn: tv.selectedRange, replacementText: string) ?? true { tv.insertText(string) }
-        }
+        func type(_ string: String) { tv.typeAsKeyboard(string) }
         func backspace() {
             let selected = tv.selectedRange
             let range = selected.length > 0 ? selected : NSRange(location: max(0, selected.location - 1), length: min(1, selected.location))
@@ -283,6 +281,19 @@ enum EditScenario {
               let end = tv.position(from: start, offset: found.length), let range = tv.textRange(from: start, to: end) else { return nil }
         let rect = tv.firstRect(for: range)
         return CGPoint(x: rect.midX, y: rect.midY)
+    }
+}
+
+extension NoteUITextView {
+    /// What the keyboard does for `string`: asks the delegate, and inserts what it lets through, at the caret.
+    func typeAsKeyboard(_ string: String) {
+        if delegate?.textView?(self, shouldChangeTextIn: selectedRange, replacementText: string) ?? true { insertText(string) }
+    }
+
+    /// `typeAsKeyboard`, at the end of the text.
+    func typeAtEnd(_ string: String) {
+        selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        typeAsKeyboard(string)
     }
 }
 

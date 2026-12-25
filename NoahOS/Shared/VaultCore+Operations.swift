@@ -25,17 +25,21 @@ extension VaultCore {
     func trashFolder(_ folder: String) {
         guard pendingFolderMove == nil, !isOperating, permitsChanging(folder) else { return }
         let name = FolderPath.name(of: folder), epoch = noteOperations.epoch
+        let held = openSessions(within: folder).map(\.session)
+        held.forEach { $0.hold() }                       // what is typed stays in the buffers: nothing is written into a folder that is going
         Task {
-            await saveOpenNotes()
+            await saveOpenNotes(held: held)              // so “Put Back” brings the edits too
             guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: its folder of that name is not this one
-            perform("“\(name)” could not be \(trashVerb)") { root in
+            let trashed = await perform("“\(name)” could not be \(trashVerb)") { root in
                 try VaultOperations.trashFolder(folder, root: root)
                 return Outcome(id: folder)
-            } then: { _ in
-                self.updateState { $0.removedFolder(folder) }
-                self.relocateOpenNotes { FolderPath.isWithin($0, folder: folder) ? nil : $0 }
-                if let note = self.noteSelection, FolderPath.isWithin(note, folder: folder) { self.noteSelection = nil }
             }
+            guard noteOperations.isCurrent(epoch) else { return }
+            guard trashed != nil else { held.forEach { $0.finishMove(at: nil) }; return }      // it is where it was: the notes go on
+            held.forEach { $0.discard() }
+            updateState { $0.removedFolder(folder) }
+            relocateOpenNotes { FolderPath.isWithin($0, folder: folder) ? nil : $0 }
+            if let note = noteSelection, FolderPath.isWithin(note, folder: folder) { noteSelection = nil }
         }
     }
 
@@ -90,14 +94,16 @@ extension VaultCore {
     }
 
     /// What it takes to put `folder` somewhere else on disk, whichever way (`work` does it, and the links to its notes), while `pendingFolderMove` shows it there: the open notes
-    /// saved first; then, in the one step that shows the vault as it is now, the settings that name it (`update` is given its new path) and the selection follow it and the
+    /// saved first; then, in the one step that shows the vault as it is now, the settings that name it (`update` is given its new path), the selection and what is open in the folder follow it and the
     /// pending move ends, so the sidebar never shows the folder gone from where it was before it is shown where it is. Scans asked for meanwhile wait until then (`reload`).
     func relocate(_ folder: String, failure: String, done: String, with work: @escaping @Sendable (URL, VaultIndex) throws -> FolderMoveResult,
                   update: @escaping (inout VaultState, String) -> Void) async {
         let epoch = noteOperations.epoch
         defer { if noteOperations.isCurrent(epoch) { endFolderMove() } }
         let selectedFolder = sidebarSelection, selectedNote = noteSelection
-        await saveOpenNotes()          // the open notes, which may move or have their links rewritten
+        let held = openSessions(within: folder)
+        held.forEach { $0.session.hold() }                  // what is typed stays in the buffers until the files are where they are going
+        await saveOpenNotes(held: held.map(\.session))       // the open notes, which may move or have their links rewritten
         await refreshIndex()
         guard noteOperations.isCurrent(epoch) else { return }      // another vault is open now: its folders are not these
         let before = index
@@ -110,10 +116,19 @@ extension VaultCore {
             if case .folder(let path)? = selectedFolder, self.sidebarSelection == selectedFolder {
                 self.sidebarSelection = .folder(FolderPath.afterMoving(path, from: folder, to: newPath))
             }
+            self.relocateOpenNotes { FolderPath.afterMoving($0, from: folder, to: newPath) }      // the screens and windows follow in the step that shows the notes in their new places
             if let note = selectedNote, self.noteSelection == note { self.noteSelection = FolderPath.afterMoving(note, from: folder, to: newPath) }
             self.pendingFolderMove = nil
         })
-        if let newPath { relocateOpenNotes { FolderPath.afterMoving($0, from: folder, to: newPath) } }
+        let root = vaultURL
+        for (id, session) in held {      // where each file is now, or where it was if the folder did not move
+            session.finishMove(at: newPath.flatMap { path in root?.appendingPathComponent(FolderPath.afterMoving(id, from: folder, to: path)) })
+        }
+    }
+
+    /// The sessions of the notes open in `folder` (or in a folder inside it), each with the id of the note it is open on.
+    private func openSessions(within folder: String) -> [(id: String, session: NoteFileSession)] {
+        index.notes.filter { FolderPath.isWithin($0.id, folder: folder) }.flatMap { note in openSessions(of: note.id).map { (note.id, $0) } }
     }
 
     /// The folder is where it is going, or is not going: what the watcher saw meanwhile is scanned now.

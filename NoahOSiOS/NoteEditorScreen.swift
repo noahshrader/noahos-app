@@ -123,6 +123,7 @@ private struct NoteReader: View {
             session = opened
             let current = vault.readers.id(of: key) ?? note.id
             opened.didEdit = { vault.noteWasEdited(vault.readers.id(of: key) ?? current) }
+            opened.didSave = { vault.reconcile([vault.readers.id(of: key) ?? current]) }      // the index takes up what was written, without a scan, as the Mac's does
             focusTitleOnLoad = vault.blankNotes.contains(current)
             vault.readers.opened(opened, key: key, of: current)
             if vault.noteToFocus == current { vault.noteToFocus = nil; focusOnLoad = true }
@@ -136,10 +137,6 @@ private struct NoteReader: View {
     /// The app is leaving the front: what was typed is saved before it can be suspended.
     private func saveNow() {
         guard let session else { return }
-        let task = UIApplication.shared.beginBackgroundTask()
-        Task {
-            await session.save()
-            UIApplication.shared.endBackgroundTask(task)
-        }
+        BackgroundWork.keepRunning("save note") { await session.save() }
     }
 }

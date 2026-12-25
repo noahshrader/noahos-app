@@ -35,6 +35,11 @@ import Foundation
     /// The sessions open on the note, and on every note.
     func sessions(of id: String) -> [NoteFileSession] { keys[id].flatMap { sessions[$0] }.map { [$0] } ?? [] }
     var all: [NoteFileSession] { Array(sessions.values) }
+    /// The ids of the notes open.
+    var ids: [String] { Array(keys.keys) }
+
+    /// Writes what is typed in every note open, before the vault they are in is let go of.
+    func flush() { all.forEach { $0.flush() } }
 
     /// Notes were renamed or moved (`moves`: old id to new): their screens are theirs under the new ids.
     func moved(_ moves: [String: String]) {

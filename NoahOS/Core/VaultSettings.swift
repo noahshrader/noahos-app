@@ -122,6 +122,12 @@ import Observation
     /// Waits until every change made so far is in the file (quitting, and a scenario that reads the file back).
     func flush() { writer.flush() }
 
+    /// `flush`, without the main thread waiting for it (leaving the front, where the app is kept running meanwhile).
+    func flushed() async {
+        let writer = writer
+        await offMain { writer.flush() }
+    }
+
     // MARK: Taking up what is in the file
 
     /// Reads the file again and takes up what another device changed in it, unless a change has been made here since the read began (or is waiting to

@@ -13,9 +13,7 @@ enum TypingScenario {
             vault.open(noteID: TypingBench.id(kb))
             guard let tv = await EditScenario.find(s, where: { $0.contains(TypingBench.marker(kb)) }), let layout = tv.textLayoutManager else { s.check("\(kb) KB note opened", false); continue }
             _ = tv.becomeFirstResponder()
-            await TypingBench.measure(kb: kb, opened: start, layout: layout, text: { tv.text }, caret: { tv.selectedRange = NSRange(location: $0, length: 0) }) { string in
-                if tv.delegate?.textView?(tv, shouldChangeTextIn: tv.selectedRange, replacementText: string) ?? true { tv.insertText(string) }
-            }
+            await TypingBench.measure(kb: kb, opened: start, layout: layout, text: { tv.text }, caret: { tv.selectedRange = NSRange(location: $0, length: 0) }) { tv.typeAsKeyboard($0) }
             _ = tv.resignFirstResponder()
         }
         s.finish()
