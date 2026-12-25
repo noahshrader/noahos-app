@@ -16,7 +16,7 @@ struct FormatMenu: View {
             Button("Insert Link…") { editor?.insertLink() }.shortcut("k", if: shortcuts)
             Divider()
             Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor?.formatting.toggle(.body) })).shortcut("0", [.command, .option], if: shortcuts)
-            Menu("Heading") { HeadingLevelItems(editor: editor, shortcuts: shortcuts) }
+            Menu("Headings") { HeadingLevelItems(editor: editor, shortcuts: shortcuts) }
             Divider()
             item(.bullet, f, key: "7", [.command, .shift])
             item(.numbered, f, key: "9", [.command, .shift])
@@ -35,16 +35,16 @@ struct FormatMenu: View {
     }
 }
 
-/// The six heading levels as toggles, for the Format menu and the toolbar's heading menu.
+/// The heading levels on offer (`HeadingLevels`) as toggles, for the Format menu and the toolbar's heading menu. Their shortcuts are ⌘⌥1, 2 and 3, in the order shown.
 struct HeadingLevelItems: View {
     let editor: NoteEditor?
     var shortcuts = false
 
     var body: some View {
         let current = editor?.format.heading
-        ForEach(1...6, id: \.self) { level in
-            Toggle("Heading \(level)", isOn: Binding(get: { current == level }, set: { _ in editor?.formatting.toggle(.heading(level)) }))
-                .shortcut(KeyEquivalent(Character("\(level)")), [.command, .option], if: shortcuts)
+        ForEach(Array(HeadingLevels.offered.enumerated()), id: \.element) { position, level in
+            Toggle(HeadingLevels.name(of: level), isOn: Binding(get: { current == level }, set: { _ in editor?.formatting.toggle(.heading(level)) }))
+                .shortcut(KeyEquivalent(Character("\(position + 1)")), [.command, .option], if: shortcuts)
         }
     }
 }

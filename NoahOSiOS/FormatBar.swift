@@ -109,7 +109,7 @@ final class FormatBar: UIView {
         return button
     }
 
-    /// "Aa": the menu of the heading levels, made as it is opened, so that the one the caret is in is marked.
+    /// "Aa": the menu of the heading levels (`HeadingLevels`), made as it is opened, so that the one the caret is in is marked.
     private func headingsMenu() -> UIButton {
         let button = button("Headings", "textformat") {}
         button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.headingItems() ?? []) }])
@@ -120,8 +120,8 @@ final class FormatBar: UIView {
 
     private func headingItems() -> [UIMenuElement] {
         let body = UIAction(title: "Body", image: UIImage(systemName: "text.alignleft"), state: format.heading == nil ? .on : .off) { [weak self] _ in self?.perform(.heading(nil)) }
-        let levels = (1...6).map { (level: Int) in
-            UIAction(title: "Heading \(level)", state: format.heading == level ? .on : .off) { [weak self] _ in self?.perform(.heading(level)) }
+        let levels = HeadingLevels.offered.map { (level: Int) in
+            UIAction(title: HeadingLevels.name(of: level), state: format.heading == level ? .on : .off) { [weak self] _ in self?.perform(.heading(level)) }
         }
         return [body] + levels
     }

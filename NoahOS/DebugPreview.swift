@@ -127,7 +127,7 @@ extension VaultStore {
             // formatting through the toolbar's actions
             caret(at("A paragraph").location + 3)
             undoable { editor.formatting.toggle(.heading(3)) }
-            check("Heading 3 puts ### on the line", tv.string.contains("\n### A paragraph with"))
+            check("a heading of level 3 puts ### on the line", tv.string.contains("\n### A paragraph with"))
             undoable { editor.formatting.toggle(.body) }
             check("Body takes it off", tv.string == original)
             undoable { editor.formatting.toggle(.quote) }

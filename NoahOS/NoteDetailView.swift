@@ -85,7 +85,7 @@ private struct FormatBar: View {
     var body: some View {
         let f = editor.format
         HStack(spacing: HeaderIcon.spacing) {
-            HeaderIconMenu(title: "Heading", systemImage: "textformat.size", isOn: f.heading != nil) {
+            HeaderIconMenu(title: "Headings", systemImage: "textformat.size", isOn: f.heading != nil) {
                 Toggle("Body", isOn: Binding(get: { f.isBody }, set: { _ in editor.formatting.toggle(.body) }))
                 HeadingLevelItems(editor: editor)
             }
