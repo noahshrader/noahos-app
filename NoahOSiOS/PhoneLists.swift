@@ -141,7 +141,7 @@ private struct NewFolderAlert: ViewModifier {
                 Button("Create") { vault.newFolder(named: name, inFolder: parent) }
                 Button("Cancel", role: .cancel) {}
             } message: { parent in
-                Text(parent.isEmpty ? "In the vault." : "In “\(FolderPath.name(of: parent))”.")
+                Text(parent.isEmpty ? "In the vault" : "In “\(FolderPath.name(of: parent))”")
             }
     }
 }
