@@ -118,7 +118,7 @@ private struct RenameFolderAlert: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: folder) { _, folder in name = folder.map(FolderPath.name(of:)) ?? "" }
-            .alert("Rename Folder", isPresented: Binding(get: { folder != nil }, set: { if !$0 { folder = nil } }), presenting: folder) { folder in
+            .alert("Rename Folder", isPresented: .isPresent($folder), presenting: folder) { folder in
                 TextField("Name", text: $name)
                 Button("Rename") { vault.renameFolder(folder, to: name) }
                 Button("Cancel", role: .cancel) {}
@@ -136,7 +136,7 @@ private struct NewFolderAlert: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: parent) { name = "" }
-            .alert("New Folder", isPresented: Binding(get: { parent != nil }, set: { if !$0 { parent = nil } }), presenting: parent) { parent in
+            .alert("New Folder", isPresented: .isPresent($parent), presenting: parent) { parent in
                 TextField("Name", text: $name)
                 Button("Create") { vault.newFolder(named: name, inFolder: parent) }
                 Button("Cancel", role: .cancel) {}

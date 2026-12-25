@@ -126,6 +126,18 @@ enum PhoneOperationScenario {
         s.check("a folder move shows at once in its new place", vault.pendingFolderMove != nil && vault.folderTree.paths.contains("Projects/Twenty24"))
         s.check("…and is on the disk when it is done", await s.wait(20) { vault.pendingFolderMove == nil && !vault.isOperating && exists("Projects/Twenty24") && !exists("Archives/Twenty24") })
 
+        // a refused change is shown as an alert wherever the person is, and goes when it is answered
+        func presentedAlert() -> UIAlertController? {
+            var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+            while let next = top?.presentedViewController { top = next }
+            return top as? UIAlertController
+        }
+        vault.renameFolder("Projects/Twenty24", to: "a/b")
+        s.check("a rename the vault refuses sets the message", vault.errorMessage != nil && vault.pendingFolderMove == nil)
+        s.check("…and it is shown as an alert", await s.wait(5) { presentedAlert()?.title == "Couldn’t Finish That" && presentedAlert()?.message == vault.errorMessage })
+        vault.errorMessage = nil
+        s.check("…which goes when the message is cleared", await s.wait(5) { presentedAlert() == nil })
+
         // C3: a pin made while a scan is running is not undone by the scan landing
         let pin = ids[3]
         vault.reload()

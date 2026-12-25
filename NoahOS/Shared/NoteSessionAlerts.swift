@@ -25,7 +25,7 @@ private struct NoteSessionAlerts: ViewModifier {
             } message: {
                 Text("This note was deleted or moved after you opened it. Your edits are still here; you can save them as a new note.")
             }
-            .alert("Couldn't Save", isPresented: Binding(get: { session.errorMessage != nil }, set: { if !$0 { session.errorMessage = nil } })) {
+            .alert("Couldn't Save", isPresented: .isPresent($session.errorMessage)) {
                 Button("OK", role: .cancel) {}
             } message: { Text(session.errorMessage ?? "") }
     }

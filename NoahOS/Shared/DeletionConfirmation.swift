@@ -29,7 +29,7 @@ extension View {
                                   delete: @escaping (Item) -> Void) -> some View {
         alert(
             item.wrappedValue.map { "Delete “\(name($0))”?" } ?? "",
-            isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
+            isPresented: .isPresent(item),
             presenting: item.wrappedValue
         ) { item in
             Button("Delete", role: .destructive) { delete(item) }

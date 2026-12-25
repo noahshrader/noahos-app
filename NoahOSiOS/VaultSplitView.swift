@@ -121,9 +121,6 @@ private struct FolderSidebar: View {
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the tab bar below
         }
         .navigationTitle("Notes")
-        .overlay(alignment: .bottom) {
-            if let message = vault.errorMessage { Text(message).foregroundStyle(.red).padding() }
-        }
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {      // right of search; the Feed has a back arrow to the notes

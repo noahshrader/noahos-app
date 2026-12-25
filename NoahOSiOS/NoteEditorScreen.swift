@@ -29,8 +29,6 @@ private struct NoteReader: View {
     @State private var formatting = FormattingSession()
     @State private var downloading = false
     @State private var failure: String?
-    /// What cleaning up the formatting had to say, if it left the note as it was.
-    @State private var notice: String?
     /// The note was just made: the caret goes in it once it is shown.
     @State private var focusOnLoad = false
     /// …in the title, not the text, where the note has no name yet (`VaultCore.blankNotes`).
@@ -60,9 +58,6 @@ private struct NoteReader: View {
             SearchToolbarItem()
             if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu } }
         }
-        .alert("Clean Up Formatting", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(notice ?? "") }
         .endsEditingWhenLeaving()
         .task { await open() }
         .task(id: Version(note)) { await session?.diskMayHaveChanged() }   // the index saw the file change
@@ -81,7 +76,7 @@ private struct NoteReader: View {
         Menu("Note", systemImage: "ellipsis") {
             NoteMenuItems(propertiesChange: formatting.propertiesChange,
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
-                          cleanUp: { notice = formatting.cleanUpFormatting(noteID: note.id) }, changeProperties: formatting.perform)
+                          cleanUp: { if let message = formatting.cleanUpFormatting(noteID: note.id) { vault.addNotice(message) } }, changeProperties: formatting.perform)
         }
     }
 
@@ -116,7 +111,7 @@ private struct NoteReader: View {
             try Task.checkCancellation()      // the note was left while it was made, renamed or downloaded: no session is opened on a screen that has gone
             let file = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
             let opened = NoteFileSession(url: file, permissionMessage:
-                "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
+                "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.addNotice($0) }
             #if DEBUG
             opened.useLaunchVersions()
             #endif

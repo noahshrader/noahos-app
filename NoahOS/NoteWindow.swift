@@ -39,7 +39,7 @@ struct NoteWindow: View {
         .background(TrafficLights())
         .navigationTitle(editor?.title ?? "")
         .focusedSceneValue(\.noteEditor, editor)
-        .showsVaultMessages()
+        .showsVaultMessages(of: store)
         .usesTypographySetting()
         .onChange(of: editor == nil, initial: true) { _, gone in if gone { dismiss() } }
         .onDisappear { store.closeWindow(token) }

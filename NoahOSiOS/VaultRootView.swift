@@ -10,7 +10,7 @@ struct VaultRootView: View {
                 ContentUnavailableView {
                     Label("Choose your vault", systemImage: "folder")
                 } description: {
-                    Text(vault.errorMessage ?? "Pick the folder in iCloud Drive that holds your notes. NoahOS remembers it.")
+                    Text("Pick the folder in iCloud Drive that holds your notes. NoahOS remembers it.")
                 } actions: {
                     Button("Choose Folder") { vault.isChoosingFolder = true }.buttonStyle(.borderedProminent)
                 }
@@ -18,9 +18,6 @@ struct VaultRootView: View {
                 VaultSplitView()
             }
         }
-        .alert("NoahOS", isPresented: Binding(get: { vault.notice != nil }, set: { if !$0 { vault.notice = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(vault.notice ?? "") }
     }
 }
 

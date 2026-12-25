@@ -204,12 +204,20 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 
 **Checks.** 4 new unit tests (826 pass), 4 new phone checks in `-devPhoneOps` (the folder rename under an open note; the "same text view" and "saved in the new place" checks fail on the old code), `-devEdit`, `-devNavigation`, and on the Mac `-devSequences` and `-devWindows` pass; `-devSidebar` passes its folder-move checks and fails two mouse-click timing checks (a click that took 3 s to select), which this does not touch.
 
-### Phase D: Errors are seen on the phone (S)
+### Phase D: Errors are seen on the phone (S). Done (2026-12-25)
 
 1. Move `VaultMessages` (Mac `ContentView`) to Shared as a generic modifier over `VaultCore`; the phone uses it at the root; delete the red text overlay. E1.
 2. S11 (one notice channel for Clean Up Formatting) and the one `Binding.isPresent` helper (S14).
 
 *Done when:* a refused rename on the phone shows an alert anywhere in the Notes tab.
+
+#### Phase D: done
+
+- **E1**: `VaultMessages` is in Shared (`showsVaultMessages(of: VaultCore)`), the Mac's windows use it as before, and the phone has it once, over the tabs (`PhoneTabs`), so a refused rename, move or delete, "More than one note is called…" and a failed save are an alert in any tab, as on the Mac, and are cleared when answered. The red text over the root folder list is gone, and so is `errorMessage` as the no-vault screen's description (the same alert says it, over that screen too). The phone's notices now have the Mac's titles ("Please Note", "Couldn’t Finish That"); Phase H does the rest of the copy.
+- **S11**: Clean Up Formatting on the phone says what it found through `vault.addNotice`, like the Mac, and the notice is shown by the one alert (the editor's own state and alert are gone). Two notices said together are one alert, as paragraphs.
+- **S14**: `Binding.isPresent` (`BindingIsPresent.swift`) replaces the `Binding(get: { x != nil }, set: …)` written out at every alert.
+
+**Checks.** `-devPhoneOps` has 3 new checks (32 pass): a refused folder rename sets the message, a `UIAlertController` titled "Couldn’t Finish That" with that message is on screen, and it is gone when the message is cleared. `-devNavigation` and, on the Mac, `-devSequences`, `-devWindows` and `-devCleanup` pass; `swift test` (826) passes.
 
 ### Phase E: Cheap typing and activation wins (M)
 

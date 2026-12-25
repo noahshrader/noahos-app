@@ -82,6 +82,7 @@ struct PhoneTabs: View {
             Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { tabLabel(.scratchpad) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
+        .showsVaultMessages(of: vault)      // over any tab: a refused rename, a copy kept of edits and the like, wherever the person is
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
         .task { vault.takeFolderRequestFromSettings() }
         .onChange(of: scenePhase) {
