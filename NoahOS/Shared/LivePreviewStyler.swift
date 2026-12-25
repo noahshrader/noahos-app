@@ -73,7 +73,7 @@ import UIKit
     /// because the caret is, or was, in a link on them.
     func textChanged(_ storage: NSTextStorage, selection new: NSRange, edited: NSRange?) {
         let old = model, oldSelection = selection, oldHidden = hiddenLines, oldFolded = folded
-        model = parsed(storage.string)
+        model = parsed(storage.string, afterEditing: edited)
         selection = new
         let (head, tail) = old.unchangedLines(comparedWith: model)
         // a line of the old text, as a line of the new text (nil: it was edited, or the edit changed the number of lines around it)
@@ -205,8 +205,19 @@ import UIKit
         if let block = model.properties { apply(to: Set(block.lines), in: storage) }
     }
 
-    private func parsed(_ text: String) -> LivePreviewModel {
-        var model = isCell ? LivePreviewModel.parse(cell: text) : LivePreviewModel.parse(text)
+    /// The model of `text`. After an edit (`edited`: what it wrote, in `text`) of the text the model describes, only what the edit changed is read again.
+    private func parsed(_ text: String, afterEditing edited: NSRange? = nil) -> LivePreviewModel {
+        var model: LivePreviewModel
+        if isCell { model = LivePreviewModel.parse(cell: text) }
+        else if let edited {
+            model = self.model.reparsed(text, edited: edited)
+            #if DEBUG
+            // `-devVerifyParse`: what the text view says an edit wrote is what makes the parse after it the parse of the whole text (the scenarios and the keys typed are the check)
+            if CommandLine.arguments.contains("-devVerifyParse"), model != LivePreviewModel.parse(text) {
+                FileHandle.standardError.write(Data("PARSE MISMATCH after an edit at \(edited): the text is \(text.utf16.count) long\n".utf8))
+            }
+            #endif
+        } else { model = LivePreviewModel.parse(text) }
         model.objectLines = objectLines(of: model)
         return model
     }

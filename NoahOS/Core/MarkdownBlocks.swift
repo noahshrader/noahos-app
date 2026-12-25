@@ -30,10 +30,13 @@ nonisolated struct MarkdownBlocks: Sendable {
         !isCode(location) && !(frontmatter.map { NSLocationInRange(location, $0) } ?? false)
     }
 
+    /// Whether the text begins as frontmatter does: with a line of three dashes.
+    static func startsFrontmatter(_ text: NSString) -> Bool { text.hasPrefix("---\n") || text.hasPrefix("---\r\n") }
+
     static func scan(_ text: String) -> MarkdownBlocks {
         let ns = text as NSString
         var blocks = MarkdownBlocks(frontmatter: nil, codeFences: [])
-        var inFront = ns.hasPrefix("---\n") || ns.hasPrefix("---\r\n")
+        var inFront = startsFrontmatter(ns)
         var frontStart = 0
         var fence: (marker: Character, count: Int, start: Int)?
         var isFirstLine = true

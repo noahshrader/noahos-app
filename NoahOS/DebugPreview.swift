@@ -160,8 +160,9 @@ extension VaultStore {
             let move = Int(Date().timeIntervalSince(t1) * 1000 / 20)
             let t2 = Date()
             for i in 0..<10 {   // a keystroke: one character typed in the middle, then restyled
-                big.replaceCharacters(in: NSRange(location: big.length / 2, length: 0), with: "x")
-                styler.textChanged(big, selection: NSRange(location: big.length / 2 + 1 + i, length: 0), edited: NSRange(location: big.length / 2, length: 1))
+                let at = big.length / 2
+                big.replaceCharacters(in: NSRange(location: at, length: 0), with: "x")
+                styler.textChanged(big, selection: NSRange(location: at + 1, length: 0), edited: NSRange(location: at, length: 1))
             }
             let keystroke = Int(Date().timeIntervalSince(t2) * 1000 / 10)
             check("\(big.length / 1000) K characters: styling takes \(full) ms, a caret move \(move) ms, a keystroke \(keystroke) ms (unoptimised build)", full < 1500 && move < 50 && keystroke < 150)

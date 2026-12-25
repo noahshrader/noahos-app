@@ -40,6 +40,11 @@ import UIKit
     private var changeVersion = 0, handledVersion = 0
     private var editObserver: NSObjectProtocol?
     private var restylesObjects = false
+    /// When the objects were last made again, and what it took: the next time waits for a multiple of that (`restyleObjectsSoon`).
+    private var lastObjectsRestyle: (end: ContinuousClock.Instant, cost: Duration)?
+    /// How many times what making the objects took goes by before they are made again, so that however many there are they take at most a fifth of the main thread while the width
+    /// changes all the time.
+    private let objectsRestyleSpacing = 4
 
     init(typography: Typography = Typography()) {
         styler = LivePreviewStyler(typography: typography)
@@ -175,16 +180,24 @@ import UIKit
     }
 
     /// Makes the note's objects (tables, pictures, diagrams, the properties) again, once the pass that asked for it is over (the text's
-    /// width changes during a layout).
+    /// width changes during a layout). While the width changes all the time, as a window being resized does, it is not done more often than a fraction
+    /// of the time allows: a note with a few objects is made again for every width, and one with many (about 16 ms at 55 tables) every few frames,
+    /// and for the last width always.
     final func restyleObjectsSoon() {
         guard !restylesObjects else { return }
         restylesObjects = true
-        DispatchQueue.main.async { [weak self] in
+        let clock = ContinuousClock()
+        let wait = lastObjectsRestyle.map { max(.zero, $0.end + $0.cost * objectsRestyleSpacing - clock.now) } ?? .zero
+        let work = { [weak self] in
             guard let self else { return }
             restylesObjects = false
             guard let view, !modelIsStale, !view.isComposing, let storage = view.styledStorage else { return }
+            let begin = clock.now
             styler.restyleObjects(in: storage)
+            lastObjectsRestyle = (clock.now, clock.now - begin)
         }
+        if wait == .zero { DispatchQueue.main.async(execute: work) }
+        else { DispatchQueue.main.asyncAfter(deadline: .now() + wait / .seconds(1), execute: work) }
     }
 
     // MARK: Folds

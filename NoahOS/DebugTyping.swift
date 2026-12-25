@@ -19,6 +19,19 @@ extension VaultStore {
                 await TypingBench.measure(kb: kb, opened: start, layout: layout, text: { tv.string }, caret: { tv.setSelectedRange(NSRange(location: $0, length: 0)) }) { string in
                     if string == "\n" { _ = tv.doCommand(by: #selector(NSResponder.insertNewline(_:))) } else { tv.insertText(string, replacementRange: tv.selectedRange()) }
                 }
+                // the window made 40 points wider and narrower again, as fast as it goes (a window being resized): the note's tables, pictures and properties are laid out again for the new width
+                if let window = tv.window {
+                    let clock = ContinuousClock(), begin = clock.now
+                    for i in 0..<20 {
+                        var frame = window.frame
+                        frame.size.width += i % 2 == 0 ? 40 : -40
+                        window.setFrame(frame, display: true)
+                        await TypingBench.queued()
+                        layout.textViewportLayoutController.layoutViewport()
+                    }
+                    FileHandle.standardError.write(Data(String(format: "TYPING %d KB: 20 widths in a row: %.0f ms\n", kb, TypingBench.milliseconds(clock.now - begin)).utf8))
+                    try? await Task.sleep(for: .milliseconds(300))      // for the last width's objects, which come when the throttle lets them
+                }
             }
             s.finish()
         }

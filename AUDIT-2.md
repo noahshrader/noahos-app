@@ -257,9 +257,9 @@ A character is where it was (the parse, Phase F's). Opening a note is not change
 
 **Checks.** 5 new unit tests (831 pass; the stamp test fails without the fix); `-devTyping` on both; the phone's `-devPhoneOps` (32), `-devNavigation` and `-devEdit`; on the Mac `-devSequences`, `-devWindows`, `-devDailies`, `-devGranola` and `-devCleanup` pass. `-devProperties` fails 15 checks, the same 15 on the code before this phase (with a fixture made from its description; not looked into).
 
-### Phase F: Typing and opening in long notes (L). Deferred (decided 2026-12-25)
+### Phase F: Typing and opening in long notes (L). Done (2026-12-25), with what was left below
 
-Not done now: Phase A put a key at 13 ms at 50 KB and about 30 ms at 200 KB, which is fine for ordinary notes, and the incremental parse is the riskiest change in this plan. P2's caching half moved to Phase E. **Revisit when a note over about 100 KB is one you write in** (Granola transcripts, pasted documents); the figures to beat are in Phase A's results.
+Deferred at first (a key was 13 ms at 50 KB and about 30 ms at 200 KB, fine for ordinary notes, and the incremental parse is the riskiest change in this plan; P2's caching half moved to Phase E), then done on request, with the property test below as the guard.
 
 1. (Moved to Phase E: P2's caching.)
 2. P1: reparse only the edited block, extended to its fence, frontmatter or table, and splice into the previous model; skip `blockLooks` when its inputs are unchanged; inline regexes only on the block. Property-test it: the spliced model must equal a full parse for random edits (as the index patches are tested against a scan).
@@ -267,6 +267,30 @@ Not done now: Phase A put a key at 13 ms at 50 KB and about 30 ms at 200 KB, whi
 4. P8: debounce object restyles to the end of live resize and cache embed inputs.
 
 *Done when:* typing in the 200 KB note stays under one frame of main-thread work, and the spliced-model property test holds.
+
+#### Phase F: done
+
+- **P1, the incremental parse** (`LivePreviewIncremental.swift`, Core). `LivePreviewModel.reparsed(text, edited:)`: a model's lines are each read from the line alone, except where a state runs from line to line (a code block, the frontmatter, a table), and a blank line outside all three starts none and ends none. So the text from the blank line before the edit to the blank line after it is read by itself (`parseLines`, the same function a whole parse uses), and the lines on either side are the old ones, moved by what the edit added; the headings, code blocks and diagrams are made from the lines as before, so they cannot differ. Where that does not hold the text is parsed whole, and that is the answer, not an approximation: an edit that opens or closes a code block for what follows (the window's last line is then not outside it), and anything that touches frontmatter or the first line of a note that starts as frontmatter does (a note whose frontmatter is not closed has no code blocks, so an edit that closes it, or destroys its opening line, changes lines far below). The styler passes the edit the text storage reported (`PendingEdit.range`, which is one edit or none).
+- **The property test** (`LivePreviewIncrementalTests`): random notes from about 50 kinds of line (frontmatter, fences of three kinds, tables, lists, tasks, links, embeds, CRLF and LF, emoji), and 25 random edits in each (insert, delete, replace; `\n`, fences, `---`, `|`, `**`), each one's model compared with the whole parse, 15,000 in the suite and 375,000 over three other seeds when it was written; it found the unclosed-frontmatter case above in the first run. At least 60% of the edits are read in the window; the rest are whole parses. `-devVerifyParse` (Debug) does the same against the real text view after each edit, which checks what `editedRange` means in practice: no mismatch in `-devTyping`, `-devEdit`, `-devTables`, `-devCodeBlocks`, `-devMarkers` and `-devInline` (the four checks that fail in `-devInline`, the 13 in `-devTables` and the two in `-devFolds` fail the same without this change: their fixtures here are not the ones they were written for, or they are older).
+- **P8, width changes** (`StyledTextCoordinator.restyleObjectsSoon`). Making the tables, pictures and properties again took about 16 ms at 55 tables (200 KB) every time the width changed. It is now not done sooner than 4 times its own cost after the last time (a note with a few objects: every frame, as before; this one: every 70 ms), and always once for the last width. Twenty widths in a row (`-devTyping`, the window made 40 points wider and narrower): 780 ms before, 360 ms after at 200 KB, which is what the same takes at 5 KB (the window's own cost). The cache of embed inputs the plan asks for is there already: `EmbedPictures` keeps sizes and decoded pictures by path and modified date; what is left per embed is the `stat` calls of `ICloudFile.availability` and the stamp, a few microseconds each.
+
+**The numbers** (median ms, before in brackets; `-devTyping`, `-O`; the 5 KB figures are the floor of the benchmark, the same before and after):
+
+| | 5 KB | 50 KB | 200 KB |
+|---|---|---|---|
+| Mac, a character in the middle | 7.7 (9.0) | 9.1 (13.1) | **9.8 (29.4)** |
+| Mac, a character at the start | 6.8 (7.0) | 4.8 (11.8) | **11.0 (29.3)** |
+| Mac, Return in the middle | 7.7 (8.5) | 8.4 (13.3) | **9.3 (28.4)** |
+| Phone (simulator), a character in the middle | 5.1 (9.5) | 9.1 (12.8) | **10.4 (29.4)** |
+| Phone (simulator), Return in the middle | 5.3 (9.6) | 12.2 (16.4) | **12.5 (35.5)** |
+
+A key at 200 KB is under one frame on both. The styler's whole share of a key at 200 KB is now about 2 ms (the parse 0.6 ms): the rest is TextKit.
+
+**Not done.**
+
+- **Styling the viewport first and the rest in turns on open** (item 3, 133 ms at 200 KB: parse 18, styling 59, the rest TextKit). It would make a long note appear in about 70 ms, but it styles what is out of sight later, and what it changes then (a heading is taller than a line, a table is taller than a row) is above the viewport when the note was opened somewhere other than the top: from a search hit, a link, or a reload that keeps the caret. TextKit places the viewport from estimated heights, so the person's place would move as the turns arrive, and the fix (finish styling before any jump) is a rule that every jump would have to keep. Opening at 200 KB is one wait of 133 ms; left until it is measured to matter.
+- **The parse off the main thread** on a load (`LivePreviewModel` is `Sendable`): 18 ms of the 133, and the text would show unstyled until it returned, with a load that arrives while one is parsing to be dropped. Not worth the states.
+- **Skipping `blockLooks` and the line comparison** when their inputs did not change: the styler's whole share of a key is 2 ms at 200 KB, of which they are a part.
 
 ### Phase G: Scans, launch and the index (M). Done (2026-12-25), with what was left below
 
@@ -317,4 +341,4 @@ Split `NoteTextView.swift`, `TasksScreen.swift`, `NoteListView.swift`, `AppShell
 
 A first, because B and F depend on what it finds. B and C change behaviour users hit, so they come next; both are small and test-led. D is small and independent, a good one to do between. E is safe. F, the only large one, is deferred (see it). H and I are mechanical and can run alongside any phase; if F is ever done, not alongside it in the same files (`LivePreviewStyler`, the text views). **Next: B.**
 
-**Decisions (2026-12-25):** (1) Title Case for titles and empty states in both apps, sentence case for sentences and Settings rows (Phase H); (2) the phone keeps the system text styles (Phase H); (3) the incremental parse of Phase F is deferred, its caching half is in Phase E.
+**Decisions (2026-12-25):** (1) Title Case for titles and empty states in both apps, sentence case for sentences and Settings rows (Phase H); (2) the phone keeps the system text styles (Phase H); (3) Phase F was deferred and then done (2026-12-25): the incremental parse and the throttled objects, not the styling of the viewport first.

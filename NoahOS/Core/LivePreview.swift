@@ -171,7 +171,7 @@ nonisolated struct PropertiesBlock: Equatable, Sendable {
     let properties: [NoteProperty]
 }
 
-nonisolated struct LivePreviewModel: Sendable {
+nonisolated struct LivePreviewModel: Equatable, Sendable {
     let lines: [PreviewLine]
     let headings: [FoldableHeading]
     let codeBlocks: [CodeBlock]
@@ -245,10 +245,10 @@ nonisolated struct LivePreviewModel: Sendable {
         return (head, tail)
     }
 
-    /// Index of the line the offset belongs to (an offset at a line's end, before its break, belongs to that line).
     /// Where the text ends.
-    private var endOffset: Int { lines.last.map { NSMaxRange($0.range) } ?? 0 }
+    var endOffset: Int { lines.last.map { NSMaxRange($0.range) } ?? 0 }
 
+    /// Index of the line the offset belongs to (an offset at a line's end, before its break, belongs to that line).
     func lineIndex(at offset: Int) -> Int { Self.lineIndex(at: offset, in: lines) }
 
     private static func lineIndex(at offset: Int, in lines: [PreviewLine]) -> Int {
@@ -539,6 +539,22 @@ nonisolated struct LivePreviewModel: Sendable {
 
     private static func parse(_ text: String, inCell: Bool) -> LivePreviewModel {
         let ns = text as NSString
+        let (lines, tables, frontmatter) = parseLines(text, inCell: inCell)
+        let model = LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables,
+                                     properties: inCell ? nil : propertiesBlock(frontmatter: frontmatter, in: lines, of: ns))
+        return inCell ? model : model.findingDiagrams(in: ns)
+    }
+
+    /// The model with the diagrams in `text` found: the code blocks that are `mermaid`'s.
+    func findingDiagrams(in text: NSString) -> LivePreviewModel {
+        var model = self
+        model.mermaid = Self.mermaidBlocks(of: codeBlocks, in: lines, of: text)
+        return model
+    }
+
+    /// The lines of `text` with their elements, and the tables and the frontmatter among them: what is read from the text itself, of which the rest of the model is made.
+    static func parseLines(_ text: String, inCell: Bool) -> (lines: [PreviewLine], tables: [TableBlock], frontmatter: NSRange?) {
+        let ns = text as NSString
         let chars = Array(text.utf16)
         let blocks = MarkdownBlocks.scan(text)
         var lines = classifyLines(chars, blocks: blocks)
@@ -608,10 +624,7 @@ nonisolated struct LivePreviewModel: Sendable {
         }
 
         for (i, inlines) in byLine { lines[i].inlines = inlines.sorted { $0.range.location < $1.range.location } }
-        var model = LivePreviewModel(lines: lines, headings: inCell ? [] : foldableHeadings(in: lines, of: ns), tables: tables,
-                                     properties: inCell ? nil : propertiesBlock(frontmatter: blocks.frontmatter, in: lines, of: ns))
-        if !inCell { model.mermaid = mermaidBlocks(of: model.codeBlocks, in: lines, of: ns) }
-        return model
+        return (lines, tables, blocks.frontmatter)
     }
 
     /// The closed code blocks with code in them whose opening fence names the language `mermaid` (`` ```mermaid ``, or with `~~~`).
@@ -627,7 +640,7 @@ nonisolated struct LivePreviewModel: Sendable {
 
     /// The frontmatter, when everything in it can be shown as properties (`NoteProperties.layout`): the opening and the closing fence
     /// and what is between them. Otherwise nil, and it is shown as it is written.
-    private static func propertiesBlock(frontmatter: NSRange?, in lines: [PreviewLine], of text: NSString) -> PropertiesBlock? {
+    static func propertiesBlock(frontmatter: NSRange?, in lines: [PreviewLine], of text: NSString) -> PropertiesBlock? {
         guard let front = frontmatter, let layout = NoteProperties.layout(in: text, frontmatter: front),
               let last = lines.firstIndex(where: { NSMaxRange($0.range) == NSMaxRange(front) }) else { return nil }
         return PropertiesBlock(lines: 0...last, range: layout.block, properties: layout.properties)
@@ -653,7 +666,7 @@ nonisolated struct LivePreviewModel: Sendable {
         return tables
     }
 
-    private static func foldableHeadings(in lines: [PreviewLine], of text: NSString) -> [FoldableHeading] {
+    static func foldableHeadings(in lines: [PreviewLine], of text: NSString) -> [FoldableHeading] {
         // lines with something on them, counted up to each line, to tell in one step whether a section has any
         var content = [0]
         for line in lines {
