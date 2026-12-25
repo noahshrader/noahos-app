@@ -6,7 +6,7 @@ import UIKit
 @MainActor final class ShownTabToTop: NSObject {
     private static var running: ShownTabToTop?
 
-    /// Scrolls the screen shown in the tab bar's tab to its top.
+    /// Scrolls the screen shown in the selected tab to its top.
     static func scroll() {
         running?.stop()
         guard let list = shownScrollView() else { return }
@@ -63,7 +63,7 @@ import UIKit
     }
 
     private static func scrollViews(in view: UIView) -> [UIScrollView] {
-        var found = view is UIScrollView ? [view as! UIScrollView] : []
+        var found = (view as? UIScrollView).map { [$0] } ?? []
         for subview in view.subviews { found += scrollViews(in: subview) }
         return found
     }
