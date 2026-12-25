@@ -22,6 +22,9 @@ import UniformTypeIdentifiers
             }
         }
 
+        /// What the tab bar shows under the icon: the name, but for the Scratchpad's, which is short.
+        var tabTitle: String { self == .scratchpad ? "Pad" : name }
+
         var symbol: String {
             switch self {
             case .planner: Planner.symbol
@@ -57,7 +60,7 @@ import UniformTypeIdentifiers
     #endif
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: one icon for each, no labels (Planner, Notes, Tasks, Inbox, Scratchpad). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Planner, Notes, Tasks, Inbox, Pad). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -69,14 +72,14 @@ struct PhoneTabs: View {
         @Bindable var vault = vault
         TabView(selection: shownPlace) {
             if isShown(.planner) {      // while the planner is enabled in Settings
-                Tab(value: PhoneNavigation.Place.planner) { PlannerScreen().searchPage() } label: { icon(.planner) }
+                Tab(value: PhoneNavigation.Place.planner) { PlannerScreen().searchPage() } label: { tabLabel(.planner) }
             }
-            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { icon(.notes) }
-            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { icon(.tasks) }
+            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { tabLabel(.notes) }
+            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { tabLabel(.tasks) }
             if isShown(.inbox) {      // while the inbox is enabled in Settings
-                Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { icon(.inbox) }
+                Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { tabLabel(.inbox) }
             }
-            Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { icon(.scratchpad) }
+            Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { tabLabel(.scratchpad) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
@@ -105,9 +108,9 @@ struct PhoneTabs: View {
         }
     }
 
-    /// A tab's icon: the name is for what is read out, and is not shown.
-    private func icon(_ place: PhoneNavigation.Place) -> some View {
-        Image(systemName: place.symbol).accessibilityLabel(place.name)
+    /// A tab's icon and the label under it; what is read out is the screen's full name.
+    private func tabLabel(_ place: PhoneNavigation.Place) -> some View {
+        Label(place.tabTitle, systemImage: place.symbol).accessibilityLabel(place.name)
     }
 }
 
