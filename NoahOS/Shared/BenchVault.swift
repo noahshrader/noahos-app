@@ -17,6 +17,7 @@ nonisolated enum BenchVault {
     static func generateIfRequested(at root: URL, arguments: [String] = ProcessInfo.processInfo.arguments) {
         let sizes = ["-devBench": 2000, "-devPhoneOps": 2000, "-devSequences": 240, "-devChanges": 240, "-devLaunch": 240, "-devTrafficLights": 240]
         if let count = sizes.first(where: { arguments.contains($0.key) })?.value { generateIfEmpty(at: root, notes: count) }
+        if arguments.contains("-devTyping") || arguments.contains("-devNavigation") { TypingBench.makeNotes(at: root) }
     }
 
     /// Makes the vault at `root`, which is created, unless it already holds notes. Returns the ids of the notes it made (empty if it was there).

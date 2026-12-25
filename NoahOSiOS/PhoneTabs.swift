@@ -93,6 +93,9 @@ struct PhoneTabs: View {
         .task(id: vault.settings.isLoading) { vault.reconcileSystemSettings() }      // a vault's settings have been read (or were): what the page shows is those
         .onChange(of: vault.state) { if scenePhase == .active { vault.reconcileSystemSettings() } }      // not while away: the person may be changing the page
         .environment(navigation)
+        #if DEBUG
+        .task { if ProcessInfo.processInfo.arguments.contains("-devNavigation") { await NavigationScenario.run(vault: vault, navigation: navigation) } }
+        #endif
     }
 
     /// The tab shown: the one the person is in, or the Notes while that tab is not there (the planner and the inbox are tabs while the settings turn them on).
