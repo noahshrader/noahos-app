@@ -84,7 +84,7 @@ struct FeedSummary: View {
     @ViewBuilder private func view(of block: FeedBlock) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(attributed(text)).font(typography.font(.heading(level))).fixedSize(horizontal: false, vertical: true)
+            Text(attributed(text)).noteText(.heading(level))
         case .bullet(let indent, let text):
             SidebarListItem(indent: indent) { Text(attributed(text)).noteText() }
         case .numbered(let number, let indent, let text):

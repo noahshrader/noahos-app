@@ -331,7 +331,7 @@ private struct GoalsHeading: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        Text(title).font(typography.font(.heading(FeedMarkdown.sectionLevel))).fixedSize(horizontal: false, vertical: true)
+        Text(title).noteText(.heading(FeedMarkdown.sectionLevel))
             .padding(.bottom, typography.spaceAfter(heading: FeedMarkdown.sectionLevel)).accessibilityAddTraits(.isHeader)
     }
 }
@@ -342,7 +342,7 @@ private struct GoalsSubheading: View {
     @Environment(\.typography) private var typography
 
     var body: some View {
-        Text(title).font(typography.font(.heading(FeedMarkdown.labelLevel))).fixedSize(horizontal: false, vertical: true)
+        Text(title).noteText(.heading(FeedMarkdown.labelLevel))
             .padding(.top, typography.gap(from: .item, to: .heading(FeedMarkdown.labelLevel))).padding(.bottom, typography.spaceAfter(heading: FeedMarkdown.labelLevel))
             .accessibilityAddTraits(.isHeader)
     }

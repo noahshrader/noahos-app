@@ -9,13 +9,6 @@ extension Typography {
         }
     }
 
-    /// The room to add between the lines of `role` in SwiftUI so that they are as far apart as in the text view, which sets them taller
-    /// than the font's own.
-    func lineSpacing(_ role: Role) -> CGFloat {
-        let font = platformFont(role)
-        return max(lineHeight(role) - (font.ascender - font.descender + font.leading).rounded(), 0)
-    }
-
     /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
     func checkboxImage(checked: Bool) -> PlatformImage? {
         PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide, weight: checkboxWeight,

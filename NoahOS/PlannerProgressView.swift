@@ -40,12 +40,11 @@ private struct ProgressSectionHeader: View {
     let accessory: AnyView
     let isFolded: Bool
     let toggle: () -> Void
-    @Environment(\.typography) private var typography
 
     var body: some View {
         Button(action: toggle) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(typography.font(.heading(FeedMarkdown.sectionLevel))).fixedSize(horizontal: false, vertical: true)
+                Text(title).noteText(.heading(FeedMarkdown.sectionLevel))
                 accessory
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down")

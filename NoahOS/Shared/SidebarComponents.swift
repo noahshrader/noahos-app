@@ -63,17 +63,19 @@ struct SidebarNotice: View {
     }
 }
 
-/// Text set as it is in a note, so that what the sidebar shows from notes looks like the notes: the body size and the editor's line height.
+/// Text set as it is in a note, so that what the sidebar shows from notes looks like the notes: the role's size and weight, and the
+/// editor's line height, exactly (SwiftUI's own line is a point taller than a font's metrics at some sizes, so room added to it is not).
 struct NoteText: ViewModifier {
+    var role = Typography.Role.body
     @Environment(\.typography) private var typography
 
     func body(content: Content) -> some View {
-        content.font(typography.font(.body)).lineSpacing(typography.lineSpacing(.body)).fixedSize(horizontal: false, vertical: true)
+        content.font(typography.font(role)).lineHeight(.exact(points: typography.lineHeight(role))).fixedSize(horizontal: false, vertical: true)
     }
 }
 
 extension View {
-    func noteText() -> some View { modifier(NoteText()) }
+    func noteText(_ role: Typography.Role = .body) -> some View { modifier(NoteText(role: role)) }
 }
 
 /// An item of a list, as the editor draws one: a bullet (the editor's dot, in its column) or a number, then the text, which wraps
