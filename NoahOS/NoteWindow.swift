@@ -25,10 +25,7 @@ struct NoteWindow: View {
         .background(Surface.panel.ignoresSafeArea())
         .overlay(alignment: .top) {
             // What scrolls up under the top strip blurs and fades into the note, as it does in the main window.
-            TopStripBlur()
-                .overlay { LinearGradient(colors: [Surface.panel, Surface.panel.opacity(0)], startPoint: .top, endPoint: .bottom) }
-                .frame(height: WindowLayout.topStripHeight)
-                .allowsHitTesting(false)
+            TopStripFade()
         }
         .windowDragStrip()      // under the header that follows
         .overlay(alignment: .topLeading) {

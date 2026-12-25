@@ -19,7 +19,8 @@ nonisolated func linkUpdateNotice(done: String, skipped: [(id: String, reason: S
             + skipped.map { "“\(FolderPath.name(of: $0.id))” (\($0.reason))" }.joined(separator: ", ") + ".")
     }
     if skippedContentCount > 0 {
-        notices.append("\(skippedContentCount) notes are not downloaded from iCloud yet, so links in them were not checked.")
+        let n = skippedContentCount
+        notices.append("\(Plural.count(n, "note")) \(Plural.form(n, one: "is", other: "are")) not downloaded from iCloud yet, so links in \(Plural.form(n, one: "it", other: "them")) were not checked.")
     }
     return notices.isEmpty ? nil : notices.joined(separator: "\n\n")
 }

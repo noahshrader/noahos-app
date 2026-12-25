@@ -8,7 +8,7 @@ struct HeaderIcon: View {
     static let spacing: CGFloat = 2
 
     /// The rounded container behind an icon that is on or being pressed.
-    static var highlight: some View { RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.1)) }
+    static var highlight: some View { RoundedRectangle(radius: Radius.small).fill(Color.primary.opacity(Palette.Fill.strong)) }
 
     let systemImage: String
     /// Whether what the icon stands for is on (the caret is in bold text): shown on a light fill.

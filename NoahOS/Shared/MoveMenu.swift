@@ -9,10 +9,10 @@ struct MoveMenu: View {
 
     var body: some View {
         if destinations.topLevel || !destinations.folders.isEmpty {
-            Menu("Move To", systemImage: "folder") {
-                if destinations.topLevel { Button("Top Level") { move("") } }
+            Menu {
+                if destinations.topLevel { Button(.topLevel) { move("") } }
                 MoveDestinations(places: destinations.folders, move: move)
-            }
+            } label: { VaultMenuActionLabel(action: .moveTo) }
         }
     }
 }
@@ -28,7 +28,7 @@ private struct MoveDestinations: View {
             } else {
                 Menu(place.name) {
                     if place.isAllowed {
-                        Button("Move Here") { move(place.path) }
+                        Button(.moveHere) { move(place.path) }
                         Divider()
                     }
                     MoveDestinations(places: place.children, move: move)

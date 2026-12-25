@@ -12,6 +12,9 @@ nonisolated enum NoteTitleSpacing {
 /// The sizes are ratios of the base, after the steps Apple's own text styles take from body (macOS: headline 13, title 3 15,
 /// title 2 17, title 1 22, subheadline 11), widened a little so that six heading levels are all distinct. Line height follows
 /// the size: loose for reading text, tighter the larger the type, as in Apple's styles.
+///
+/// The roles for the app's own chrome (list details, task dates, sidebar headings) are the Mac's, on purpose: the phone sets a note's text from this scale too, but keeps the system's text
+/// styles for the rest of its screens, so they look as the system's own do.
 nonisolated struct Typography: Equatable, Sendable {
     /// A note's text is 15 points unless the person has chosen another size.
     static let defaultBase: CGFloat = 15

@@ -26,7 +26,7 @@ struct PlannerProgressScreen: View {
                     .environment(\.pageSectionStyle, .headedCards)
                     .padding(.horizontal, SheetLayout.inset)
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, SectionCard.gap)
         }
         .sheetTitleBar(title)
         .sheetCloseButton()

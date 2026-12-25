@@ -89,7 +89,7 @@ struct NoteDetail: View {
         if let id, let note = vault.index.notesByID[id] {
             NoteEditorScreen(note: note)
         } else {
-            ContentUnavailableView("No note selected", systemImage: "doc.text")
+            NoNoteSelectedView()
         }
     }
 }

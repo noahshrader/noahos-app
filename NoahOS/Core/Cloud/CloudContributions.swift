@@ -99,7 +99,7 @@ actor CloudContributionApplier {
         for _ in 0..<8 {      // as many rounds as it takes to empty a long queue, and no more
             let (status, data) = try await transport.post("pending", body: Data("{}".utf8))
             guard status == 200 else { throw CloudError(message: CloudSyncEngine.reason(status: status, data: data)) }
-            guard let answer = try? JSONDecoder().decode(CloudPendingAnswer.self, from: data) else { throw CloudError(message: "The cloud's answer was not understood.") }
+            guard let answer = try? JSONDecoder().decode(CloudPendingAnswer.self, from: data) else { throw CloudError(message: "The cloud’s answer was not understood.") }
             if answer.ops.isEmpty { break }
             for var op in answer.ops {
                 try Task.checkCancellation()
@@ -126,7 +126,7 @@ actor CloudContributionApplier {
     func list() async throws -> CloudContributionList {
         let (status, data) = try await transport.post("contributions", body: Data("{}".utf8))
         guard status == 200 else { throw CloudError(message: CloudSyncEngine.reason(status: status, data: data)) }
-        guard let answer = try? JSONDecoder().decode(CloudContributionList.self, from: data) else { throw CloudError(message: "The cloud's answer was not understood.") }
+        guard let answer = try? JSONDecoder().decode(CloudContributionList.self, from: data) else { throw CloudError(message: "The cloud’s answer was not understood.") }
         return answer
     }
 
@@ -136,7 +136,7 @@ actor CloudContributionApplier {
     func resolve(_ id: String, _ choice: Choice) async throws {
         let (status, data) = try await transport.post("resolve", body: JSONEncoder().encode(["id": id, "action": choice.rawValue]))
         guard status == 200 else { throw CloudError(message: CloudSyncEngine.reason(status: status, data: data)) }
-        if JSONValue.parse(data)?["ok"]?.bool == false { throw CloudError(message: JSONValue.parse(data)?["error"]?.string ?? "That can't be done now.") }
+        if JSONValue.parse(data)?["ok"]?.bool == false { throw CloudError(message: JSONValue.parse(data)?["error"]?.string ?? "That can’t be done now.") }
     }
 
     private func acknowledge(_ op: CloudOperation, _ outcome: Outcome) async throws {

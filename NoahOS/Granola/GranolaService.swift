@@ -49,13 +49,13 @@ enum GranolaConnectError: LocalizedError, Equatable {
         let pkce = GranolaOAuth.PKCE()
         let state = GranolaOAuth.randomState()
         guard let address = GranolaOAuth.authorizationURL(endpoint: metadata.authorization, clientID: clientID, pkce: pkce, state: state) else {
-            throw GranolaConnectError.failed("Granola's sign-in address could not be made.")
+            throw GranolaConnectError.failed("Granola’s sign-in address could not be made.")
         }
         let callback = try await signIn(at: address)
         let code: String
         do { code = try GranolaOAuth.code(fromCallback: callback, expectingState: state) }
         catch GranolaOAuth.CallbackError.denied(let reason) { throw GranolaConnectError.failed("Granola did not allow the connection: \(reason)") }
-        catch { throw GranolaConnectError.failed("Granola's answer did not match this sign-in. Try connecting again.") }
+        catch { throw GranolaConnectError.failed("Granola’s answer did not match this sign-in. Try connecting again.") }
 
         let answer = try await Self.post(metadata.token, GranolaOAuth.tokenBody(code: code, clientID: clientID, verifier: pkce.verifier), form: true)
         guard let tokens = GranolaTokens(response: answer) else {
@@ -106,7 +106,7 @@ enum GranolaConnectError: LocalizedError, Equatable {
         let task = Task { @MainActor [self] () -> String in
             defer { renewal = nil }
             guard var current = credentials, let refresh = current.tokens?.refreshToken, let endpoint = URL(string: current.tokenEndpoint) else {
-                throw GranolaReconnectNeeded(reason: "Granola's sign-in expired and could not renew itself. Reconnect your account in Settings.")
+                throw GranolaReconnectNeeded(reason: "Granola’s sign-in expired and could not renew itself. Reconnect your account in Settings.")
             }
             let answer: [String: Any]
             do { answer = try await Self.post(endpoint, GranolaOAuth.refreshBody(refreshToken: refresh, clientID: current.clientID), form: true) }
@@ -132,7 +132,7 @@ enum GranolaConnectError: LocalizedError, Equatable {
                 Task { @MainActor in self?.authentication = nil }
                 if let callback { continuation.resume(returning: callback) }
                 else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { continuation.resume(throwing: GranolaConnectError.cancelled) }
-                else { continuation.resume(throwing: GranolaConnectError.failed(error?.localizedDescription ?? "Granola's sign-in did not finish.")) }
+                else { continuation.resume(throwing: GranolaConnectError.failed(error?.localizedDescription ?? "Granola’s sign-in did not finish.")) }
             }
             session.presentationContextProvider = self
             authentication = session
@@ -158,10 +158,10 @@ enum GranolaConnectError: LocalizedError, Equatable {
             throw GranolaConnectError.failed("Granola did not say where to sign in.")
         }
         let base = server.hasSuffix("/") ? String(server.dropLast()) : server
-        guard let url = URL(string: base + "/.well-known/oauth-authorization-server") else { throw GranolaConnectError.failed("Granola's sign-in address is not valid.") }
+        guard let url = URL(string: base + "/.well-known/oauth-authorization-server") else { throw GranolaConnectError.failed("Granola’s sign-in address is not valid.") }
         let metadata = try await get(url)
         func endpoint(_ key: String) throws -> URL {
-            guard let text = metadata[key] as? String, let url = URL(string: text), url.scheme == "https" else { throw GranolaConnectError.failed("Granola's sign-in is missing its \(key.replacingOccurrences(of: "_", with: " ")).") }
+            guard let text = metadata[key] as? String, let url = URL(string: text), url.scheme == "https" else { throw GranolaConnectError.failed("Granola’s sign-in is missing its \(key.replacingOccurrences(of: "_", with: " ")).") }
             return url
         }
         return Endpoints(authorization: try endpoint("authorization_endpoint"), token: try endpoint("token_endpoint"), registration: try endpoint("registration_endpoint"))
@@ -169,7 +169,7 @@ enum GranolaConnectError: LocalizedError, Equatable {
 
     private static func register(at url: URL) async throws -> String {
         let answer = try await post(url, GranolaOAuth.registrationBody(), form: false)
-        guard let id = answer["client_id"] as? String, !id.isEmpty else { throw GranolaConnectError.failed("Granola did not accept this app's registration.") }
+        guard let id = answer["client_id"] as? String, !id.isEmpty else { throw GranolaConnectError.failed("Granola did not accept this app’s registration.") }
         return id
     }
 

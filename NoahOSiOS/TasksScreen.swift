@@ -62,7 +62,7 @@ private struct TaskList: View {
                         .swipeActions(edge: .leading) {      // short or long, a swipe brings up the details
                             Button("Details", systemImage: "info.circle") { showDetails(of: reminder) }.tint(.blue)
                         }
-                        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) } }
+                        .swipeActions(edge: .trailing) { DeleteButton { tasks.delete(reminder.id) } }
                         .todayCard(cards[line.id])
                 case .draft(let draft):
                     DraftRow(draft: draft).id(draft.id).moveDisabled(true)
@@ -88,7 +88,7 @@ private struct TaskList: View {
             guard CommandLine.arguments.contains("-devDetails") else { return }
             try? await Task.sleep(for: .seconds(1))
             guard var first = tasks.sections.flatMap(\.reminders).first else { return }
-            if CommandLine.arguments.contains("-devLongTitle") { first.title = "A task whose name is long enough to take three lines of the sheet's title, which must show whole" }
+            if CommandLine.arguments.contains("-devLongTitle") { first.title = "A task whose name is long enough to take three lines of the sheet’s title, which must show whole" }
             editing = first
         }
         .onAppear { TaskTitleScenario.beginEditing = { title in      // what a tap on the row does, for `-devTaskTitle`
@@ -325,14 +325,14 @@ private struct AccessNotice: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(denied ? "Reminders Is Turned Off" : "Show Your Reminders Here", systemImage: "checklist")
+            Label(RemindersAccessCopy.title(denied: denied), systemImage: "checklist")
         } description: {
-            Text(denied ? "Allow NoahOS to use Reminders in Settings." : "NoahOS reads and changes your reminders in the Reminders app. Nothing leaves your devices except through iCloud.")
+            Text(RemindersAccessCopy.message(denied: denied))
         } actions: {
             if denied {
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                Button(RemindersAccessCopy.openSettingsTitle) { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
             } else {
-                Button("Allow Access") { Task { await tasks.requestAccess() } }.buttonStyle(.borderedProminent)
+                Button(RemindersAccessCopy.allowTitle) { Task { await tasks.requestAccess() } }.buttonStyle(.borderedProminent)
             }
         }
     }
@@ -422,10 +422,7 @@ private struct ReminderSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("List", selection: $edit.form.listID) {
-                        if let own = reminder.list, !tasks.lists.contains(own) { Text(own.name).tag(own.id) }
-                        ForEach(tasks.lists) { Text($0.name).tag($0.id) }
-                    }
+                    ReminderListPicker(form: $edit.form)
                     ReminderDateMenu(choice: $edit.dateChoice, date: $edit.form.date, destinations: destinations, onCustom: pickDate)
                     if edit.dateChoice.isCustom(edit.form.date, among: destinations) {
                         Button {
@@ -444,11 +441,7 @@ private struct ReminderSheet: View {
                     SheetTitle(reminder.title, inForm: true)
                 }
                 Section {
-                    Picker("Repeat", selection: $edit.form.repetition) {
-                        Text("Never").tag(ReminderForm.Repetition.never)
-                        ForEach(RepeatFrequency.allCases, id: \.self) { Text($0.adverb).tag(ReminderForm.Repetition.every($0)) }
-                        if reminder.repeatRule?.isCustom == true { Text("Custom").tag(ReminderForm.Repetition.custom) }
-                    }
+                    ReminderRepeatPicker(form: $edit.form)
                     if let frequency = edit.form.repetition.frequency { ReminderRepeatOptions(form: $edit.form, frequency: frequency) }
                 }
                 Section("Notes") { TextField("Notes", text: $edit.form.notes, axis: .vertical).lineLimit(3...8) }

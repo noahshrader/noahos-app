@@ -26,10 +26,7 @@ struct TaskDetailsForm: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
                     label("List")
-                    Picker("List", selection: $form.listID) {
-                        if let own = reminder.list, !tasks.lists.contains(own) { Text(own.name).tag(own.id) }
-                        ForEach(tasks.lists) { Text($0.name).tag($0.id) }
-                    }
+                    ReminderListPicker(form: $form)
                     .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                 }
                 GridRow {
@@ -50,11 +47,7 @@ struct TaskDetailsForm: View {
                 }
                 GridRow {
                     label("Repeat")
-                    Picker("Repeat", selection: $form.repetition) {
-                        Text("Never").tag(ReminderForm.Repetition.never)
-                        ForEach(RepeatFrequency.allCases, id: \.self) { Text($0.adverb).tag(ReminderForm.Repetition.every($0)) }
-                        if reminder.repeatRule?.isCustom == true { Text("Custom").tag(ReminderForm.Repetition.custom) }
-                    }
+                    ReminderRepeatPicker(form: $form)
                     .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

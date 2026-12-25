@@ -45,10 +45,8 @@ struct FoldableHeader<Label: View>: View {
             .accessibilityHint(hint)
             if canFold {
                 Button(action: fold) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: Metrics.chevronSize, weight: .semibold))     // the size of the sidebar's own chevron (UIKit's outline disclosure)
+                    FoldChevron(isFolded: isCollapsed, size: Metrics.chevronSize)     // the size of the sidebar's own chevron (UIKit's outline disclosure)
                         .foregroundStyle(Color(uiColor: .secondaryLabel))
-                        .rotationEffect(.degrees(isCollapsed ? -90 : 0))
                         .offset(x: isCollapsed ? 1 : 0)       // where the sidebar's own chevron rests when it points right
                         .frame(width: Metrics.chevronArea, alignment: .trailing)
                         .frame(maxHeight: .infinity)      // as tall as the heading, never taller: the row is the heading's own height

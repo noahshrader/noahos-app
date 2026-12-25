@@ -24,7 +24,7 @@ struct CloudSettingsSection: View {
             DisclosureGroup("Connection") { connection }
             if !model.isEnabled, model.isConfigured {
                 Text("AI tools can read this copy when your Mac is off. Your vault stays the original, and nothing is copied until you turn this on.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .settingsNote()
             }
         } header: {
             Text("Cloud copy")
@@ -35,7 +35,7 @@ struct CloudSettingsSection: View {
         } message: {
             Text(confirmMessage)
         }
-        .confirmationDialog("Turn off the cloud copy?", isPresented: $turningOff, titleVisibility: .visible) {
+        .confirmationDialog("Turn Off the Cloud Copy?", isPresented: $turningOff, titleVisibility: .visible) {
             Button("Turn Off and Delete the Copy", role: .destructive) { model.turnOff(deletingCopy: true) }
             Button("Turn Off, Keep the Copy") { model.turnOff(deletingCopy: false) }
             Button("Cancel", role: .cancel) {}
@@ -64,23 +64,23 @@ struct CloudSettingsSection: View {
         if let report = model.report {
             Text("\(report.inScope) notes in the copy" + (report.unavailable > 0 ? ", \(report.unavailable) not on this Mac yet (iCloud)" : "")
                  + (report.tooLarge.isEmpty ? "" : ", \(report.tooLarge.count) too large to copy"))
-                .font(.callout).foregroundStyle(.secondary)
+                .settingsNote()
             if let first = report.rejected.first {
                 // The cloud refused some notes (most often: the copy has reached the free storage limit). They are not in the copy, so AI tools cannot read them there.
-                Text("\(report.rejected.count) \(report.rejected.count == 1 ? "note was" : "notes were") not copied: \(first.reason).")
-                    .font(.callout).foregroundStyle(.orange)
+                Text("\(Plural.count(report.rejected.count, "note")) \(Plural.form(report.rejected.count, one: "was", other: "were")) not copied: \(first.reason).")
+                    .settingsNote(.warning)
             }
         }
         if let confirmation = model.confirmation {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(confirmation.count) of \(confirmation.total) notes would be removed from the copy.").foregroundStyle(.orange)
-                Text("They are gone from this Mac's vault as it is shown now. If that is right, remove them from the copy.").font(.callout).foregroundStyle(.secondary)
+                Text("They are gone from this Mac’s vault as it is shown now. If that is right, remove them from the copy.").settingsNote()
                 Button("Remove Them from the Copy") { model.syncNow(confirmingRemovals: true) }
             }
         }
-        if let problem = model.problem { Text(problem).font(.callout).foregroundStyle(.red) }
+        if let problem = model.problem { Text(problem).settingsNote(.problem) }
         Button("Sync Now") { model.syncNow() }.disabled(model.isSyncing)
-        Text("Changes made while this Mac is offline reach the copy when it is back online.").font(.callout).foregroundStyle(.secondary)
+        Text("Changes made while this Mac is offline reach the copy when it is back online.").settingsNote()
     }
 
     @ViewBuilder private var scope: some View {
@@ -120,7 +120,7 @@ struct CloudSettingsSection: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("AI tools can’t add notes while the copy leaves out the inbox.").foregroundStyle(.orange)
             Text("A note they add must be one the copy can hold, so that they can read it straight away. Include the inbox (“\(MCPPolicy(model.settings).inbox)”) in the copy to let them.")
-                .font(.callout).foregroundStyle(.secondary)
+                .settingsNote()
             Button("Include the Inbox") { model.includeInbox() }
         }
     }
@@ -133,10 +133,10 @@ struct CloudSettingsSection: View {
             Text(waiting > 0 ? "\(waiting) waiting for this Mac" : (model.lastApplied.map { "Last added \($0.formatted(.relative(presentation: .named)))" } ?? "Nothing waiting"))
                 .foregroundStyle(.secondary)
         }
-        if let problem = model.contributionProblem { Text(problem).font(.callout).foregroundStyle(.red) }
+        if let problem = model.contributionProblem { Text(problem).settingsNote(.problem) }
         ForEach(model.contributions.items) { item in contributionRow(item) }
         Text("What AI tools add while this Mac is off is written to your vault when NoahOS next runs here. Nothing is lost: what can’t be added stays listed with the reason.")
-            .font(.callout).foregroundStyle(.secondary)
+            .settingsNote()
     }
 
     private func contributionRow(_ item: CloudContributionItem) -> some View {
@@ -148,7 +148,7 @@ struct CloudSettingsSection: View {
                 Spacer()
                 Text(Self.statusText(item)).foregroundStyle(.secondary)
             }
-            if let why = item.lastError, !why.isEmpty { Text(why).font(.callout).foregroundStyle(.secondary) }
+            if let why = item.lastError, !why.isEmpty { Text(why).settingsNote() }
             if item.canRetry || item.canPutInInbox || item.status != "pending" {
                 HStack {
                     if item.canRetry { Button("Retry") { model.resolve(item, .retry) } }
@@ -185,6 +185,6 @@ struct CloudSettingsSection: View {
                 else if model.hasToken { Button("Forget", role: .destructive) { model.forgetToken() } }
             }
         }
-        if let problem = model.problem, !model.isEnabled { Text(problem).font(.callout).foregroundStyle(.red) }
+        if let problem = model.problem, !model.isEnabled { Text(problem).settingsNote(.problem) }
     }
 }

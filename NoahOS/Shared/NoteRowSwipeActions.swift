@@ -6,10 +6,10 @@ extension View {
     /// delete, and the button only asks (`confirmingDeletion`).
     func noteRowSwipeActions(canPin: Bool, isPinned: Bool, togglePin: @escaping () -> Void, requestDelete: @escaping () -> Void) -> some View {
         swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if canPin { Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin", action: togglePin).tint(.orange) }
+            if canPin { PinButton(isPinned: isPinned, action: togglePin).tint(.orange) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Delete", systemImage: "trash", role: .destructive, action: requestDelete)
+            DeleteButton(action: requestDelete)
         }
     }
 }

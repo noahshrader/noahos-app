@@ -4,7 +4,6 @@ import SwiftUI
 /// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
 /// the window, behind the headers.
 struct NotePanel: View {
-    static let cornerRadius: CGFloat = 20
     static let listWidths: ClosedRange<Double> = 240...420
     static let rightSidebarWidths: ClosedRange<Double> = 240...480
 
@@ -46,23 +45,20 @@ struct NotePanel: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: Self.cornerRadius))   // what scrolls past the corners
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.panel, bottomLeadingRadius: Radius.panel))   // what scrolls past the corners
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, bottomLeadingRadius: Self.cornerRadius)
+            UnevenRoundedRectangle(topLeadingRadius: Radius.panel, bottomLeadingRadius: Radius.panel)
                 .fill(Surface.panel)
         }
         .overlay(alignment: .top) {
             // What scrolls up under the top strip, in both columns, blurs and fades into the panel, the way it does in ChatGPT.
-            TopStripBlur()
-                .overlay { LinearGradient(colors: [Surface.panel, Surface.panel.opacity(0)], startPoint: .top, endPoint: .bottom) }
-                .frame(height: WindowLayout.topStripHeight)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius))   // overlays are not clipped with the panel
-                .allowsHitTesting(false)
+            TopStripFade()
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.panel))   // overlays are not clipped with the panel
         }
         .windowDragStrip()      // over what scrolls under the strip, under the headers that follow
         .overlay {
             // The hairline along the panel's leading edge, round both corners and down the side, drawn over the content.
-            LeadingEdge(radius: Self.cornerRadius).stroke(.separator, lineWidth: 0.5)
+            LeadingEdge(radius: Radius.panel).stroke(.separator, lineWidth: 0.5)
                 .mask {   // two hairlines laid over each other, this one and the window's edge, would show darker
                     VStack(spacing: 0) {
                         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.edgeFade)

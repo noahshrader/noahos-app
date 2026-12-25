@@ -628,11 +628,19 @@ import CryptoKit
     }
 }
 
+@Suite struct PluralTests {
+    @Test func aCountIsSaidRightForOneAndForMany() {
+        #expect(Plural.count(1, "meeting") == "1 meeting" && Plural.count(0, "meeting") == "0 meetings" && Plural.count(3, "meeting") == "3 meetings")
+        #expect(Plural.count(2, "copy", plural: "copies") == "2 copies" && Plural.count(1, "copy", plural: "copies") == "1 copy")
+        #expect(Plural.form(1, one: "it was", other: "they were") == "it was" && Plural.form(2, one: "it was", other: "they were") == "they were")
+    }
+}
+
 @Suite struct LinkUpdateNoticeTests {
     @Test func saysWhatCouldNotBeUpdatedAndWhatWasNotChecked() {
         #expect(linkUpdateNotice(done: "Renamed", skipped: [], skippedContentCount: 0) == nil)
         #expect(linkUpdateNotice(done: "Moved", skipped: [], skippedContentCount: 3) == "3 notes are not downloaded from iCloud yet, so links in them were not checked.")
         let both = linkUpdateNotice(done: "Renamed", skipped: [(id: "Folder/Other.md", reason: "it is read-only")], skippedContentCount: 1)
-        #expect(both == "Renamed, but links in these notes could not be updated: “Other.md” (it is read-only).\n\n1 notes are not downloaded from iCloud yet, so links in them were not checked.")
+        #expect(both == "Renamed, but links in these notes could not be updated: “Other.md” (it is read-only).\n\n1 note is not downloaded from iCloud yet, so links in it were not checked.")
     }
 }

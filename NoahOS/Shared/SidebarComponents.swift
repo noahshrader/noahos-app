@@ -40,9 +40,7 @@ struct SidebarHeading: View {
             Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
             if let fold {
                 gap
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(fold.isCollapsed ? -90 : 0))
+                FoldChevron(isFolded: fold.isCollapsed).foregroundStyle(.secondary)
             }
         }
         .contentShape(Rectangle())
@@ -121,5 +119,18 @@ extension TasksModel {
     /// whichever way the line ends (Return, a click elsewhere, another line opening, the view going away) the model has it.
     func titleBinding(for draft: Draft) -> Binding<String> {
         Binding(get: { self.draftTitle(draft.id) }, set: { self.setDraftTitle($0, of: draft.id) })
+    }
+}
+
+/// The chevron of anything that folds: down while it is open, turned to point right while it is folded. The colour is the caller's.
+struct FoldChevron: View {
+    let isFolded: Bool
+    var size: CGFloat = 11
+    var weight: Font.Weight = .semibold
+
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: size, weight: weight))
+            .rotationEffect(.degrees(isFolded ? -90 : 0))
     }
 }

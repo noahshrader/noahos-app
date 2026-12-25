@@ -25,3 +25,18 @@ struct NoteMenuItems: View {
         }
     }
 }
+
+/// Pins the note, or takes its pin away: the one wording and symbol, in a menu and in a swipe.
+struct PinButton: View {
+    let isPinned: Bool
+    let action: () -> Void
+
+    var body: some View { Button(isPinned ? .unpin : .pin, perform: action) }
+}
+
+/// The destructive Delete of a menu or a swipe (a note, a folder, a task). What is deleted is asked about first where it matters (`confirmingDeletion`).
+struct DeleteButton: View {
+    let action: () -> Void
+
+    var body: some View { Button(.delete, perform: action) }
+}

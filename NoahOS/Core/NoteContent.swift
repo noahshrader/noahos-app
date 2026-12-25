@@ -10,7 +10,7 @@ nonisolated enum NoteContent: Equatable, Sendable {
 
         var message: String {
             switch self {
-            case .invalidUTF8: "This file isn't valid UTF-8 text, so it is shown read-only to avoid damaging it."
+            case .invalidUTF8: "This file isn’t valid UTF-8 text, so it is shown read-only to avoid damaging it."
             case .carriageReturns: "This file uses Windows or classic Mac line endings, so it is shown read-only to keep them unchanged."
             case .nulBytes: "This file contains binary data, so it is shown read-only."
             }

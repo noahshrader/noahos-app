@@ -143,7 +143,7 @@ private struct HabitsSection: View {
                 HStack(spacing: 12) {
                     ForEach(windows[0].segments) { habit in
                         HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 2).fill(HabitColor.color(of: habit.name)).frame(width: 9, height: 9)
+                            RoundedRectangle(radius: Radius.swatch).fill(HabitColor.color(of: habit.name)).frame(width: 9, height: 9)
                             Text(habit.name).font(typography.font(.listDetail))
                         }
                     }
@@ -164,7 +164,7 @@ private struct HabitBar: View {
             Text(window.label).font(typography.font(.body)).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08))
+                    RoundedRectangle(radius: Radius.bar).fill(Color.primary.opacity(Palette.Fill.soft))
                     HStack(spacing: 0) {
                         ForEach(window.segments) { segment in
                             Rectangle().fill(HabitColor.color(of: segment.name))
@@ -172,7 +172,7 @@ private struct HabitBar: View {
                                 .help("\(segment.name): \(segment.completed) of \(segment.possible) (\(segment.percent)%)")
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .clipShape(RoundedRectangle(radius: Radius.bar))
                 }
             }
             .frame(height: 18)

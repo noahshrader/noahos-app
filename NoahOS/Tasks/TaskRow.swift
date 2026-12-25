@@ -136,7 +136,7 @@ struct TaskRow: View {
         .popover(isPresented: $showsDetails, arrowEdge: .leading) { TaskDetailsForm(reminder: reminder) }
         .contextMenu {
             Button("Edit Details…", systemImage: "gearshape") { showsDetails = true }
-            Button("Delete", systemImage: "trash", role: .destructive) { tasks.delete(reminder.id) }
+            DeleteButton { tasks.delete(reminder.id) }
         }
         .opacity(isSaving ? 0.6 : 1)
         .padding(.leading, -Self.handleWidth)   // the handle's room is the gutter at the left of the column's text

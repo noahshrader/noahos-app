@@ -15,7 +15,7 @@ struct FeedView: View {
                 if let topic { store.followLink(target: target, heading: heading, fromFolder: store.state.feed.folder) }
             }
             .padding(.horizontal, RightSidebarView.contentInset)
-            .padding(.bottom, 24)
+            .padding(.bottom, SectionCard.gap)
         }
         .id(topic?.name)   // each topic starts at its top
         .sidebarTabs(topics.map { .init(id: $0.name, title: $0.name) }, selection: Binding(get: { topic?.name }, set: { storedTopic = $0 ?? "" }))

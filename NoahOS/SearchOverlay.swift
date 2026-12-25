@@ -31,12 +31,12 @@ struct SearchOverlay: View {
                     .onKeyPress(.upArrow) { move(by: -1); return .handled }
                     .onKeyPress(.downArrow) { move(by: 1); return .handled }
                     .onKeyPress(.escape) { store.dismissSearch(); return .handled }
-                Color.primary.opacity(0.1).frame(height: 1)   // `Divider` is nearly white on this material
+                Color.primary.opacity(Palette.Fill.strong).frame(height: 1)   // `Divider` is nearly white on this material
                 content
             }
             .frame(width: Self.width)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.separator, lineWidth: 0.5))
+            .background(.regularMaterial, in: RoundedRectangle(radius: Radius.overlay))
+            .overlay(RoundedRectangle(radius: Radius.overlay).strokeBorder(.separator, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
             .padding(.top, 90)
         }
@@ -96,7 +96,7 @@ private struct ResultRow: View {
             if !note.folder.isEmpty { Text(note.folder).font(.callout).lineLimit(1).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(isHighlighted ? Color.primary.opacity(0.1) : .clear))
+        .background(RoundedRectangle(radius: Radius.row).fill(isHighlighted ? Color.primary.opacity(Palette.Fill.strong) : .clear))
         .contentShape(Rectangle())
     }
 }

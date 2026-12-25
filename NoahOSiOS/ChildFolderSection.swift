@@ -32,7 +32,7 @@ struct ChildFolderSection: View {
                     .endsSection(folder.id == childFolders.last?.id)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if !inbox.protects(folder.id) {
-                            Button("Delete", systemImage: "trash", role: .destructive) { folderToDelete = folder.id }
+                            DeleteButton { folderToDelete = folder.id }
                         }
                     }
                     .contextMenu {

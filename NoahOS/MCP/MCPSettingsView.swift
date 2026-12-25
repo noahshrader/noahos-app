@@ -20,7 +20,7 @@ struct MCPSettingsSection: View {
                     }
                 }
             }
-            if let problem = model.problem { Text(problem).font(.callout).foregroundStyle(.red) }
+            if let problem = model.problem { Text(problem).settingsNote(.problem) }
             LabeledContent("Public address") {
                 TextField("https://… (your tunnel)", text: $publicURL)
                     .textFieldStyle(.roundedBorder)
@@ -62,7 +62,7 @@ struct MCPSettingsSection: View {
 
     @ViewBuilder private var provider: some View {
         Text("AI tools sign in through a provider such as WorkOS. Only the sign-ins you allow below can use your notes.")
-            .font(.callout).foregroundStyle(.secondary)
+            .settingsNote()
         LabeledContent("Provider address") {
             TextField("https://….authkit.app", text: Binding(get: { model.oauth.issuer }, set: { value in model.changeOAuth { $0.issuer = value } }))
                 .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
@@ -72,7 +72,7 @@ struct MCPSettingsSection: View {
                 .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
         }
         if model.oauth.isConfigured && model.publicEndpoint == nil {
-            Text("Set the public address above too.").font(.callout).foregroundStyle(.orange)
+            Text("Set the public address above too.").settingsNote(.warning)
         }
         ForEach(model.oauth.allowedSubjects, id: \.self) { subject in
             LabeledContent {
@@ -94,7 +94,7 @@ struct MCPSettingsSection: View {
 
     /// Everything, or chosen folders, for reading and adding alike: one choice, kept with its list so that going back loses nothing.
     @ViewBuilder private var access: some View {
-        if !model.hasVault { Text("Open a vault to choose folders.").font(.callout).foregroundStyle(.secondary) }
+        if !model.hasVault { Text("Open a vault to choose folders.").settingsNote() }
         Picker("AI tools can use", selection: Binding(get: { model.settings.readAll }, set: { all in model.change { $0.readAll = all; $0.writeAll = all } })) {
             Text("Everything").tag(true)
             Text("Chosen folders").tag(false)
@@ -105,7 +105,7 @@ struct MCPSettingsSection: View {
                        get: { model.settings.readFolders }, set: { list in model.change { $0.readFolders = list; $0.writeFolders = list } })
         }
         Text("They can read, and add to notes and make new ones when you ask. They can never change or delete what you wrote. New notes go to \(model.settings.inboxFolder).")
-            .font(.callout).foregroundStyle(.secondary)
+            .settingsNote()
     }
 
     private func folderList(_ title: String, footer: String, get: @escaping () -> [String], set: @escaping ([String]) -> Void) -> some View {
@@ -129,7 +129,7 @@ struct MCPSettingsSection: View {
                 }
             }
             if get().isEmpty { Text("None").foregroundStyle(.secondary) }
-            if !footer.isEmpty { Text(footer).font(.callout).foregroundStyle(.secondary) }
+            if !footer.isEmpty { Text(footer).settingsNote() }
         }
     }
 }

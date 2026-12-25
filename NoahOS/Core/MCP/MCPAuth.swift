@@ -92,7 +92,7 @@ actor MCPOAuthAuthenticator {
         let config = settings()
         guard let issuer = MCPOAuth.normalized(config.issuer) else { return .rejected(reason: "no sign-in provider is set in Settings", subject: nil, forbidden: false) }
         let wanted = audiences()
-        guard !wanted.isEmpty else { return .rejected(reason: "the public address is not set in Settings, so the token's audience cannot be checked", subject: nil, forbidden: false) }
+        guard !wanted.isEmpty else { return .rejected(reason: "the public address is not set in Settings, so the token’s audience cannot be checked", subject: nil, forbidden: false) }
         guard JWT.parse(token) != nil else { return .rejected(reason: JWT.Failure.malformed.reason, subject: nil, forbidden: false) }
 
         for attempt in 0..<2 {
@@ -133,6 +133,6 @@ actor MCPOAuthAuthenticator {
             keysFetched = now()
             return nil
         }
-        return "the provider's keys could not be read from \(issuer)"
+        return "the provider’s keys could not be read from \(issuer)"
     }
 }

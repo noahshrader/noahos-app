@@ -81,7 +81,7 @@ private struct TaskList: View {
                 }
             }
             .padding(.horizontal, RightSidebarView.contentInset)
-            .padding(.bottom, 24)
+            .padding(.bottom, SectionCard.gap)
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)
         .onChange(of: collapsed) { collapsed.save() }
@@ -167,7 +167,7 @@ private struct TasksMessage: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Dismiss")
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+        .background(RoundedRectangle(radius: Radius.box).fill(Color.primary.opacity(Palette.Fill.soft)))
         .padding(.bottom, 12)
     }
 }
@@ -180,15 +180,15 @@ private struct TasksAccessNotice: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "checklist").font(.system(size: 28)).foregroundStyle(.tertiary)
-            Text(denied ? "Reminders Is Turned Off for NoahOS" : "Show Your Reminders Here").font(.headline)
-            Text(denied ? "Allow access in System Settings > Privacy & Security > Reminders." : "NoahOS reads and changes your reminders in the Reminders app. Nothing leaves your Mac except through iCloud.")
+            Text(RemindersAccessCopy.title(denied: denied)).font(.headline)
+            Text(RemindersAccessCopy.message(denied: denied))
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if denied {
-                Button("Open Privacy Settings") {
+                Button(RemindersAccessCopy.openSettingsTitle) {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") { NSWorkspace.shared.open(url) }
                 }
             } else {
-                Button("Allow Access") { Task { await tasks.requestAccess() } }.buttonStyle(.borderedProminent)
+                Button(RemindersAccessCopy.allowTitle) { Task { await tasks.requestAccess() } }.buttonStyle(.borderedProminent)
             }
         }
         .padding(.horizontal, RightSidebarView.contentInset)

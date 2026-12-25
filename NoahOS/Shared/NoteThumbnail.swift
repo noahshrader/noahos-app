@@ -51,7 +51,7 @@ struct NoteThumbnail: View {
         case .failed:
             Color.clear.frame(width: 0, height: 0)      // nothing to show: the row's text takes the room
         case .loading:
-            frame(Color.secondary.opacity(0.12))
+            frame(Color.secondary.opacity(Palette.Fill.tint))
         case .loaded(let image):
             frame(Image(decorative: image, scale: 2).resizable().scaledToFill())
         }
@@ -60,8 +60,8 @@ struct NoteThumbnail: View {
     private func frame(_ content: some View) -> some View {
         content
             .frame(width: Self.side, height: Self.side)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 0.5))
+            .clipShape(RoundedRectangle(radius: Radius.small))
+            .overlay(RoundedRectangle(radius: Radius.small).strokeBorder(.separator, lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 

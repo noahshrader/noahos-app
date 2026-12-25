@@ -1,0 +1,57 @@
+import SwiftUI
+
+/// The words and symbols of the menu items and swipe actions that note and folder lists share, said once: the SwiftUI menus on both platforms read them, and so does the phone's UIKit
+/// sidebar (`SidebarList`), so that the two cannot drift apart.
+enum VaultMenuAction {
+    case newNote, newFolder, rename, sortFolders, nameAscending, nameDescending, moveTo, topLevel, moveHere, pin, unpin, delete
+
+    var title: String {
+        switch self {
+        case .newNote: "New Note"
+        case .newFolder: "New Folder…"
+        case .rename: "Rename…"
+        case .sortFolders: "Sort Folders"
+        case .nameAscending: "Name (A to Z)"
+        case .nameDescending: "Name (Z to A)"
+        case .moveTo: "Move To"
+        case .topLevel: "Top Level"
+        case .moveHere: "Move Here"
+        case .pin: "Pin"
+        case .unpin: "Unpin"
+        case .delete: "Delete"
+        }
+    }
+
+    /// The symbol it is shown with, if it has one.
+    var symbol: String? {
+        switch self {
+        case .newNote: "square.and.pencil"
+        case .newFolder: "folder.badge.plus"
+        case .rename: "pencil"
+        case .sortFolders: "arrow.up.arrow.down"
+        case .moveTo: "folder"
+        case .pin: "pin"
+        case .unpin: "pin.slash"
+        case .delete: "trash"
+        case .nameAscending, .nameDescending, .topLevel, .moveHere: nil
+        }
+    }
+
+    var isDestructive: Bool { self == .delete }
+}
+
+/// A menu item's label: its symbol and its title (`title` where it is worded differently, as Rename is where the name is edited in place).
+struct VaultMenuActionLabel: View {
+    let action: VaultMenuAction
+    var title: String?
+
+    var body: some View {
+        if let symbol = action.symbol { Label(title ?? action.title, systemImage: symbol) } else { Text(title ?? action.title) }
+    }
+}
+
+extension Button where Label == VaultMenuActionLabel {
+    init(_ action: VaultMenuAction, title: String? = nil, perform: @escaping () -> Void) {
+        self.init(role: action.isDestructive ? .destructive : nil, action: perform) { VaultMenuActionLabel(action: action, title: title) }
+    }
+}

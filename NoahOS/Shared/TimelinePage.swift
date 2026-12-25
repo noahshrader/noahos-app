@@ -141,7 +141,7 @@ struct TimelinePage: View {
             TimelineHost(timeline: model.scene, isDark: colorScheme == .dark, background: background)
             if !model.isLoading && model.bands.isEmpty {
                 ContentUnavailableView("No Pictures Yet", systemImage: "photo.on.rectangle",
-                                       description: Text("The pictures in the planner's daily notes are shown here, a day at a time."))
+                                       description: Text("The pictures in the planner’s daily notes are shown here, a day at a time."))
             } else if model.isLoading {
                 ProgressView()
             }
@@ -182,7 +182,7 @@ private struct TimelinePreview: View {
                     Image(decorative: image, scale: 1)
                         .resizable().scaledToFit()
                         .frame(maxWidth: 560, maxHeight: 540)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(radius: Radius.small))
                         .shadow(color: .black.opacity(0.3), radius: 20, y: 6)
                 }
                 Text(picture.day.date().formatted(.dateTime.month(.wide).day().year()))

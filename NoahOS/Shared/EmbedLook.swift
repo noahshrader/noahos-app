@@ -34,7 +34,7 @@ final class EmbedLook {
         return PlatformImage.symbol("exclamationmark.triangle", pointSize: typography.embedCardHeight / 2, colors: [Palette.secondaryLabel], description: "Not shown") ?? PlatformImage()
     }()
 
-    private static let corner: CGFloat = 6
+    private static let corner = Radius.small
     /// A card's room: beside its icon and between the icon and the words, above and below the icon, between its two lines of words.
     private static let cardPadding: CGFloat = 10, cardInset: CGFloat = 8, cardLineGap: CGFloat = 2
 
@@ -102,7 +102,7 @@ final class EmbedLook {
     }
 
     private func drawCard(_ shape: PlatformPath, in rect: CGRect, title: String, detail: String) {
-        Palette.label.withAlphaComponent(0.04).setFill()
+        Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
         shape.fill()
         let pad = Self.cardPadding, inset = Self.cardInset, side = rect.height - 2 * inset
         icon.draw(filling: CGRect(x: rect.minX + pad, y: rect.minY + inset, width: side, height: side))

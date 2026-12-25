@@ -34,7 +34,7 @@
 			<key>Key</key>
 			<string>defaultSortField</string>
 			<key>Title</key>
-			<string>Default Sort</string>
+			<string>Default sort</string>
 			<key>Titles</key>
 			<array>
 				<string>Date Modified</string>
@@ -56,7 +56,7 @@
 			<key>Key</key>
 			<string>defaultSortDirection</string>
 			<key>Title</key>
-			<string>Default Order</string>
+			<string>Default order</string>
 			<key>Titles</key>
 			<array>
 				<string>Ascending</string>
@@ -84,7 +84,7 @@
 			<key>Key</key>
 			<string>inboxEnabled</string>
 			<key>Title</key>
-			<string>Enable Inbox</string>
+			<string>Enable inbox</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 		</dict>
@@ -100,7 +100,7 @@
 			<key>KeyboardType</key>
 			<string>Alphabet</string>
 			<key>Title</key>
-			<string>Inbox Folder</string>
+			<string>Inbox folder</string>
 			<key>Type</key>
 			<string>PSTextFieldSpecifier</string>
 		</dict>
@@ -118,7 +118,7 @@
 			<key>Key</key>
 			<string>plannerEnabled</string>
 			<key>Title</key>
-			<string>Enable Planner</string>
+			<string>Enable planner</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 		</dict>
@@ -134,7 +134,7 @@
 			<key>KeyboardType</key>
 			<string>Alphabet</string>
 			<key>Title</key>
-			<string>Day Template</string>
+			<string>Day template</string>
 			<key>Type</key>
 			<string>PSTextFieldSpecifier</string>
 		</dict>
@@ -150,7 +150,7 @@
 			<key>KeyboardType</key>
 			<string>Alphabet</string>
 			<key>Title</key>
-			<string>Planner Folder</string>
+			<string>Planner folder</string>
 			<key>Type</key>
 			<string>PSTextFieldSpecifier</string>
 		</dict>
@@ -190,7 +190,7 @@
 			<key>KeyboardType</key>
 			<string>NumberPad</string>
 			<key>Title</key>
-			<string>Ending Age</string>
+			<string>Ending age</string>
 			<key>Type</key>
 			<string>PSTextFieldSpecifier</string>
 		</dict>

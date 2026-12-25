@@ -61,7 +61,7 @@ final class InlineCodeLook: NSObject {
     }
 
     func fill(_ box: CGRect) {
-        Palette.label.withAlphaComponent(0.08).setFill()
+        Palette.label.withAlphaComponent(Palette.Fill.soft).setFill()
         PlatformPath.rounded(box, radius: radius).fill()
     }
 }
@@ -75,6 +75,10 @@ final class FoldHover {
 final class PreviewFragment: NSTextLayoutFragment {
     /// The room between the text view's edge and its text, where a heading's chevron is.
     static let gutter: CGFloat = 20
+    /// The padding a text container leaves at the side of its lines (`NSTextContainer`'s own default, which the editors keep).
+    static let linePadding: CGFloat = 5
+    /// The room between the text view's edge and where its text starts, which what is drawn above the text (a note's title) is in line with.
+    static var textLeading: CGFloat { gutter + linePadding }
 
     var hover: FoldHover?
 
@@ -86,7 +90,7 @@ final class PreviewFragment: NSTextLayoutFragment {
 
     private var container: (padding: CGFloat, width: CGFloat) {
         let c = textLayoutManager?.textContainer
-        return (c?.lineFragmentPadding ?? 5, c?.size.width ?? layoutFragmentFrame.width)
+        return (c?.lineFragmentPadding ?? Self.linePadding, c?.size.width ?? layoutFragmentFrame.width)
     }
 
     /// First text line, relative to the fragment.
@@ -291,7 +295,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         defer { context.restoreGState() }
         context.clip(to: rows)
         withDrawingContext(context) {
-            Palette.label.withAlphaComponent(0.05).setFill()
+            Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
             PlatformPath.rounded(shown, radius: radius).fill()
         }
     }

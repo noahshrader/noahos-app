@@ -37,10 +37,10 @@ private struct NoteReader: View {
     var body: some View {
         Group {
             if let failure {
-                ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.icloud", description: Text(failure))
+                UnreadableNoteView(reason: failure, systemImage: "exclamationmark.icloud")
             } else if let session, session.status != .loading {
                 if session.status == .failed {
-                    ContentUnavailableView("Could not open the note", systemImage: "exclamationmark.triangle", description: Text("The file could not be read."))
+                    UnreadableNoteView()
                 } else {
                     NoteTextView(title: showsTitle ? vault.displayedTitle(of: note.id) : nil, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
                                  focusOnLoad: focusOnLoad, focusTitleOnLoad: focusTitleOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },

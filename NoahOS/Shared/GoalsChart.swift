@@ -19,7 +19,7 @@ struct PriorityChart: View {
         let radius = Self.side / 2
         ZStack {
             ForEach(1...rings, id: \.self) { ring in
-                Circle().stroke(Color.primary.opacity(0.1), lineWidth: 1).frame(width: Self.side * CGFloat(ring) / CGFloat(rings))
+                Circle().stroke(Color.primary.opacity(Palette.Fill.strong), lineWidth: 1).frame(width: Self.side * CGFloat(ring) / CGFloat(rings))
             }
             ForEach(Array(areas.enumerated()), id: \.element.id) { index, area in
                 let start = -Double.pi / 2 + Double(index) * slice

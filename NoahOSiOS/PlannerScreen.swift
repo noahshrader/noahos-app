@@ -15,8 +15,8 @@ struct PlannerScreen: View {
             FolderTab(root: folder, folder: $vault.plannerTab.folder, note: $vault.plannerTab.note)
         } else {
             NavigationStack {
-                ContentUnavailableView("No planner yet", systemImage: Planner.symbol,
-                                       description: Text("Each day's note is made on the Mac, in the planner folder, and comes here with the vault."))
+                ContentUnavailableView("No Planner Yet", systemImage: Planner.symbol,
+                                       description: Text("Each day’s note is made on the Mac, in the planner folder, and comes here with the vault."))
                     .toolbar { SearchToolbarItem() }
             }
         }

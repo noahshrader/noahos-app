@@ -192,12 +192,12 @@ actor CloudSyncEngine {
         let (status, data) = try await transport.post(operation, body: JSONEncoder().encode(body))
         guard allowed.contains(status) else { throw CloudError(message: Self.reason(status: status, data: data)) }
         do { return (status, try JSONDecoder().decode(Response.self, from: data)) }
-        catch { throw CloudError(message: "The cloud's answer was not understood.") }
+        catch { throw CloudError(message: "The cloud’s answer was not understood.") }
     }
 
     static func reason(status: Int, data: Data) -> String {
         switch status {
-        case 401: return "The cloud does not accept this Mac's device token."
+        case 401: return "The cloud does not accept this Mac’s device token."
         case 503: return "The cloud copy is switched off at the server."
         case 413: return "The cloud refused a request as too large."
         default:

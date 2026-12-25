@@ -20,7 +20,7 @@ struct GeneralSettingsSection: View {
         } header: {
             Text("General")
         } footer: {
-            Text("How notes are listed in every folder, except those you sorted yourself with Sort By in the list's header. Sorting All Notes or a tag changes this too.")
+            Text("How notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header. Sorting All Notes or a tag changes this too.")
         }
         .disabled(vault.vaultURL == nil)
     }
@@ -44,7 +44,7 @@ struct InboxSettingsSection: View {
         } header: {
             Text("Inbox")
         } footer: {
-            Text("What arrives to be sorted later is put in the inbox's folder, shown at the top of the sidebar. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted; the notes in it are sorted out like any notes. The folder need not exist yet.")
+            Text("What arrives to be sorted later is put in the inbox’s folder, shown at the top of the sidebar. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted; the notes in it are sorted out like any notes. The folder need not exist yet.")
         }
         .disabled(vault.vaultURL == nil)
     }
@@ -66,8 +66,8 @@ struct PlannerSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle("Enable Planner", isOn: isEnabled)
-            LabeledContent("Day Template") {
+            Toggle("Enable planner", isOn: isEnabled)
+            LabeledContent("Day template") {
                 NotePickerButton(selection: vault.state.dailyNote.template) { path in vault.updateState { $0.dailyNote.template = path } }
             }
             Picker("Planner folder", selection: folder) {
@@ -76,7 +76,7 @@ struct PlannerSettingsSection: View {
         } header: {
             Text("Planner")
         } footer: {
-            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year's folder, made from the day template and pinned at the top; the day before's is unpinned; each new year's folder is made in it. The planner always has a note called Development Plan in its folder, made if there is not one.")
+            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year’s folder, made from the day template and pinned at the top; the day before’s is unpinned; each new year’s folder is made in it. The planner always has a note called Development Plan in its folder, made if there is not one.")
         }
         .disabled(vault.vaultURL == nil)
     }

@@ -23,7 +23,7 @@ final class TableLook {
     /// The cell that is being edited: it is tinted, and its text is not drawn, the text view over it shows that.
     let activeCell: Cell?
 
-    private static let corner: CGFloat = 6
+    private static let corner = Radius.small
 
     /// The table laid out in a column `width` wide.
     init(_ table: MarkdownTable, width: CGFloat, typography: Typography, activeCell: Cell? = nil) {
@@ -146,10 +146,10 @@ final class TableLook {
         let frame = CGRect(origin: origin, size: size)
         preservingGraphicsState {
             PlatformPath.rounded(frame, radius: Self.corner).addClip()
-            Palette.label.withAlphaComponent(0.04).setFill()
+            Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
             PlatformPath(rect: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: rowHeights[0])).fill()
             if let active = activeCell {   // a tint, not a border: nothing moves when a cell is entered
-                Palette.accent.withAlphaComponent(0.12).setFill()
+                Palette.accent.withAlphaComponent(Palette.Fill.tint).setFill()
                 PlatformPath(rect: rect(of: active).offsetBy(dx: origin.x, dy: origin.y)).fill()
             }
             Palette.separator.setStroke()

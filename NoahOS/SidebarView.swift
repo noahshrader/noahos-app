@@ -146,9 +146,9 @@ private extension View {
 
 private struct DropHighlight: View {
     var body: some View {
-        RoundedRectangle(cornerRadius: 10)
+        RoundedRectangle(radius: Radius.row)
             .fill(Color.accentColor.opacity(0.25))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5))
+            .overlay(RoundedRectangle(radius: Radius.row).strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5))
             .padding(.horizontal, 10)         // the sidebar's selection highlight is inset this far from the edges
     }
 }

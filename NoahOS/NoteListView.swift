@@ -75,7 +75,7 @@ struct NoteListView: View {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
             } else if store.noteCount == 0 && !store.listsProgress && childFolders.isEmpty {
-                ContentUnavailableView("No Notes", systemImage: "note.text")
+                NoNotesView()
             }
         }
         .navigationTitle(store.place.title)        // the window's title (Mission Control, the Window menu); `ListHeader` is what is seen
@@ -126,14 +126,14 @@ struct NoteListView: View {
             .noteRowSwipeActions(canPin: canPin, isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
             .contextMenu {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
-                if canPin { Button(store.isPinned(note.id) ? "Unpin" : "Pin", systemImage: store.isPinned(note.id) ? "pin.slash" : "pin") { store.togglePin(note.id) } }
+                if canPin { PinButton(isPinned: store.isPinned(note.id)) { store.togglePin(note.id) } }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
                 NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
                               destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox),
                               move: { store.moveNote(note.id, into: $0) }, cleanUp: { store.cleanUpFormatting(note.id) },
                               changeProperties: { _ in store.changeProperties(of: note.id) })
                 Divider()
-                Button("Delete", systemImage: "trash", role: .destructive) { noteToDelete = note }
+                DeleteButton { noteToDelete = note }
             }
         }
     }
@@ -190,10 +190,10 @@ private struct NoteRow: View, Equatable {
     private static let textInset: CGFloat = 11.5
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
     /// The selection has the corners the list's own had and sits this far in from the row's edges.
-    static let highlightRadius: CGFloat = 10, highlightInset: CGFloat = 9.5
+    static let highlightRadius = Radius.row, highlightInset: CGFloat = 9.5
     /// The selection's shape: the accent, or, when the note's text has the keyboard, the gray the list's own selection has in a window that is not the one typed in.
     static func highlightShape(accented: Bool) -> some View {
-        RoundedRectangle(cornerRadius: highlightRadius).fill(accented ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+        RoundedRectangle(radius: highlightRadius).fill(accented ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
     }
 
     let model: NoteRowModel
@@ -318,7 +318,7 @@ private struct SectionBadge: View {
         HStack(spacing: 4) {
             Text(title)
             if let isCollapsed {
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(isCollapsed.wrappedValue ? 0 : 90))
+                FoldChevron(isFolded: isCollapsed.wrappedValue, size: 9, weight: .bold)
             }
         }
             .font(typography.font(.listDetail).weight(.semibold))

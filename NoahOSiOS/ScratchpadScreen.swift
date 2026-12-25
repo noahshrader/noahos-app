@@ -12,7 +12,7 @@ struct ScratchpadScreen: View {
             } else if let note = Scratchpad.note(in: vault.index) {
                 NoteEditorScreen(note: note, showsTitle: false)
             } else {
-                ContentUnavailableView("No Scratchpad yet", systemImage: Scratchpad.symbol, description: Text("NoahOS on the Mac makes it, at the top of the vault."))
+                ContentUnavailableView("No Scratchpad Yet", systemImage: Scratchpad.symbol, description: Text("NoahOS on the Mac makes it, at the top of the vault."))
                     .navigationTitle(Scratchpad.name)
                     .toolbar { SearchToolbarItem() }
             }

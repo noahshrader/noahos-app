@@ -7,7 +7,7 @@ struct GranolaSettingsSection: View {
     var body: some View {
         Section {
             Text("Each Granola meeting you recorded becomes its own note in the meetings folder, with its summary, transcript and shared-screen screenshots. Syncing again refreshes a note in place, so it is safe to run repeatedly.")
-                .font(.callout).foregroundStyle(.secondary)
+                .settingsNote()
 
             Toggle("Enable Granola sync", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
                 .disabled(!model.hasVault)
@@ -69,8 +69,7 @@ struct GranolaSettingsSection: View {
             Text("Last synced \(last.date.formatted(.relative(presentation: .named)))")
             Text(last.message)
         }
-        .font(.callout)
-        .foregroundStyle(last.status == .error ? AnyShapeStyle(.red) : last.status == .warning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+        .settingsNote(SettingsNoteKind(last.status))
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
     }

@@ -84,7 +84,7 @@ final class PropertiesLook {
 
     /// Draws the box with its top left at `origin`, in a flipped graphics context.
     func draw(at origin: CGPoint) {
-        Palette.label.withAlphaComponent(0.05).setFill()
+        Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
         PlatformPath.rounded(CGRect(origin: origin, size: size), radius: radius).fill()
         var y = origin.y + padding.height
         for row in rows {

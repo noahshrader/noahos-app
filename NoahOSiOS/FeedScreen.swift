@@ -18,7 +18,7 @@ struct FeedScreen: View {
             }
             .environment(\.pageSectionStyle, .outlinedCards(page: topic?.name ?? "", collapsed: $collapsed))
             .padding(.horizontal)
-            .padding(.bottom, 24)
+            .padding(.bottom, SectionCard.gap)
         }
         .onChange(of: collapsed) { collapsed.save() }
         .id(topic?.name)   // each topic starts at its top

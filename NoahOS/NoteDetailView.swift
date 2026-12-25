@@ -7,7 +7,7 @@ struct NoteDetailView: View {
         if let editor = store.editor {
             NoteEditorScreen(editor: editor)
         } else {
-            ContentUnavailableView("No Note Selected", systemImage: "note.text")
+            NoNoteSelectedView()
         }
     }
 }
@@ -25,8 +25,7 @@ struct NoteEditorScreen: View {
             case .loading:
                 ProgressView()
             case .failed:
-                ContentUnavailableView("Can't Read This Note", systemImage: "exclamationmark.triangle",
-                                       description: Text("The file could not be read. If it is stored in iCloud it may not have downloaded yet."))
+                UnreadableNoteView()
                     .background(.background)
             case .ready, .readOnly:
                 EmptyView()
@@ -50,7 +49,7 @@ struct NoteEditorScreen: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 25)   // in line with the text, which is inset by the text view and its line padding
+        .padding(.horizontal, PreviewFragment.textLeading)   // in line with the text
         .padding(.top, NoteTitleSpacing.top).padding(.bottom, NoteTitleSpacing.bottom)
         .environment(\.typography, typography)   // the text view hosts this on its own, outside the window's environment
         .textSelection(.enabled)

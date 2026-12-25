@@ -13,7 +13,7 @@ struct InboxScreen: View {
             FolderTab(root: inbox.id, folder: $vault.inboxTab.folder, note: $vault.inboxTab.note)
         } else {
             NavigationStack {
-                ContentUnavailableView("No inbox folder", systemImage: "tray", description: Text("Choose one in NoahOS's Settings, under Inbox."))
+                ContentUnavailableView("No Inbox Folder", systemImage: "tray", description: Text("Choose one in NoahOS’s Settings, under Inbox."))
                     .toolbar { SearchToolbarItem() }
             }
         }

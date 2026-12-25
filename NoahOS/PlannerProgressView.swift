@@ -18,7 +18,7 @@ struct PlannerProgressView: View {
             }
             .frame(maxWidth: Self.maxWidth)
             .padding(.horizontal, RightSidebarView.contentInset)
-            .padding(.bottom, 24)
+            .padding(.bottom, SectionCard.gap)
             .frame(maxWidth: .infinity)      // centered, in the room the column has
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)      // what scrolls starts below the window's top strip
@@ -47,9 +47,7 @@ private struct ProgressSectionHeader: View {
                 Text(title).noteText(.heading(FeedMarkdown.sectionLevel))
                 accessory
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isFolded ? -90 : 0))
+                FoldChevron(isFolded: isFolded).foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
         }

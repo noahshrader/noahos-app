@@ -290,13 +290,22 @@ P10 (skip the iOS foreground scan when away under about 30 s and the root is unc
 
 **Checks.** 3 new unit tests (834 pass). Phone, `-devPhoneOps` (37; 5 new: a scan that finds nothing new does not touch the index, which fails without the guard; no scan on coming forward at launch or after a moment away; a scan after a longer stay), `-devNavigation` and `-devEdit`. Mac: `-devRemember` (its snapshot check now waits for the snapshot, which is read off main), `-devLaunch`, `-devSharedState`, `-devSequences` and `-devWindows` pass. `-devChanges` fails "one note changed draws its row again and the others not" (4 or 5 rows against 1 to 2) the same way on the code before this phase, on 3 of 4 runs (it passed once with 2): not caused here, and not looked into. `-devWorkflow` was not run (it needs its own fixture).
 
-### Phase H: One voice and one set of tokens (M)
+### Phase H: One voice and one set of tokens (M). Done (2026-12-25), with what was left below
 
 1. **Copy:** a `Copy` enum in Shared for titles and empty states, one casing rule (decided: **Title Case** for alert titles, empty-state titles, menu items and buttons, as Apple's apps and the Mac are; sentence case for descriptions and body copy and for the Settings rows, which are mostly that already, so "Enable Planner" and "Day Template" become "Enable planner" and "Day template"; about 15 phone strings change), one apostrophe (curly), one contraction style, one `plural` helper (S1 to S3). A unit test that scans string literals for a straight apostrophe so it stays so.
 2. **Tokens:** `Palette` fills, a `Radius` enum with one corner style, spacing constants for the repeated 24, 25, 20 and 14 (S5, S6, S12). The phone's type: decided to **keep the system text styles** (Dynamic Type and accessibility sizing come with them; the phone's editor already has its own `.phone` typography). Nothing is unified there: one comment in `Typography` says the roles are the Mac's on purpose.
 3. **Components:** `FoldChevron`, `SettingsNote`, `PinButton`, `DeleteButton`, `FolderMenuAction`, the Reminders notice copy and two pickers, `TopStripFade` (S4, S7 to S10).
 
 *Done when:* the same value is written once, and a grep for the old literals finds only the definition.
+
+#### Phase H: done
+
+- **Copy.** The shared empty states are views, not a `Copy` enum (`EmptyStates.swift`: `NoNotesView`, `NoNoteSelectedView`, `UnreadableNoteView`), so the title, symbol and description are written once and both apps use them; the Reminders notice's words are `RemindersAccessCopy`. Title Case for titles and menu items, sentence case for the Settings rows (the phone's `Root.plist` too). One apostrophe, the curly one, in every string literal of the apps (`CopyTests` scans the sources and fails on a straight one; `MCPTools.swift` and the debug files are left out on purpose). `Plural.count` and `Plural.form` (Core) replace the hand-written plurals, which also fixes "1 notes are not downloaded".
+- **Tokens.** `DesignTokens.swift`: `Radius` (one corner style, continuous), `Palette.Fill` (faint, soft, strong, tint), `SectionCard.gap` for the bottom padding that was 24 five times, `PreviewFragment.textLeading` for the header's 25. A comment in `Typography` says the roles are the Mac's on purpose.
+- **Components.** `FoldChevron`, `SettingsNote` (`.settingsNote(.secondary / .warning / .problem)`), `PinButton` and `DeleteButton`, `VaultMenuAction` (the words and symbols of a folder's and note's menu, read by the SwiftUI menus and the phone's UIKit sidebar), `ReminderListPicker` and `ReminderRepeatPicker`, `TopStripFade`.
+- **Left as it is.** The scrim's 0.12, a task row's shadow 0.08 and `Palette.highlight` 0.35 are single uses, not repeated fills; the 20 and 14 paddings mean different things in their places (a sheet's inset, a search row, a sidebar gap) and are not one value; the formal "cannot" and "could not" sentences are not rewritten to contractions; the fold animations stay bare `withAnimation`, which is how every other animation is written.
+
+**Checks.** 836 unit tests pass (2 new suites: `PluralTests`, `CopyTests`). Phone `-devPhoneOps` (37) and `-devNavigation` (8); Mac `-devSequences` (29) and `-devWindows` (9).
 
 ### Phase I: Tidy (S)
 

@@ -158,7 +158,7 @@ private struct RegionList: View {
         let both = regions.filter { $0.kind == .conflict }, one = regions.filter { $0.kind != .conflict }
         VStack(alignment: .leading, spacing: 24) {
             if !both.isEmpty { group("Changed in both", both) }
-            if !one.isEmpty { group(labels.oneSided, one, note: "Whichever version you keep, the other one's changes here are not kept.") }
+            if !one.isEmpty { group(labels.oneSided, one, note: "Whichever version you keep, the other one’s changes here are not kept.") }
         }
     }
 
@@ -201,7 +201,7 @@ private struct Lines: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(.quaternary.opacity(unchanged ? 0.5 : 1), in: RoundedRectangle(cornerRadius: 8))
+            .background(.quaternary.opacity(unchanged ? 0.5 : 1), in: RoundedRectangle(radius: Radius.box))
             .foregroundStyle(unchanged ? .secondary : .primary)
         }
     }

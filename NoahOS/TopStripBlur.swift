@@ -69,3 +69,13 @@ struct TopStripBlur: NSViewRepresentable {
         }()
     }
 }
+
+/// What scrolls up under the window's top strip, blurred and faded into the panel it is over: the same in the main window's panel and in a note's own window.
+struct TopStripFade: View {
+    var body: some View {
+        TopStripBlur()
+            .overlay { LinearGradient(colors: [Surface.panel, Surface.panel.opacity(0)], startPoint: .top, endPoint: .bottom) }
+            .frame(height: WindowLayout.topStripHeight)
+            .allowsHitTesting(false)
+    }
+}

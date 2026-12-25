@@ -20,7 +20,7 @@ nonisolated struct GranolaSyncReport: Equatable, Sendable {
     static func make(inserted: Int, updated: Int, skipped: Int, failed: Int, unknownOwner: Int, undated: Int, ownerFilterState: GranolaOwnerFilterState, detailsRateLimited: Bool) -> GranolaSyncReport {
         var report = GranolaSyncReport(inserted: inserted, updated: updated, skipped: skipped, failed: failed, unknownOwner: unknownOwner, undated: undated, ownerFilterState: ownerFilterState, detailsRateLimited: detailsRateLimited)
         var parts: [String] = []
-        if inserted > 0 { parts.append("added \(inserted) meeting\(inserted == 1 ? "" : "s")") }
+        if inserted > 0 { parts.append("added \(Plural.count(inserted, "meeting"))") }
         if updated > 0 { parts.append("updated \(updated)") }
         if skipped > 0 { parts.append("skipped \(skipped)") }
         if failed > 0 { parts.append("failed \(failed)") }
@@ -31,8 +31,8 @@ nonisolated struct GranolaSyncReport: Equatable, Sendable {
         case .identityUnmatched: message += " Your Granola account matched none of the meetings Granola left unlabelled, so those were held back. Granola is probably listing you under a different name than your account profile; reconnect Granola to refresh it."
         case .applied: break
         }
-        if unknownOwner > 0 { message += " Granola listed no participants for \(unknownOwner) meeting\(unknownOwner == 1 ? "" : "s"), so \(unknownOwner == 1 ? "it was" : "they were") imported without an owner check." }
-        if undated > 0 { message += " Granola returned no usable date for \(undated) meeting\(undated == 1 ? "" : "s"); skipped to avoid incorrect dates." }
+        if unknownOwner > 0 { message += " Granola listed no participants for \(Plural.count(unknownOwner, "meeting")), so \(Plural.form(unknownOwner, one: "it was", other: "they were")) imported without an owner check." }
+        if undated > 0 { message += " Granola returned no usable date for \(Plural.count(undated, "meeting")); skipped to avoid incorrect dates." }
         report.message = message
         return report
     }

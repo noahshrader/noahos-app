@@ -103,7 +103,7 @@ struct NoteListScreen: View {
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.trashFolder($0) }
         .overlay {
-            if groups.isEmpty && !listsProgress && !showsFolders && !vault.isIndexing { ContentUnavailableView("No notes", systemImage: "doc.text") }
+            if groups.isEmpty && !listsProgress && !showsFolders && !vault.isIndexing { NoNotesView() }
         }
     }
 
@@ -191,7 +191,7 @@ struct NoteRow: View, Equatable {
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
                           cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) })
             Divider()
-            Button("Delete", systemImage: "trash", role: .destructive, action: requestDelete)
+            DeleteButton(action: requestDelete)
         }
     }
 }

@@ -50,7 +50,6 @@ enum SectionCard {
     #endif
     /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
     static var outline: Color { Color(Palette.separator) }
-    static let cornerRadius: CGFloat = 20
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
@@ -68,7 +67,7 @@ enum SectionCard {
 extension View {
     /// A section's body in its card, with room inside.
     @ViewBuilder func sectionCard(_ look: SectionCard.Look = .outlined) -> some View {
-        let shape = RoundedRectangle(cornerRadius: SectionCard.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(radius: Radius.panel)
         let card = padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
         switch look {
         case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
