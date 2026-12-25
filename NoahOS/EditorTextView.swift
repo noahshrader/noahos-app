@@ -439,10 +439,10 @@ struct EditorTextView: NSViewRepresentable {
         tv.textContainerInset = NSSize(width: EditorNSTextView.textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
         tv.setAccessibilityLabel("Note text")
         scroll.drawsBackground = false
-        // the note runs up under the window's top strip (its gradient and blur), and starts below it
+        // the note runs up under the window's top strip (its gradient and blur), and starts below it; the scroller is inset by the same content inset, so it starts
+        // at the strip's edge, as the lists' do (a scroller inset of its own would be on top of it, and put the scroller a strip's height lower)
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: WindowLayout.topStripHeight, left: 0, bottom: 0, right: 0)
-        scroll.scrollerInsets = NSEdgeInsets(top: WindowLayout.topStripHeight, left: 0, bottom: 0, right: 0)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: -WindowLayout.topStripHeight))
         editor.textView = tv
         return scroll
