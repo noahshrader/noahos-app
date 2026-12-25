@@ -30,7 +30,7 @@ struct SearchScreen: View {
 
     var body: some View {
         NavigationStack {
-            List(selection: Binding(get: { nil as String? }, set: { if let id = $0 { open(id) } })) {
+            List(selection: .opening(open)) {
                 ForEach(vault.searchResults) { note in
                     NoteRow(model: vault.rowModel(of: note, detail: vault.snippets[note.id] ?? note.folder), requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 }

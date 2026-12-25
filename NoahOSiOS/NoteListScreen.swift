@@ -22,10 +22,11 @@ struct NoteListScreen: View {
     @State private var progressPart: GoalsPage.Part?
 
     var body: some View {
-        // The list's selection is the open note, which the split view shows. Nothing in it can be chosen but a note's row (`rows(of:)` says so): every other row, the
-        // progress cards and the folders now, and any added later, is not, by the one `selectionDisabled` over all of them. A tap on a row that could be chosen would
-        // take the phone to the note screen with no note open.
-        List(selection: $selection) {
+        // Choosing a row opens its note (`selection`, which the split view shows), and leaves no row chosen, as in Search: a chosen row hides the rules above and
+        // below it, and the note's row stayed chosen while coming back from it, until the split view let go of the note, when the rules came back with a jump.
+        // Nothing can be chosen but a note's row (`rows(of:)` says so): every other row, the progress cards and the folders now, and any added later, is not, by the
+        // one `selectionDisabled` over all of them. A tap on a row that could be chosen would take the phone to the note screen with no note open.
+        List(selection: .opening { selection = $0 }) {
             Group {
                 if listsProgress {
                     Section {

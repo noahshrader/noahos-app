@@ -38,3 +38,10 @@ extension View {
         }
     }
 }
+
+extension Binding where Value == String? {
+    /// The selection of a list whose rows open something when chosen (a note), and stay unchosen: a chosen row hides the rules above and below it.
+    static func opening(_ open: @escaping (String) -> Void) -> Binding<String?> {
+        Binding(get: { nil }, set: { if let id = $0 { open(id) } })
+    }
+}
