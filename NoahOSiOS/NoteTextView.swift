@@ -158,7 +158,7 @@ struct NoteTextView: UIViewRepresentable {
             if focusOnLoad {
                 focusOnLoad = false
                 let target: UIView = focusTitleOnLoad ? view.noteTitleView : view
-                DispatchQueue.main.async { target.becomeFirstResponder() }
+                view.focusOnceShown(target)
             }
         }
 
@@ -506,8 +506,41 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         _ = undoStandIn.becomeFirstResponder()
     }
 
+    /// What is to take the keyboard once the note's screen has come in (the text, or the title of a new note).
+    private weak var focusWhenShown: UIView?
+
+    /// `target` takes the keyboard once the note's screen has finished coming in: the screen slides in, and then the keyboard comes up with its bar. Taken before or
+    /// during the slide, the keyboard came in from the side with the screen, its glass bar dark until the slide ended.
+    func focusOnceShown(_ target: UIView) {
+        focusWhenShown = target
+        focusIfShown()      // else when the screen is put in the window (`didMoveToWindow`), which is when its slide starts
+    }
+
+    /// Once the slide has begun (a turn of the run loop after the screen is in the window), if the text is in a window and is waiting to focus.
+    private func focusIfShown() {
+        guard window != nil, focusWhenShown != nil else { return }
+        DispatchQueue.main.async { self.focusAfterTransition() }
+    }
+
+    private func focusAfterTransition() {
+        guard let target = focusWhenShown, window != nil else { return }
+        var responder: UIResponder? = self
+        while let next = responder, !(next is UIViewController) { responder = next.next }
+        guard let coordinator = (responder as? UIViewController)?.transitionCoordinator else {      // none: the screen is not coming in
+            focusWhenShown = nil
+            target.becomeFirstResponder()
+            return
+        }
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            guard let self, self.focusWhenShown === target else { return }
+            self.focusWhenShown = nil
+            if !context.isCancelled { target.becomeFirstResponder() }
+        }
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        focusIfShown()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         guard window != nil else { undoStandIn.removeFromSuperview(); return }      // the note is left: so is its stand-in
