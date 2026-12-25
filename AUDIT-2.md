@@ -89,7 +89,7 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 
 | # | Rank | Finding |
 |---|---|---|
-| S1 | M | **Alert and empty-state copy differs by platform.** Notice alert "Please Note" (Mac) versus "NoahOS" (phone); save error "Couldn't Save" versus "Couldn’t Finish That". Empty states are Title Case on the Mac and sentence case on the phone ("No Notes" / "No notes", "No Note Selected" / "No note selected"); the failed-note state is written twice on the phone with different icons. One `Copy` enum in Shared and one casing rule. |
+| S1 | M | **Alert and empty-state copy differs by platform.** Notice alert "Please Note" (Mac) versus "NoahOS" (phone); save error "Couldn't Save" versus "Couldn’t Finish That". Empty states are Title Case on the Mac and sentence case on the phone ("No Notes" / "No notes", "No Note Selected" / "No note selected"); the failed-note state is written twice on the phone with different icons. One `Copy` enum in Shared and one casing rule (decided: Title Case, Phase H). |
 | S2 | M | **About 20 user-facing strings use a straight apostrophe** where the rest use a curly one (`NoteDetailView`, `NoteSessionAlerts`, `NoteContent`, `CloudSettingsView`, `VaultSettingsSections`, `TimelinePage`, `PlannerScreen`, `InboxScreen`, `NoteConflictSheet`, Granola, Cloud, MCP). Messages also mix "could not", "couldn’t", "can’t" and "cannot". Pick one. |
 | S3 | M | **Plurals are hand-rolled** (ternaries in six places) or missing ("1 notes are not downloaded"). Use Foundation inflection or one `plural` helper in Core. |
 | S4 | M | **The Reminders access notice and banner are built twice** with different copy (Mac "Open Privacy Settings", phone "Open Settings"; "Nothing leaves your Mac" versus "…your devices"). The List and Repeat pickers are copied verbatim between `TaskDetails` and `TasksScreen`. Put the copy in Core and the two pickers beside `ReminderRepeatOptions`. |
@@ -100,7 +100,7 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 | S9 | M | The note context menu is half shared (`NoteListView` hand-builds Open in New Window, Pin, Rename, Delete around `NoteMenuItems`); the pin label and symbol logic is in two places and `Button("Delete", systemImage: "trash", role: .destructive)` is written eight times. `PinButton` and `DeleteButton` beside `NoteMenuItems`. |
 | S10 | M | The phone's folder menu is defined twice (SwiftUI `FolderMenuItems` and UIKit `SidebarList.menu(forFolder:)`), with the inbox-protect rule repeated in the swipe. One `FolderMenuAction` enum both read. |
 | S11 | M | The phone's "Clean Up Formatting" result uses its own `notice` state and alert, where the Mac routes through the store's notice. Use `vault.addNotice`. |
-| S12 | L | `Noticing` sits in `InboxGuard.swift`; the type scale is `Typography` roles on the Mac but system text styles on the phone (25 or more uses), so the roles apply to the Mac only; the editor inset 25 is a literal that restates `gutter + lineFragmentPadding`; bottom padding 24 repeats `SectionCard.gap` five times; the top-strip fade is duplicated (`NotePanel`, `NoteWindow`); fold animations are bare `withAnimation`. |
+| S12 | L | `Noticing` sits in `InboxGuard.swift`; the type scale is `Typography` roles on the Mac but system text styles on the phone (25 or more uses), so the roles apply to the Mac only (decided: on purpose, Phase H); the editor inset 25 is a literal that restates `gutter + lineFragmentPadding`; bottom padding 24 repeats `SectionCard.gap` five times; the top-strip fade is duplicated (`NotePanel`, `NoteWindow`); fold animations are bare `withAnimation`. |
 | S13 | L | Two different `NoteRowModel` and `NoteRow` types share a name across targets (and `NoteEditorScreen` is defined twice, the Mac one in `NoteDetailView.swift`); a stale comment in `NoteDateStyle` says the phone adds the time; `choose(_:)` differs between the stores (the phone releases the security scope on failure, the Mac does not; the copy differs); prompt confirm labels differ ("OK" versus "Rename"). |
 | S14 | L | The `Binding(get: { x != nil }, set: { if !$0 { x = nil } })` alert pattern is repeated nine times; mixed `Task.sleep` APIs in two files; `#if DEBUG` launch handling still sits in a few production views. |
 | S15 | L | **Large files that mix responsibilities:** `NoteTextView.swift` (787: representable, `NoteUITextView`, title view and delegate, undo stand-in), `TasksScreen.swift` (500: list, rows, sheets, calendar), `NoteListView.swift` (443: list, row, header, AppKit shims), `AppShell.swift`, `PhoneLists.swift`. The big Core and parser files are cohesive and stay. |
@@ -155,7 +155,7 @@ N1 and N3 together are exactly the first thing you described: tap the note you j
 
 Both probes were run on the simulator's iOS, not the phone's; the first run of Phase B should repeat them on the device (`devicectl device process launch --console`).
 
-### Phase B: The iPhone opens what you tap (M)
+### Phase B: The iPhone opens what you tap (M). Done (2026-12-25)
 
 1. One `DetailPresentation` owning `note` and `column` (section 2): `open(id)` sets both, a pop clears `note`, `onAppear` re-pushes only an unconsumed selection. Route taps, Search, links and `FolderTab` through it.
 2. N4 once per vault; N5 two-scan rule.
@@ -163,6 +163,16 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 4. Scenario tests in the simulator (`-devPhoneOps`): tap, back, tap the same, tap another, switch tabs and return; a scan that drops the note once.
 
 *Done when:* the scenarios pass (the `-devNavigation` probes become checks: N1 shows, N3 does not), and you cannot reproduce "tap and nothing opens".
+
+#### Phase B: done
+
+**The fix is one rule in one place:** a note is open exactly while its screen is shown (`ShowingDetail`, `VaultSplitView.swift`, which the Notes tab and the Inbox and Planner tabs both use). A note chosen shows the detail (as before); the detail left (the back button or a swipe, which does write `.content` back to the binding: N2 was never a separate bug) closes the note, in a stack only, so an iPad's columns keep the note open when a folder is chosen. So choosing the same note again is a change and shows it (N1), and showing the tab again has no note to put back (N3). N4: the no-folders jump to the list no longer runs while a note is open (it would now close it).
+
+**Also:** `NoteReader.open()` stops if its screen was left while the note was being made, renamed or downloaded (C2: it opened a session on a screen that had gone), and a reader that is left drops its session (`session = nil`), so a screen that comes back is bound to a new session and text view and not to a closed one (the C1 guard).
+
+**Not done, with the reason:** N5 (a transient scan clearing the open note): no case of it was found and a two-scan rule would be a guess; the note is still cleared at the first scan that lacks it, as it was. C3 (a blank note discarded when another tab is shown): the tab view does not disappear the screen (the C1 probe), so there is no case.
+
+**The checks:** `-devNavigation` is now eight checks that fail before the change (the note just left did not show, the tab brought it back uninvited, Back left the note open) and pass after, and `-devEdit` still passes whole. The Inbox and Planner tabs share the modifier and were not driven separately, and neither was the iPad's regular width; run them on the device.
 
 ### Phase C: No lost typing (M)
 
@@ -183,13 +193,15 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 
 ### Phase E: Cheap typing and activation wins (M)
 
-The safe fixes that do not change the architecture: P3, P4 (pass `styler.model`), P5, P6 (guard the header assignment), P7 (iOS redraw instead of relayout), P9 (the Mac scans on activation only if the day changed or today's note is missing), P12 (Granola off main), P15 (cancel before decode), P16's small items. Re-run Phase A's benchmark after.
+The safe fixes that do not change the architecture: P2's caching half (`platformFont` roles, the bold and italic variants, `plainParagraph` per `Typography`, ordered-number widths: it helps every note and opening is its main cost), P3, P4 (pass `styler.model`: a Return at 200 KB should go from about 50 ms toward 30), P5, P6 (guard the header assignment), P7 (iOS redraw instead of relayout), P9 (the Mac scans on activation only if the day changed or today's note is missing), P12 (Granola off main), P15 (cancel before decode), P16's small items. Re-run Phase A's benchmark after.
 
 *Done when:* the numbers moved, and typing for a minute shows no extra scans or reads in the signposts.
 
-### Phase F: Typing and opening in long notes (L). Only as far as Phase A's numbers say
+### Phase F: Typing and opening in long notes (L). Deferred (decided 2026-12-25)
 
-1. P2: cache `platformFont` roles, bold and italic variants, and `plainParagraph` per `Typography`; cache ordered-number widths.
+Not done now: Phase A put a key at 13 ms at 50 KB and about 30 ms at 200 KB, which is fine for ordinary notes, and the incremental parse is the riskiest change in this plan. P2's caching half moved to Phase E. **Revisit when a note over about 100 KB is one you write in** (Granola transcripts, pasted documents); the figures to beat are in Phase A's results.
+
+1. (Moved to Phase E: P2's caching.)
 2. P1: reparse only the edited block, extended to its fence, frontmatter or table, and splice into the previous model; skip `blockLooks` when its inputs are unchanged; inline regexes only on the block. Property-test it: the spliced model must equal a full parse for random edits (as the index patches are tested against a scan).
 3. Style the viewport first and the rest in chunks on open; parse off main for the first load (`LivePreviewModel` is `Sendable`).
 4. P8: debounce object restyles to the end of live resize and cache embed inputs.
@@ -204,8 +216,8 @@ P10 (skip the iOS foreground scan when away under about 30 s and the root is unc
 
 ### Phase H: One voice and one set of tokens (M)
 
-1. **Copy:** a `Copy` enum in Shared for titles and empty states, one casing rule (Title Case for headings, as the shared Timeline is), one apostrophe (curly), one contraction style, one `plural` helper (S1 to S3). A unit test that scans string literals for a straight apostrophe so it stays so.
-2. **Tokens:** `Palette` fills, a `Radius` enum with one corner style, spacing constants for the repeated 24, 25, 20 and 14 (S5, S6, S12). The phone's type roles: decide to use `Typography` roles or document that it uses system styles on purpose.
+1. **Copy:** a `Copy` enum in Shared for titles and empty states, one casing rule (decided: **Title Case** for alert titles, empty-state titles, menu items and buttons, as Apple's apps and the Mac are; sentence case for descriptions and body copy and for the Settings rows, which are mostly that already, so "Enable Planner" and "Day Template" become "Enable planner" and "Day template"; about 15 phone strings change), one apostrophe (curly), one contraction style, one `plural` helper (S1 to S3). A unit test that scans string literals for a straight apostrophe so it stays so.
+2. **Tokens:** `Palette` fills, a `Radius` enum with one corner style, spacing constants for the repeated 24, 25, 20 and 14 (S5, S6, S12). The phone's type: decided to **keep the system text styles** (Dynamic Type and accessibility sizing come with them; the phone's editor already has its own `.phone` typography). Nothing is unified there: one comment in `Typography` says the roles are the Mac's on purpose.
 3. **Components:** `FoldChevron`, `SettingsNote`, `PinButton`, `DeleteButton`, `FolderMenuAction`, the Reminders notice copy and two pickers, `TopStripFade` (S4, S7 to S10).
 
 *Done when:* the same value is written once, and a grep for the old literals finds only the definition.
@@ -218,6 +230,6 @@ Split `NoteTextView.swift`, `TasksScreen.swift`, `NoteListView.swift`, `AppShell
 
 ### Order and risk
 
-A first, because B and F depend on what it finds. B and C change behaviour users hit, so they come next; both are small and test-led. D is small and independent, a good one to do between. E is safe. F is the only large one, and it is optional: if Phase A shows typing is fast enough in your longest real note, stop at E. H and I are mechanical and can run alongside any phase, but not alongside F in the same files (`LivePreviewStyler`, the text views).
+A first, because B and F depend on what it finds. B and C change behaviour users hit, so they come next; both are small and test-led. D is small and independent, a good one to do between. E is safe. F, the only large one, is deferred (see it). H and I are mechanical and can run alongside any phase; if F is ever done, not alongside it in the same files (`LivePreviewStyler`, the text views). **Next: B.**
 
-**Decisions for you:** (1) the casing rule for titles and empty states (Title Case or sentence case, one for both apps); (2) whether the phone should use the `Typography` roles or system text styles; (3) whether Phase F is wanted if the numbers are good.
+**Decisions (2026-12-25):** (1) Title Case for titles and empty states in both apps, sentence case for sentences and Settings rows (Phase H); (2) the phone keeps the system text styles (Phase H); (3) the incremental parse of Phase F is deferred, its caching half is in Phase E.

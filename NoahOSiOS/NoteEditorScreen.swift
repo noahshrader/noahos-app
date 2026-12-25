@@ -71,6 +71,7 @@ private struct NoteReader: View {
             session?.close()
             vault.discardIfBlank(vault.readers.id(of: key) ?? note.id)      // a note made and left with no name and nothing in it
             vault.readers.closed(key: key)
+            session = nil      // the text view, and the session it is bound to, are made again if the screen comes back (`.task`)
         }
     }
 
@@ -112,6 +113,7 @@ private struct NoteReader: View {
                 try await ICloudFile.download(first)
                 vault.reload()      // it is on the device now: the list stops marking it
             }
+            try Task.checkCancellation()      // the note was left while it was made, renamed or downloaded: no session is opened on a screen that has gone
             let file = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
             let opened = NoteFileSession(url: file, permissionMessage:
                 "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.notice = $0 }
