@@ -97,7 +97,7 @@ private struct FormatBar: View {
             toggle(.codeBlock, f)
             button("Table", "tablecells") { $0.insertTable() }
         }
-        .disabled(editor.status != .ready)
+        .disabled(editor.status != .ready || editor.formatting.inTitle)
     }
 
     private var separator: some View { Divider().frame(height: 16).padding(.horizontal, 4) }

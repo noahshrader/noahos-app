@@ -351,6 +351,15 @@ nonisolated struct LivePreviewModel: Sendable {
     /// Where the note's text starts: its beginning, or, with properties, the line under them. Up and Backspace there go on to the title.
     var textStart: Int { properties.map(afterProperties) ?? 0 }
 
+    /// Whether `caret` is at the start of the note's text, where Backspace goes up to the title: at `textStart`, or in a heading there with nothing written in it,
+    /// whose hidden marker is all there is before the caret.
+    func isAtTextStart(_ caret: Int) -> Bool {
+        if caret == textStart { return true }
+        let line = lines[lineIndex(at: textStart)]
+        guard line.range.location == textStart, case .heading = line.kind, let hidden = line.hiddenPrefix else { return false }
+        return caret == NSMaxRange(hidden) && caret == NSMaxRange(line.range)
+    }
+
     /// The fenced block a line belongs to.
     func codeBlock(containing index: Int) -> CodeBlock? {
         var lo = 0, hi = codeBlocks.count
@@ -393,7 +402,7 @@ nonisolated struct LivePreviewModel: Sendable {
 
     /// Backspace. Where it would delete something that is not there to see, it deletes what is shown instead: at the
     /// start of a heading, quote, list item or rule it removes the hidden marker (turning the line into plain text; a heading under an
-    /// empty line instead takes that line away and keeps its level), and
+    /// empty line instead takes that line away and keeps its level, and an empty heading is taken away whole), and
     /// just after a styled span it deletes the span's last character, not half of its closing marker. Nil: an ordinary
     /// backspace.
     func backspace(at caret: Int, in text: String) -> TextEdit? {
@@ -413,6 +422,13 @@ nonisolated struct LivePreviewModel: Sendable {
                 let removed = line.range.length == 0 ? NSRange(location: caret - 1, length: 1) : NSRange(location: caret, length: 0)
                 return TextEdit(range: removed, replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
             }
+        }
+        // a heading with nothing written in it is taken away whole, with the line break before it, as an empty line is: the caret goes up to the end of the
+        // line above, not first to a plain empty line where the heading was
+        if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden), caret == NSMaxRange(line.range),
+           line.range.location > textStart, !objectLines.contains(index - 1) {      // at the text's start it goes up to the title (`isAtTextStart`)
+            let start = line.range.location - 1
+            return TextEdit(range: NSRange(location: start, length: NSMaxRange(line.range) - start), replacement: "", selection: NSRange(location: start, length: 0))
         }
         // a heading under an empty line: the empty line goes, and the heading moves up as it is, as it moves down, still a heading, when a
         // line is made above it

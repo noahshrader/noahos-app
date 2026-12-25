@@ -62,9 +62,12 @@ struct TitleField: NSViewRepresentable {
             return true
         }
 
+        func controlTextDidBeginEditing(_ notification: Notification) { parent.editor.formatting.inTitle = true }
+
         /// Renames the note if the title was changed. An empty one is not a name, so the old one comes back.
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
+            parent.editor.formatting.inTitle = false
             let title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
             if !title.isEmpty, title != parent.name { parent.commit(title) }
             field.stringValue = parent.name

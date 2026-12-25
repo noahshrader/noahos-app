@@ -77,7 +77,8 @@ struct NoteTextView: UIViewRepresentable {
         /// What the title field's delegate is told, which is the text view's: Return and leaving it.
         private(set) lazy var titleDelegate = TitleDelegate(
             commit: { [weak self] in self?.commitTitle($0) },
-            returned: { [weak self] in self?.titleReturned() })
+            returned: { [weak self] in self?.titleReturned() },
+            focused: { [weak self] in self?.titleFocusChanged(to: $0) })
         private let session: NoteFileSession
         private let formatting: FormattingSession
         /// The size of the text follows the reader's chosen text size (as at the time the note is shown).
@@ -289,7 +290,13 @@ struct NoteTextView: UIViewRepresentable {
         }
 
         /// The bar above the keyboard shows what the caret is in.
-        private func showFormat() { view?.formatBar.show(formatting.format, canEdit: session.status == .ready) }
+        private func showFormat() { view?.formatBar.show(formatting.format, canEdit: session.status == .ready && !formatting.inTitle) }
+
+        /// The caret is in the title or has left it: the bar is off while it is there.
+        private func titleFocusChanged(to focused: Bool) {
+            formatting.inTitle = focused
+            showFormat()
+        }
 
         // MARK: What the bar and the keys do
 
@@ -726,14 +733,17 @@ final class NoteTitleTextView: UITextView {
 final class TitleDelegate: NSObject, UITextViewDelegate {
     private let commit: (String) -> Void
     private let returned: () -> Void
+    private let focused: (Bool) -> Void
 
-    init(commit: @escaping (String) -> Void, returned: @escaping () -> Void) {
+    init(commit: @escaping (String) -> Void, returned: @escaping () -> Void, focused: @escaping (Bool) -> Void) {
         self.commit = commit
         self.returned = returned
+        self.focused = focused
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {
         (textView.superview as? NoteUITextView)?.titleBeforeEditing = textView.text
+        focused(true)
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -742,7 +752,10 @@ final class TitleDelegate: NSObject, UITextViewDelegate {
         return false
     }
 
-    func textViewDidEndEditing(_ textView: UITextView) { commit(textView.text) }
+    func textViewDidEndEditing(_ textView: UITextView) {
+        focused(false)
+        commit(textView.text)
+    }
 }
 
 /// A view that is nothing to see or touch and can be the first responder, with the text's undo manager (`NoteUITextView.undoStandIn`).

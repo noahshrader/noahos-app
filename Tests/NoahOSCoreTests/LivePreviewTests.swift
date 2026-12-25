@@ -426,6 +426,20 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(LivePreviewModel.parse(quote).backspace(at: 5, in: quote)?.applied(to: quote) == "a\n\nq")
     }
 
+    @Test func backspaceInAnEmptyHeadingTakesItAwayWholeAndGoesUpALine() {
+        func back(_ text: String, _ caret: Int) -> TextEdit? { LivePreviewModel.parse(text).backspace(at: caret, in: text) }
+        let edit = back("Intro\n### ", 10)
+        #expect(edit?.applied(to: "Intro\n### ") == "Intro" && edit?.selection == sel(5))
+        let middle = back("a\n## \nb", 5)
+        #expect(middle?.applied(to: "a\n## \nb") == "a\nb" && middle?.selection == sel(1))
+        // the first line: Backspace goes up to the title, and the heading is taken away on the way
+        #expect(LivePreviewModel.parse("## \nb").isAtTextStart(3) && !LivePreviewModel.parse("## a\nb").isAtTextStart(3))
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "## \nb", textStart: 0)?.applied(to: "## \nb") == "b")
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "### ", textStart: 0)?.applied(to: "### ") == "")
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "## a\nb", textStart: 0) == nil)
+        #expect(Formatting.removingEmptyLineBelowTitle(in: "#\nb", textStart: 0) == nil)      // not a heading until it has its space
+    }
+
     @Test func deletingNextToAStyledSpanNeverBreaksItsMarkers() {
         func back(_ text: String, _ caret: Int) -> TextEdit? { LivePreviewModel.parse(text).backspace(at: caret, in: text) }
         func fwd(_ text: String, _ caret: Int) -> TextEdit? { LivePreviewModel.parse(text).deleteForward(at: caret, in: text) }

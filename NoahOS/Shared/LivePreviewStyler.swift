@@ -258,6 +258,8 @@ import UIKit
             if let diagram = model.mermaid(containingLine: i) { all.formUnion(diagram.lines) }
         }
         for i in all.sorted() where i < model.lines.count { style(i, in: storage) }
+        // the room between lines is set on the line above (the line before each one styled too: what comes next to it may have changed)
+        for i in all.union(all.map { $0 - 1 }).sorted() where i >= 0 && i < model.lines.count { setSpacing(below: i, in: storage) }
         storage.endEditing()
     }
 
@@ -341,10 +343,6 @@ import UIKit
             role = .heading(level)
             lineFont = typography.platformFont(role)
             storage.addAttribute(.font, value: lineFont, range: whole)
-            // right under the properties' box, the box's own gap is all there is, so that it is the same above the box and below it
-            let isUnderProperties = model.properties.map { index == $0.lines.upperBound + 1 } ?? false
-            if !isUnderProperties { paragraph.paragraphSpacingBefore = typography.spaceBefore(heading: level) }
-            paragraph.paragraphSpacing = typography.spaceAfter(heading: level)
             hide(line.hiddenPrefix, in: storage)
             if let h = model.heading(atLine: index), h.hasContent {
                 decoration = PreviewDecoration(.heading(level: level, key: h.key, isFolded: folded.contains(h.key)), typography: typography)
@@ -409,6 +407,30 @@ import UIKit
         if let decoration { storage.addAttribute(PreviewDecoration.key, value: decoration, range: whole) }
 
         for inline in line.inlines { style(inline, of: line, in: storage) }
+    }
+
+    /// The room between a line and the next, always carried by the line above (`Typography.gap`): a heading's own below it, and the room above a heading on the
+    /// line before it, none under the properties' box, whose own gap is all there is. Carried by the heading itself, the room above it was passed on to what is typed
+    /// under it, through the line break's style, and the empty line that ends a note stood that room lower than where it belongs until something was typed.
+    private func setSpacing(below index: Int, in storage: NSTextStorage) {
+        let line = model.lines[index]
+        var spacing: CGFloat = 0
+        if case .heading(let level) = line.kind { spacing += typography.spaceAfter(heading: level) }
+        if index + 1 < model.lines.count, case .heading(let next) = model.lines[index + 1].kind,
+           !(model.properties.map { index + 1 == $0.lines.upperBound + 1 } ?? false) {
+            spacing += typography.spaceBefore(heading: next)
+        }
+        let whole = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
+        guard whole.length > 0 else { return }
+        var changes: [(NSRange, NSParagraphStyle)] = []
+        storage.enumerateAttribute(.paragraphStyle, in: whole) { value, range, _ in
+            let style = value as? NSParagraphStyle
+            guard (style?.paragraphSpacing ?? 0) != spacing else { return }
+            let copy = (style?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+            copy.paragraphSpacing = spacing
+            changes.append((range, copy))
+        }
+        for (range, style) in changes { storage.addAttribute(.paragraphStyle, value: style, range: range) }
     }
 
     /// Makes a paragraph's lines as tall as its role gives them (see where a line is styled).

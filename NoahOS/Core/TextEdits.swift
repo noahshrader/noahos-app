@@ -326,11 +326,16 @@ nonisolated enum Formatting {
     }
 
     /// Backspace at the start of the note's text (`textStart`: below its properties, if it has any), which goes up to the title: an
-    /// empty first line is taken away first, so that the caret does not leave a blank line behind. Nil if there is none.
+    /// empty first line, or a heading with nothing written in it, is taken away first, so that the caret does not leave a blank line behind. Nil if there is none.
     static func removingEmptyLineBelowTitle(in text: String, textStart: Int) -> TextEdit? {
         let ns = text as NSString
-        guard textStart >= 0, textStart < ns.length, ns.character(at: textStart) == 0x0A else { return nil }
-        return TextEdit(range: NSRange(location: textStart, length: 1), replacement: "", selection: NSRange(location: textStart, length: 0))
+        guard textStart >= 0, textStart < ns.length else { return nil }
+        let line = ns.lineRange(for: NSRange(location: textStart, length: 0))      // with its line break
+        let content = ns.substring(with: line).trimmingCharacters(in: .newlines)
+        let hashes = content.prefix { $0 == "#" }.count
+        let isEmptyHeading = (1...6).contains(hashes) && content.count > hashes && content.dropFirst(hashes).allSatisfy { $0 == " " || $0 == "\t" }
+        guard content.isEmpty || isEmptyHeading else { return nil }
+        return TextEdit(range: line, replacement: "", selection: NSRange(location: textStart, length: 0))
     }
 
     /// Return in a code block. On the opening fence of a block that has nothing in it yet (the person has just typed

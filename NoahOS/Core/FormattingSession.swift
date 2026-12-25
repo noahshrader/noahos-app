@@ -20,6 +20,8 @@ import Foundation
     /// Bold, italic, strike or code asked for at an empty caret, which the text does not have yet: they are written round what is typed
     /// there (`typeStyled`), so that no Markdown shows before it.
     private(set) var pending = PendingStyle()
+    /// Whether the caret is in the note's title, which is a name and has no formatting: the controls are off there, until the caret gets to the first line of the text.
+    var inTitle = false
 
     /// The note's text, if it is open.
     @ObservationIgnored var text: () -> EditableText? = { nil }

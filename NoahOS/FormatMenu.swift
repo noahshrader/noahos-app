@@ -27,6 +27,7 @@ struct FormatMenu: View {
             Divider()
             Button("Mark as Checked") { editor?.formatting.toggleChecked() }.shortcut("u", [.command, .shift], if: shortcuts)
         }
+        .disabled(editor?.formatting.inTitle ?? false)
     }
 
     private func item(_ action: FormatAction, _ format: CaretFormat, key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> some View {
