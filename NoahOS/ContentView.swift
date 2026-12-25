@@ -28,9 +28,7 @@ struct ContentView: View {
             Text(prompt.message)
         }
         .showsVaultMessages(of: store)
-        .fileImporter(isPresented: $store.isPickingFolder, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { store.choose(url) }
-        }
+        .fileImporter(isPresented: $store.isPickingFolder, allowedContentTypes: [.folder]) { store.choose($0) }
     }
 
     private var promptTitle: String { store.prompt?.title ?? "" }
@@ -44,7 +42,12 @@ private extension Prompt {
         case .createLinked(let name, _): "Create “\(name)”?"
         }
     }
-    var confirmLabel: String { if case .createLinked = self { "Create" } else { "OK" } }
+    var confirmLabel: String {
+        switch self {
+        case .rename: "Rename"
+        case .createLinked: "Create"
+        }
+    }
     var message: String {
         switch self {
         case .rename: "Links to this note in other notes are updated to match."

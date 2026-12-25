@@ -15,7 +15,7 @@ struct NoteWindow: View {
         let editor = store.windowEditors[token]
         Group {
             if let editor {
-                NoteEditorScreen(editor: editor)
+                NoteEditorPane(editor: editor)
                     .id(ObjectIdentifier(editor))   // a renamed note is the same editor: its text view stays bound
             } else {
                 Color.clear   // closing (its note is gone, or this is a window left from the last run)

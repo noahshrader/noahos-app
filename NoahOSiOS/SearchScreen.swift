@@ -32,7 +32,7 @@ struct SearchScreen: View {
         NavigationStack {
             List(selection: .opening(open)) {
                 ForEach(vault.searchResults) { note in
-                    NoteRow(model: vault.rowModel(of: note, detail: vault.snippets[note.id] ?? note.folder), requestDelete: { noteToDelete = note }).equatable().tag(note.id)
+                    PhoneNoteRow(model: vault.rowModel(of: note, detail: vault.snippets[note.id] ?? note.folder), requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 }
             }
             .listStyle(.plain)

@@ -92,12 +92,7 @@ struct NoteListScreen: View {
             }
         }
         #if DEBUG
-        .task {      // Debug builds: opens the Timeline, This Week's Focus, Progress or a new note, for a screenshot
-            if CommandLine.arguments.contains("-devTimeline") && isPlannerFolder { showsTimeline = true }
-            if CommandLine.arguments.contains("-devFocus") && isPlannerFolder { progressPart = .focus }
-            if CommandLine.arguments.contains("-devProgress") && isPlannerFolder { progressPart = .rest }
-            if CommandLine.arguments.contains("-devNewNote") { vault.newNote(inFolder: folder) }      // the note a New Note makes, for a screenshot
-        }
+        .opensDebugPlannerViews(inPlanner: isPlannerFolder, timeline: $showsTimeline, progress: $progressPart) { vault.newNote(inFolder: folder) }
         #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
@@ -118,9 +113,9 @@ struct NoteListScreen: View {
         }
         let isCard = group.isPlannerSection || group.isPinnedSection      // the year's section and the pinned notes are each one card, as Apple Notes draws its groups
         return ForEach(Array(notes.enumerated()), id: \.element.note.id) { index, entry in
-            NoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol,
-                                          canPin: !group.isPlannerSection),
-                    requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
+            PhoneNoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol,
+                                               canPin: !group.isPlannerSection),
+                         requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
                 .endsSection(index == notes.count - 1)
@@ -148,32 +143,28 @@ struct NoteListScreen: View {
 }
 
 /// Everything a row shows, as values (see `PhoneVault.rowModel`).
-struct NoteRowModel: Equatable {
-    let note: NoteRecord
+struct PhoneNoteRowModel: Equatable {
+    let content: NoteRowContent
     /// Under the title: the date the list is sorted by, or the snippet of a search.
     let detail: String
     let isPinned: Bool
     /// Whether the row can be pinned or unpinned: not the planner's own notes.
     let canPin: Bool
-    /// The picture of the note's thumbnail, if it has one.
-    let thumbnail: URL?
-    /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
-    var symbol: String?
 }
 
-struct NoteRow: View, Equatable {
+struct PhoneNoteRow: View, Equatable {
     @Environment(PhoneVault.self) private var vault
-    let model: NoteRowModel
+    let model: PhoneNoteRowModel
     let requestDelete: () -> Void
-    private var note: NoteRecord { model.note }
+    private var note: NoteRecord { model.content.note }
     private var detail: String { model.detail }
 
     /// A row is the same when what it shows is: what a tap does is the same too (`requestDelete` names the same note).
-    static func == (a: NoteRow, b: NoteRow) -> Bool { a.model == b.model }
+    static func == (a: PhoneNoteRow, b: PhoneNoteRow) -> Bool { a.model == b.model }
 
     var body: some View {
         HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-            if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: .accentColor) }
+            if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: .accentColor) }
             VStack(alignment: .leading) {
                 HStack {
                     Text(note.title).font(.headline).lineLimit(1)
@@ -183,7 +174,7 @@ struct NoteRow: View, Equatable {
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }
+            if let thumbnail = model.content.thumbnail { NoteThumbnail(url: thumbnail) }
         }
         .noteRowSwipeActions(canPin: model.canPin, isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {

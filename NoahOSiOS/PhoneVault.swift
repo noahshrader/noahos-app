@@ -25,9 +25,8 @@ import Observation
     func groups(for place: SidebarItem) -> [NoteGroup] { lists.groups(in: index, place: place, state: state) }
 
     /// What a note's row shows, as values, so that a row is drawn again when these change and not whenever the index or the settings do.
-    func rowModel(of note: NoteRecord, detail: String, symbol: String? = nil, canPin: Bool = true) -> NoteRowModel {
-        NoteRowModel(note: note, detail: detail, isPinned: isPinned(note.id), canPin: canPin,
-                     thumbnail: vaultURL.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol)
+    func rowModel(of note: NoteRecord, detail: String, symbol: String? = nil, canPin: Bool = true) -> PhoneNoteRowModel {
+        PhoneNoteRowModel(content: rowContent(of: note, symbol: symbol), detail: detail, isPinned: isPinned(note.id), canPin: canPin)
     }
 
     /// Whether the search page is up: from a screen's search field being tapped until a note is chosen from what it found or it is closed
@@ -144,26 +143,12 @@ import Observation
     /// The key of that switch in `Settings.bundle/Root.plist`.
     private static let chooseFolderSettingKey = "chooseAnotherFolder"
 
-    func choose(_ result: Result<URL, Error>) {
-        switch result {
-        case .failure(let error): errorMessage = error.localizedDescription
-        case .success(let picked):
-            let started = picked.startAccessingSecurityScopedResource()
-            if let problem = remember(picked) {
-                if started { picked.stopAccessingSecurityScopedResource() }
-                errorMessage = problem
-            } else {
-                open(picked, scopeStarted: started)
-            }
-        }
-    }
-
     private func restore() {
         guard let (saved, started) = remembered() else { return }
         open(saved, scopeStarted: started)
     }
 
-    func open(_ folder: URL, scopeStarted started: Bool, remembering: Bool = true) {
+    override func open(_ folder: URL, scopeStarted started: Bool, remembering: Bool = true) {
         readers.flush()                                   // while the old vault is still accessible
         beginOpening(folder, scopeStarted: started, remembering: remembering)
         readers.reset()

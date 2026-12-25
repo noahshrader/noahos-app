@@ -5,7 +5,7 @@ struct NoteDetailView: View {
 
     var body: some View {
         if let editor = store.editor {
-            NoteEditorScreen(editor: editor)
+            NoteEditorPane(editor: editor)
         } else {
             NoNoteSelectedView()
         }
@@ -13,7 +13,7 @@ struct NoteDetailView: View {
 }
 
 /// A note's text, under its title, with the alerts of its editor: in the main window and in a note's own window.
-struct NoteEditorScreen: View {
+struct NoteEditorPane: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
     @Bindable var editor: NoteEditor

@@ -337,8 +337,19 @@ Split `NoteTextView.swift`, `TasksScreen.swift`, `NoteListView.swift`, `AppShell
 
 *Done when:* no non-parser file is over about 450 lines and no two types share a name across the targets.
 
+#### Phase I: done
+
+- **Split.** `NoteTextView.swift` (801) into the representable and its coordinator, `NoteUITextView.swift` and `NoteTitleTextView.swift`; `EditorTextView.swift` (717) into the representable and `EditorNSTextView.swift`; `LivePreviewStyler.swift` (599) into the styler and `LivePreviewStyler+Lines.swift` (the line, inline, embed, table and property styling); `TasksScreen.swift` (493) and `ReminderSheets.swift`; `VaultCore.swift` (505) and `VaultCore+Folder.swift`. `AppShell.swift` (223) and `PhoneLists.swift` (145) were already small. A few `private` members became internal where the halves share them.
+- **Shared.** `Noticing` has its own file. `NoteRowContent` (the note, its thumbnail URL, its symbol) is what both apps' row models hold, built by `VaultCore.rowContent(of:symbol:)`. `VaultCore.choose(_:)` is the one picker handler (`open`, `accessNotGrantedMessage` are the shells' parts), and the Mac's prompt confirm label is "Rename" as the phone's.
+- **Names.** Phone `NoteRowModel` and `NoteRow` are `PhoneNoteRowModel` and `PhoneNoteRow`; the Mac's `NoteEditorScreen` is `NoteEditorPane`. No top-level type is defined in both targets.
+- **Comments and hooks.** The `NoteDateStyle` comment no longer says the phone adds the time. The launch scenarios, the reminder-details and planner-view hooks of the phone are in `DebugLaunch.swift`; the one-line `#if DEBUG` dispatches at call sites stay, since moving them would cost a seam in production code.
+- **Behaviour changes.** The phone now opens the vault and then says a bookmark could not be kept (as the Mac did) rather than not opening it; the Mac now shows a picker error.
+- **Left over 450.** Core's parsers (`LivePreview` 813, `FormatCleanup` 675, `TextEdits` 674) are cohesive; `MCPTools` (482) is the table of tool definitions. Under 450 and left: `VaultIndex`, `NoteFileSession`, `NoteListView`, `NoteTextView`.
+
+**Checks.** 838 unit tests pass. Phone `-devPhoneOps` (37), `-devNavigation` (8), `-devEdit` (49); Mac `-devSequences` (29), `-devWindows` (9), `-devVerifyParse` typing run (no mismatch). The picker has no scenario.
+
 ### Order and risk
 
-A first, because B and F depend on what it finds. B and C change behaviour users hit, so they come next; both are small and test-led. D is small and independent, a good one to do between. E is safe. F, the only large one, is deferred (see it). H and I are mechanical and can run alongside any phase; if F is ever done, not alongside it in the same files (`LivePreviewStyler`, the text views). **Next: B.**
+A first, because B and F depend on what it finds. B and C change behaviour users hit, so they come next; both are small and test-led. D is small and independent, a good one to do between. E is safe. F, the only large one, is deferred (see it). H and I are mechanical and can run alongside any phase; if F is ever done, not alongside it in the same files (`LivePreviewStyler`, the text views). **All phases are done.**
 
 **Decisions (2026-12-25):** (1) Title Case for titles and empty states in both apps, sentence case for sentences and Settings rows (Phase H); (2) the phone keeps the system text styles (Phase H); (3) Phase F was deferred and then done (2026-12-25): the incremental parse and the throttled objects, not the styling of the viewport first.

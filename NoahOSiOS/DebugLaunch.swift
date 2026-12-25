@@ -1,5 +1,44 @@
 #if DEBUG
-import Foundation
+import SwiftUI
+
+extension View {
+    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devVault`, `-devTyping`, `-devEdit`, `-devPhoneOps`, `-devTables` and `-devTableScroll`), run
+    /// once the app is up. `-devNavigation` is run by the tabs (it needs their navigation).
+    func runsDebugScenarios(vault: PhoneVault, tasks: TasksModel) -> some View {
+        task {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-devTaskTitle") { await TaskTitleScenario.run(tasks: tasks) }
+            guard let path = LaunchArguments.value(after: "-devVault") else { return }
+            let root = URL(fileURLWithPath: path)
+            if arguments.contains("-devTyping") { await TypingScenario.run(vault: vault) }
+            if arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: root) }
+            if arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: root) }
+            if arguments.contains("-devTables") { await TableScenario.run(vaultRoot: root) }
+            if arguments.contains("-devTableScroll") { await TableScrollScenario.run() }
+        }
+    }
+
+    /// Debug builds only. `-devDetails` brings up the first reminder's details (`-devLongTitle`: under a name of several lines), which a swipe does.
+    func opensDebugReminderDetails(of tasks: TasksModel, in editing: Binding<Reminder?>) -> some View {
+        task {
+            guard CommandLine.arguments.contains("-devDetails") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard var first = tasks.sections.flatMap(\.reminders).first else { return }
+            if CommandLine.arguments.contains("-devLongTitle") { first.title = "A task whose name is long enough to take three lines of the sheet’s title, which must show whole" }
+            editing.wrappedValue = first
+        }
+    }
+
+    /// Debug builds only. Opens the planner folder's Timeline, This Week's Focus or Progress, or a new note, for a screenshot.
+    func opensDebugPlannerViews(inPlanner: Bool, timeline: Binding<Bool>, progress: Binding<GoalsPage.Part?>, newNote: @escaping @MainActor () -> Void) -> some View {
+        task {
+            if CommandLine.arguments.contains("-devTimeline") && inPlanner { timeline.wrappedValue = true }
+            if CommandLine.arguments.contains("-devFocus") && inPlanner { progress.wrappedValue = .focus }
+            if CommandLine.arguments.contains("-devProgress") && inPlanner { progress.wrappedValue = .rest }
+            if CommandLine.arguments.contains("-devNewNote") { newNote() }      // the note a New Note makes
+        }
+    }
+}
 
 extension PhoneVault {
     /// Debug builds only. `-devVault <folder>` opens a folder without the picker, and `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox tab) and

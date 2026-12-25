@@ -73,12 +73,7 @@ enum PlannerView { case timeline, progress }
 
     // MARK: Opening a vault
 
-    func choose(_ url: URL) {
-        guard url.startAccessingSecurityScopedResource() else { errorMessage = "macOS did not grant access to that folder."; return }
-        let rememberError = remember(url)
-        open(url, scopeStarted: true)
-        errorMessage = rememberError   // after open(), which clears stale errors
-    }
+    override var accessNotGrantedMessage: String? { "macOS did not grant access to that folder." }
 
     private func restore() {
         guard let (url, started) = remembered() else { return }
@@ -86,7 +81,7 @@ enum PlannerView { case timeline, progress }
         open(url, scopeStarted: true)
     }
 
-    func open(_ url: URL, scopeStarted: Bool = false, remembering: Bool = true) {
+    override func open(_ url: URL, scopeStarted: Bool = false, remembering: Bool = true) {
         let interval = Signposts.begin("vault.open")
         defer { interval.end() }
         saveLastPlace()                                  // of the old vault

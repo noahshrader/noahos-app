@@ -150,23 +150,11 @@ import Observation
     /// Where the vault folder is remembered, and what the person is told when it cannot be got back. The shell's.
     var bookmarkKey: String { "vaultBookmark" }
 
-    /// Remembers the folder the person chose, so that the next launch opens it. Nil if it was, else what went wrong.
-    func remember(_ folder: URL) -> String? {
-        do { UserDefaults.standard.set(try VaultBookmark.make(for: folder), forKey: bookmarkKey); return nil }
-        catch { return "Could not remember the folder: \(error.localizedDescription)" }
-    }
+    /// What the person is told when the system did not grant access to the folder they picked, or nil where that is no reason to refuse (the phone opens a folder in its own container that way).
+    var accessNotGrantedMessage: String? { nil }
 
-    /// The folder remembered, and whether access to it was started (to be let go of when another is opened). Nil if none is, or it can no longer be opened (said).
-    func remembered() -> (url: URL, scopeStarted: Bool)? {
-        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
-        guard let (saved, stale) = try? VaultBookmark.resolve(data) else {
-            errorMessage = "The saved vault folder can no longer be opened. Choose it again."
-            return nil
-        }
-        let started = saved.startAccessingSecurityScopedResource()
-        if stale, let fresh = try? VaultBookmark.make(for: saved) { UserDefaults.standard.set(fresh, forKey: bookmarkKey) }
-        return (saved, started)
-    }
+    /// Opens the folder as the vault: each app's own (the Mac closes its windows, the phone goes to its folder list). `scopeStarted`: access to it was started and is to be let go of when another is opened.
+    func open(_ folder: URL, scopeStarted: Bool, remembering: Bool) {}
 
     /// Starts on a vault: what was of the one open is let go of, and everything that is made from the vault starts again, from what the last scan and the settings file
     /// had until they are read. The shell sets the selections and starts the scan and the watcher (`startWatching`).

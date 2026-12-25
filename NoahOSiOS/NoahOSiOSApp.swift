@@ -13,15 +13,7 @@ import SwiftUI
                 .environment(tasks)
                 .environment(\.typography, .phone)
                 #if DEBUG
-                .task {
-                    if ProcessInfo.processInfo.arguments.contains("-devTaskTitle") { await TaskTitleScenario.run(tasks: tasks) }
-                    guard let path = LaunchArguments.value(after: "-devVault") else { return }
-                    if ProcessInfo.processInfo.arguments.contains("-devTyping") { await TypingScenario.run(vault: vault) }
-                    if ProcessInfo.processInfo.arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) }
-                    if ProcessInfo.processInfo.arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: URL(fileURLWithPath: path)) }
-                    if ProcessInfo.processInfo.arguments.contains("-devTables") { await TableScenario.run(vaultRoot: URL(fileURLWithPath: path)) }
-                    if ProcessInfo.processInfo.arguments.contains("-devTableScroll") { await TableScrollScenario.run() }
-                }
+                .runsDebugScenarios(vault: vault, tasks: tasks)
                 #endif
         }
     }

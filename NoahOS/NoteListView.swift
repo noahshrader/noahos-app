@@ -87,8 +87,8 @@ struct NoteListView: View {
 
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
     private func rowModel(of note: NoteRecord, symbol: String?) -> NoteRowModel {
-        NoteRowModel(note: note, date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
-                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol, onAccent: isAccented(note.id), isSelected: selectedID == note.id)
+        NoteRowModel(content: store.rowContent(of: note, symbol: symbol), date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
+                     onAccent: isAccented(note.id), isSelected: selectedID == note.id)
     }
 
     private func rows(of group: NoteGroup) -> some View {
@@ -167,16 +167,12 @@ private struct ChildFolderRow: View {
 /// Everything a row shows, as values: a row is drawn again when these change, not whenever the index or the settings do (a scan that changes one note
 /// draws that note's row again, and the other rows are as they were).
 struct NoteRowModel: Equatable {
-    let note: NoteRecord
+    let content: NoteRowContent
     /// The date shown under the title: the one the list is sorted by.
     let date: Date
     /// Whether the folder is shown beside it (in a list that is not one folder's own).
     let showsFolder: Bool
     let typography: Typography
-    /// The picture of the note's thumbnail, if it has one.
-    let thumbnail: URL?
-    /// The icon before the row, for the planner's own notes (`NoteGroup.symbols`).
-    let symbol: String?
     /// Whether the row is selected in the accent, which its text is white on.
     let onAccent: Bool
     /// Whether the row is the selected one, in the accent or in gray (the row draws its own highlight).
@@ -197,7 +193,7 @@ private struct NoteRow: View, Equatable {
     }
 
     let model: NoteRowModel
-    private var note: NoteRecord { model.note }
+    private var note: NoteRecord { model.content.note }
     private var typography: Typography { model.typography }
     private var colors: RowTextColors { RowTextColors(onAccent: model.onAccent) }
 
@@ -207,7 +203,7 @@ private struct NoteRow: View, Equatable {
         #endif
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.symbol { PlannerIcon(symbol: symbol, color: colors.icon) }
+                if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: colors.icon) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)
@@ -222,7 +218,7 @@ private struct NoteRow: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }
+            if let thumbnail = model.content.thumbnail { NoteThumbnail(url: thumbnail) }
         }
         .frame(height: NoteThumbnail.side)
         .background { if model.isSelected { highlight } }
