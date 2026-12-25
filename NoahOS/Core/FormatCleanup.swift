@@ -1,7 +1,7 @@
 import Foundation
 
 /// "Clean Up Formatting": the plugin's formatter, ported. It makes a note's markdown tidy without changing what it says: stray blank
-/// lines and trailing spaces go, headings are put on the levels the notes use (2, 4, 5, 6) without bold in them, `**Label**` lines
+/// lines and trailing spaces go, headings are put on the levels the formatting controls offer (`HeadingLevels`: 3, 4, 5) without bold in them, `**Label**` lines
 /// become headings, bullets are all `-`, lists lose indentation that is not nesting, HTML pasted from the web (aside, headings, lists,
 /// links, tables, bold, italic, code) becomes markdown, and broken or wrapped tables are repaired. Frontmatter, fenced code,
 /// `$$` maths and callouts are never touched (the frontmatter is the editor's own, `MarkdownBlocks`). Afterwards every line is compared with what
@@ -82,20 +82,12 @@ nonisolated enum FormatCleanup {
 
     // MARK: Headings
 
-    /// 1 and 2 are 2, 3 and 4 are 4, 5 is 5, and 6 is 6 under a 5 and otherwise 5.
+    /// Every heading goes on the nearest of the levels offered (`HeadingLevels.nearest(to:)`).
     private static func normalizeHeadingLevels(_ body: String) -> String {
         var result = lines(of: body)
-        var underH5 = false
         for index in result.indices {
             guard let match = Pattern.headingLine.first(in: result[index]) else { continue }
-            let level: Int
-            switch match[1].count {
-            case 1, 2: level = 2; underH5 = false
-            case 3, 4: level = 4; underH5 = false
-            case 5: level = 5; underH5 = true
-            default: level = underH5 ? 6 : 5; underH5 = true
-            }
-            result[index] = String(repeating: "#", count: level) + " " + headingText(match[2])
+            result[index] = String(repeating: "#", count: HeadingLevels.nearest(to: match[1].count)) + " " + headingText(match[2])
         }
         return result.joined(separator: "\n")
     }
@@ -107,7 +99,7 @@ nonisolated enum FormatCleanup {
             guard let match = Pattern.emphasisLine.first(in: result[index]),
                   let next = result[(index + 1)...].first(where: { !trim($0).isEmpty }) else { continue }
             if Pattern.startsBlock.matches(next) { continue }
-            result[index] = "#### " + headingText(match[1])
+            result[index] = String(repeating: "#", count: HeadingLevels.label) + " " + headingText(match[1])
         }
         return result.joined(separator: "\n")
     }

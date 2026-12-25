@@ -5,7 +5,14 @@ import Foundation
 /// phone, in one place. A note can still hold the others (typed, or written elsewhere), and they are shown as they are.
 nonisolated enum HeadingLevels {
     /// The levels offered, largest first.
-    static let offered = [3, 4, 5]
+    static let offered = Array(range)
+    private static let range = 3...5
+    /// The level a line that is only a bold label becomes (Clean Up Formatting): the Subheading.
+    static let label = 4
+
+    /// The offered level nearest to `level`: Clean Up Formatting puts every heading of a note on one of the three, the title's level and the one under it (1 and 2)
+    /// on the Heading, and a sixth on the Sub-subheading.
+    static func nearest(to level: Int) -> Int { min(max(level, range.lowerBound), range.upperBound) }
 
     /// What a level is called in a menu.
     static func name(of level: Int) -> String {

@@ -8,7 +8,7 @@ extension VaultStore {
     func runCleanupScenario() {
         Task { @MainActor in
             let s = Scenario()
-            let messy = "\n# Plan\n\n* one\n* two\n\nClosing words.\n", clean = "## Plan\n- one\n- two\n\nClosing words.\n"
+            let messy = "\n# Plan\n\n* one\n* two\n\nClosing words.\n", clean = "### Plan\n- one\n- two\n\nClosing words.\n"
             guard await s.wait(15, { editor?.status == .ready && editor?.textView?.string == messy }), let editor, let tv = editor.textView, let root = vaultURL else {
                 s.check("the open note loaded", false); s.finish()
             }

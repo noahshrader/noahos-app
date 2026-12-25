@@ -14,24 +14,22 @@ import Foundation
 
     @Test func headingsAreLeveledAndLoseTheirColonsAndBold() {
         let input = "# One\n#### Words to use:\n- Kind\n### Three\n## **Quarterly Plan**\n#### __Bold title__\n"
-        #expect(cleaned(input) == "## One\n#### Words to use\n- Kind\n#### Three\n## Quarterly Plan\n#### Bold title")   // no blank line follows a heading, not even the end of the note
+        #expect(cleaned(input) == "### One\n#### Words to use\n- Kind\n### Three\n### Quarterly Plan\n#### Bold title")   // no blank line follows a heading, not even the end of the note
     }
 
-    @Test func aSixthLevelHeadingStaysUnderAFifthAndIsAFifthOtherwise() {
-        let input = "##### Digest\n###### Today\nText.\n###### Open\n- Item\n### Habits\n###### Orphan\nMore.\n"
-        let output = cleaned(input)
-        #expect(output.contains("\n###### Today\n") && output.contains("\n###### Open\n"))
-        #expect(output.contains("\n#### Habits\n") && output.contains("\n##### Orphan\n"))
+    @Test func headingsAreOnTheThreeLevelsTheControlsOffer() {
+        let input = "# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six\n"
+        #expect(cleaned(input) == "### One\n### Two\n### Three\n#### Four\n##### Five\n##### Six")
     }
 
     @Test func blankLinesNextToHeadingsGoButProseStaysApart() {
-        let input = "## Plan\n\n#### What went well?\n\nThe launch.\n\n#### What next?\n\nHire.\n"
-        #expect(cleaned(input) == "## Plan\n#### What went well?\nThe launch.\n#### What next?\nHire.\n")
+        let input = "### Plan\n\n#### What went well?\n\nThe launch.\n\n#### What next?\n\nHire.\n"
+        #expect(cleaned(input) == "### Plan\n#### What went well?\nThe launch.\n#### What next?\nHire.\n")
     }
 
     @Test func blankLinesAtTheTopGoAndFrontmatterIsLeftAlone() {
-        #expect(cleaned("\n\n## Daily\nFirst.\n") == "## Daily\nFirst.\n")
-        #expect(cleaned("\n\n---\ntitle: Daily\ntags:\n  - log\n---\n\n## Daily\nFirst.\n") == "---\ntitle: Daily\ntags:\n  - log\n---\n## Daily\nFirst.\n")
+        #expect(cleaned("\n\n### Daily\nFirst.\n") == "### Daily\nFirst.\n")
+        #expect(cleaned("\n\n---\ntitle: Daily\ntags:\n  - log\n---\n\n### Daily\nFirst.\n") == "---\ntitle: Daily\ntags:\n  - log\n---\n### Daily\nFirst.\n")
         #expect(cleaned("---\ntitle: Daily\n---\n\n\nFirst.\n") == "---\ntitle: Daily\n---\nFirst.\n")
         #expect(cleaned("\u{FEFF}\n\u{A0} \nFirst.\n") == "First.\n")
     }
@@ -46,7 +44,7 @@ import Foundation
             let front = MarkdownBlocks.scan(note).frontmatter.map { (note as NSString).substring(with: $0) }
             #expect(front != nil)
             let result = cleaned(note)
-            #expect(result.hasPrefix((front ?? "") + "\n## Body"), "\(note.debugDescription) became \(result.debugDescription)")      // the heading under it is cleaned, the properties are not
+            #expect(result.hasPrefix((front ?? "") + "\n### Body"), "\(note.debugDescription) became \(result.debugDescription)")      // the heading under it is cleaned, the properties are not
             #expect(MarkdownBlocks.scan(result).frontmatter.map { (result as NSString).substring(with: $0) } == front)
         }
     }
@@ -67,12 +65,12 @@ import Foundation
     }
 
     @Test func aBoldLabelBeforeProseIsAHeadingButNotBeforeAList() {
-        #expect(cleaned("## Top\n**Notes**\nSome prose.\n") == "## Top\n#### Notes\nSome prose.\n")
-        #expect(cleaned("## Top\n**Notes**\n- one\n") == "## Top\n**Notes**\n- one\n")
+        #expect(cleaned("### Top\n**Notes**\nSome prose.\n") == "### Top\n#### Notes\nSome prose.\n")
+        #expect(cleaned("### Top\n**Notes**\n- one\n") == "### Top\n**Notes**\n- one\n")
     }
 
     @Test func plainLabelsStayPlain() {
-        let input = "## Retreat\nAgenda\n- Plan\n- Risks\n"
+        let input = "### Retreat\nAgenda\n- Plan\n- Risks\n"
         #expect(FormatCleanup.clean(input) == .unchanged)
     }
 
@@ -86,7 +84,7 @@ import Foundation
         let input = ["- Includes:", "    ", "    - three assets", "        ", "    - two audits", "        - with reports", "- Tabbed:", "\t- first", "\t- second", ""].joined(separator: "\n")
         let expected = ["- Includes:", "    - three assets", "    - two audits", "        - with reports", "- Tabbed:", "\t- first", "\t- second", ""].joined(separator: "\n")
         #expect(cleaned(input) == expected)
-        #expect(cleaned("## How\n - Audit\n - Retest\n- Reports\n  - Same\n") == "## How\n- Audit\n- Retest\n- Reports\n  - Same\n")
+        #expect(cleaned("### How\n - Audit\n - Retest\n- Reports\n  - Same\n") == "### How\n- Audit\n- Retest\n- Reports\n  - Same\n")
         #expect(cleaned("> - a\n>     - b\n") == "> - a\n>     - b\n")
     }
 
@@ -96,26 +94,26 @@ import Foundation
     }
 
     @Test func fencedCodeIsNeverTouched() {
-        let input = "Before.\n\n## Parts\n\n```\n┌────┐\n│ box │   \n└────┘\n```\n\nAfter.\n"
-        #expect(cleaned(input) == "Before.\n## Parts\n```\n┌────┐\n│ box │   \n└────┘\n```\n\nAfter.\n")
+        let input = "Before.\n\n### Parts\n\n```\n┌────┐\n│ box │   \n└────┘\n```\n\nAfter.\n"
+        #expect(cleaned(input) == "Before.\n### Parts\n```\n┌────┐\n│ box │   \n└────┘\n```\n\nAfter.\n")
     }
 
     @Test func mathAndCodeInOneNoteAreBothPutBackAsTheyWere() {
-        let input = "## Proof\n\n$$ x = $1 + $& $$\n\n```\ncost = $$ 5\n```\n\n> [!note] Keep\n> Say $5.\n\nEnd.\n"
-        #expect(cleaned(input) == "## Proof\n$$ x = $1 + $& $$\n\n```\ncost = $$ 5\n```\n\n> [!note] Keep\n> Say $5.\n\nEnd.\n")
+        let input = "### Proof\n\n$$ x = $1 + $& $$\n\n```\ncost = $$ 5\n```\n\n> [!note] Keep\n> Say $5.\n\nEnd.\n"
+        #expect(cleaned(input) == "### Proof\n$$ x = $1 + $& $$\n\n```\ncost = $$ 5\n```\n\n> [!note] Keep\n> Say $5.\n\nEnd.\n")
     }
 
     @Test func manyProtectedBlocksAreNotMixedUp() {
         let blocks = (0..<12).map { "```\nblock \($0)   \n```" }.joined(separator: "\n\nProse \n\n")
-        let output = cleaned("## T\n\n" + blocks + "\n")
+        let output = cleaned("### T\n\n" + blocks + "\n")
         for n in 0..<12 { #expect(output.contains("```\nblock \(n)   \n```")) }
     }
 
     @Test func tablesAreRepairedAndTheirBlankLinesGo() {
         let wrapped = "Newest area\n|Product|Audience|What it does|\n|---|---|---|\n|Alpha|Agencies|Automated drone\nresponse to calls, there before officers.|\n|Beta|Private|Drone-based site\nsecurity for warehouses and campuses.|\n\n#### Software\n"
         #expect(cleaned(wrapped) == "Newest area\n\n| Product | Audience | What it does |\n| --- | --- | --- |\n| Alpha | Agencies | Automated drone response to calls, there before officers. |\n| Beta | Private | Drone-based site security for warehouses and campuses. |\n#### Software")
-        #expect(cleaned("## Snapshot\n\n| Metric | Value |\n| --- | --- |\n| Revenue | Growing |\n\nNext paragraph.\n")
-                == "## Snapshot\n| Metric | Value |\n| --- | --- |\n| Revenue | Growing |\nNext paragraph.\n")
+        #expect(cleaned("### Snapshot\n\n| Metric | Value |\n| --- | --- |\n| Revenue | Growing |\n\nNext paragraph.\n")
+                == "### Snapshot\n| Metric | Value |\n| --- | --- |\n| Revenue | Growing |\nNext paragraph.\n")
         #expect(cleaned("|a|b|\n|:---|---:|\n|1|2|\n") == "| a | b |\n| :--- | ---: |\n| 1 | 2 |")
     }
 
@@ -128,7 +126,7 @@ import Foundation
     }
 
     @Test func htmlFromTheWebBecomesMarkdown() {
-        let aside = "## Value\n\nThe lens.\n\n<aside>  \n<img src=\"/icons/view_gray.svg\" alt=\"/icons/view_gray.svg\" width=\"40px\" /> **Fit**\n\nDesign serves the target customers.\n\n---\n\nHow we measure:\n\n|**Signups**|People that sign up and use it.|\n|---|---|\n|**Upgrades**|People that leave the free plan.|\n|</aside>||\n"
+        let aside = "### Value\n\nThe lens.\n\n<aside>  \n<img src=\"/icons/view_gray.svg\" alt=\"/icons/view_gray.svg\" width=\"40px\" /> **Fit**\n\nDesign serves the target customers.\n\n---\n\nHow we measure:\n\n|**Signups**|People that sign up and use it.|\n|---|---|\n|**Upgrades**|People that leave the free plan.|\n|</aside>||\n"
         let output = cleaned(aside)
         #expect(output.contains("\n#### Fit\n") && !output.contains("view_gray") && !output.contains("aside>"))
         #expect(output.contains("| **Signups** | People that sign up and use it. |"))
@@ -136,13 +134,13 @@ import Foundation
 
         let table = "# Metrics\n\n<section>\n<h3>Function</h3>\n<p>Design is easy to use.</p>\n<table>\n  <tr><th>Metric</th><th>Meaning</th></tr>\n  <tr><td>Success</td><td>Whether a task is done.</td></tr>\n</table>\n</section>\n"
         let converted = cleaned(table)
-        #expect(converted.contains("\n#### Function\n"))
+        #expect(converted.contains("\n### Function\n"))
         #expect(converted.contains("| Metric | Meaning |\n| --- | --- |\n| Success | Whether a task is done. |"))
         #expect(!converted.contains("<"))
     }
 
     @Test func headingsNeverKeepBoldAndInlineHtmlBecomesMarkdown() {
-        #expect(cleaned("## **Quarterly**\n<h3><strong>From HTML</strong></h3>\n") == "## Quarterly\n#### From HTML")
+        #expect(cleaned("## **Quarterly**\n<h3><strong>From HTML</strong></h3>\n") == "### Quarterly\n### From HTML")
         #expect(cleaned("Some <b>bold</b>   text\n") == "Some **bold** text\n")
         #expect(cleaned("A <a href=\"https://example.com/x\">link</a>, <em>soft</em>, <code>a &amp;&amp; b</code> &#8211; &hellip;\n") == "A [link](https://example.com/x), _soft_, `a && b` – …\n")
         #expect(cleaned("Intro\n\n    <strong>Fit</strong> matters\n").contains("\n**Fit** matters\n"))
@@ -162,7 +160,7 @@ import Foundation
     }
 
     @Test func aNoteThatIsAlreadyCleanIsUnchanged() {
-        #expect(FormatCleanup.clean("## Title\nText.\n- one\n- two\n") == .unchanged)
+        #expect(FormatCleanup.clean("### Title\nText.\n- one\n- two\n") == .unchanged)
         #expect(FormatCleanup.clean("") == .unchanged)
     }
 
@@ -175,9 +173,9 @@ import Foundation
     // MARK: The safety check
 
     @Test func theCheckRefusesWhatChangesALine() {
-        #expect(!FormatCleanup.preservesContent("## Feedback\n- Keep this\n", "## Feedback\n"))
+        #expect(!FormatCleanup.preservesContent("### Feedback\n- Keep this\n", "### Feedback\n"))
         #expect(!FormatCleanup.preservesContent("1. First\n2. Second\n", "- First\n- Second\n"))
-        #expect(!FormatCleanup.preservesContent("## Focus\nValues.\n", "Focus\nValues.\n"))
+        #expect(!FormatCleanup.preservesContent("### Focus\nValues.\n", "Focus\nValues.\n"))
         #expect(!FormatCleanup.preservesContent("- a\n    - b\n", "- a\n- b\n"))
     }
 
@@ -191,8 +189,8 @@ import Foundation
     @Test func aNoteOnDiskIsCleanedAndOneAlreadyCleanIsNotWritten() throws {
         let vault = ScratchVault()
         let url = vault.write("Note.md", "\n# Title\n\n* one\n")
-        #expect(try FormatCleanup.cleanUp(fileAt: url) == .cleaned("## Title\n- one\n"))
-        #expect(vault.read("Note.md") == "## Title\n- one\n")
+        #expect(try FormatCleanup.cleanUp(fileAt: url) == .cleaned("### Title\n- one\n"))
+        #expect(vault.read("Note.md") == "### Title\n- one\n")
         #expect(try FormatCleanup.cleanUp(fileAt: url) == .unchanged)
     }
 
@@ -206,7 +204,7 @@ import Foundation
     // MARK: A change to the text
 
     @Test func theEditReplacesOnlyWhatDiffersAndKeepsTheCaretWhereItWas() throws {
-        let old = "## Title\n\n\n- one\n- two\n", new = "## Title\n- one\n- two\n"
+        let old = "### Title\n\n\n- one\n- two\n", new = "### Title\n- one\n- two\n"
         let edit = try #require(TextEdit.diff(from: old, to: new, keeping: NSRange(location: 22, length: 0)))
         #expect(edit.applied(to: old) == new)
         #expect(edit.range.length < (old as NSString).length)

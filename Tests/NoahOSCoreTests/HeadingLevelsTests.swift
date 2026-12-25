@@ -10,4 +10,9 @@ import Testing
     @Test func aLevelThatIsNotOfferedIsStillNamed() {
         #expect(HeadingLevels.name(of: 2) == "Heading 2")
     }
+
+    @Test func anyLevelGoesToTheNearestOneOffered() {
+        #expect((1...6).map(HeadingLevels.nearest(to:)) == [3, 3, 3, 4, 5, 5])
+        #expect(HeadingLevels.offered.contains(HeadingLevels.label))
+    }
 }
