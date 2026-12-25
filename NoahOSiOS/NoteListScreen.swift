@@ -53,6 +53,7 @@ struct NoteListScreen: View {
             .selectionDisabled()
         }
         .listStyle(.plain)
+        .contentMargins(.bottom, PhoneLayout.sectionGap, for: .scrollContent)      // the last row does not butt up against the tab bar
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
         .refreshable { vault.reload() }
@@ -121,6 +122,7 @@ struct NoteListScreen: View {
                     requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
+                .endsSection(index == notes.count - 1)
         }
     }
 

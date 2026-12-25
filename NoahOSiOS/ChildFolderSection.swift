@@ -29,6 +29,7 @@ struct ChildFolderSection: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .endsSection(folder.id == childFolders.last?.id)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if !inbox.protects(folder.id) {
                             Button("Delete", systemImage: "trash", role: .destructive) { folderToDelete = folder.id }

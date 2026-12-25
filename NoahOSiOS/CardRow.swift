@@ -13,6 +13,9 @@ extension View {
             .background(RoundedRectangle(cornerRadius: SectionCard.cornerRadius, style: .continuous).fill(fill))
     }
 
+    /// The last row of a section has no rule under it, as the sections of every list have none: the section ends there.
+    func endsSection(_ isLast: Bool) -> some View { listRowSeparator(.hidden, edges: isLast ? .bottom : []) }
+
     /// A row of a list section that is drawn as one card, as Apple Notes draws its groups (the planner's year section: the development plan, Progress and the
     /// day's note), where `isCard`, and as it is otherwise. The rows share a panel (`SectionCard.panel`,
     /// rounded at `SectionCard.cornerRadius`, as the cards of the Progress page are), with its rule between the rows and none above its first or under its last.
@@ -29,7 +32,7 @@ extension View {
                 .padding(.horizontal, SectionCard.inset)      // from the card's edge to the row's content
                 .listRowBackground(shape.fill(fill).padding(.horizontal, SectionCard.inset))      // the card stands in from the list's edges as far as its headings do
                 .listRowSeparator(.hidden, edges: index == 0 ? .top : [])
-                .listRowSeparator(.hidden, edges: index == count - 1 ? .bottom : [])
+                .endsSection(index == count - 1)
         } else {
             self
         }
