@@ -464,8 +464,13 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     /// The note is as tall as the screen and the keyboard and its bar are in front of it, as in Apple Notes: the text rolls behind them (the
     /// bar is glass, and shows it), and the room the keyboard takes is a bottom inset, so that the end of the note and the caret can still be
     /// brought above it.
-    private var keyboardObserver: NSObjectProtocol?
-    private var keyboardHideObserver: NSObjectProtocol?
+    /// While the text is in a window: the keyboard's and the app's coming and going. Lazy, like the rest here: the view is made by UIKit's own initializer, which does not run Swift's
+    /// property defaults, and `didMoveToWindow` is its first call.
+    private lazy var observers: [NSObjectProtocol] = []
+    /// What had the keyboard when the app went to the background (the text, the title, a table's cell). It lets go of it there and takes it again when the app is
+    /// back: left to the system, the keyboard comes back sliding up under its bar, which is already in place and hangs there until the keyboard reaches it; taken
+    /// again, the keyboard comes up with its bar, as it always does. Nothing is kept for a keyboard that was put away.
+    private weak var editingInBackground: UIView?
 
     /// Shake and three-finger undo go to the first responder, whose undo manager they use: with the keyboard down the text is not it, so the stand-in is, for the
     /// same undo manager. It takes over when the text lets go of being the first responder and nothing else has it (not another field, not a table's cell), and
@@ -503,15 +508,38 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        for observer in [keyboardObserver, keyboardHideObserver].compactMap({ $0 }) { NotificationCenter.default.removeObserver(observer) }
-        keyboardObserver = nil; keyboardHideObserver = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
         guard window != nil else { undoStandIn.removeFromSuperview(); return }      // the note is left: so is its stand-in
-        keyboardObserver = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated { self?.keyboardWillChange(note) }
-        }
-        keyboardHideObserver = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.keyboardDidHide() }
-        }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.putEditingAway() }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resumeEditing() }
+            },
+            center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated { self?.keyboardWillChange(note) }
+            },
+            center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.keyboardDidHide() }
+            },
+        ]
+    }
+
+    /// The app has gone to the background.
+    private func putEditingAway() {
+        guard let editing = [self, noteTitleView, cells.editingView].lazy.compactMap({ $0 }).first(where: { $0.isFirstResponder }) else { return }
+        editingInBackground = editing
+        UIView.performWithoutAnimation { _ = editing.resignFirstResponder() }
+    }
+
+    /// The app is active again.
+    private func resumeEditing() {
+        guard let editing = editingInBackground else { return }
+        editingInBackground = nil
+        if editing.window != nil { editing.becomeFirstResponder() }
     }
 
     private func keyboardWillChange(_ note: Notification) {

@@ -65,6 +65,19 @@ enum EditScenario {
         standIn?.undoManager?.undo()
         await tick()
         s.check("…and undoing there is the note as it was", tv.text == original)
+        // the app goes to the background while the text has the keyboard: the text lets go of it, and has it again when the app is back
+        _ = tv.becomeFirstResponder()
+        await tick()
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        s.check("a note that has the keyboard puts it away when the app goes to the background", !tv.isFirstResponder)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(300))
+        s.check("…and has it again when the app is back", tv.isFirstResponder)
+        _ = tv.resignFirstResponder()
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(300))
+        s.check("…and one whose keyboard had been put away does not", !tv.isFirstResponder)
         _ = tv.becomeFirstResponder()
 
         // bold on a selection, and again
