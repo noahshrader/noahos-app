@@ -62,11 +62,6 @@ struct TitleField: NSViewRepresentable {
             return true
         }
 
-        /// The title's caret is the text's colour, as the note's (`configureForMarkdown`): the field's editor is the window's own text view.
-        func controlTextDidBeginEditing(_ notification: Notification) {
-            (notification.userInfo?["NSFieldEditor"] as? NSTextView)?.insertionPointColor = .labelColor
-        }
-
         /// Renames the note if the title was changed. An empty one is not a name, so the old one comes back.
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }

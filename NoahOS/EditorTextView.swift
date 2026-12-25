@@ -27,7 +27,6 @@ extension NSTextView {
         isAutomaticTextCompletionEnabled = false
         smartInsertDeleteEnabled = false
         inlinePredictionType = .no
-        insertionPointColor = .labelColor      // the caret is the text's colour, not the accent (the selection stays the accent)
     }
 }
 

@@ -43,7 +43,7 @@ enum Palette {
     static var secondaryLabel: PlatformColor { .secondaryLabel }
     static var tertiaryLabel: PlatformColor { .tertiaryLabel }
     static var separator: PlatformColor { .separator }
-    /// The app's accent, the system blue (the app sets none): not `tintColor`, which in the note's text views is the label colour, the caret's.
+    /// The app's accent, the system blue (the app sets none), which is also the text views' caret and selection.
     static var accent: PlatformColor { .systemBlue }
     static var link: PlatformColor { .link }
     #endif

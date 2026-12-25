@@ -6,12 +6,6 @@ import SwiftUI
     @State private var vault = PhoneVault()
     @State private var tasks = TasksModel.makeDefault()
 
-    init() {
-        // The caret is the text's colour, not the app's blue, in every text view and field (the selection, which UIKit draws in the same tint, goes with it).
-        UITextView.appearance().tintColor = .label
-        UITextField.appearance().tintColor = .label
-    }
-
     var body: some Scene {
         WindowGroup {
             PhoneTabs()
