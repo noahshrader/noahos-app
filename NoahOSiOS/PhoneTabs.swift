@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
         case planner
-        case notes
         case tasks
+        case notes
         case inbox
         case scratchpad
 
@@ -60,7 +60,7 @@ import UniformTypeIdentifiers
     #endif
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Planner, Notes, Tasks, Inbox, Pad). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Planner, Tasks, Notes, Inbox, Pad). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -74,8 +74,8 @@ struct PhoneTabs: View {
             if isShown(.planner) {      // while the planner is enabled in Settings
                 Tab(value: PhoneNavigation.Place.planner) { PlannerScreen().searchPage() } label: { tabLabel(.planner) }
             }
-            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { tabLabel(.notes) }
             Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { tabLabel(.tasks) }
+            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { tabLabel(.notes) }
             if isShown(.inbox) {      // while the inbox is enabled in Settings
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { tabLabel(.inbox) }
             }
