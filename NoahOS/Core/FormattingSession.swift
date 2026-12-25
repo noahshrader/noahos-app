@@ -49,9 +49,12 @@ import Foundation
     /// so that a menu, which is built from it, never offers what was just done.
     private(set) var propertiesChange: PropertiesChange?
 
-    /// `text` is the note's text as it is now, nil if it has none (it cannot be edited).
-    func textChanged(to text: String?) {
-        let change = text.flatMap { NoteProperties.change(for: $0) }
+    /// `text` is the note's text as it is now, nil if it has none (it cannot be edited). `propertiesShown`: whether its properties are shown, when the model that was
+    /// parsed for exactly this text says so (so that it is not read again for every key); nil when there is no such model (a load, a change not styled yet).
+    func textChanged(to text: String?, propertiesShown: Bool? = nil) {
+        let change: PropertiesChange?
+        if let text, let propertiesShown { change = NoteProperties.change(for: text, shown: propertiesShown) }
+        else { change = text.flatMap { NoteProperties.change(for: $0) } }
         if change != propertiesChange { propertiesChange = change }
     }
 

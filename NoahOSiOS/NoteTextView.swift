@@ -146,9 +146,8 @@ struct NoteTextView: UIViewRepresentable {
         func showIfLoaded(in view: NoteUITextView) {
             guard session.status != .loading, appliedLoad != session.loadCount else { return }
             appliedLoad = session.loadCount
-            showEmbeds(from: embeds, displayScale: view.traitCollection.displayScale) { [weak view] in
-                guard let manager = view?.textLayoutManager else { return }
-                manager.invalidateLayout(for: manager.documentRange)       // a picture has been decoded: it is drawn again
+            showEmbeds(from: embeds, displayScale: view.traitCollection.displayScale) { [weak self, weak view] in
+                if let view { self?.drawPicturesAgain(in: view) }
             }
             view.cells.close(undoable: false)      // the text is not the one it was in
             load(from: session, folded: personHasFolded ? nil : vaultFolds)   // nil: as they are
@@ -160,6 +159,21 @@ struct NoteTextView: UIViewRepresentable {
                 focusOnLoad = false
                 let target: UIView = focusTitleOnLoad ? view.noteTitleView : view
                 view.focusOnceShown(target)
+            }
+        }
+
+        private var isDrawingPicturesAgain = false
+
+        /// A picture has been decoded: the note is laid out again to show it. The document is laid out whole for that, so the pictures that
+        /// arrive together (a note with many, opened) are shown by one pass and not one each.
+        private func drawPicturesAgain(in view: NoteUITextView) {
+            guard !isDrawingPicturesAgain else { return }
+            isDrawingPicturesAgain = true
+            Task { [weak self, weak view] in
+                try? await Task.sleep(for: .milliseconds(50))
+                self?.isDrawingPicturesAgain = false
+                guard let manager = view?.textLayoutManager else { return }
+                manager.invalidateLayout(for: manager.documentRange)
             }
         }
 
@@ -217,7 +231,7 @@ struct NoteTextView: UIViewRepresentable {
             if !replacement.isEmpty, formatting.intercept(typed: replacement, at: range, in: tv) { return false }
             let selection = tv.selectedRange
             if replacement == "\n", range.length == 0, !tv.isComposing {
-                guard let edit = Formatting.returnKey(in: tv.text, caret: range.location) else { return true }
+                guard let edit = Formatting.returnKey(in: tv.text, caret: range.location, model: modelIsStale ? nil : styler.model) else { return true }
                 tv.apply(edit, selection: nil)
                 return false
             }
@@ -239,7 +253,7 @@ struct NoteTextView: UIViewRepresentable {
 
         override func textWasChanged(in tv: NoteUITextView) {
             session.textDidChange()
-            formatting.textChanged(to: tv.text)
+            formatting.textChanged(to: tv.text, propertiesShown: modelIsStale ? nil : styler.model.properties != nil)
             selectionDidChange(tv)
             tv.cells.tablesDidChange()
         }

@@ -73,6 +73,14 @@ import Foundation
         #expect(Formatting.returnKey(in: "```\nalready code", caret: 3) == nil)     // a block with something in it is left alone
     }
 
+    @Test func returnGivesTheSameResultFromAModelAlreadyParsed() {
+        let texts = ["- one\n- two", "- [ ] task", "1. a", "```\n- not a list\n```", "see https://example.com", "## Head", "plain"]
+        for text in texts {
+            let caret = (text as NSString).length
+            #expect(Formatting.returnKey(in: text, caret: caret, model: LivePreviewModel.parse(text)) == Formatting.returnKey(in: text, caret: caret), "\(text)")
+        }
+    }
+
     @Test func returnInCodeDoesNotContinueAList() {
         #expect(Formatting.returnKey(in: "```\n- not a list\n```", caret: 16) == nil)
     }

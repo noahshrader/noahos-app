@@ -135,7 +135,7 @@ import AppKit
     func load(seededWith known: String? = nil) { file.load(seededWith: known) }
     func save() async { await file.save() }
     func flush() { file.flush() }
-    func diskMayHaveChanged() async { await file.diskMayHaveChanged() }
+    func diskMayHaveChanged(indexHolds stamp: FileStamp? = nil) async { await file.diskMayHaveChanged(indexHolds: stamp) }
     func keepMine(overwriting onDisk: Data) async { await file.keepMine(overwriting: onDisk) }
     func useDiskVersion() async { await file.useDiskVersion() }
     func saveMineAsCopy() async { await file.saveMineAsCopy() }
@@ -192,10 +192,11 @@ import AppKit
 
     // MARK: Editing
 
-    func textDidChange() {
+    /// `propertiesShown`: whether the note's frontmatter is shown as properties, as the model that was just parsed for this text has it (nil: there is none yet).
+    func textDidChange(propertiesShown: Bool?) {
         guard status == .ready else { return }
         file.textDidChange()
-        if let live = textView?.string { formatting.textChanged(to: live) }
+        if let live = textView?.string { formatting.textChanged(to: live, propertiesShown: propertiesShown) }
     }
 
     /// Applies one targeted edit as a single undoable replacement, through the text view's own change protocol

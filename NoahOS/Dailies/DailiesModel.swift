@@ -14,6 +14,10 @@ import Observation
     @ObservationIgnored private var isRolling = false
     /// A roll was asked for while one was running: it may have started before what it was asked for (a new day, a changed setting).
     @ObservationIgnored private var rollIsDue = false
+    /// What the last complete roll was for. A roll for the same vault, day and planner folder, with today's note in the index, does not scan the vault first: the
+    /// watcher keeps the index up to date, and bringing the app forward would otherwise start a full scan each time.
+    @ObservationIgnored private var rolled: Rolled?
+    private struct Rolled: Equatable { let vault: URL?, day: String, planner: String }
     /// The notes a merge has left behind and the person has been told of: told once, not at every roll.
     @ObservationIgnored private var toldOfLeft: Set<String> = []
 
@@ -51,9 +55,11 @@ import Observation
     }
 
     private func rollOnce(on date: Date) async {
-        await store.refreshIndex()
+        let now = Rolled(vault: store.vaultURL, day: DailyNote.name(for: date), planner: plannerFolder)
+        if rolled != now || store.index.notesByID[store.state.dailyNotePath(on: date)] == nil { await store.refreshIndex() }
         await gatherStrayYears()
-        guard let note = await store.ensureDailyNote(for: date) else { return }
+        guard let note = await store.ensureDailyNote(for: date) else { rolled = nil; return }
+        rolled = now
         store.updateState { $0.pinDay(DailyNote.name(for: date), note: note.path) }
         await store.ensurePlannerNotes()
     }

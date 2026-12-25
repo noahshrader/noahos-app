@@ -124,7 +124,7 @@ import Foundation
         guard ignoringHold || !isHeld, status == .ready, isDirty, conflict == nil, let base, let snapshot = liveText() else { return }
         let data = Data(snapshot.utf8), url = url, expected = base.sha256
         isSaving = true
-        let result = await offMain { Result { try NoteWriter.save(data, to: url, expecting: expected) } }
+        let (result, stamp) = await offMain { (Result { try NoteWriter.save(data, to: url, expecting: expected) }, FileStamp(of: url)) }
         isSaving = false
         switch result {
         case .success(.saved(let state)), .success(.unchanged(let state)):
@@ -132,7 +132,7 @@ import Foundation
             baseText = snapshot
             changedOnDisk = false
             if liveText() == snapshot { isDirty = false } else { scheduleAutosave() }   // typed more while saving
-            if case .success(.saved) = result { didSave() }
+            if case .success(.saved) = result { savedStamp = stamp; didSave() }
         case .failure(SaveError.conflict(let onDisk)):
             // the file changed under the edits: changes to other lines are merged in and saved with them
             switch await mergeWithDisk() {
@@ -149,9 +149,16 @@ import Foundation
 
     // MARK: Changes made by something else
 
-    /// Call when the index reports the file changed, and when the app becomes active. Calls and saves take their turns, so that two
-    /// reports of the same change do not both reload the note.
-    func diskMayHaveChanged() async { await inSaveOrder { await self.checkDisk() } }
+    /// What the file looked like right after this session's last save. The index sees that save as a change to the note, which is not one.
+    private var savedStamp: FileStamp?
+
+    /// Call when the index reports the file changed (with the `stamp` it holds of it), and when the app becomes active (with none). Calls and
+    /// saves take their turns, so that two reports of the same change do not both reload the note. What the index reports of this session's
+    /// own last save is not read again: the file would be read, hashed and asked about its versions after every autosave.
+    func diskMayHaveChanged(indexHolds stamp: FileStamp? = nil) async {
+        if let stamp, stamp == savedStamp { return }
+        await inSaveOrder { await self.checkDisk() }
+    }
 
     private func checkDisk() async {
         guard status == .ready, !isSaving, !isHeld, conflict == nil, let base else { return }

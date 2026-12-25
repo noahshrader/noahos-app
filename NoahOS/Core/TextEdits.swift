@@ -440,12 +440,13 @@ nonisolated enum Formatting {
 
     /// What Return should do. An address just written or pasted at the end of the line becomes a link first, and then Return does what
     /// it does after any text: continue the list (same bullet, `[ ]` for tasks, next number) or, on an empty item, end the list. Nil
-    /// means "nothing special": let the editor insert a plain newline.
-    static func returnKey(in text: String, caret: Int) -> TextEdit? {
-        guard let link = bareLink(endingAt: caret, in: text) else { return listReturn(in: text, caret: caret) }
+    /// means "nothing special": let the editor insert a plain newline. `model` is the text as the editor has already parsed it, when it
+    /// is current: it is what the line is read from, so that a Return does not parse a long note again.
+    static func returnKey(in text: String, caret: Int, model: LivePreviewModel? = nil) -> TextEdit? {
+        guard let link = bareLink(endingAt: caret, in: text, model: model) else { return listReturn(in: text, caret: caret, model: model) }
         let linked = link.selection.location      // the caret, after the link, in the text with it
         let next = listReturn(in: link.applied(to: text), caret: linked)
-        if let next, next.range != NSRange(location: linked, length: 0) { return listReturn(in: text, caret: caret) }   // not an insertion: leave the address as it is
+        if let next, next.range != NSRange(location: linked, length: 0) { return listReturn(in: text, caret: caret, model: model) }   // not an insertion: leave the address as it is
         let newline = next ?? TextEdit(range: NSRange(location: linked, length: 0), replacement: "\n", selection: NSRange(location: linked + 1, length: 0))
         return TextEdit(range: link.range, replacement: link.replacement + newline.replacement, selection: newline.selection)
     }
@@ -463,7 +464,7 @@ nonisolated enum Formatting {
     /// A web address at the end of the line the caret ends, written by itself (after a space or the line's start, not as part of a
     /// link, code or a block that is not text), as the link that shows it: `[address](address)`. A full stop, comma or other mark
     /// after it, or a closing parenthesis it has no opening one for, is not part of it. Nil if there is none.
-    static func bareLink(endingAt caret: Int, in text: String) -> TextEdit? {
+    static func bareLink(endingAt caret: Int, in text: String, model: LivePreviewModel? = nil) -> TextEdit? {
         let ns = text as NSString
         guard caret >= 0, caret <= ns.length else { return nil }
         let line = lineBounds(of: NSRange(location: caret, length: 0), in: ns)
@@ -476,7 +477,7 @@ nonisolated enum Formatting {
         }
         let length = (address as NSString).length
         guard length > "https://".count else { return nil }
-        let model = LivePreviewModel.parse(text)
+        let model = model ?? LivePreviewModel.parse(text)
         switch model.lines[model.lineIndex(at: caret)].kind {
         case .code, .fence, .frontmatter, .table, .rule: return nil
         default: break
@@ -489,13 +490,13 @@ nonisolated enum Formatting {
 
     private static let bareAddress = try! NSRegularExpression(pattern: #"(?:^|\s)(https?://[^\s<>]+)$"#, options: .anchorsMatchLines)
 
-    private static func listReturn(in text: String, caret: Int) -> TextEdit? {
+    private static func listReturn(in text: String, caret: Int, model: LivePreviewModel? = nil) -> TextEdit? {
         let ns = text as NSString
         guard caret >= 0, caret <= ns.length else { return nil }
         let lineRange = Formatting.lineBounds(of: NSRange(location: caret, length: 0), in: ns)
         let line = Line(ns.substring(with: lineRange))
         let markerEnd = lineRange.location + (line.indent + line.markerText).utf16.count
-        let model = LivePreviewModel.parse(text)
+        let model = model ?? LivePreviewModel.parse(text)
         let lineIndex = model.lineIndex(at: caret)
         if let block = model.codeBlock(containing: lineIndex) { return codeBlockReturn(block, line: lineIndex, in: model, text: ns, caret: caret) }   // code is not a list: no marker to continue
         if case .heading = line.kind, caret == markerEnd, !line.content.isEmpty {

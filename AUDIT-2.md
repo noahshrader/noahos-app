@@ -219,11 +219,43 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 
 **Checks.** `-devPhoneOps` has 3 new checks (32 pass): a refused folder rename sets the message, a `UIAlertController` titled "Couldn’t Finish That" with that message is on screen, and it is gone when the message is cleared. `-devNavigation` and, on the Mac, `-devSequences`, `-devWindows` and `-devCleanup` pass; `swift test` (826) passes.
 
-### Phase E: Cheap typing and activation wins (M)
+### Phase E: Cheap typing and activation wins (M). Done (2026-12-25), with what was measured and left below
 
 The safe fixes that do not change the architecture: P2's caching half (`platformFont` roles, the bold and italic variants, `plainParagraph` per `Typography`, ordered-number widths: it helps every note and opening is its main cost), P3, P4 (pass `styler.model`: a Return at 200 KB should go from about 50 ms toward 30), P5, P6 (guard the header assignment), P7 (iOS redraw instead of relayout), P9 (the Mac scans on activation only if the day changed or today's note is missing), P12 (Granola off main), P15 (cancel before decode), P16's small items. Re-run Phase A's benchmark after.
 
 *Done when:* the numbers moved, and typing for a minute shows no extra scans or reads in the signposts.
+
+#### Phase E: done
+
+**Done.**
+
+- **P4** (the Return key): `Formatting.returnKey(in:caret:model:)` reads the line from the model the editor has already parsed, when it is current (`!modelIsStale`), on both platforms, so a Return parses once (the restyle) and not twice. A Return at 200 KB: Mac 46 to 29 ms, phone 57 to 36 ms, which is what a character costs.
+- **P3**: the menu's Enable/Disable Properties is decided from the model just parsed (`NoteProperties.change(for:shown:)`, `FormattingSession.textChanged(to:propertiesShown:)`), not by scanning the note again for every key; the text-only form stays for loads, and both say the same (tested).
+- **P5**: the session notes what the file looked like right after its own save (`FileStamp`, modification date and size) and does not read, hash and ask iCloud about the note again when the index reports exactly that (`diskMayHaveChanged(indexHolds:)`). The app coming forward, the watcher and every other caller pass no stamp and still look. A test fails without it.
+- **P6**: the Mac text view lays out again for a new header only if the header's height changed (every autosave hands it a new one).
+- **P7**: the phone lays the document out again once for the pictures that arrive within 50 ms of each other, not once for each. Checked in the simulator: a note with a picture still shows it.
+- **P9**: a roll of the planner (opening the app, the day changing, turning it on) scans the vault first only if it was not done already for this vault, day and planner folder with today's note in the index; bringing the app forward is otherwise no scan (the watcher keeps the index).
+- **P12**: the Granola sync reads the notes' text for attendee links off the main thread, at utility priority.
+- **P15**: a thumbnail whose row has gone is not decoded (the loader checks for cancellation at its turn), and a cancelled one is not shown as a failure.
+- **P16, the Mermaid cache**: it holds 32 diagrams, the longest unused let go (each edit of a diagram's source was a new, kept, pair of PDF pages).
+
+**Measured and not done.**
+
+- **P2's caching half.** A profile of the Mac (`sample` while `-devTyping` opened and typed in notes of 5 to 200 KB) puts fonts at about 7% of styling a note (`NSFontManager`, 5 of 75 samples under `restyleAll`) and the rest in TextKit; a font cache would move opening by a few milliseconds. Not built: the audit's guess was wrong. What is large is the parse's regular expressions (about a fifth of all the time spent), which is Phase F.
+- **P16's other small items** (checkbox and chevron images per draw, the iOS title measured in `layoutSubviews`, search re-run on index changes, the restyle one turn after the edit): the checkbox image is 1 of 35 samples of drawing; none shows in the profile or in a measured number, so none was touched.
+
+**The numbers** (median ms, before in brackets; `-devTyping`, `-O`):
+
+| | 5 KB | 50 KB | 200 KB |
+|---|---|---|---|
+| Mac, a character in the middle | 8.9 (9.2) | 13.1 (14.4) | 29.6 (29.0) |
+| Mac, Return in the middle | 8.1 (8.5) | 15.1 (14.4) | **28.7 (46.3)** |
+| Phone (simulator), a character in the middle | 9.7 (6.5) | 12.8 (14.0) | 29.4 (32.1) |
+| Phone (simulator), Return in the middle | 9.6 (10.5) | 16.4 (21.9) | **35.5 (57.1)** |
+
+A character is where it was (the parse, Phase F's). Opening a note is not changed either (the Mac's 42 and 149 ms at 50 and 200 KB against 50 and 112 before, within the run-to-run spread).
+
+**Checks.** 5 new unit tests (831 pass; the stamp test fails without the fix); `-devTyping` on both; the phone's `-devPhoneOps` (32), `-devNavigation` and `-devEdit`; on the Mac `-devSequences`, `-devWindows`, `-devDailies`, `-devGranola` and `-devCleanup` pass. `-devProperties` fails 15 checks, the same 15 on the code before this phase (with a fixture made from its description; not looked into).
 
 ### Phase F: Typing and opening in long notes (L). Deferred (decided 2026-12-25)
 

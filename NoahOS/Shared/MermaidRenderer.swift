@@ -7,7 +7,8 @@ import CoreGraphics
 /// appearance of the window it is shown in without being made again.
 ///
 /// Diagrams are drawn one at a time, the first time they are asked for and not again while the app runs (a diagram is its source text; the
-/// same source in two notes is one diagram). A source that Mermaid cannot read is remembered as such, so it is shown as the code it is.
+/// same source in two notes is one diagram). A source that Mermaid cannot read is remembered as such, so it is shown as the code it is. The
+/// drawn ones that have gone longest unused are let go past `kept` (each edit of a diagram's source is a new one), and drawn again if asked for.
 @MainActor final class MermaidRenderer: NSObject {
     static let shared = MermaidRenderer()
 
@@ -35,6 +36,9 @@ import CoreGraphics
     }
 
     private var entries: [String: Entry] = [:]
+    /// The sources of the drawn diagrams, the one used longest ago first.
+    private var drawn: [String] = []
+    private static let kept = 32
     /// Sources waiting to be drawn, with who to tell when each has been (either way).
     private var queue: [String] = []
     private var waiting: [String: [ObjectIdentifier: () -> Void]] = [:]
@@ -90,7 +94,9 @@ import CoreGraphics
     /// it has been (or has been found unreadable), when `owner` should ask for it again. An owner that asks again while it waits is told once.
     func state(of source: String, for owner: AnyObject, whenSettled: @escaping () -> Void) -> State {
         switch entries[source] {
-        case .ready(let diagram): return .ready(diagram)
+        case .ready(let diagram):
+            if let i = drawn.firstIndex(of: source), i != drawn.count - 1 { drawn.append(drawn.remove(at: i)) }
+            return .ready(diagram)
         case .failed: return .failed
         case nil:
             waiting[source, default: [:]][ObjectIdentifier(owner)] = whenSettled
@@ -108,6 +114,10 @@ import CoreGraphics
             let source = queue.removeFirst()
             let diagram = try? await render(source)
             entries[source] = diagram.map(Entry.ready) ?? .failed
+            if diagram != nil {
+                drawn.append(source)
+                if drawn.count > Self.kept { entries[drawn.removeFirst()] = nil }
+            }
             for done in (waiting.removeValue(forKey: source) ?? [:]).values { done() }
         }
     }

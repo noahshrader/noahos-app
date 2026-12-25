@@ -60,7 +60,7 @@ private struct NoteReader: View {
         }
         .endsEditingWhenLeaving()
         .task { await open() }
-        .task(id: Version(note)) { await session?.diskMayHaveChanged() }   // the index saw the file change
+        .task(id: Version(note)) { await session?.diskMayHaveChanged(indexHolds: note.stamp) }   // the index saw the file change
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveNow() } }
         .onDisappear {
             session?.close()

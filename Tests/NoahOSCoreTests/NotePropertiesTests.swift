@@ -296,6 +296,14 @@ import Foundation
         #expect(NoteProperties.change(for: "---\na: b\n---\nBody") == .remove)
     }
 
+    @Test func whenTheModelKnowsWhetherThePropertiesAreShownTheTextIsNotReadAgain() {
+        // the same answers as above, from what the editor's model already has
+        #expect(NoteProperties.change(for: "", shown: false) == .add)
+        #expect(NoteProperties.change(for: "---\na: b\n---\nBody", shown: true) == .remove)
+        #expect(NoteProperties.change(for: "---\nnested:\n  a: 1\n---\nBody", shown: false) == nil)
+        #expect(NoteProperties.change(for: "Body", shown: { Issue.record("read the text"); return false }()) == .add)
+    }
+
     @Test func frontmatterShownAsWrittenOffersNothing() {
         #expect(NoteProperties.change(for: "---\nnested:\n  a: 1\n---\nBody") == nil)
         #expect(NoteProperties.change(for: "---\n---\nBody") == nil)

@@ -84,9 +84,12 @@ nonisolated enum PropertiesChange: Sendable {
 nonisolated enum NoteProperties {
     /// What can be done with a note's properties as its text is: enable them when it has no frontmatter, disable them when it has
     /// properties that are shown, nothing when its frontmatter is shown as written.
-    static func change(for text: String) -> PropertiesChange? {
+    static func change(for text: String) -> PropertiesChange? { change(for: text, shown: block(in: text) != nil) }
+
+    /// The same, when whether the properties are shown is already known (the editor's model has parsed the text: it is not read again for every key).
+    static func change(for text: String, shown: @autoclosure () -> Bool) -> PropertiesChange? {
         guard text.hasPrefix("---") else { return .add }   // frontmatter starts the note or is not there: this is all that is read of most notes
-        return block(in: text) == nil ? nil : .remove
+        return shown() ? .remove : nil
     }
 
     /// The note's frontmatter read as properties: from its opening fence to the end of its closing one, the properties with their

@@ -116,9 +116,17 @@ final class EditorNSTextView: MarkdownSourceTextView {
     /// Whether the note opens with its properties as a box, which changes the room above the text.
     var opensWithProperties = false { didSet { if opensWithProperties != oldValue { needsLayout = true } } }
 
+    /// The view is given its header again whenever the note's state is (every autosave among them): the text is laid out again only if the header's height changed.
     var header: AnyView {
         get { headerHost.rootView }
-        set { headerHost.rootView = newValue; needsLayout = true }
+        set {
+            headerHost.rootView = newValue
+            if headerHeight != headerHost.view.frame.height { needsLayout = true }
+        }
+    }
+
+    private var headerHeight: CGFloat {
+        headerHost.sizeThatFits(in: NSSize(width: bounds.width, height: .greatestFiniteMagnitude)).height.rounded(.up)
     }
 
     override init(frame: NSRect, textContainer: NSTextContainer?) {
@@ -134,7 +142,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
     /// The header sits at the top of the document and the text starts below it.
     override func layout() {
         super.layout()
-        let height = headerHost.sizeThatFits(in: NSSize(width: bounds.width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+        let height = headerHeight
         headerHost.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
         let inset = NSSize(width: textContainerInset.width, height: height + (opensWithProperties ? Self.propertiesGap : Self.headerGap))
         if textContainerInset != inset { textContainerInset = inset }
@@ -491,7 +499,7 @@ struct EditorTextView: NSViewRepresentable {
 
         override func textWasChanged(in tv: EditorNSTextView) {
             tv.window?.isDocumentEdited = true
-            editor.textDidChange()
+            editor.textDidChange(propertiesShown: modelIsStale ? nil : styler.model.properties != nil)
             selectionDidChange(tv)
             tv.cells.tablesDidChange()
             tv.properties.propertiesDidChange()
@@ -677,7 +685,7 @@ struct EditorTextView: NSViewRepresentable {
             let edit: TextEdit?
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
-                edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location) : nil
+                edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location, model: modelIsStale ? nil : styler.model) : nil
             case #selector(NSResponder.deleteBackward(_:)):
                 if let textStart = caretAtTextStart() { editor.backspaceIntoTitle(textStart: textStart); return true }   // the first line is the title's
                 edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil

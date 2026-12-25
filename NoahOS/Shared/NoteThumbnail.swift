@@ -12,13 +12,16 @@ actor ThumbnailLoader {
 
     private init() { Task.detached(priority: .background) { ThumbnailCache.prune() } }
 
+    /// Nil too when the task that asked was cancelled (its row has scrolled away) before its turn came: the decodes are one at a time, and a quick flick through
+    /// a long list would otherwise have each picture it passed decoded, one after another, for nothing.
     func thumbnail(at url: URL, pixels: Int) -> CGImage? {
         // the file's date is part of the key, so a picture that was replaced is read again
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
         let key = ThumbnailCache.key(path: url.path, modified: modified, pixels: pixels)
         if let hit = cache.object(forKey: key as NSString) { return hit.image }
+        guard !Task.isCancelled else { return nil }
         if let kept = ThumbnailCache.image(forKey: key) { remember(kept, forKey: key); return kept }
-        guard !ICloudFile.isDataless(url), let image = PictureDecoder.decode(url, pixels: pixels) else { return nil }
+        guard !Task.isCancelled, !ICloudFile.isDataless(url), let image = PictureDecoder.decode(url, pixels: pixels) else { return nil }
         remember(image, forKey: key)
         ThumbnailCache.store(image, forKey: key)
         return image
@@ -63,6 +66,8 @@ struct NoteThumbnail: View {
     }
 
     private func load() async {
-        if let image = await ThumbnailLoader.shared.thumbnail(at: url, pixels: Int(Self.side) * 4) { state = .loaded(image) } else { state = .failed }
+        let image = await ThumbnailLoader.shared.thumbnail(at: url, pixels: Int(Self.side) * 4)
+        guard !Task.isCancelled else { return }      // the row went away, or has another picture now: not a failure
+        state = image.map(LoadState.loaded) ?? .failed
     }
 }

@@ -15,6 +15,25 @@ nonisolated struct DiskState: Equatable, Sendable {
     init(data: Data) { sha256 = Self.hash(data) }
 }
 
+/// What a file looks like from outside without reading it: its modification date and size, which is what the vault's index holds of a note
+/// (`NoteRecord.stamp`). Equal stamps are not proof that two files are the same (`DiskState` is); they say the index has nothing new to tell.
+nonisolated struct FileStamp: Equatable, Sendable {
+    let modified: Date
+    let byteCount: Int
+
+    init(modified: Date, byteCount: Int) { self.modified = modified; self.byteCount = byteCount }
+
+    init?(of url: URL) {
+        guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let modified = values.contentModificationDate, let size = values.fileSize else { return nil }
+        self.init(modified: modified, byteCount: size)
+    }
+}
+
+nonisolated extension NoteRecord {
+    var stamp: FileStamp { FileStamp(modified: modified, byteCount: byteCount) }
+}
+
 nonisolated enum SaveOutcome: Equatable, Sendable {
     case saved(DiskState)       // bytes were replaced
     case unchanged(DiskState)   // disk already held exactly these bytes: nothing was written

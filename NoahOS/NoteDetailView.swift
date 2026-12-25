@@ -32,9 +32,11 @@ struct NoteEditorScreen: View {
                 EmptyView()
             }
         }
-        .task(id: store.index.notesByID[editor.noteID]) { await editor.diskMayHaveChanged() }   // the index saw the file change
+        .task(id: record) { await editor.diskMayHaveChanged(indexHolds: record?.stamp) }   // the index saw the file change
         .noteSessionAlerts(editor.file)
     }
+
+    private var record: NoteRecord? { store.index.notesByID[editor.noteID] }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {

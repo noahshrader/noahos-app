@@ -109,9 +109,10 @@ import os
         do {
             let tools = try await backend.tools()
             let credentials = backend.credentials
+            let attendeeLinks = await attendeeLinks()
             let request = GranolaSyncRequest(
                 root: root, settings: settings, manual: manual, identity: credentials?.identity ?? GranolaAccountIdentity(),
-                identityConfirmed: credentials?.identityConfirmed ?? false, attendeeLinks: attendeeLinks())
+                identityConfirmed: credentials?.identityConfirmed ?? false, attendeeLinks: attendeeLinks)
             let outcome = try await engine.sync(request, using: tools)
             if outcome.identityMatched { backend.confirmIdentity() }
             await store.refreshIndex()
@@ -136,10 +137,11 @@ import os
         if let data = try? JSONEncoder().encode(entry) { UserDefaults.standard.set(data, forKey: Self.lastSyncKey) }
     }
 
-    /// Notes by the email address they list for a person, so an attendee is linked to the note about them.
-    private func attendeeLinks() -> [String: String] {
+    /// Notes by the email address they list for a person, so an attendee is linked to the note about them. Every note's text is read for it, so it is
+    /// done off the main thread.
+    private func attendeeLinks() async -> [String: String] {
         let index = store.index
-        return GranolaAttendees.index(of: index.notes.compactMap { note in index.texts[note.id].map { (note.title, $0) } })
+        return await offMain(priority: .utility) { GranolaAttendees.index(of: index.notes.compactMap { note in index.texts[note.id].map { (note.title, $0) } }) }
     }
 
     // MARK: Schedule

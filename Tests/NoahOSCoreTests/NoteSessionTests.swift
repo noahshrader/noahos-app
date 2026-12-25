@@ -481,6 +481,33 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         func conflictingVersions(of url: URL) -> [ConflictingVersion] { versions }
         func resolve(_ version: ConflictingVersion, of url: URL) {}
     }
+
+    // MARK: What the index reports of the session's own save
+
+    @Test func theIndexReportingTheSessionsOwnSaveDoesNotReadTheFileAgain() async throws {
+        let f = try Fixture("one\n")
+        await f.open()
+        f.type("one\ntwo\n")
+        await f.session.save()
+        let saved = try #require(FileStamp(of: f.url))
+        // a change that the stamp cannot tell from our own save is not looked for by this report alone (the app coming forward looks, with no stamp)
+        try f.changeOnDisk("one\nTWO\n")
+        let loads = f.session.loadCount
+        await f.session.diskMayHaveChanged(indexHolds: saved)
+        #expect(f.session.loadCount == loads)
+        await f.session.diskMayHaveChanged(indexHolds: FileStamp(modified: .distantPast, byteCount: 1))      // a stamp that is not ours: looked at
+        #expect(f.session.text == "one\nTWO\n")
+    }
+
+    @Test func aReportWithNoStampIsAlwaysLookedAt() async throws {
+        let f = try Fixture("one\n")
+        await f.open()
+        f.type("one\ntwo\n")
+        await f.session.save()
+        try f.changeOnDisk("one\nTWO\n")
+        await f.session.diskMayHaveChanged()      // the app coming forward
+        #expect(f.session.text == "one\nTWO\n")
+    }
 }
 
 /// What the formatting controls do to a note's text, over a plain string standing for the text view.
@@ -540,6 +567,18 @@ private func eventually(_ seconds: Double = 5, _ done: () -> Bool) async -> Bool
         #expect(text.content == "one\n- [x] two\n")
         session.toggleChecked(atLineStart: 4)
         #expect(text.content == "one\n- [ ] two\n")
+    }
+
+    @Test func theMenusPropertiesChangeFollowsTheTextAsTheModelParsedIt() {
+        let session = session(over: Text("", at: NSRange(location: 0, length: 0)))
+        session.textChanged(to: "Body", propertiesShown: false)
+        #expect(session.propertiesChange == .add)
+        session.textChanged(to: "---\na: b\n---\nBody", propertiesShown: true)
+        #expect(session.propertiesChange == .remove)
+        session.textChanged(to: "---\nnested:\n  a: 1\n---\nBody", propertiesShown: false)
+        #expect(session.propertiesChange == nil)
+        session.textChanged(to: "---\na: b\n---\nBody", propertiesShown: nil)      // no model for this text: it is read
+        #expect(session.propertiesChange == .remove)
     }
 
     @Test func nothingChangesWhenTheNoteCannotBeEdited() {
