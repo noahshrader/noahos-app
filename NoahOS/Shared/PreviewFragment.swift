@@ -92,11 +92,11 @@ final class PreviewFragment: NSTextLayoutFragment {
     /// First text line, relative to the fragment.
     private var firstLine: CGRect { textLineFragments.first?.typographicBounds ?? CGRect(x: 0, y: 0, width: 0, height: 20) }
 
-    /// The fragment's height without the empty line TextKit puts under a last paragraph that ends with a line break: that line is
-    /// where the caret goes next, not part of this paragraph, and a code block's box drawn over it would take it in.
+    /// The paragraph's own height: the fragment's without the empty line TextKit puts under a last paragraph that ends with a line break (where the caret goes
+    /// next), and without the room under it (a line before a heading carries the heading's room above it as its paragraph spacing). What is drawn over the
+    /// paragraph, a code block's box and a quote's bar, would otherwise take them in.
     private var paragraphHeight: CGFloat {
-        guard textLineFragments.count > 1, let extra = textLineFragments.last, extra.characterRange.length == 0 else { return layoutFragmentFrame.height }
-        return extra.typographicBounds.minY
+        textLineFragments.last { $0.characterRange.length > 0 }?.typographicBounds.maxY ?? layoutFragmentFrame.height
     }
 
     /// Where the middle of a bullet or checkbox goes, relative to the fragment: level with the middle of the text's lower-case
@@ -228,7 +228,6 @@ final class PreviewFragment: NSTextLayoutFragment {
         drawInlineCode(at: point, in: context)
         guard let decoration else { super.draw(at: point, in: context); return }
         let (padding, width) = container
-        let height = layoutFragmentFrame.height
         let line = firstLine
         let left = point.x + leftEdge           // the container's left edge, in the drawing context
 
@@ -262,7 +261,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         case .quote(let depth):
             Palette.accent.setFill()
             for level in 0..<depth {
-                PlatformPath.rounded(CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: height), radius: 1.5).fill()
+                PlatformPath.rounded(CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: paragraphHeight), radius: 1.5).fill()
             }
         case .rule:
             Palette.separator.setFill()
