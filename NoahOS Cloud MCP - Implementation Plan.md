@@ -1,6 +1,6 @@
 # NoahOS Cloud MCP: read replica and contribution queue
 
-**Status:** Phases 0 to 2 built, reviewed and committed (December 24, 2026); Phase 1 and Phase 2 are deployed to staging only, and Phase 2 was tested end to end with ChatGPT. Phase 3: hardening built, reviewed and committed; the real vault copy and the DNS cutover wait for the person.
+**Status:** Complete. Built, reviewed, committed and in production (December 24, 2026): `https://notes.noahshrader.com/mcp` is served by Vercel and Supabase, the original ChatGPT connector reads and adds notes with the Mac off, and NoahOS applies the additions to the vault when it runs. The Mac's own MCP server is off; its tunnel stays installed as the rollback. Claude was never tested (the person's organization does not allow custom connectors).
 **Repository:** [noahshrader/noahos-app](https://github.com/noahshrader/noahos-app)
 **Revision:** replaces the first draft, which proposed general two-way Markdown sync. That is dropped (see section 8).
 
@@ -176,6 +176,14 @@ Three-way merge and editor-session reuse, a change cursor, base revisions, renam
 - Verified: 63 cloud tests, the full Swift suite (818), the Swift end-to-end tests against the local server, the real app's `-devCloud` check, the live smoke test on the redeployed staging cloud, Mac Release (installed) and iOS builds.
 - Staging now: no notes, no contributions; the device token and the settings pushed by the scratch vault are kept until the Mac's first real sync replaces the settings.
 - Waiting for the person: resetting the Supabase password (it was shared in a chat) and pairing the Mac again for production, uploading the real vault, and the cutover (checklist in the session report, steps in `cloud/README.md`).
+
+**Production rollout (December 24, 2026): done.**
+
+- Before: a copy of the vault and its ledger was made (`~/NoahOS-backups/`, byte-identical to the vault, 4,449 files); a new device token was made and the old one revoked (the token lives in the Mac's Keychain only). The Supabase password shared in the session was not rotated, by the person's decision.
+- Upload: Cloud copy was turned on in NoahOS with all folders (2,142 notes, 13.4 MB, 11% of the storage limit; nothing refused, nothing too large); the five earlier contributions from the Mac's own MCP reached the cloud through the ledger; a ChatGPT read and write against the staging address passed and the note arrived in the real Inbox.
+- Cutover: `notes.noahshrader.com` was added to the Vercel project, and its Cloudflare record changed from the tunnel (proxied) to `cname.vercel-dns.com`, DNS only. The certificate was issued in about two minutes; the public checks pass on the real domain; the sign-in metadata names the production address and the WorkOS provider, so the existing connector needed no change. The person tested read and write with the Mac off, and the test note reached the real vault.
+- Cleanup: the Mac's own MCP server was turned off (`mcp.enabled` false; the running app stops listening at its next start) and the tunnel kept; both ChatGPT test notes were deleted from the vault, and the cloud copy dropped them at its next copy (2,142 notes in both); their contribution records and ledger entries were kept, and replaying either id answers `duplicate` (note removed) without writing; every development fixture was removed from the database earlier (no `Smoke`, `phase2-e2e`, `claude-e2e` or `claude-ledger` rows; no disposable vault); the repository, its history and the staged diffs hold no password, token, key, project reference, tunnel id or note text; the temporary Cloudflare token was never made. The remaining seven contributions in production are the five real ones from the Mac's own MCP and the two test ids kept for duplicate protection; none is pending.
+- Left as they are: the Supabase password (unrotated, by decision), Claude (untested), the Mac's own server and tunnel (off and idle; the rollback in `cloud/README.md` brings them back in minutes), the person removing the temporary ChatGPT connectors.
 
 Report results and genuine blockers at the end of each phase.
 
