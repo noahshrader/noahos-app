@@ -37,11 +37,12 @@ extension NSWindow {
 
 /// Tells `isAccented`, for the note list it is placed behind (`.background`), whether the open note's selection is shown in the accent: while the window is in front
 /// and the note's text has no keyboard. It hears of every change of the window's first responder and of the window coming to the front or leaving it.
+/// It also turns off the list's own drawing of its selection (the rows draw theirs, in their content, so that a swipe moves it with the row).
 struct NoteSelectionWatch: NSViewRepresentable {
     @Binding var isAccented: Bool
 
     func makeNSView(context: Context) -> Anchor { Anchor() }
-    func updateNSView(_ view: Anchor, context: Context) { view.isAccented = $isAccented }
+    func updateNSView(_ view: Anchor, context: Context) { view.isAccented = $isAccented; view.hideListSelection() }
 
     final class Anchor: NSView {
         var isAccented: Binding<Bool>? { didSet { update() } }
@@ -62,6 +63,25 @@ struct NoteSelectionWatch: NSViewRepresentable {
         }
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+        override func layout() { super.layout(); hideListSelection() }
+
+        private weak var list: NSOutlineView?
+
+        /// Stops the list this is behind from drawing its own selection. Its outline view is the one in the window that holds this view's centre (the sidebar's is elsewhere);
+        /// it is looked for again only when the one found has left the window.
+        func hideListSelection() {
+            guard let window, let root = window.contentView else { return }
+            if list?.window == nil {
+                let centre = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
+                func find(_ view: NSView) -> NSOutlineView? {
+                    if let outline = view as? NSOutlineView, outline.convert(outline.bounds, to: nil).contains(centre) { return outline }
+                    return view.subviews.lazy.compactMap(find).first
+                }
+                list = find(root)
+            }
+            if let list, list.selectionHighlightStyle != .none { list.selectionHighlightStyle = .none }
+        }
 
         private func update() {
             guard let window, let isAccented else { return }

@@ -88,7 +88,7 @@ struct NoteListView: View {
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
     private func rowModel(of note: NoteRecord, symbol: String?) -> NoteRowModel {
         NoteRowModel(note: note, date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
-                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol, onAccent: isAccented(note.id))
+                     thumbnail: store.vaultURL.flatMap { root in store.index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } }, symbol: symbol, onAccent: isAccented(note.id), isSelected: selectedID == note.id)
     }
 
     private func rows(of group: NoteGroup) -> some View {
@@ -96,7 +96,7 @@ struct NoteListView: View {
         return ForEach(entries) { entry in
             row(entry, canPin: !group.isPlannerSection)
             .listRowInsets(NoteRow.insets)
-            .listRowBackground(selectionBackground(of: entry.id))
+            .listRowBackground(progressBackground(of: entry))
             .tag(entry.id)
             .selectionDisabled(false)      // the only rows that may be chosen
             .listRowSeparator(.hidden, edges: entry.id == entries.first?.id ? .top : [])   // no line under a section's title,
@@ -107,11 +107,11 @@ struct NoteListView: View {
     /// Whether the row `id` is shown selected in the accent: it is the selected row, and the note's text has no keyboard (Progress, a page, has none).
     private func isAccented(_ id: String) -> Bool { selectionIsAccented && selectedID == id }
 
-    /// The selected row's highlight while the note's text has no keyboard: the sidebar's own selection blue, over the list's (gray) selection. Once the person clicks into
-    /// the note it is not drawn, and the list's own gray shows.
-    @ViewBuilder private func selectionBackground(of id: String) -> some View {
-        if isAccented(id) {
-            RoundedRectangle(cornerRadius: NoteRow.highlightRadius).fill(Color.accentColor).padding(.horizontal, NoteRow.highlightInset)
+    /// The Progress row's highlight: the accent while the note's text has no keyboard, gray once it has. The list's own selection is not drawn (`NoteSelectionWatch`), so that a note's
+    /// row can draw its highlight itself, in its own content, where a swipe moves it with the row (`NoteRow`); Progress cannot be swiped, so its is the row's background.
+    @ViewBuilder private func progressBackground(of entry: NoteGroup.Entry) -> some View {
+        if case .progress = entry, selectedID == entry.id {
+            NoteRow.highlightShape(accented: isAccented(entry.id)).padding(.horizontal, NoteRow.highlightInset)
         }
     }
 
@@ -179,6 +179,8 @@ struct NoteRowModel: Equatable {
     let symbol: String?
     /// Whether the row is selected in the accent, which its text is white on.
     let onAccent: Bool
+    /// Whether the row is the selected one, in the accent or in gray (the row draws its own highlight).
+    let isSelected: Bool
 }
 
 private struct NoteRow: View, Equatable {
@@ -187,8 +189,12 @@ private struct NoteRow: View, Equatable {
     private static let inset: CGFloat = 4
     private static let textInset: CGFloat = 11.5
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
-    /// The accent highlight is the list's own (gray) selection in the accent: it has its corners and sits this far in from the row's edges.
+    /// The selection has the corners the list's own had and sits this far in from the row's edges.
     static let highlightRadius: CGFloat = 10, highlightInset: CGFloat = 9.5
+    /// The selection's shape: the accent, or, when the note's text has the keyboard, the gray the list's own selection has in a window that is not the one typed in.
+    static func highlightShape(accented: Bool) -> some View {
+        RoundedRectangle(cornerRadius: highlightRadius).fill(accented ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+    }
 
     let model: NoteRowModel
     private var note: NoteRecord { model.note }
@@ -219,6 +225,17 @@ private struct NoteRow: View, Equatable {
             if let thumbnail = model.thumbnail { NoteThumbnail(url: thumbnail) }
         }
         .frame(height: NoteThumbnail.side)
+        .background { if model.isSelected { highlight } }
+    }
+
+    /// The selection, drawn here, in the row's own content, and not as the list's selection or its row background (which stay where they are when the row is swiped): a swipe to the left
+    /// moves it with the row, and the Delete button shows beside it, as in Apple Notes. The row is held in from the selection's edges (see above): the text by `textInset` from its
+    /// leading edge, the picture and the rows' top and bottom by `inset` from the others, so the selection reaches out past the content by those (the content is not clipped there).
+    private var highlight: some View {
+        Self.highlightShape(accented: model.onAccent)
+            .padding(.leading, -Self.textInset)
+            .padding(.trailing, -Self.inset)
+            .padding(.vertical, -Self.inset)
     }
 }
 
