@@ -97,7 +97,10 @@ struct PhoneTabs: View {
 
     /// The tab shown: the one the person is in, or the Notes while that tab is not there (the planner and the inbox are tabs while the settings turn them on).
     private var shownPlace: Binding<PhoneNavigation.Place> {
-        Binding(get: { isShown(navigation.place) ? navigation.place : .notes }, set: { navigation.place = $0 })
+        Binding(get: { isShown(navigation.place) ? navigation.place : .notes }, set: { place in
+            if place == navigation.place { DispatchQueue.main.async { ShownTabToTop.scroll() } }      // the tab shown, tapped again; after the tab view's own answer, which this replaces
+            navigation.place = place
+        })
     }
 
     private func isShown(_ place: PhoneNavigation.Place) -> Bool {
