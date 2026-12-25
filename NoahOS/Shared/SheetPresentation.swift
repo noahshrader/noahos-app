@@ -101,15 +101,16 @@ private struct SheetTitleBar: ViewModifier {
 #endif
 
 extension View {
-    /// How every sheet on the phone comes up: at three quarters of the screen, with its grab handle showing at the top centre, on the system's own background (the
-    /// glass). By default that is its one height, so it never goes up to full height (what does not fit scrolls and never lifts it); `canGoFull` lets a flick up take
-    /// it to the full height of the screen too, and a flick down bring it back to three quarters (a page long enough to want the room: Progress's).
-    /// It is swiped down, or closed with its close button (`sheetCloseButton`). The Mac's sheets have a size of their own.
+    /// How every sheet on the phone comes up: at three quarters of the screen, with no grab handle, on the system's own background (the glass). By default that is its
+    /// one height, so it never goes up to full height (what does not fit scrolls and never lifts it); `canGoFull` lets a flick up take it to the full height of the
+    /// screen too, and a flick down bring it back to three quarters (a page long enough to want the room: Progress's). A pull down on its content, once that is at its
+    /// top, takes the sheet with it (`.resizes`), so a sheet is swiped down from anywhere on it, and nothing on it reloads when pulled: a sheet only shows what is
+    /// already there. It is closed with its close button too (`sheetCloseButton`). The Mac's sheets have a size of their own.
     @ViewBuilder func threeQuarterSheet(canGoFull: Bool = false) -> some View {
         #if os(iOS)
         presentationDetents(canGoFull ? [.fraction(0.75), .large] : [.fraction(0.75)])
-            .presentationDragIndicator(.visible)
-            .presentationContentInteraction(canGoFull ? .resizes : .scrolls)
+            .presentationDragIndicator(.hidden)
+            .presentationContentInteraction(.resizes)
         #else
         self
         #endif
