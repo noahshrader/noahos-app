@@ -54,6 +54,8 @@ final class EditorNSTextView: MarkdownSourceTextView {
     var onCleanUpFormatting: (() -> Void)?
     /// A click on a picture or card, once the click has selected it.
     var onClickEmbed: (() -> Void)?
+    /// The text view became, or stopped being, the first responder.
+    var onFocusChange: ((_ focused: Bool) -> Void)?
     /// The width the text has, told whenever it changes: the room a picture embedded in the note has.
     var onColumnWidthChange: ((_ width: CGFloat) -> Void)?
     private var columnWidth: CGFloat = 0
@@ -215,6 +217,18 @@ final class EditorNSTextView: MarkdownSourceTextView {
     override func rightMouseDown(with event: NSEvent) {
         guard propertiesHit(at: event) != nil, let menu = menu(for: event) else { super.rightMouseDown(with: event); return }
         NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocusChange?(true) }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { onFocusChange?(false) }
+        return resigned
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -413,6 +427,7 @@ struct EditorTextView: NSViewRepresentable {
         tv.onCleanUpFormatting = { [weak coordinator = context.coordinator] in coordinator?.editor.cleanUpFormatting() }
         tv.onClickBelowText = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedBelowText(in: tv) } }
         tv.onClickEmbed = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedEmbed(in: tv) } }
+        tv.onFocusChange = { [weak coordinator = context.coordinator] focused in coordinator?.focusChanged(to: focused) }
         tv.onColumnWidthChange = { [weak coordinator = context.coordinator] width in coordinator?.columnWidthChanged(width) }
         context.coordinator.foldHover = tv.foldHover
         tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }

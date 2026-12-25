@@ -6,7 +6,7 @@ extension VaultStore {
     /// line, `![[lists.png]]`, `![[nothing.jpg]]`, `![[ENERGY STAR.pdf]]`, a long `![[…]]` name and `text ![[lists.png]]`, and
     /// `_attachments` holding a wide `lists.png` and the PDF) checks how embedded files are laid out in the real text view:
     /// a picture's line is as tall as the picture, a click selects it whole (ringed, caret not drawn, no Markdown shown, nothing
-    /// typed into it), Backspace deletes it, a picture follows the text's width, and the text is never changed by looking.
+    /// typed into it; it is ringed only while the text view has the focus), Backspace deletes it, a picture follows the text's width, and the text is never changed by looking.
     func runEmbedScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -36,6 +36,16 @@ extension VaultStore {
             s.check("an embed among words is left as written", fragment(startingWith: "text ![[lists.png]]")?.embedLook == nil)
 
             let before = picture.layoutFragmentFrame.height
+            func isRinged() -> Bool { if case .embed(_, let flag)? = fragment(startingWith: "![[lists.png]]")?.decoration?.kind { flag } else { false } }
+            // a note just opened has its caret at its start, on a picture there: that is no selection of it, while the text view does not have the focus
+            tv.window?.makeFirstResponder(nil)
+            tv.setSelectedRange(NSRange(location: ns.range(of: "![[lists.png]]").location, length: 0)); await settle()
+            s.check("a picture the caret is on is not selected while the text view does not have the focus", !isRinged())
+            tv.window?.makeFirstResponder(tv); await settle()
+            s.check("…and is selected once it has", isRinged())
+            tv.window?.makeFirstResponder(nil); await settle()
+            s.check("…and not any more when it has gone", !isRinged())
+            tv.window?.makeFirstResponder(tv); await settle()
             let lineEnd = NSMaxRange(ns.lineRange(for: NSRange(location: ns.range(of: "![[lists.png]]").location, length: 0))) - 1
             tv.setSelectedRange(NSRange(location: ns.range(of: "![[lists.png]]").location + 3, length: 0)); await settle()
             let selected = fragment(startingWith: "![[lists.png]]")

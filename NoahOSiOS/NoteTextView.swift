@@ -245,6 +245,9 @@ struct NoteTextView: UIViewRepresentable {
 
         // MARK: Caret
 
+        func textViewDidBeginEditing(_ textView: UITextView) { focusChanged(to: true) }
+        func textViewDidEndEditing(_ textView: UITextView) { focusChanged(to: false) }
+
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard !isLoading, !isMovingCaret, let tv = textView as? NoteUITextView else { return }
             selectionDidChange(tv)

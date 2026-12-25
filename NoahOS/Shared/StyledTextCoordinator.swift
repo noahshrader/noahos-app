@@ -102,6 +102,12 @@ import UIKit
         noteWasStyled()
     }
 
+    /// The text view gained or lost the focus (the first responder on the Mac, the editing on the phone).
+    final func focusChanged(to focused: Bool) {
+        guard let storage = view?.styledStorage else { return }
+        styler.focusChanged(to: focused, restyling: modelIsStale ? nil : storage)
+    }
+
     /// The note was styled: what the styler now knows of it that the text view needs. Typed text looks as the text at the caret does;
     /// a platform adds what else depends on the note's structure.
     func noteWasStyled() {

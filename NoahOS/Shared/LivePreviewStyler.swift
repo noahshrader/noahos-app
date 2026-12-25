@@ -54,6 +54,9 @@ import UIKit
 
     /// What the caret was last styled for: links the selection touches show their markers.
     private var selection = NSRange(location: 0, length: 0)
+    /// Whether the text view has the focus. A picture or a table is selected, with its ring, only while it has: a note that has just been opened has its caret at the
+    /// start, which is no choice of the person's, and a picture on its first line is not selected by it.
+    private(set) var hasFocus = false
 
     /// Parses and styles all of `storage`: a note was loaded.
     func restyleAll(_ storage: NSTextStorage, selection: NSRange, folded: Set<String>? = nil) {
@@ -223,6 +226,14 @@ import UIKit
         apply(to: Set(lines(touching: old)).union(lines(touching: new)), in: storage)
     }
 
+    /// The text view gained or lost the focus: the object the caret is on is selected, or not. Without a `storage` (the text is being edited, and styled once that
+    /// is done) it is only noted.
+    func focusChanged(to focused: Bool, restyling storage: NSTextStorage?) {
+        guard focused != hasFocus else { return }
+        hasFocus = focused
+        if let storage { apply(to: Set(lines(touching: selection)), in: storage) }
+    }
+
     private func lines(touching range: NSRange) -> ClosedRange<Int> {
         model.lineIndexes(touching: clamped(range, to: model))
     }
@@ -308,12 +319,12 @@ import UIKit
         }
 
         if model.objectLines.contains(index), let table = model.table(containingLine: index) {
-            styleTable(table, line: index, whole: whole, selected: NSLocationInRange(selection.location, NSRange(location: table.range.location, length: table.range.length + 1)), in: storage)
+            styleTable(table, line: index, whole: whole, selected: hasFocus && NSLocationInRange(selection.location, NSRange(location: table.range.location, length: table.range.length + 1)), in: storage)
             return
         }
 
         if model.objectLines.contains(index), let sole = line.soleEmbed {
-            styleEmbed(sole, whole: whole, selected: sole.inline.isTouched(by: selection), in: storage)
+            styleEmbed(sole, whole: whole, selected: hasFocus && sole.inline.isTouched(by: selection), in: storage)
             return
         }
 
@@ -462,7 +473,7 @@ import UIKit
 
     /// A line that is only an embedded file is the file, as an object: the line is as tall as the file's picture, which is drawn
     /// at its top (a paragraph's space before would do as well, but TextKit leaves it out of a note's first line), and its
-    /// Markdown never shows. The file is selected, with a ring round it, while the caret or a selection is in the line.
+    /// Markdown never shows. The file is selected, with a ring round it, while the text view has the focus and the caret or a selection is in the line.
     private func styleEmbed(_ sole: (ref: EmbedRef, width: Int?, inline: PreviewInline), whole: NSRange, selected: Bool, in storage: NSTextStorage) {
         guard let embeds, let resolution = embeds.locate(sole.ref) else { return }
         let look = EmbedLook.make(resolution, name: sole.ref.raw, root: embeds.root, askedWidth: sole.width, columnWidth: columnWidth,
@@ -471,7 +482,7 @@ import UIKit
     }
 
     /// A table's line is as tall as the table's row it stands for (the last has the gap below the table as well) and draws that row's part of the
-    /// table; the delimiter line has no row and no height. The table is selected, with a ring round it, while the caret or a selection is in it.
+    /// table; the delimiter line has no row and no height. The table is selected, with a ring round it, while the text view has the focus and the caret or a selection is in it.
     private func styleTable(_ table: TableBlock, line index: Int, whole: NSRange, selected: Bool, in storage: NSTextStorage) {
         let line = index - table.lines.lowerBound
         let (look, editing) = tableLook(of: table)
