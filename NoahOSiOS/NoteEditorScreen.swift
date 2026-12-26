@@ -8,13 +8,14 @@ import UIKit
 struct NoteEditorScreen: View {
     @Environment(PhoneVault.self) private var vault
     let note: NoteRecord
-    /// Whether the note's name is shown above its text, as its title, and edited there; the Scratchpad shows only the text.
-    var showsTitle = true
+    /// The screen's own title, as large as the other screens' and scrolling with the text, in place of the note's name, which is not shown or edited, with the text in
+    /// line with it (the Scratchpad's); nil shows the note with its name above its text.
+    var screenTitle: String?
 
     var body: some View {
         // the screen is the same one through a rename or a move of the note: its text, caret, undo and session stay (`OpenReaders`)
         let key = vault.readers.key(of: note.id)
-        NoteReader(note: note, showsTitle: showsTitle, key: key).id(key)
+        NoteReader(note: note, screenTitle: screenTitle, key: key).id(key)
     }
 }
 
@@ -23,7 +24,7 @@ private struct NoteReader: View {
     @Environment(PhoneNavigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
     let note: NoteRecord
-    let showsTitle: Bool
+    let screenTitle: String?
     let key: UUID
     @State private var session: NoteFileSession?
     @State private var formatting = FormattingSession()
@@ -42,7 +43,8 @@ private struct NoteReader: View {
                 if session.status == .failed {
                     UnreadableNoteView()
                 } else {
-                    NoteTextView(title: showsTitle ? vault.displayedTitle(of: note.id) : nil, session: session, formatting: formatting, embeds: vault.embedSource(forNoteIn: note.folder),
+                    NoteTextView(title: screenTitle.map { .screen($0) } ?? .note(vault.displayedTitle(of: note.id)), session: session, formatting: formatting,
+                                 embeds: vault.embedSource(forNoteIn: note.folder),
                                  focusOnLoad: focusOnLoad, focusTitleOnLoad: focusTitleOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
                                  openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea([.container, .keyboard])   // the text scrolls under the bars, the home indicator and the keyboard with its bar, as in Apple Notes

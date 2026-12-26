@@ -4,10 +4,24 @@ import UIKit
 /// A note's text, styled by the same `LivePreviewStyler` and drawn by the same `PreviewFragment` as the Mac editor, in a text view that
 /// edits it. The text view holds the note's exact Markdown; headings, lists, quotes and the rest are attributes on it, and the
 /// Markdown shows where the caret is, as on the Mac. Tables, the properties box and embedded pictures and files are drawn in the room
-/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it; the Scratchpad has none, and shows its text alone.
+/// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it; the Scratchpad has a title of the screen's own
+/// there instead, as large as the other screens' titles and in line with its text.
 struct NoteTextView: UIViewRepresentable {
-    /// The note's name, shown above its text and edited there; nil for a note shown with its text alone (the Scratchpad).
-    let title: String?
+    enum Title: Equatable {
+        /// The note's name, edited there.
+        case note(String)
+        /// The screen's own title (the Scratchpad's), in the look of a large title: not the note's name, and not edited.
+        case screen(String)
+
+        var text: String {
+            switch self { case .note(let text), .screen(let text): text }
+        }
+        var isNote: Bool { if case .note = self { true } else { false } }
+        /// Where the text starts, from the view's edge (the room at its right is the same): in line with the title, which for the screen's is at the margin of the other
+        /// screens' titles.
+        var textLeading: CGFloat { isNote ? PreviewFragment.textLeading : SectionCard.inset }
+    }
+    let title: Title
     let session: NoteFileSession
     let formatting: FormattingSession
     /// Where the note's embedded files are; without it they are shown as written.
@@ -33,7 +47,8 @@ struct NoteTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
-        view.textContainerInset = UIEdgeInsets(top: 8, left: PreviewFragment.gutter, bottom: 64, right: PreviewFragment.gutter)   // the room under the last line
+        let side = title.textLeading - PreviewFragment.linePadding      // the text container's own padding is the rest (the screen's kind of title does not change)
+        view.textContainerInset = UIEdgeInsets(top: 8, left: side, bottom: 64, right: side)   // the room under the last line
         view.noteTitleView.font = coordinator.typography.platformFont(.noteTitle)
         view.noteTitleView.delegate = coordinator.titleDelegate
         view.configureForMarkdown()
@@ -43,12 +58,11 @@ struct NoteTextView: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         guard let view = view as? NoteUITextView else { return }
         let titleView = view.noteTitleView
-        let hasTitle = title != nil
-        titleView.isHidden = !hasTitle
-        titleView.isEditable = hasTitle
-        titleView.isUserInteractionEnabled = hasTitle
-        titleView.font = context.coordinator.typography.platformFont(.noteTitle)
-        if let title, !titleView.isFirstResponder, titleView.text != title { titleView.text = title }   // renamed elsewhere
+        view.titleIsScreenTitle = !title.isNote
+        titleView.isEditable = title.isNote
+        titleView.isUserInteractionEnabled = title.isNote
+        titleView.font = title.isNote ? context.coordinator.typography.platformFont(.noteTitle) : NoteUITextView.screenTitleFont
+        if !titleView.isFirstResponder, titleView.text != title.text { titleView.text = title.text }   // renamed elsewhere
         let coordinator = context.coordinator
         coordinator.openLink = openLink
         coordinator.rename = rename

@@ -12,8 +12,11 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     var targetAt: ((CGPoint) -> NoteTextView.Coordinator.TapTarget?)?
     var onTap: ((NoteTextView.Coordinator.TapTarget) -> Void)?
     private var columnWidth: CGFloat = 0
-    /// The room above the text, once the title and its spacing are over (or from the top of the room under the bar, with no title).
+    /// The room above the text, once the title and its spacing are over.
     private static let textTop: CGFloat = 8
+    /// The look of a large title, as the other screens have, and how far below the bar the system puts one.
+    static let screenTitleFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .largeTitle).pointSize, weight: .bold)
+    private static let screenTitleTop: CGFloat = 2
     /// Whether an edit of the formatting controls is being made, which is not the person's typing.
     private(set) var isApplying = false
 
@@ -38,6 +41,8 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     }()
     /// The title as the note has it, while it is being edited.
     var titleBeforeEditing: String?
+    /// Whether the title view holds the screen's own title (`NoteTextView.Title.screen`), not the note's name.
+    var titleIsScreenTitle = false
 
     private lazy var tap: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
@@ -205,12 +210,10 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         let left = textContainerInset.left + textContainer.lineFragmentPadding
         let width = (bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding).rounded(.down)
         if width > 0 {
-            var top = Self.textTop
-            if !noteTitleView.isHidden {
-                let height = noteTitleView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-                noteTitleView.frame = CGRect(x: left, y: NoteTitleSpacing.top, width: width, height: height)
-                top += NoteTitleSpacing.top + height + NoteTitleSpacing.bottom
-            }
+            let height = noteTitleView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+            let y = titleIsScreenTitle ? Self.screenTitleTop : NoteTitleSpacing.top
+            noteTitleView.frame = CGRect(x: left, y: y, width: width, height: height)
+            let top = y + height + NoteTitleSpacing.bottom + Self.textTop
             if textContainerInset.top != top { textContainerInset.top = top }
         }
         if width > 0, width != columnWidth { columnWidth = width; onColumnWidthChange?(width) }
