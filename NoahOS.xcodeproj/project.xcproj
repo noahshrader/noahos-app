@@ -91,6 +91,7 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_CFBundleDisplayName": "NoahOS",
         "INFOPLIST_KEY_NSRemindersFullAccessUsageDescription": "NoahOS shows your reminders by day in its Tasks tab and lets you add, complete, reschedule and delete them. They stay in the Reminders app.",
+        "INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription": "NoahOS saves a picture from a note to your Photos when you choose Save to Photos.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",

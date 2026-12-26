@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The words and symbols of the menu items and swipe actions that note and folder lists share, said once: the SwiftUI menus on both platforms read them, and so does the phone's UIKit
-/// sidebar (`SidebarList`), so that the two cannot drift apart.
+/// sidebar (`SidebarList`) and the menu of a picture in a note (`PictureMenu`), so that they cannot drift apart.
 enum VaultMenuAction {
-    case newNote, newFolder, rename, sortFolders, nameAscending, nameDescending, moveTo, topLevel, moveHere, pin, unpin, delete
+    case newNote, newFolder, rename, sortFolders, nameAscending, nameDescending, moveTo, topLevel, moveHere, pin, unpin, delete, copy, saveToPhotos
 
     var title: String {
         switch self {
@@ -19,6 +19,8 @@ enum VaultMenuAction {
         case .pin: "Pin"
         case .unpin: "Unpin"
         case .delete: "Delete"
+        case .copy: "Copy"
+        case .saveToPhotos: "Save to Photos"
         }
     }
 
@@ -33,6 +35,8 @@ enum VaultMenuAction {
         case .pin: "pin"
         case .unpin: "pin.slash"
         case .delete: "trash"
+        case .copy: "doc.on.doc"
+        case .saveToPhotos: "square.and.arrow.down"
         case .nameAscending, .nameDescending, .topLevel, .moveHere: nil
         }
     }

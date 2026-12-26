@@ -233,4 +233,17 @@ enum Pasteboard {
         UIPasteboard.general.string = text
         #endif
     }
+
+    /// The picture in the file at `url`, whole, as the file has it. False if it cannot be read as one.
+    @discardableResult static func copy(pictureAt url: URL) -> Bool {
+        #if canImport(AppKit)
+        guard let image = NSImage(contentsOf: url) else { return false }
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.writeObjects([image])
+        #else
+        guard let image = UIImage(contentsOfFile: url.path) else { return false }
+        UIPasteboard.general.image = image
+        return true
+        #endif
+    }
 }

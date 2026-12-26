@@ -30,6 +30,8 @@ private struct NoteReader: View {
     @State private var formatting = FormattingSession()
     @State private var downloading = false
     @State private var failure: String?
+    /// A picture whose Delete was chosen, until it is answered (`confirmingDeletion`).
+    @State private var pictureToDelete: PictureDeletion?
     /// The note was just made: the caret goes in it once it is shown.
     @State private var focusOnLoad = false
     /// …in the title, not the text, where the note has no name yet (`VaultCore.blankNotes`).
@@ -46,7 +48,8 @@ private struct NoteReader: View {
                     NoteTextView(title: screenTitle.map { .screen($0) } ?? .note(vault.displayedTitle(of: note.id)), session: session, formatting: formatting,
                                  embeds: vault.embedSource(forNoteIn: note.folder),
                                  focusOnLoad: focusOnLoad, focusTitleOnLoad: focusTitleOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
-                                 openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } }, rename: { vault.rename(note.id, to: $0) })
+                                 openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } },
+                                 askToDeletePicture: { pictureToDelete = $0 }, notice: { vault.addNotice($0) }, rename: { vault.rename(note.id, to: $0) })
                         .ignoresSafeArea([.container, .keyboard])   // the text scrolls under the bars, the home indicator and the keyboard with its bar, as in Apple Notes
                         .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
                         .noteSessionAlerts(session)
@@ -56,6 +59,7 @@ private struct NoteReader: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .confirmingDeletion(of: $pictureToDelete, kind: .picture, named: \.name) { $0.remove() }
         .toolbar {
             SearchToolbarItem()
             if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu } }

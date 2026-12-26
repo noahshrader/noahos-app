@@ -21,6 +21,8 @@ struct NoteTextView: UIViewRepresentable {
     let folds: Set<String>
     let foldsChanged: (Set<String>) -> Void
     let openLink: (URL) -> Void
+    /// Delete was chosen on a picture, which is asked about first; and what the person is to be told.
+    let askToDeletePicture: (PictureDeletion) -> Void, notice: (String) -> Void
     /// The title was changed and left: the note is to be renamed.
     let rename: (String) -> Void
 
@@ -51,6 +53,7 @@ struct NoteTextView: UIViewRepresentable {
         if !titleView.isFirstResponder, titleView.text != title.text { titleView.text = title.text }   // renamed elsewhere
         let coordinator = context.coordinator
         coordinator.openLink = openLink
+        view.pictureMenu.connect(to: coordinator, askToDelete: askToDeletePicture, notice: notice)
         coordinator.rename = rename
         coordinator.focusOnLoad = focusOnLoad
         coordinator.focusTitleOnLoad = focusTitleOnLoad

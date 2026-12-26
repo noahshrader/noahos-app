@@ -21,6 +21,8 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     private(set) var isApplying = false
 
     lazy var formatBar = FormatBar()
+    /// The menu of a picture, brought up by a touch and hold on it.
+    lazy var pictureMenu = PictureMenu(in: self)
     /// The editing of a table's cells, in a text view over the cell being edited.
     lazy var cells = PhoneTableCellEditing()
 
@@ -56,6 +58,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         configureMarkdownTyping()
         inputAccessoryView = formatBar
         _ = tap
+        _ = pictureMenu
     }
 
     // MARK: Under the keyboard
