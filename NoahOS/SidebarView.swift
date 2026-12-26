@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SidebarView: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
     @State private var tagsExpanded = false
     /// The room the list above the folders has besides its rows: its own room above the first, and below the last as much as the folders' list has above its
     /// first row, so that the line between them has the same room on both sides.
@@ -26,6 +27,8 @@ struct SidebarView: View {
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
                     HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
+                    HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
+                        .disabled(Scratchpad.note(in: store.index) == nil)      // the vault makes it when it is opened (`ensureScratchpad`)
                     HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
                 }
             }

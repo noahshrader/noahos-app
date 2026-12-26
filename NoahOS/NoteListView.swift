@@ -82,7 +82,7 @@ struct NoteListView: View {
     }
 
     private func openInWindow(_ id: String) {
-        if let token = store.windowToken(for: id) { openWindow(id: NoteWindow.id, value: token) }
+        store.openWindow(for: id, using: openWindow)
     }
 
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Notes open in windows of their own. Each window has its own editor (the main window's follows the list's selection), kept here,
 /// like the main one, so that unsaved edits outlive the view; a window is named by a token, not by its note, so that it can follow
@@ -15,6 +15,16 @@ extension VaultStore {
         let token = UUID()
         windowEditors[token] = editor
         return token
+    }
+
+    /// Opens the note's window (`windowToken(for:)`): the one it has, brought to the front, or a new one.
+    func openWindow(for id: String, using openWindow: OpenWindowAction) {
+        if let token = windowToken(for: id) { openWindow(id: NoteWindow.id, value: token) }
+    }
+
+    /// The Scratchpad, in a window of its own as any note is: nothing happens until the vault has one (`ensureScratchpad`).
+    func openScratchpadWindow(using openWindow: OpenWindowAction) {
+        if let note = Scratchpad.note(in: index) { self.openWindow(for: note.id, using: openWindow) }
     }
 
     /// The window was closed: its note is saved and let go of.

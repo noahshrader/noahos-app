@@ -58,7 +58,7 @@ import SwiftUI
             }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 760, height: 680)
+        .defaultSize(width: NoteWindow.minWidth, height: 600)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { store.newNote() }

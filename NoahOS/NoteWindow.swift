@@ -5,6 +5,8 @@ import SwiftUI
 /// closes when its note is trashed or the vault changes, and goes on showing it when it is renamed or moved.
 struct NoteWindow: View {
     static let id = "note"
+    /// The narrowest the window goes, and the width a new one opens at.
+    static let minWidth: CGFloat = 520
 
     let token: UUID
 
@@ -21,7 +23,7 @@ struct NoteWindow: View {
                 Color.clear   // closing (its note is gone, or this is a window left from the last run)
             }
         }
-        .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: Self.minWidth, maxWidth: .infinity, maxHeight: .infinity)
         .background(Surface.panel.ignoresSafeArea())
         .overlay(alignment: .top) {
             // What scrolls up under the top strip blurs and fades into the note, as it does in the main window.
