@@ -243,9 +243,10 @@ actor MCPToolbox {
         let limit = min(max(args["max_chars"]?.int ?? 40_000, 500), 100_000)
         let (text, cut) = Self.cut(NoteContent.decode(data).text, to: limit)
         let linking = (index.backlinks[id] ?? []).filter(policy.canRead(noteID:))
+        // The text is `text`, not `content`: ChatGPT reads a top-level `content` of a tool's JSON as its own wrapper and shows `{}` (the cloud copy says the same).
         let value: JSONValue = [
             "path": .string(id), "title": .string(index.notesByID[id]?.title ?? ""), "modified": .string(Self.timestamp(index.notesByID[id]?.modified ?? vault.now())),
-            "version": .string(state.sha256), "content": .string(text), "truncated": .bool(cut), "linked_from": .array(linking.map(JSONValue.string)),
+            "version": .string(state.sha256), "text": .string(text), "truncated": .bool(cut), "linked_from": .array(linking.map(JSONValue.string)),
         ]
         return MCPToolResult(value: value, summary: "read \(id)")
     }

@@ -272,7 +272,7 @@ import Foundation
         let appended = try await asAnAI("append_to_note", ["path": "Areas/Garden.md", "content": "Water daily.", "source": "Claude", "contribution_id": "e2e/2", "kind": "next_step"])
         #expect(appended["status"]?.string == "appended")
         let readBack = try await asAnAI("read_note", ["path": "AI/Inbox/Sleep review.md"])
-        #expect(readBack["content"]?.string?.contains("Slept badly twice.") == true && readBack["linked_from"]?.array?.isEmpty == true)
+        #expect(readBack["text"]?.string?.contains("Slept badly twice.") == true && readBack["linked_from"]?.array?.isEmpty == true)
         let (_, before) = try await t.post("status", body: Data("{}".utf8))
         #expect(JSONValue.parse(before)?["pending"]?.int == 2)
         #expect(vault.read("AI/Inbox/Sleep review.md") == nil)      // nothing is in the vault until the Mac runs

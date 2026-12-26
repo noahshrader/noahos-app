@@ -50,7 +50,7 @@ describe("create_note", () => {
     expect(r.value).toMatchObject({ status: "created", path: "AI/Inbox/Sleep review.md", link: "[[Sleep review]]", sync: "pending" });
     const text = "---\nsource: \"Claude\"\nkind: observation\ncontributed: 2026-12-11T09:30\ncontribution_id: \"review/1\"\nconnection: \"ChatGPT\"\ngoal: \"Health\"\n---\n\nSlept badly twice.\n\n## Related\n\n- [[Garden]]\n";
     expect(r.value.version).toBe(sha(text));
-    expect((await tool("read_note", { path: "AI/Inbox/Sleep review.md" })).value).toMatchObject({ content: text, version: sha(text) });
+    expect((await tool("read_note", { path: "AI/Inbox/Sleep review.md" })).value).toMatchObject({ text: text, version: sha(text) });
     expect((await tool("search_notes", { query: "badly twice" })).value.results.map((x: any) => x.path)).toEqual(["AI/Inbox/Sleep review.md"]);
     expect((await tool("list_notes", { folder: "AI/Inbox" })).value.total).toBe(1);
     const ops = await pending();
@@ -147,7 +147,7 @@ describe("append_to_note", () => {
     expect(r.value).toMatchObject({ status: "appended", path: "Areas/Health/Sleep.md", sync: "pending" });
     const body = "# Sleep\nThe person sleeps badly on Sundays.\n".replace(/\n+$/, "") + "\n\n" + section;
     expect(r.value.version).toBe(sha(body));
-    expect((await tool("read_note", { path: "Areas/Health/Sleep.md" })).value).toMatchObject({ content: body, version: sha(body) });
+    expect((await tool("read_note", { path: "Areas/Health/Sleep.md" })).value).toMatchObject({ text: body, version: sha(body) });
     expect((await pending())[0]).toMatchObject({ id: "ap/1", kind: "append", path: "Areas/Health/Sleep.md", section, expectedSha: null });
     expect((await row("Areas/Health/Sleep.md")).pending_contribution_id).toBe("ap/1");
   });

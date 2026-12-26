@@ -310,7 +310,7 @@ export class Toolbox {
       title: note.title || titleOf(id),
       modified: timestamp(new Date(note.modified), this.settings.timeZone),
       version: note.sha,
-      content: text,
+      text,      // not `content`: ChatGPT reads a top-level `content` of a tool's JSON as its own wrapper and shows `{}`
       truncated,
       linked_from: note.linked_from.filter((p) => policy.canRead(p)),
     }, `read ${id}`);

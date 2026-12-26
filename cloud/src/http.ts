@@ -91,7 +91,7 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return json(415, { error: "Send the request as application/json." });
   const body = await request.text();
   if (body.length > 1_000_000) return json(413, { error: "The request is too large." });
-  const server = new RpcServer(deps.sql, config.settings, "cloud-1", deps.now, (tool, isError, client) => deps.log?.({ event: "tool", tool, isError, client }));
+  const server = new RpcServer(deps.sql, config.settings, "cloud-1", deps.now, (tool, isError, client, bytes) => deps.log?.({ event: "tool", tool, isError, client, bytes }));
   const reply = await server.handle(body, result.principal);
   return reply.kind === "accepted" ? new Response(null, { status: 202, headers: HEADERS }) : json(200, reply.body);
 }

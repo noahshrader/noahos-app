@@ -1069,7 +1069,6 @@
           "name" : "read_note",
           "op" : "call",
           "value" : {
-            "content" : "---\ntags: [health]\n---\n# Sleep\nThe person sleeps badly on Sundays. See [[Running]].\n",
             "linked_from" : [
               "AI/Inbox/Sleep review.md",
               "Areas/Plan.md",
@@ -1077,6 +1076,7 @@
             ],
             "modified" : "2026-11-29T19:53:20-05:00",
             "path" : "Areas/Health/Sleep.md",
+            "text" : "---\ntags: [health]\n---\n# Sleep\nThe person sleeps badly on Sundays. See [[Running]].\n",
             "title" : "Sleep",
             "truncated" : false,
             "version" : "07a9a4f1aee0dffd052c615c158cf7e879762ca3cb77eaf5bafd747a3c7da947"
@@ -1513,47 +1513,47 @@
           "value" : {
             "notes" : [
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:01-05:00",
                 "path" : "AI/Inbox/Updating.md",
                 "title" : "Updating"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:01-05:00",
                 "path" : "AI/Inbox/Fresh.md",
                 "title" : "Fresh"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:01-05:00",
                 "path" : "AI/Inbox/Not keyed.md",
                 "title" : "Not keyed"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:00-05:00",
                 "path" : "AI/Inbox/Ünïcode ñame.md",
                 "title" : "Ünïcode ñame"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:00-05:00",
                 "path" : "AI/Inbox/Spaced.md",
                 "title" : "Spaced"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:00-05:00",
                 "path" : "AI/Inbox/Plan.md",
                 "title" : "Plan"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:00-05:00",
                 "path" : "AI/Inbox/Sleep review 2.md",
                 "title" : "Sleep review 2"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:00-05:00",
                 "path" : "AI/Inbox/Weekly thoughts.md",
                 "title" : "Weekly thoughts"
               },
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:00-05:00",
                 "path" : "AI/Inbox/Sleep review.md",
                 "title" : "Sleep review"
               },
@@ -1578,7 +1578,7 @@
             "count" : 1,
             "results" : [
               {
-                "modified" : "2026-12-24T17:23:33-05:00",
+                "modified" : "2026-12-25T22:02:01-05:00",
                 "path" : "Areas/Health/Sleep.md",
                 "snippet" : "Slept well on Monday.",
                 "title" : "Sleep"
@@ -1594,12 +1594,12 @@
           "name" : "read_note",
           "op" : "call",
           "value" : {
-            "content" : "---\nsource: \"Claude\"\nkind: observation\ncontributed: 2026-12-11T09:40\ncontribution_id: \"review/1\"\nconnection: \"ChatGPT\"\ngoal: \"Health\"\nmood: \"two lines\"\n---\n\nSlept badly twice.\n\n## Related\n\n- [[Running]]\n- [[Sleep]]\n- [[Areas/Plan]]\n",
             "linked_from" : [
 
             ],
-            "modified" : "2026-12-24T17:23:33-05:00",
+            "modified" : "2026-12-25T22:02:00-05:00",
             "path" : "AI/Inbox/Sleep review.md",
+            "text" : "---\nsource: \"Claude\"\nkind: observation\ncontributed: 2026-12-11T09:40\ncontribution_id: \"review/1\"\nconnection: \"ChatGPT\"\ngoal: \"Health\"\nmood: \"two lines\"\n---\n\nSlept badly twice.\n\n## Related\n\n- [[Running]]\n- [[Sleep]]\n- [[Areas/Plan]]\n",
             "title" : "Sleep review",
             "truncated" : false,
             "version" : "cd724c4140b364fe6ed7fae5f9f7cfaa85f021288e9e40d417c4d9160fe499e3"
@@ -1613,14 +1613,14 @@
           "name" : "read_note",
           "op" : "call",
           "value" : {
-            "content" : "---\ntags: [health]\n---\n# Sleep\nThe person sleeps badly on Sundays. See [[Running]].\n\n## Next Step from Claude, 2026-12-12\n\nSlept well on Monday.\n\n## Note from ChatGPT, 2026-12-12\n\nA third section.\n",
             "linked_from" : [
               "AI/Inbox/Sleep review.md",
               "Areas/Plan.md",
               "Private/Diary.md"
             ],
-            "modified" : "2026-12-24T17:23:33-05:00",
+            "modified" : "2026-12-25T22:02:01-05:00",
             "path" : "Areas/Health/Sleep.md",
+            "text" : "---\ntags: [health]\n---\n# Sleep\nThe person sleeps badly on Sundays. See [[Running]].\n\n## Next Step from Claude, 2026-12-12\n\nSlept well on Monday.\n\n## Note from ChatGPT, 2026-12-12\n\nA third section.\n",
             "title" : "Sleep",
             "truncated" : false,
             "version" : "50e8d361724e16371f14cf66a500fa31443b9525d663434a1145d3cc759638d7"

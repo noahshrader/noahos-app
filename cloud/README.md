@@ -54,7 +54,7 @@ in the Supabase SQL editor, which makes every endpoint refuse, with the Mac off.
 
 - A note over 1 MB is not copied (the Mac says which). The notes' text may add up to 120 MB (`CLOUD_MAX_BYTES` changes it): past it a note is refused with "the cloud copy is full", never cut; Settings says how many were not copied, and the Mac does not send them again unchanged until the copy has shrunk. The database holds each note twice (as written and folded for search) plus indexes, so 120 MB of text stays well under Supabase Free's 500 MB.
 - 200 contributions at most wait for the Mac; a new one is refused with a message until the Mac has run. The text of contributions applied more than 30 days ago is dropped by the daily keepalive (their ids stay, so a repeat is still a duplicate).
-- Logs: one line per tool call (its name, whether it failed, and the sign-in token's client identifier, which is public: a URL or an id the provider made), one per refused sign-in (the reason), one per unexpected error (its kind). Never a note, a query, a path or a token. `npx vercel logs --since 1h` reads them.
+- Logs: one line per tool call (its name, whether it failed, the size of its answer in bytes, so that an empty answer can be told from one a client lost, and the sign-in token's client identifier, which is public: a URL or an id the provider made), one per refused sign-in (the reason), one per unexpected error (its kind). Never a note, a query, a path or a token. `npx vercel logs --since 1h` reads them.
 - Kill switch: `update config set enabled = false;` in the Supabase SQL editor stops the MCP endpoint and the sync endpoints at once, with the Mac off. `true` turns them on again.
 
 ## Export

@@ -173,7 +173,7 @@ describe("sync", () => {
     const r = (await sync("notes", { notes: [upload("Scratchpad.md", "Edited.\n"), upload(".hidden/x.md", "x"), upload("a/../b.md", "x"), { path: "bad.md" }, upload("Big/Huge.md", "x".repeat(1_000_001))] })).body;
     expect(r.stored).toBe(1);
     expect(r.rejected.map((x: any) => x.path)).toEqual([".hidden/x.md", "a/../b.md", "bad.md", "Big/Huge.md"]);
-    expect((await tool("read_note", { path: "Scratchpad.md" })).value.content).toBe("Edited.\n");
+    expect((await tool("read_note", { path: "Scratchpad.md" })).value.text).toBe("Edited.\n");
     await sync("links", { links: [{ path: "Scratchpad.md", linkedFrom: ["Areas/Health/Sleep.md", ".hidden/Gone.md"], linksHash: "h1" }] });
     expect((await tool("read_note", { path: "Scratchpad.md" })).value.linked_from).toEqual(["Areas/Health/Sleep.md"]);
     expect((await sql.query<any>("select links_hash from notes where path = 'Scratchpad.md'"))[0].links_hash).toBe("h1");

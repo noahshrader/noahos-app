@@ -207,7 +207,7 @@ import Security
         let found = await h.tool("search_notes", ["query": "sleep"]).value["results"]?.array?.compactMap { $0["path"]?.string }
         #expect(found == ["Areas/Health/Sleep.md"])   // not the Diary, not the project's plan
         let read = await h.tool("read_note", ["path": "Areas/Health/Sleep.md"])
-        #expect(read.value["content"]?.string?.contains("badly on Sundays") == true)
+        #expect(read.value["text"]?.string?.contains("badly on Sundays") == true)
         #expect(read.value["version"]?.string?.count == 64)
         #expect((await h.tool("read_note", ["path": "Private/Diary.md"])).isError)
         #expect((await h.tool("read_note", ["path": "Sleep"])).value["path"]?.string == "Areas/Health/Sleep.md")   // by name too

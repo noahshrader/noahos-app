@@ -15,7 +15,7 @@ export class RpcServer {
     private settings: CloudSettings,
     private version = "cloud-1",
     private now: () => Date = () => new Date(),
-    private log: (tool: string, isError: boolean, client?: string) => void = () => {},
+    private log: (tool: string, isError: boolean, client?: string, bytes?: number) => void = () => {},
   ) {}
 
   async handle(rawBody: string, principal: Principal): Promise<RpcReply> {
@@ -54,8 +54,9 @@ export class RpcServer {
         if (!name) return this.reply(id, toolAnswer({ error: "The request names no tool." }, true));
         const args = (params.arguments && typeof params.arguments === "object" ? params.arguments : {}) as Record<string, Json>;
         const result = await toolbox.call(name, args, principal);
-        this.log(name, result.isError, principal.client);
-        return this.reply(id, toolAnswer(result.value, result.isError));
+        const answer = toolAnswer(result.value, result.isError);
+        this.log(name, result.isError, principal.client, Buffer.byteLength(answer.content[0]!.text));
+        return this.reply(id, answer);
       }
       case "prompts/list":
         return this.reply(id, { prompts: [{
