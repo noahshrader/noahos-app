@@ -8,8 +8,9 @@ struct GoalsPage: View {
     /// What of the page is shown: all of it, or this week's focus alone, or all but it (the phone shows them in sheets of their own).
     enum Part: Identifiable { case all, focus, rest; var id: Self { self } }
 
-    /// The heading of this week's focus, wherever it is named.
+    /// The heading of this week's focus, wherever it is named, and of its section where the page is set apart from the rest (the phone's sheet, titled `focusTitle`).
     static let focusTitle = "This Week"
+    static let focusSectionTitle = "Focus"
 
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
@@ -43,15 +44,15 @@ struct GoalsPage: View {
     }
 
     /// The room above a section but the first: the room above a heading that the Feed gives its own (a host that sets the sections its own
-    /// way gives them theirs, `PageSectionStyle.sectionGap`).
-    private var sectionRoom: CGFloat { sectionStyle?.sectionGap ?? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) }
+    /// way gives them theirs, in their headings).
+    private var sectionRoom: CGFloat { sectionStyle == nil ? typography.gap(from: .other, to: .heading(FeedMarkdown.sectionLevel)) : 0 }
 }
 
 /// This week's focus, above the rest, in a panel tinted with the accent colour under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
 /// and what to do, with a line between one and the next (the focus's `reason` and `relatedArea` are in the note, and not shown).
 ///
-/// On a page of its own (`alone`, the phone's sheet, titled This Week by its host) it is just the foci, in the outlined card the other sections have, with no heading of its own; with the rest
-/// of the page it is This Week, in a tinted one.
+/// On a page of its own (`alone`, the phone's sheet, titled This Week by its host) it is the foci, in the outlined card the other sections have, under a heading of its own, Focus;
+/// with the rest of the page it is This Week, in a tinted one.
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
     let alone: Bool
@@ -59,7 +60,7 @@ private struct FocusSection: View {
 
     var body: some View {
         if alone {
-            VStack(alignment: .leading, spacing: 16) { foci }.sectionCard(.outlined)      // no heading: the sheet's title says what it is
+            GoalsBlock(title: GoalsPage.focusSectionTitle, spacing: 16) { foci }
         } else {
             GoalsBlock(title: GoalsPage.focusTitle, spacing: 16, card: .tinted) { foci }
         }

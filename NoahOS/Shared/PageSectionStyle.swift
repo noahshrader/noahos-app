@@ -1,14 +1,11 @@
 import SwiftUI
 
 /// How a host sets the sections of Goals and of the Feed (each a heading over what it says) where it sets them its own way: a heading that rolls up over
-/// an outlined card (`foldingCards`: the Mac's Progress, and the phone's Feed), or, on the phone's Progress sheets, a card with its heading inside it (`headedCards`). Without one (the Mac's Feed) a page sets its sections itself, as
+/// an outlined card (`foldingCards`: the Mac's Progress, and the phone's Feed and Progress sheets). Without one (the Mac's Feed) a page sets its sections itself, as
 /// headings in a flow.
 struct PageSectionStyle {
     /// The room between a section's edge and what it holds, which what stands under the sections lines up with.
     let inset: CGFloat
-    /// The room above a section but the first, where its own sections have none (a style that draws its sections' headings inside their cards); none where the headings
-    /// carry the room above them.
-    var sectionGap: CGFloat = 0
     /// A section: its `title` (as a host reads it out), what stands `accessory` to it on the heading's line, its `content` and the `card` it is in.
     let section: (_ title: String, _ accessory: AnyView, _ content: AnyView, _ card: SectionCard.Look) -> AnyView
 }

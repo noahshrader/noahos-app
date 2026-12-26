@@ -76,21 +76,6 @@ extension PageSectionStyle {
         }
     }
 
-    /// The sections as cards with their headings inside them, at the top left, set as `cardHeading` sets them, with a rule under them, and no chevron: nothing rolls up. The cards are `SectionCard.cardGap` apart.
-    static let headedCards = PageSectionStyle(inset: SectionCard.inset, sectionGap: SectionCard.cardGap) { title, accessory, content, card in
-        AnyView(
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).cardHeading().accessibilityAddTraits(.isHeader)
-                    accessory
-                }
-                SectionCard.Rule()      // a rule between the heading and what the card says
-                content
-            }
-            .sectionCard(card)
-        )
-    }
-
     /// The Feed's: what is rolled up is kept on the device by page (`CollapsedSections`), `page` being the topic.
     static func outlinedCards(page: String, collapsed: Binding<CollapsedSections>) -> PageSectionStyle {
         foldableCards(isFolded: { collapsed.wrappedValue.isCollapsed(key: CollapsedSections.key(page: page, heading: $0)) },
