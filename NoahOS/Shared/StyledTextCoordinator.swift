@@ -40,6 +40,9 @@ import UIKit
     private var changeVersion = 0, handledVersion = 0
     private var editObserver: NSObjectProtocol?
     private var restylesObjects = false
+    /// The button that says the code was copied goes back to the copy symbol after `copiedDuration`.
+    private var copiedReset: Task<Void, Never>?
+    private static var copiedDuration: Duration { .seconds(1.5) }
     /// When the objects were last made again, and what it took: the next time waits for a multiple of that (`restyleObjectsSoon`).
     private var lastObjectsRestyle: (end: ContinuousClock.Instant, cost: Duration)?
     /// How many times what making the objects took goes by before they are made again, so that however many there are they take at most a fifth of the main thread while the width
@@ -111,6 +114,27 @@ import UIKit
     final func focusChanged(to focused: Bool) {
         guard let storage = view?.styledStorage else { return }
         styler.focusChanged(to: focused, restyling: modelIsStale ? nil : storage)
+    }
+
+    // MARK: Code blocks
+
+    /// The copy button of the code block that has `offset` in it shows (the pointer is over the block, or the caret is in it), or, with nil, none does.
+    final func showCodeCopy(at offset: Int?) {
+        guard !modelIsStale, let view, !view.isComposing, let storage = view.styledStorage else { return }
+        styler.showCodeCopy(at: offset, in: storage)
+    }
+
+    /// Copies the code of the block that has `offset` in it, which its button says for a moment.
+    final func copyCode(at offset: Int) {
+        guard !modelIsStale, let storage = view?.styledStorage, let range = styler.codeRange(containing: offset) else { return }
+        Pasteboard.copy((storage.string as NSString).substring(with: range))
+        styler.setCodeCopied(true, in: storage)
+        copiedReset?.cancel()
+        copiedReset = Task { [weak self] in
+            try? await Task.sleep(for: Self.copiedDuration)
+            guard !Task.isCancelled, let self, !self.modelIsStale, let storage = self.view?.styledStorage else { return }
+            self.styler.setCodeCopied(false, in: storage)
+        }
     }
 
     /// The note was styled: what the styler now knows of it that the text view needs. Typed text looks as the text at the caret does;

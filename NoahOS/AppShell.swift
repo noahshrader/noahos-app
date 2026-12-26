@@ -107,7 +107,7 @@ extension Double {
 /// The two surfaces of the window, in one place.
 enum Surface {
     /// What the note list and the note are on.
-    static let panel = Color(nsColor: .textBackgroundColor)
+    static let panel = Color(nsColor: Palette.page)
     /// The window itself, behind the sidebar and around the panel: the system's sidebar material, which blurs what is behind
     /// the window, with the window colour over it so that only a little of what is behind shows through.
     static var window: some View { WindowMaterial().overlay(Color(nsColor: .windowBackgroundColor).opacity(0.55)) }

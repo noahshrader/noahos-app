@@ -54,3 +54,20 @@ final class TitleDelegate: NSObject, UITextViewDelegate {
         commit(textView.text)
     }
 }
+
+extension NoteTextView {
+    enum Title: Equatable {
+        /// The note's name, edited there.
+        case note(String)
+        /// The screen's own title (the Scratchpad's), in the look of a large title: not the note's name, and not edited.
+        case screen(String)
+
+        var text: String {
+            switch self { case .note(let text), .screen(let text): text }
+        }
+        var isNote: Bool { if case .note = self { true } else { false } }
+        /// Where the text starts, from the view's edge (the room at its right is the same): in line with the title, which for the screen's is at the margin of the other
+        /// screens' titles.
+        var textLeading: CGFloat { isNote ? PreviewFragment.textLeading : SectionCard.inset }
+    }
+}

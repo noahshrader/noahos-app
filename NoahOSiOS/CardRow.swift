@@ -22,7 +22,7 @@ extension View {
     /// `index` is the row's place in the section of `count` rows.
     func cardRow(_ index: Int, of count: Int, when isCard: Bool) -> some View { cardRow(index, of: count, when: isCard, fill: SectionCard.panel) }
 
-    /// `cardRow` in `fill`: the grey panel, or the accent's tint (`SectionCard.tint`, the Week's Focus card's).
+    /// `cardRow` in `fill`: the grey panel, or the accent's tint (`SectionCard.tint`, the card of This Week).
     @ViewBuilder func cardRow<Fill: ShapeStyle>(_ index: Int, of count: Int, when isCard: Bool, fill: Fill) -> some View {
         if isCard {
             let radius = Radius.panel

@@ -38,6 +38,9 @@ import UIKit
     private(set) var activeCell: (table: Int, cell: TableLook.Cell)?
     /// The property whose value is being edited: its value is not drawn, the text view over it shows it.
     private(set) var activeProperty: Int?
+    /// The code block whose copy button is shown (its opener's line) and whether it shows that the code was just copied.
+    private(set) var codeCopy: CodeCopy?
+    struct CodeCopy: Equatable { var opener: Int; var copied = false }
 
     /// Where the note's embedded files are. Without them (and `columnWidth`), an embed is shown as written. `redraw` is called when a
     /// picture has been decoded.
@@ -62,6 +65,7 @@ import UIKit
     func restyleAll(_ storage: NSTextStorage, selection: NSRange, folded: Set<String>? = nil) {
         self.selection = selection
         if let folded { self.folded = folded }
+        codeCopy = nil
         model = parsed(storage.string)
         hiddenLines = model.hiddenLines(folded: self.folded)
         apply(to: Set(model.lines.indices), in: storage)
@@ -72,7 +76,7 @@ import UIKit
     /// typed next to a hidden marker would otherwise keep its zero-size font), and the ones whose markers show or hide
     /// because the caret is, or was, in a link on them.
     func textChanged(_ storage: NSTextStorage, selection new: NSRange, edited: NSRange?) {
-        let old = model, oldSelection = selection, oldHidden = hiddenLines, oldFolded = folded
+        let old = model, oldSelection = selection, oldHidden = hiddenLines, oldFolded = folded, oldCopy = codeCopy
         model = parsed(storage.string, afterEditing: edited)
         selection = new
         let (head, tail) = old.unchangedLines(comparedWith: model)
@@ -80,11 +84,13 @@ import UIKit
         let delta = model.lines.count - old.lines.count
         func newIndex(_ i: Int) -> Int? { i < head ? i : (i >= old.lines.count - tail ? i + delta : (delta == 0 ? i : nil)) }
         followRenamedFolds(from: old, newIndex: newIndex)
+        // the button stays on its block, wherever the edit moved it (an edit of its opening line, which is not the block's, takes it away)
+        codeCopy = oldCopy.flatMap { copy in newIndex(copy.opener).flatMap { opener in model.codeBlocks.contains { $0.opener == opener } ? CodeCopy(opener: opener, copied: copy.copied) : nil } }
         hiddenLines = model.hiddenLines(folded: folded)
         guard let edited else { apply(to: Set(model.lines.indices), in: storage); return }
         var dirty = Set(head..<(model.lines.count - tail))
         // lines that were folded away or brought back, headings that gained or lost their chevron, and code blocks whose box changed
-        let oldLooks = blockLooks(of: old, hidden: oldHidden, folded: oldFolded), newLooks = blockLooks(of: model, hidden: hiddenLines, folded: folded)
+        let oldLooks = blockLooks(of: old, hidden: oldHidden, folded: oldFolded, copy: oldCopy), newLooks = blockLooks(of: model, hidden: hiddenLines, folded: folded, copy: codeCopy)
         for i in model.lines.indices {
             guard let o = (i < head ? i : (i >= model.lines.count - tail ? i - delta : nil)) else { continue }
             if oldLooks[o] != newLooks[i] { dirty.insert(i) }
@@ -104,14 +110,16 @@ import UIKit
     private enum BlockLook: Equatable {
         case folded                                                     // folded away
         case heading(key: String, canFold: Bool, isFolded: Bool)        // its chevron
-        case code(opens: Bool, closes: Bool, hidesFences: Bool)         // its place in a code block's box
+        case code(opens: Bool, closes: Bool, hidesFences: Bool, copy: CodeBlockShape.Copy?)         // its place in a code block's box
     }
 
-    private func blockLooks(of model: LivePreviewModel, hidden: Set<Int>, folded: Set<String>) -> [Int: BlockLook] {
+    private func blockLooks(of model: LivePreviewModel, hidden: Set<Int>, folded: Set<String>, copy: CodeCopy?) -> [Int: BlockLook] {
         var looks = Dictionary(uniqueKeysWithValues: hidden.map { ($0, BlockLook.folded) })
         for h in model.headings { looks[h.line] = .heading(key: h.key, canFold: h.hasContent, isFolded: folded.contains(h.key)) }
         for b in model.codeBlocks {
-            for i in b.opener...b.last where looks[i] == nil { looks[i] = .code(opens: i == b.opener, closes: i == b.last, hidesFences: b.hidesFences) }
+            for i in b.opener...b.last where looks[i] == nil {
+                looks[i] = .code(opens: i == b.opener, closes: i == b.last, hidesFences: b.hidesFences, copy: Self.copyButton(of: b, atLine: i, copy))
+            }
         }
         return looks
     }
@@ -156,6 +164,38 @@ import UIKit
     /// Where a caret that is in what is folded away goes instead: the end of the folded heading. Nil if it is in sight.
     func caretOutOfFold(_ caret: Int) -> Int? {
         fold(hidingOffset: caret).map { NSMaxRange(model.lines[$0.line].range) }
+    }
+
+    /// The copy button line `index` of `block` draws, given the block whose button is shown.
+    static func copyButton(of block: CodeBlock, atLine index: Int, _ shown: CodeCopy?) -> CodeBlockShape.Copy? {
+        guard let shown, shown.opener == block.opener, block.hasCode, index == block.copyLine else { return nil }
+        return shown.copied ? .copied : .ready
+    }
+
+    /// Shows the copy button of the code block that has `offset` in it, or, with nil or an offset that is not in one, of none. A block's button that
+    /// shows the code was copied stays so while it is the one shown.
+    func showCodeCopy(at offset: Int?, in storage: NSTextStorage) {
+        let block = offset.flatMap { model.codeBlock(containing: model.lineIndex(at: $0)) }.flatMap { $0.hasCode ? $0 : nil }
+        setCodeCopy(block.map { b in CodeCopy(opener: b.opener, copied: codeCopy?.opener == b.opener && codeCopy?.copied == true) }, in: storage)
+    }
+
+    /// The shown button says the code was copied, or goes back to the copy symbol.
+    func setCodeCopied(_ copied: Bool, in storage: NSTextStorage) {
+        guard var shown = codeCopy else { return }
+        shown.copied = copied
+        setCodeCopy(shown, in: storage)
+    }
+
+    private func setCodeCopy(_ new: CodeCopy?, in storage: NSTextStorage) {
+        guard new != codeCopy else { return }
+        let lines = [codeCopy, new].compactMap { $0 }.compactMap { shown in model.codeBlocks.first { $0.opener == shown.opener }?.copyLine }
+        codeCopy = new
+        apply(to: Set(lines), in: storage)
+    }
+
+    /// What copying the code block that has `offset` in it copies: the code between its fences.
+    func codeRange(containing offset: Int) -> NSRange? {
+        model.codeBlock(containing: model.lineIndex(at: offset)).flatMap(model.code(of:))
     }
 
     /// Styles the headings named by `keys` again, to draw them anew.

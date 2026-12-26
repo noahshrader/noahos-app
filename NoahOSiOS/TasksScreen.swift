@@ -146,7 +146,7 @@ private struct InlineEdit {
 }
 
 private extension View {
-    /// The row as part of Today's card at `place` (nil: not in it): the pinned notes' card (`cardRow`), in the tint of the Week's Focus card.
+    /// The row as part of Today's card at `place` (nil: not in it): the pinned notes' card (`cardRow`), in the tint of This Week's card.
     func todayCard(_ place: TaskLine.CardPlace?) -> some View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: SectionCard.tint)
     }

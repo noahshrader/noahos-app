@@ -34,6 +34,8 @@ struct EditorTextView: NSViewRepresentable {
         tv.onColumnWidthChange = { [weak coordinator = context.coordinator] width in coordinator?.columnWidthChanged(width) }
         context.coordinator.foldHover = tv.foldHover
         tv.onHoverChange = { [weak coordinator = context.coordinator, weak tv] keys in if let tv { coordinator?.redrawHeadings(keys, in: tv) } }
+        tv.onCodeHover = { [weak coordinator = context.coordinator] offset in coordinator?.showCodeCopy(at: offset) }
+        tv.onCopyCode = { [weak coordinator = context.coordinator] offset in coordinator?.copyCode(at: offset) }
         context.coordinator.editCells(of: tv)
         context.coordinator.editProperties(of: tv)
         tv.configureForMarkdown()   // every automatic substitution rewrites what the user typed: Markdown source must stay exactly as typed

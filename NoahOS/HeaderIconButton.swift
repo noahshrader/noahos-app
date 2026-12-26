@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The icon of the window's header controls: one size, one look.
 struct HeaderIcon: View {
-    static let glyphSize: CGFloat = 14
+    static let glyphSize = Glyph.toolbar
     static let boxSide: CGFloat = 28
     /// The room between icons in a row of the headers (the sidebar's, the list's, the formatting bar's, the right sidebar's tabs).
     static let spacing: CGFloat = 2

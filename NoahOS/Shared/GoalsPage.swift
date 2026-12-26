@@ -9,7 +9,7 @@ struct GoalsPage: View {
     enum Part: Identifiable { case all, focus, rest; var id: Self { self } }
 
     /// The heading of this week's focus, wherever it is named.
-    static let focusTitle = "This Week’s Focus"
+    static let focusTitle = "This Week"
 
     let content: GoalsContent
     /// The note the weekly check writes its results to, for what the page says without one.
@@ -50,8 +50,8 @@ struct GoalsPage: View {
 /// This week's focus, above the rest, in a panel tinted with the accent colour under a heading of its own: what the weekly check says to focus on, each as its title over its action, which says why
 /// and what to do, with a line between one and the next (the focus's `reason` and `relatedArea` are in the note, and not shown).
 ///
-/// On a page of its own (`alone`, the phone's sheet, titled This Week's Focus by its host) it is just the foci, in the outlined card the other sections have, with no heading of its own; with the rest
-/// of the page it is This Week's Focus, in a tinted one.
+/// On a page of its own (`alone`, the phone's sheet, titled This Week by its host) it is just the foci, in the outlined card the other sections have, with no heading of its own; with the rest
+/// of the page it is This Week, in a tinted one.
 private struct FocusSection: View {
     let dashboard: GoalsDashboard
     let alone: Bool

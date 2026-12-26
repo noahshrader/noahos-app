@@ -140,9 +140,15 @@ nonisolated struct CodeBlock: Equatable, Sendable {
     /// The block's last line: its closing fence, or the last line of the note.
     let last: Int
 
+    /// Whether there is a line between the fences (or, in a block that never closes, under the opening one).
+    var hasCode: Bool { (closer ?? last + 1) - opener >= 2 }
+
     /// A closed block with code in it shows as a box with no fences: they take up padding, not text. A block without code,
     /// or one that never closes, shows its fences as written, so the person can see what they typed and finish it.
-    var hidesFences: Bool { closer.map { $0 - opener >= 2 } ?? false }
+    var hidesFences: Bool { closer != nil && hasCode }
+
+    /// The line that draws the block's copy button: the first with anything to see, the code's first line when the fences are hidden.
+    var copyLine: Int { hidesFences ? opener + 1 : opener }
 }
 
 /// A Markdown table: its lines (the header, the delimiter and the rows), the text they take, and the table they hold.
@@ -368,6 +374,15 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
             if codeBlocks[mid].opener <= index { lo = mid + 1 } else { hi = mid }
         }
         return lo > 0 && index <= codeBlocks[lo - 1].last ? codeBlocks[lo - 1] : nil
+    }
+
+    /// What the block holds: the lines between its fences (to the end of the note, if it never closes), from the start of the first to the end of the last,
+    /// which is what is copied. Nil for a block with nothing in it.
+    func code(of block: CodeBlock) -> NSRange? {
+        guard block.hasCode else { return nil }
+        let first = block.opener + 1, last = block.closer.map { $0 - 1 } ?? block.last
+        let start = lines[first].range.location
+        return NSRange(location: start, length: NSMaxRange(lines[last].range) - start)
     }
 
     /// Down (or Right, at the very end of the line) from a code block's last line: the arrow makes a new line below the block and

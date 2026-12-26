@@ -4,7 +4,7 @@ import SwiftUI
 extension Typography {
     func platformFont(_ role: Role) -> PlatformFont {
         switch role {
-        case .code, .frontmatter: .monospacedSystemFont(ofSize: size(role), weight: .regular)
+        case .code, .codeBlock, .frontmatter: .monospacedSystemFont(ofSize: size(role), weight: .regular)
         default: .systemFont(ofSize: size(role), weight: weight(role).platformWeight)
         }
     }
@@ -17,7 +17,7 @@ extension Typography {
 
     func font(_ role: Role) -> Font {
         switch role {
-        case .code, .frontmatter: .system(size: size(role), design: .monospaced)
+        case .code, .codeBlock, .frontmatter: .system(size: size(role), design: .monospaced)
         default: .system(size: size(role), weight: weight(role).swiftUIWeight)
         }
     }

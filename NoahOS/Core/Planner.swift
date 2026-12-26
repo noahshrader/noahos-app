@@ -19,7 +19,7 @@ nonisolated enum Planner {
     /// What the Progress row is called, and the title of the view it opens: the year, then Progress (`2026 Progress`).
     static func progressTitle(on date: Date = Date(), calendar: Calendar = .current) -> String { "\(yearTitle(on: date, calendar: calendar)) Progress" }
 
-    /// The icons before the planner's own rows: Progress, the day's note and the development plan; and before the heading of This Week's Focus, which is a card of the phone's.
+    /// The icons before the planner's own rows: Progress, the day's note and the development plan; and before the heading of This Week, which is a card of the phone's.
     static let progressSymbol = "target", dayNoteSymbol = "note.text", developmentPlanSymbol = "star", focusSymbol = "scope"
 }
 

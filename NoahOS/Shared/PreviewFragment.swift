@@ -12,6 +12,9 @@ import UIKit
 struct CodeBlockShape: Equatable {
     var roundsTop = false, roundsBottom = false
     var gapTop: CGFloat = 0, gapBottom: CGFloat = 0
+    /// The block's copy button, drawn by the line that holds it (`CodeBlock.copyLine`) while it is shown: ready to copy, or showing that the code was.
+    enum Copy { case ready, copied }
+    var copy: Copy?
 }
 
 final class PreviewDecoration: NSObject {
@@ -77,6 +80,9 @@ final class PreviewFragment: NSTextLayoutFragment {
     static let gutter: CGFloat = 20
     /// The padding a text container leaves at the side of its lines (`NSTextContainer`'s own default, which the editors keep).
     static let linePadding: CGFloat = 5
+    /// How far a code block's box reaches past the text on each side.
+    private static let boxOverhang: CGFloat = 4
+
     /// The room between the text view's edge and where its text starts, which what is drawn above the text (a note's title) is in line with.
     static var textLeading: CGFloat { gutter + linePadding }
 
@@ -190,6 +196,28 @@ final class PreviewFragment: NSTextLayoutFragment {
         return CGRect(x: leftEdge + container.padding - gutter / 2 - side / 2, y: markerMidY - side / 2, width: side, height: side)
     }
 
+    /// Where this fragment's text starts in the document.
+    var documentOffset: Int? {
+        textLayoutManager?.textContentManager.map { $0.offset(from: $0.documentRange.location, to: rangeInElement.location) }
+    }
+
+    /// A line of a code block's box, whichever it is.
+    var isInCodeBlock: Bool {
+        if case .codeBlock = decoration?.kind { return true }
+        return false
+    }
+
+    /// The block's copy button, relative to the fragment, when this line holds it and it is shown: in the top right corner of the box, as far from its top as from
+    /// its right edge, which is the room the box leaves above its first line of code (`Typography.codeBlockPadding`), so that it is where that room already is.
+    var copyRect: CGRect? {
+        guard case .codeBlock(let shape)? = decoration?.kind, shape.copy != nil, let typography = decoration?.typography else { return nil }
+        let side = typography.copySide, gap = typography.codeBlockPadding
+        let boxRight = leftEdge + container.width - container.padding + Self.boxOverhang
+        // the line under hidden fences starts at that room; a line that is the box's top itself (its fences shown) is given it, as far as the line is tall enough
+        let top = shape.roundsTop ? min(gap, max(0, layoutFragmentFrame.height - side)) : 0
+        return CGRect(x: boxRight - gap - side, y: top, width: side, height: side)
+    }
+
     /// The key of the heading this fragment shows, if it can be folded.
     var foldKey: String? {
         guard let d = decoration, case .heading(_, let key, _) = d.kind else { return nil }
@@ -198,7 +226,8 @@ final class PreviewFragment: NSTextLayoutFragment {
 
     override var renderingSurfaceBounds: CGRect {
         let margin = Self.gutter   // where the chevron is
-        let bounds = super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
+        var bounds = super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
+        if let copy = copyRect { bounds = bounds.union(copy) }
         return objectRect.map(bounds.union) ?? bounds
     }
 
@@ -276,17 +305,34 @@ final class PreviewFragment: NSTextLayoutFragment {
             PlatformImage.symbol(isFolded ? "chevron.right" : "chevron.down", pointSize: decoration.typography.chevronSymbol, weight: .semibold,
                                  colors: [Palette.secondaryLabel], description: isFolded ? "Folded" : "Open")?
                 .draw(centeredIn: rect.offsetBy(dx: point.x, dy: point.y))   // the symbol's own proportions, centred in the hit area
-        case .codeBlock:
-            break
+        case .codeBlock(let shape):
+            if let copy = shape.copy, let rect = copyRect { drawCopyButton(copy, in: rect.offsetBy(dx: point.x, dy: point.y)) }
         }
         }
     }
+
+    /// The copy button: the box's own colour, as solid as the page and the box together make it (the text under it does not show through), with the symbol of
+    /// a toolbar's icons in it.
+    private func drawCopyButton(_ copy: CodeBlockShape.Copy, in rect: CGRect) {
+        guard let typography = decoration?.typography else { return }
+        let square = PlatformPath.rounded(rect, radius: typography.codeBlockRadius)
+        Palette.page.setFill()
+        square.fill()
+        Self.boxFill.setFill()
+        square.fill()
+        PlatformImage.symbol(copy == .copied ? "checkmark" : "doc.on.doc", pointSize: Glyph.toolbar, weight: .regular,
+                             colors: [Palette.label], description: copy == .copied ? "Copied" : "Copy code")?
+            .draw(centeredIn: rect)      // the symbol's own proportions, centred in the hit area
+    }
+
+    /// A code block's box.
+    private static var boxFill: PlatformColor { Palette.label.withAlphaComponent(Palette.Fill.faint) }
 
     /// This line's part of its code block's box: one rounded rectangle across the block, clipped to the line, so that the corners
     /// are only round where the block starts and ends.
     private func drawBox(_ shape: CodeBlockShape, left: CGFloat, padding: CGFloat, width: CGFloat, top: CGFloat, height: CGFloat, in context: CGContext) {
         guard let radius = decoration?.typography.codeBlockRadius else { return }
-        let rows = CGRect(x: left + padding - 4, y: top + shape.gapTop, width: width - 2 * padding + 8, height: height - shape.gapTop - shape.gapBottom)
+        let rows = CGRect(x: left + padding - Self.boxOverhang, y: top + shape.gapTop, width: width - 2 * padding + 2 * Self.boxOverhang, height: height - shape.gapTop - shape.gapBottom)
         // the box is the whole block's; an edge that is not the block's end is left to the line beyond, outside the clip
         var shown = rows
         if !shape.roundsTop { shown.origin.y -= 2 * radius; shown.size.height += 2 * radius }
@@ -295,7 +341,7 @@ final class PreviewFragment: NSTextLayoutFragment {
         defer { context.restoreGState() }
         context.clip(to: rows)
         withDrawingContext(context) {
-            Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
+            Self.boxFill.setFill()
             PlatformPath.rounded(shown, radius: radius).fill()
         }
     }

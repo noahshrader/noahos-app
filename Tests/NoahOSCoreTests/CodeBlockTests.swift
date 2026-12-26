@@ -18,6 +18,23 @@ import Foundation
         #expect(!LivePreviewModel.parse("```asdf").isHiddenFence(0))
     }
 
+    @Test func theCopiedCodeIsTheLinesBetweenTheFences() {
+        let text = "a\n```swift\nlet x = 1\n\nprint(x)\n```\nb"
+        let m = LivePreviewModel.parse(text)
+        let block = m.codeBlock(containing: 2)!
+        #expect(m.code(of: block).map { (text as NSString).substring(with: $0) } == "let x = 1\n\nprint(x)")
+        let open = LivePreviewModel.parse("```\none\ntwo")      // never closed: to the end of the note
+        #expect(open.code(of: open.codeBlocks[0]).map { ("```\none\ntwo" as NSString).substring(with: $0) } == "one\ntwo")
+        let empty = LivePreviewModel.parse("```\n```")
+        #expect(empty.code(of: empty.codeBlocks[0]) == nil)
+    }
+
+    @Test func theCopyButtonIsOnTheFirstLineThatShowsAnything() {
+        let hidden = LivePreviewModel.parse("```\ncode\n```").codeBlocks[0]
+        #expect(hidden.copyLine == 1)                                  // the fences are padding: the code's first line
+        #expect(LivePreviewModel.parse("```\n```").codeBlocks[0].copyLine == 0)      // the fences shown: the opening one
+    }
+
     @Test func aCaretNeverRestsOnAHiddenFence() {
         let text = "a\n```\ncode\n```\nb"            // lines start at 0, 2, 6, 11, 15
         let m = LivePreviewModel.parse(text)

@@ -88,7 +88,7 @@ extension LivePreviewStyler {
                 storage.addAttribute(.kern, value: textOffset - typography.numberInset - width(label as String), range: NSRange(location: NSMaxRange(number) - 1, length: 1))
             }
         case .fence, .code:
-            role = .code
+            role = .codeBlock
             lineFont = typography.platformFont(role)
             storage.addAttributes([.font: lineFont, .foregroundColor: line.kind == .fence ? Palette.secondaryLabel : Palette.label], range: whole)
             paragraph.firstLineHeadIndent = 4; paragraph.headIndent = 4
@@ -276,6 +276,7 @@ extension LivePreviewStyler {
             if index == block.opener { shape.gapTop = typography.codeBlockMargin }
             if index == block.last { shape.gapBottom = typography.codeBlockMargin }
         }
+        shape.copy = Self.copyButton(of: block, atLine: index, codeCopy)
         return shape
     }
 

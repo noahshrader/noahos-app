@@ -38,6 +38,8 @@ enum Palette {
     static var separator: PlatformColor { .separatorColor }
     static var accent: PlatformColor { .controlAccentColor }
     static var link: PlatformColor { .linkColor }
+    /// What a note's text is on: the page.
+    static var page: PlatformColor { .textBackgroundColor }
     #else
     static var label: PlatformColor { .label }
     static var secondaryLabel: PlatformColor { .secondaryLabel }
@@ -46,6 +48,7 @@ enum Palette {
     /// The app's accent, the system blue (the app sets none), which is also the text views' caret and selection.
     static var accent: PlatformColor { .systemBlue }
     static var link: PlatformColor { .link }
+    static var page: PlatformColor { .systemBackground }
     #endif
     #if canImport(AppKit)
     static var quaternaryLabel: PlatformColor { .quaternaryLabelColor }
@@ -219,3 +222,15 @@ private extension Typography.Weight {
     }
 }
 #endif
+
+/// The general pasteboard, written the same way on both platforms.
+enum Pasteboard {
+    static func copy(_ text: String) {
+        #if canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+}

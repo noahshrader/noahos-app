@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The top of the planner folder's list: two cards to swipe through, with the next showing at the right of the one in view. This
-/// Week's Focus, tinted with the accent, and Progress, in the grey of the year section below them (`SectionCard.panel`), each with its heading small at its top left, preceded by an icon in the accent colour (`Planner.focusSymbol`, `Planner.progressSymbol`; the heading's text is `cardHeading`'s), and
+/// The top of the planner folder's list: two cards to swipe through, with the next showing at the right of the one in view.
+/// This Week, tinted with the accent, and Progress, in the grey of the year section below them (`SectionCard.panel`), each with its heading small at its top left, preceded by an icon in the accent colour (`Planner.focusSymbol`, `Planner.progressSymbol`; the heading's text is `cardHeading`'s), and
 /// a glimpse of what it says (the check's overview of the week's foci, `thisWeeksFocusSummary`; the year's summary). The cards are one height, that of five lines of the text, however much there is to say: what does not fit is cut off at the card's end. A tap opens the whole of it in a sheet of its own (`PlannerProgressScreen`), `open` being what shows it.
 struct PlannerProgressCards: View {
     /// How many lines of text a card has room for.

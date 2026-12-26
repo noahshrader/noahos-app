@@ -18,6 +18,12 @@ enum Radius {
     static let swatch: CGFloat = 2
 }
 
+/// The size of an icon's glyph, in points.
+enum Glyph {
+    /// In the window's toolbars and headers (`HeaderIcon`); the copy button of a code block is drawn at it too.
+    static let toolbar: CGFloat = 14
+}
+
 extension RoundedRectangle {
     init(radius: CGFloat) { self.init(cornerRadius: radius, style: .continuous) }
 }

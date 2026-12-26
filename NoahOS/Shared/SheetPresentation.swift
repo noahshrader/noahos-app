@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the phone's sheets share, so that one number changes them all: the three that have a title (the year's Progress, This Week's Focus and a
+/// What the phone's sheets share, so that one number changes them all: the three that have a title (the year's Progress, This Week and a
 /// reminder's details) are laid out from these and `SheetTitle`, and `threeQuarterSheet` and `sheetTitleBar` are the rest of how a sheet is made.
 enum SheetLayout {
     /// The room at the sides of what a sheet shows: the title's and the cards' (the details' rows are set by the form itself, in line with it).

@@ -2,7 +2,7 @@
 import SwiftUI
 
 extension View {
-    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devVault`, `-devTyping`, `-devEdit`, `-devPhoneOps`, `-devTables` and `-devTableScroll`), run
+    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devVault`, `-devTyping`, `-devEdit`, `-devCodeCopy`, `-devPhoneOps`, `-devTables` and `-devTableScroll`), run
     /// once the app is up. `-devNavigation` is run by the tabs (it needs their navigation).
     func runsDebugScenarios(vault: PhoneVault, tasks: TasksModel) -> some View {
         task {
@@ -12,6 +12,7 @@ extension View {
             let root = URL(fileURLWithPath: path)
             if arguments.contains("-devTyping") { await TypingScenario.run(vault: vault) }
             if arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: root) }
+            if arguments.contains("-devCodeCopy") { await CodeCopyScenario.run() }
             if arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: root) }
             if arguments.contains("-devTables") { await TableScenario.run(vaultRoot: root) }
             if arguments.contains("-devTableScroll") { await TableScrollScenario.run() }
@@ -29,7 +30,7 @@ extension View {
         }
     }
 
-    /// Debug builds only. Opens the planner folder's Timeline, This Week's Focus or Progress, or a new note, for a screenshot.
+    /// Debug builds only. Opens the planner folder's Timeline, This Week or Progress, or a new note, for a screenshot.
     func opensDebugPlannerViews(inPlanner: Bool, timeline: Binding<Bool>, progress: Binding<GoalsPage.Part?>, newNote: @escaping @MainActor () -> Void) -> some View {
         task {
             if CommandLine.arguments.contains("-devTimeline") && inPlanner { timeline.wrappedValue = true }

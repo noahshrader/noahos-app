@@ -67,6 +67,10 @@ final class EditorNSTextView: MarkdownSourceTextView {
     let foldHover = FoldHover()
     /// The pointer left one heading and/or reached another (their keys), so they are to be drawn again.
     var onHoverChange: ((_ keys: [String]) -> Void)?
+    /// The pointer is over a line of a code block (its offset) or over none (nil): the block's copy button shows while it is over it.
+    var onCodeHover: ((_ offset: Int?) -> Void)?
+    /// A code block's copy button was clicked (the offset of the line that holds it).
+    var onCopyCode: ((_ offset: Int) -> Void)?
     /// The room left of the text, in which a heading's chevron sits (the text container's inset, not counting its line padding).
     static let textInset = PreviewFragment.gutter
 
@@ -246,6 +250,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
         }
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
         if let key = chevronKey(at: event) { onToggleFold?(key); return }
+        if let offset = copyButtonOffset(at: event) { onCopyCode?(offset); return }
         if event.clickCount == 2, let url = embeddedFile(at: event) { AttachmentOpener.open(url); return }   // the first click put the caret in its line
         if isEditable, event.clickCount == 1, let hit = tableCell(at: event) { cells.edit(hit.cell, ofTableAt: hit.table, caret: .point(event.locationInWindow)); return }
         if isEditable, isBelowText(event) { window?.makeFirstResponder(self); onClickBelowText?(); return }
@@ -307,6 +312,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         setHover(foldableFragment(at: event))
+        onCodeHover?(codeBlockOffset(at: event))
         showsArrowOverControl(at: event)
     }
 
@@ -316,14 +322,15 @@ final class EditorNSTextView: MarkdownSourceTextView {
         showsArrowOverControl(at: event)
     }
 
-    /// A checkbox or a heading's chevron is a button: the arrow, not the text cursor.
+    /// A checkbox, a heading's chevron or a code block's copy button is a button: the arrow, not the text cursor.
     private func showsArrowOverControl(at event: NSEvent) {
-        if taskLineStart(at: event) != nil || chevronKey(at: event) != nil { NSCursor.arrow.set() }
+        if taskLineStart(at: event) != nil || chevronKey(at: event) != nil || copyButtonOffset(at: event) != nil { NSCursor.arrow.set() }
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         setHover(nil)
+        onCodeHover?(nil)
     }
 
     private func setHover(_ fragment: PreviewFragment?) {
@@ -350,6 +357,20 @@ final class EditorNSTextView: MarkdownSourceTextView {
         return box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -3, dy: -3).contains(p) ? fragment.foldKey : nil
     }
 
+    /// The offset of the line of a code block that the pointer is on.
+    private func codeBlockOffset(at event: NSEvent) -> Int? {
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: point(for: event)) as? PreviewFragment, fragment.isInCodeBlock else { return nil }
+        return fragment.documentOffset
+    }
+
+    /// The offset of the line that holds the copy button under the pointer (a button that is shown only).
+    private func copyButtonOffset(at event: NSEvent) -> Int? {
+        let p = point(for: event)
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let box = fragment.copyRect else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        return box.offsetBy(dx: frame.minX, dy: frame.minY).contains(p) ? fragment.documentOffset : nil
+    }
+
     /// The fragment of the picture or card under the pointer.
     private func embedFragment(at event: NSEvent) -> PreviewFragment? {
         let p = point(for: event)
@@ -371,12 +392,11 @@ final class EditorNSTextView: MarkdownSourceTextView {
     /// The cell of a table under the pointer, and the offset of its table's first character.
     private func tableCell(at event: NSEvent) -> (table: Int, cell: TableLook.Cell)? {
         let p = point(for: event)
-        guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let look = fragment.tableLook,
-              let box = fragment.tableRect, let content = textContentStorage else { return nil }
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let look = fragment.tableLook, let box = fragment.tableRect else { return nil }
         let frame = fragment.layoutFragmentFrame
         guard let cell = look.cell(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)) else { return nil }
         // the fragment is the table's row that is under the pointer: the table begins where its first line does
-        guard let start = cells.tableStart(containing: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)) else { return nil }
+        guard let start = fragment.documentOffset.flatMap(cells.tableStart(containing:)) else { return nil }
         return (start, cell)
     }
 
@@ -390,13 +410,11 @@ final class EditorNSTextView: MarkdownSourceTextView {
     private func embeddedFile(at event: NSEvent) -> URL? { embedFragment(at: event)?.embedLook?.url }
 
     private func taskLineStart(at event: NSEvent) -> Int? {
-        guard let layout = textLayoutManager, let content = textContentStorage else { return nil }
-        let p = convert(event.locationInWindow, from: nil)
-        let point = CGPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
-        guard let fragment = layout.textLayoutFragment(for: point) as? PreviewFragment, let box = fragment.checkboxRect else { return nil }
+        let point = point(for: event)
+        guard let fragment = textLayoutManager?.textLayoutFragment(for: point) as? PreviewFragment, let box = fragment.checkboxRect else { return nil }
         let frame = fragment.layoutFragmentFrame
         guard box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -3, dy: -3).contains(point) else { return nil }
-        return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        return fragment.documentOffset
     }
 }
 

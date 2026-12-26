@@ -7,20 +7,6 @@ import UIKit
 /// their lines leave, and are not edited here. The note's title is above its text, as on the Mac, and scrolls with it; the Scratchpad has a title of the screen's own
 /// there instead, as large as the other screens' titles and in line with its text.
 struct NoteTextView: UIViewRepresentable {
-    enum Title: Equatable {
-        /// The note's name, edited there.
-        case note(String)
-        /// The screen's own title (the Scratchpad's), in the look of a large title: not the note's name, and not edited.
-        case screen(String)
-
-        var text: String {
-            switch self { case .note(let text), .screen(let text): text }
-        }
-        var isNote: Bool { if case .note = self { true } else { false } }
-        /// Where the text starts, from the view's edge (the room at its right is the same): in line with the title, which for the screen's is at the margin of the other
-        /// screens' titles.
-        var textLeading: CGFloat { isNote ? PreviewFragment.textLeading : SectionCard.inset }
-    }
     let title: Title
     let session: NoteFileSession
     let formatting: FormattingSession
@@ -274,8 +260,14 @@ struct NoteTextView: UIViewRepresentable {
 
         // MARK: Caret
 
-        func textViewDidBeginEditing(_ textView: UITextView) { focusChanged(to: true) }
-        func textViewDidEndEditing(_ textView: UITextView) { focusChanged(to: false) }
+        func textViewDidBeginEditing(_ textView: UITextView) { focusChanged(to: true); showCodeCopyAtCaret() }
+        func textViewDidEndEditing(_ textView: UITextView) { focusChanged(to: false); showCodeCopyAtCaret() }
+
+        /// The copy button of the code block the caret is in shows while the note is being edited: the person has clicked into the block.
+        private func showCodeCopyAtCaret() {
+            guard let view else { return }
+            showCodeCopy(at: styler.hasFocus && view.selectedRange.length == 0 ? view.selectedRange.location : nil)
+        }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard !isLoading, !isMovingCaret, let tv = textView as? NoteUITextView else { return }
@@ -299,6 +291,7 @@ struct NoteTextView: UIViewRepresentable {
                 }
             }
             styleSelection(selection)
+            showCodeCopyAtCaret()
             formatting.selectionMoved(to: selection)
             formatting.setFormat(styler.model.format(at: selection))
             showFormat()
@@ -372,12 +365,13 @@ struct NoteTextView: UIViewRepresentable {
 
         // MARK: Taps
 
-        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, a link, the room beside a heading, which folds it, or
-        /// a table's cell, which is edited.
-        enum TapTarget { case checkbox(lineStart: Int), link(URL), fold(key: String), tableCell(table: Int, cell: TableLook.Cell, point: CGPoint) }
+        /// What a tap on the text is for, instead of placing the caret: a task's checkbox, a link, the room beside a heading, which folds it, a
+        /// table's cell, which is edited, or the copy button of the code block the caret is in.
+        enum TapTarget { case checkbox(lineStart: Int), link(URL), fold(key: String), tableCell(table: Int, cell: TableLook.Cell, point: CGPoint), copyCode(offset: Int) }
 
         private func tapTarget(at point: CGPoint) -> TapTarget? {
             guard let view, !modelIsStale else { return nil }
+            if let offset = copyButtonOffset(at: point, in: view) { return .copyCode(offset: offset) }
             if let hit = tableCell(at: point, in: view) { return .tableCell(table: hit.table, cell: hit.cell, point: point) }
             if let lineStart = checkboxLineStart(at: point, in: view) { return .checkbox(lineStart: lineStart) }
             if let key = foldKey(at: point, in: view) { return .fold(key: key) }
@@ -387,6 +381,7 @@ struct NoteTextView: UIViewRepresentable {
         private func tapped(_ target: TapTarget) {
             switch target {
             case .checkbox(let lineStart): formatting.toggleChecked(atLineStart: lineStart)
+            case .copyCode(let offset): copyCode(at: offset)
             case .fold(let key): if view?.isComposing == false { toggleFold(key) }
             case .tableCell(let table, let cell, let point): view?.cells.edit(cell, ofTableAt: table, caret: .point(point))
             case .link(let url):
@@ -398,12 +393,11 @@ struct NoteTextView: UIViewRepresentable {
         /// takes its own taps, and not while the note cannot be changed.
         private func tableCell(at point: CGPoint, in view: NoteUITextView) -> (table: Int, cell: TableLook.Cell)? {
             guard view.isEditable, view.cells.editingView?.frame.contains(point) != true,
-                  let content = view.textLayoutManager?.textContentManager as? NSTextContentStorage,
                   let fragment = view.previewFragment(at: point), let look = fragment.tableLook, let box = fragment.tableRect else { return nil }
             let frame = fragment.layoutFragmentFrame, p = view.textContainerPoint(point)
             guard let cell = look.cell(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)) else { return nil }
             // the fragment is the table's row that is under the point: the table begins where its first line does
-            guard let start = view.cells.tableStart(containing: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)) else { return nil }
+            guard let start = fragment.documentOffset.flatMap(view.cells.tableStart(containing:)) else { return nil }
             return (start, cell)
         }
 
@@ -413,13 +407,19 @@ struct NoteTextView: UIViewRepresentable {
             return view.previewFragment(at: point)?.foldKey
         }
 
+        /// The offset of the line that holds the code block's copy button under the point (a button that is shown only).
+        private func copyButtonOffset(at point: CGPoint, in view: NoteUITextView) -> Int? {
+            guard let fragment = view.previewFragment(at: point), let box = fragment.copyRect else { return nil }
+            let frame = fragment.layoutFragmentFrame
+            return box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -8, dy: -8).contains(view.textContainerPoint(point)) ? fragment.documentOffset : nil
+        }
+
         /// The start of the task line whose checkbox is under the point.
         private func checkboxLineStart(at point: CGPoint, in view: NoteUITextView) -> Int? {
-            guard let content = view.textLayoutManager?.textContentManager as? NSTextContentStorage,
-                  let fragment = view.previewFragment(at: point), let box = fragment.checkboxRect else { return nil }
+            guard let fragment = view.previewFragment(at: point), let box = fragment.checkboxRect else { return nil }
             let frame = fragment.layoutFragmentFrame, p = view.textContainerPoint(point)
             guard box.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -12, dy: -12).contains(p) else { return nil }
-            return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            return fragment.documentOffset
         }
 
         /// The link under the point: on the characters of the link itself, not in the room after the end of its line.
