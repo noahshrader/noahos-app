@@ -149,6 +149,8 @@ nonisolated struct CodeBlock: Equatable, Sendable {
 
     /// The line that draws the block's copy button: the first with anything to see, the code's first line when the fences are hidden.
     var copyLine: Int { hidesFences ? opener + 1 : opener }
+    /// Whether line `index` holds the block's copy button: its `copyLine`, in a block that has code to copy.
+    func holdsCopy(atLine index: Int) -> Bool { hasCode && index == copyLine }
 }
 
 /// A Markdown table: its lines (the header, the delimiter and the rows), the text they take, and the table they hold.

@@ -276,7 +276,7 @@ extension LivePreviewStyler {
             if index == block.opener { shape.gapTop = typography.codeBlockMargin }
             if index == block.last { shape.gapBottom = typography.codeBlockMargin }
         }
-        shape.copy = Self.copyButton(of: block, atLine: index, codeCopy)
+        shape.holdsCopy = block.holdsCopy(atLine: index)
         return shape
     }
 

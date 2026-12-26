@@ -12,9 +12,27 @@ import UIKit
 struct CodeBlockShape: Equatable {
     var roundsTop = false, roundsBottom = false
     var gapTop: CGFloat = 0, gapBottom: CGFloat = 0
-    /// The block's copy button, drawn by the line that holds it (`CodeBlock.copyLine`) while it is shown: ready to copy, or showing that the code was.
-    enum Copy { case ready, copied }
-    var copy: Copy?
+    /// The line holds the block's copy button (`CodeBlock.copyLine`), which it draws while `CodeCopyButton` says the button is shown.
+    var holdsCopy = false
+}
+
+/// The code block whose copy button is shown, by where the line that holds it starts, and whether it says the code was just copied. The fragments read it as they
+/// draw, so that the button shows, hides or changes by drawing its line again, not by styling it: a line styled again is measured again, and TextKit 2, which
+/// only estimates the height of the text it has not laid out, then moves what is shown, as the caret is put in the block.
+final class CodeCopyButton {
+    enum Look { case ready, copied }
+    fileprivate(set) var lineStart: Int?
+    fileprivate(set) var copied = false
+
+    /// What the line that starts at `offset` draws of the button, if it is the line of the one shown.
+    func look(atLine offset: Int?) -> Look? { offset != nil && offset == lineStart ? (copied ? .copied : .ready) : nil }
+
+    /// Shows the button of the line that starts at `lineStart` (none, with nil). Returns the lines to draw again, by their starts: the one that showed it and the one that does.
+    func show(atLine lineStart: Int?, copied: Bool) -> [Int] {
+        guard lineStart != self.lineStart || copied != self.copied else { return [] }
+        defer { self.lineStart = lineStart; self.copied = copied }
+        return Array(Set([self.lineStart, lineStart].compactMap { $0 }))
+    }
 }
 
 final class PreviewDecoration: NSObject {
@@ -87,6 +105,7 @@ final class PreviewFragment: NSTextLayoutFragment {
     static var textLeading: CGFloat { gutter + linePadding }
 
     var hover: FoldHover?
+    var copyButton: CodeCopyButton?
 
     var decoration: PreviewDecoration? {
         (textElement as? NSTextParagraph).flatMap { paragraph in
@@ -207,10 +226,13 @@ final class PreviewFragment: NSTextLayoutFragment {
         return false
     }
 
-    /// The block's copy button, relative to the fragment, when this line holds it and it is shown: in the top right corner of the box, as far from its top as from
+    /// The block's copy button, relative to the fragment, when this line holds it and it is shown.
+    var copyRect: CGRect? { copyButton?.look(atLine: documentOffset) == nil ? nil : copyBox }
+
+    /// Where the block's copy button is, relative to the fragment, when this line holds it, shown or not: in the top right corner of the box, as far from its top as from
     /// its right edge, which is the room the box leaves above its first line of code (`Typography.codeBlockPadding`), so that it is where that room already is.
-    var copyRect: CGRect? {
-        guard case .codeBlock(let shape)? = decoration?.kind, shape.copy != nil, let typography = decoration?.typography else { return nil }
+    private var copyBox: CGRect? {
+        guard case .codeBlock(let shape)? = decoration?.kind, shape.holdsCopy, let typography = decoration?.typography else { return nil }
         let side = typography.copySide, gap = typography.codeBlockPadding
         let boxRight = leftEdge + container.width - container.padding + Self.boxOverhang
         // the line under hidden fences starts at that room; a line that is the box's top itself (its fences shown) is given it, as far as the line is tall enough
@@ -227,7 +249,7 @@ final class PreviewFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         let margin = Self.gutter   // where the chevron is
         var bounds = super.renderingSurfaceBounds.union(CGRect(x: leftEdge - margin, y: 0, width: container.width + margin, height: layoutFragmentFrame.height))
-        if let copy = copyRect { bounds = bounds.union(copy) }
+        if let copy = copyBox { bounds = bounds.union(copy) }
         return objectRect.map(bounds.union) ?? bounds
     }
 
@@ -306,14 +328,14 @@ final class PreviewFragment: NSTextLayoutFragment {
                                  colors: [Palette.secondaryLabel], description: isFolded ? "Folded" : "Open")?
                 .draw(centeredIn: rect.offsetBy(dx: point.x, dy: point.y))   // the symbol's own proportions, centred in the hit area
         case .codeBlock(let shape):
-            if let copy = shape.copy, let rect = copyRect { drawCopyButton(copy, in: rect.offsetBy(dx: point.x, dy: point.y)) }
+            if shape.holdsCopy, let look = copyButton?.look(atLine: documentOffset), let rect = copyBox { drawCopyButton(look, in: rect.offsetBy(dx: point.x, dy: point.y)) }
         }
         }
     }
 
     /// The copy button: the box's own colour, as solid as the page and the box together make it (the text under it does not show through), with the symbol of
     /// a toolbar's icons in it.
-    private func drawCopyButton(_ copy: CodeBlockShape.Copy, in rect: CGRect) {
+    private func drawCopyButton(_ copy: CodeCopyButton.Look, in rect: CGRect) {
         guard let typography = decoration?.typography else { return }
         let square = PlatformPath.rounded(rect, radius: typography.codeBlockRadius)
         Palette.page.setFill()

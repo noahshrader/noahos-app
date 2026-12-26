@@ -71,6 +71,7 @@ extension VaultStore {
                 s.check("a click on it copies the code between the fences, and moves no caret", NSPasteboard.general.string(forType: .string) == "one\ntwo" && tv.selectedRange() == NSRange(location: 0, length: 0))
             } else { s.check("the button is there to click", false) }
             if let name = LaunchArguments.value(after: "-devPicture") { window.writeDebugPicture(named: name) }
+            if CommandLine.arguments.contains("-devHold") { try? await Task.sleep(for: .seconds(6)) }      // to look at the button
             s.finish()
         }
     }

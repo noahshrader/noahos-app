@@ -33,6 +33,8 @@ import Foundation
         let hidden = LivePreviewModel.parse("```\ncode\n```").codeBlocks[0]
         #expect(hidden.copyLine == 1)                                  // the fences are padding: the code's first line
         #expect(LivePreviewModel.parse("```\n```").codeBlocks[0].copyLine == 0)      // the fences shown: the opening one
+        #expect(hidden.holdsCopy(atLine: 1) && !hidden.holdsCopy(atLine: 0) && !hidden.holdsCopy(atLine: 2))   // only the copy line, and only with code to copy
+        #expect(!LivePreviewModel.parse("```\n```").codeBlocks[0].holdsCopy(atLine: 0))
     }
 
     @Test func aCaretNeverRestsOnAHiddenFence() {

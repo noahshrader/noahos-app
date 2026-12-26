@@ -422,4 +422,13 @@ extension EditorNSTextView: StyledTextView {
     var styledStorage: NSTextStorage? { textStorage }
     func replaceAllText(with text: String) { string = text }
     func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+    /// Draws the fragment again: TextKit 2 draws each in a view of its own under the text view, which the fragment's frame is in.
+    func redraw(_ fragment: NSTextLayoutFragment) {
+        let frame = fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        setNeedsDisplay(frame)
+        func mark(_ view: NSView) {
+            for sub in view.subviews where sub.convert(sub.bounds, to: self).intersects(frame) { sub.needsDisplay = true; mark(sub) }
+        }
+        mark(self)
+    }
 }

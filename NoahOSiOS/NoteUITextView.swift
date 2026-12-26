@@ -270,6 +270,14 @@ extension NoteUITextView: StyledTextView {
     var styledStorage: NSTextStorage? { textStorage }
     func replaceAllText(with text: String) { textStorage.replaceCharacters(in: NSRange(location: 0, length: textStorage.length), with: text) }
     func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+    /// Draws the fragment again: TextKit 2 draws each in a view of its own under the text view, which the fragment's frame is in.
+    func redraw(_ fragment: NSTextLayoutFragment) {
+        let frame = fragment.layoutFragmentFrame.offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
+        func mark(_ view: UIView) {
+            for sub in view.subviews where sub.convert(sub.bounds, to: self).intersects(frame) { sub.setNeedsDisplay(); mark(sub) }
+        }
+        mark(self)
+    }
 }
 
 extension UITextView {

@@ -16,6 +16,8 @@ import UIKit
     func replaceAllText(with text: String)
     /// What typed text looks like at the caret.
     func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any])
+    /// Draws the fragment again, as it is laid out.
+    func redraw(_ fragment: NSTextLayoutFragment)
 }
 
 /// What the Mac's and the phone's text-view coordinators do the same way: they own the `LivePreviewStyler` and keep it in step with
@@ -85,6 +87,7 @@ import UIKit
     func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
         let fragment = PreviewFragment(textElement: textElement, range: textElement.elementRange)
         fragment.hover = foldHover
+        fragment.copyButton = styler.codeCopyButton
         return fragment
     }
 
@@ -120,20 +123,30 @@ import UIKit
 
     /// The copy button of the code block that has `offset` in it shows (the pointer is over the block, or the caret is in it), or, with nil, none does.
     final func showCodeCopy(at offset: Int?) {
-        guard !modelIsStale, let view, !view.isComposing, let storage = view.styledStorage else { return }
-        styler.showCodeCopy(at: offset, in: storage)
+        guard !modelIsStale, let view, !view.isComposing else { return }
+        redrawLines(startingAt: styler.showCodeCopy(at: offset))
     }
 
     /// Copies the code of the block that has `offset` in it, which its button says for a moment.
     final func copyCode(at offset: Int) {
-        guard !modelIsStale, let storage = view?.styledStorage, let range = styler.codeRange(containing: offset) else { return }
-        Pasteboard.copy((storage.string as NSString).substring(with: range))
-        styler.setCodeCopied(true, in: storage)
+        guard !modelIsStale, let view, let range = styler.codeRange(containing: offset) else { return }
+        Pasteboard.copy((view.content as NSString).substring(with: range))
+        redrawLines(startingAt: styler.setCodeCopied(true))
         copiedReset?.cancel()
         copiedReset = Task { [weak self] in
             try? await Task.sleep(for: Self.copiedDuration)
-            guard !Task.isCancelled, let self, !self.modelIsStale, let storage = self.view?.styledStorage else { return }
-            self.styler.setCodeCopied(false, in: storage)
+            guard !Task.isCancelled, let self, !self.modelIsStale else { return }
+            self.redrawLines(startingAt: self.styler.setCodeCopied(false))
+        }
+    }
+
+    /// Draws the lines that start at `starts` again, as they are laid out: not styled again, which would have TextKit measure them again.
+    private func redrawLines(startingAt starts: [Int]) {
+        guard let manager = view?.textLayoutManager, let content = manager.textContentManager else { return }
+        for start in starts {
+            guard let location = content.location(content.documentRange.location, offsetBy: start),
+                  let fragment = manager.textLayoutFragment(for: location) else { continue }
+            view?.redraw(fragment)
         }
     }
 
