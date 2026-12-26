@@ -274,7 +274,18 @@ import UIKit
     func selectionChanged(_ storage: NSTextStorage, to new: NSRange) {
         let old = selection
         selection = new
-        apply(to: Set(lines(touching: old)).union(lines(touching: new)), in: storage)
+        apply(to: Set(caretDependentLines(lines(touching: old)) + caretDependentLines(lines(touching: new))), in: storage)
+    }
+
+    /// The lines of `range` whose look depends on where the caret is: those of an object (selected while the caret is in it and the text has the focus, `objectLines`),
+    /// a link (its address shows), a tag (one being typed at the end of its line is plain) and a diagram (shown as its code). Only they are styled again when the caret
+    /// moves: a line styled again is measured again, and TextKit 2, which only estimates the height of the text it has not laid out, then moves what is shown, under
+    /// the finger that is putting the caret.
+    private func caretDependentLines(_ range: ClosedRange<Int>) -> [Int] {
+        range.filter { i in
+            i < model.lines.count && (model.objectLines.contains(i) || model.mermaid(containingLine: i) != nil
+                                      || model.lines[i].inlines.contains { $0.markers == .revealedByCaret || $0.kind == .tag })
+        }
     }
 
     /// The text view gained or lost the focus: the object the caret is on is selected, or not. Without a `storage` (the text is being edited, and styled once that
@@ -282,7 +293,8 @@ import UIKit
     func focusChanged(to focused: Bool, restyling storage: NSTextStorage?) {
         guard focused != hasFocus else { return }
         hasFocus = focused
-        if let storage { apply(to: Set(lines(touching: selection)), in: storage) }
+        // only an object is selected by the focus
+        if let storage { apply(to: Set(lines(touching: selection).filter { $0 < model.lines.count && model.objectLines.contains($0) }), in: storage) }
     }
 
     func lines(touching range: NSRange) -> ClosedRange<Int> {

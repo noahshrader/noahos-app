@@ -308,7 +308,7 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         guard new >= 0, new <= endOffset else { return new }
         let index = lineIndex(at: new)
         if let block = properties, block.lines.contains(index) { return afterProperties(of: block) }
-        if isHiddenFence(index) { return caretBeside(hiddenFence: index, forward: new >= old) }
+        if isHiddenFence(index) { return caretBeside(hiddenFence: index, from: old) }
         let line = lines[index]
         if objectLines.contains(index) {
             // an object is one place for the caret, at the end of its last line, where it is selected; a step left from there leaves it
@@ -401,16 +401,18 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     /// A fence that is not shown (see `CodeBlock.hidesFences`).
     func isHiddenFence(_ index: Int) -> Bool { lines[index].kind == .fence && codeBlock(containing: index)?.hidesFences == true }
 
-    /// Where a caret that was put on a hidden fence goes instead, in the direction it was going: into the block, or out of it
-    /// to the next line in that direction. A fence is not text the person can be at.
-    private func caretBeside(hiddenFence i: Int, forward: Bool) -> Int {
+    /// Where a caret that was put on a hidden fence goes instead: into the block, unless it was in the code (at `old`) and is leaving it, when it goes on to the
+    /// line beyond the fence. A fence is not text the person can be at; its line is the box's room above or below the code, so a tap there from outside the block
+    /// is in it, wherever the caret was, and an arrow key from the code goes out.
+    private func caretBeside(hiddenFence i: Int, from old: Int) -> Int {
         guard let block = codeBlock(containing: i) else { return lines[i].range.location }
         func end(_ line: Int) -> Int { NSMaxRange(lines[line].range) }
+        let leaving = code(of: block).map { NSLocationInRange(old, $0) || old == NSMaxRange($0) } ?? false
         if i == block.opener {
-            if forward { return lines[i + 1].range.location }                                // in
+            if !leaving { return lines[i + 1].range.location }                               // in
             return i > 0 ? restingCaret(end(i - 1), from: end(i - 1) + 1) : lines[i + 1].range.location   // out, up
         }
-        if !forward { return end(i - 1) }                                                    // in, from below
+        if !leaving { return end(i - 1) }                                                    // in, at the end of the code
         let next = i + 1
         return next < lines.count ? restingCaret(lines[next].range.location, from: lines[next].range.location - 1) : end(i - 1)   // out, down
     }

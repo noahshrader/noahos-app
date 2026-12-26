@@ -46,6 +46,13 @@ import Foundation
         #expect(atEnd.restingCaret(9, from: 8) == 8)   // nothing below: stays in the code
     }
 
+    @Test func aTapOnAHiddenFenceFromOutsideTheBlockIsInIt() {
+        let text = "a\n```\ncode\n```\nb"            // lines start at 0, 2, 6, 11, 15
+        let m = LivePreviewModel.parse(text)
+        #expect(m.restingCaret(2, from: 16) == 6)      // the room above the code, with the caret below the block: into the code, not above it
+        #expect(m.restingCaret(11, from: 0) == 10)     // the room below it, with the caret above the block: at the end of the code, not below it
+    }
+
     @Test func returnInsideACodeBlockIsAnOrdinaryNewline() {
         #expect(Formatting.returnKey(in: "```\ncode\n\n```", caret: 9) == nil)       // an empty last line: a blank line in the code is allowed
         #expect(Formatting.returnKey(in: "```\n\n```", caret: 4) == nil)
