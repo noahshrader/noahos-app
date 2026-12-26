@@ -193,13 +193,13 @@ private struct FolderRow: View {
     }
 }
 
-/// A sidebar row's icon in the accent, as the phone's are; white on the highlight of the chosen row, which is the accent itself.
+/// A sidebar row's icon in the colour of its text, as the phone's are: white on the highlight of the chosen row, which is the accent.
 private struct SidebarIcon: View {
     @Environment(\.backgroundProminence) private var prominence
     let systemImage: String
 
     var body: some View {
-        Image(systemName: systemImage).foregroundStyle(prominence == .increased ? Color.white : Color.accentColor)
+        Image(systemName: systemImage).foregroundStyle(prominence == .increased ? Color.white : Color.primary)
     }
 }
 

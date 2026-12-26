@@ -21,7 +21,7 @@ struct ChildFolderSection: View {
                 ForEach(childFolders) { folder in
                     Button { open(folder.id) } label: {
                         HStack {
-                            Label(folder.name, systemImage: "folder")
+                            Label { Text(folder.name) } icon: { Image(systemName: "folder").foregroundStyle(.primary) }      // as the name is, not the accent
                             Spacer(minLength: 8)
                             Text(folder.count.formatted()).foregroundStyle(.secondary)
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)

@@ -164,7 +164,7 @@ struct PhoneNoteRow: View, Equatable {
 
     var body: some View {
         HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-            if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: .accentColor) }
+            if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: .primary) }
             VStack(alignment: .leading) {
                 HStack {
                     Text(note.title).font(.headline).lineLimit(1)

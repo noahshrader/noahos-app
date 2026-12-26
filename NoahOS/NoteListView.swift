@@ -148,7 +148,7 @@ private struct ChildFolderRow: View {
     var body: some View {
         Button { NoteKeyboard.leave(); store.openChildFolder(folder.id) } label: {
             HStack(spacing: 8) {
-                Image(systemName: "folder").foregroundStyle(.secondary)
+                Image(systemName: "folder")
                 Text(folder.name).lineLimit(1).font(typography.font(.listTitle))
                 Spacer(minLength: 8)
                 Text(folder.count.formatted()).font(typography.font(.listDetail)).foregroundStyle(.secondary)
@@ -203,7 +203,7 @@ private struct NoteRow: View, Equatable {
         #endif
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: colors.icon) }
+                if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: colors.title) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)

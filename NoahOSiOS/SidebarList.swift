@@ -106,6 +106,7 @@ final class SidebarController: UICollectionViewController {
                 content = .cell()
                 content.text = entry.title
                 content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
+                content.imageProperties.tintColor = .label      // as the name is, not the accent
                 var accessories: [UICellAccessory] = []
                 if entry.count > 0 { accessories.append(.label(text: entry.count.formatted())) }
                 accessories.append(entry.hasChildren ? .outlineDisclosure() : .disclosureIndicator())

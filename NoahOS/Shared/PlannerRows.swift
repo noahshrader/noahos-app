@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The icon before a planner row's text, vertically centred in a column of its own: the Progress row's, and the day's note's and the development plan's
-/// in the planner's section (`NoteGroup.symbols`). The accent, on the Mac and the phone, as the folders' icons are.
+/// in the planner's section (`NoteGroup.symbols`). In the colour of the row's text (`RowTextColors.title`), on the Mac and the phone.
 struct PlannerIcon: View {
     let symbol: String
     let color: Color
@@ -14,15 +14,12 @@ struct PlannerIcon: View {
     }
 }
 
-/// The colours of a list row's text and, in the planner's, its icon: as the list sets them, or white where the row is selected in the accent (the Mac's note list). The notes' rows and the Progress row take them from here.
+/// The colours of a list row's text, which a planner row's icon (`PlannerIcon`) takes too: as the list sets them, or white where the row is selected in the accent (the Mac's note list). The notes' rows and the Progress row take them from here.
 struct RowTextColors {
     let title: Color
     let detail: Color
-    /// A planner row's icon (`PlannerIcon`): the accent, or white on the row selected in it.
-    let icon: Color
 
     init(onAccent: Bool = false) {
-        icon = onAccent ? .white : .accentColor
         title = onAccent ? .white : .primary
         detail = onAccent ? .white.opacity(0.75) : .secondary
     }
@@ -41,7 +38,7 @@ struct PlannerProgressRow: View {
 
     var body: some View {
         HStack(spacing: PlannerIcon.spacing) {
-            PlannerIcon(symbol: Planner.progressSymbol, color: textColors.icon)
+            PlannerIcon(symbol: Planner.progressSymbol, color: textColors.title)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Planner.progressTitle()).font(titleFont).foregroundStyle(textColors.title).lineLimit(1)
                 if let updated { Text(updated, format: Date.FormatStyle.noteDay).font(detailFont).foregroundStyle(textColors.detail).lineLimit(1) }
