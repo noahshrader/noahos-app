@@ -152,11 +152,15 @@ private struct FolderRow: View {
     @FocusState private var isTyping: Bool
 
     private var isRenaming: Bool { store.renamingFolder == folder.id }
+    /// How far the system's own count (the other rows') ends from the row's edge.
+    private static let systemBadgeInset: CGFloat = 3.5
+    /// The inbox's count is a badge, in place of the plain number the other rows have.
+    private var isInbox: Bool { store.state.inbox.place == .folder(folder.id) }
 
     var body: some View {
         let isMoving = store.pendingFolderMove.map { !$0.isRename && $0.newPath == folder.id } ?? false      // a rename shows at once, as it will be
         label
-            .badge(folder.ownCount)   // what its list shows
+            .badge(isInbox ? 0 : folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
             .draggableAndDroppableUnlessPinned(isPinned, FolderDrag(path: folder.id)) { drags in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
@@ -176,7 +180,13 @@ private struct FolderRow: View {
             InlineNameField(systemImage: systemImage, name: $name, isFocused: $isTyping,
                             submit: { store.renameFolder(folder.id, to: name) }, cancel: { store.renamingFolder = nil })
         } else {
-            Label { Text(folder.name) } icon: { SidebarIcon(systemImage: systemImage) }
+            HStack {
+                Label { Text(folder.name) } icon: { SidebarIcon(systemImage: systemImage) }
+                if isInbox {
+                    Spacer(minLength: 0)
+                    CountBadge(count: folder.ownCount).padding(.trailing, Self.systemBadgeInset)      // it ends where the other rows' numbers do
+                }
+            }
         }
     }
 }

@@ -35,6 +35,9 @@ import Observation
     /// What went wrong with the last change or sync, until the next one succeeds or the person dismisses it.
     var message: String?
 
+    /// What is still to do today: the open reminders under Today (late ones that do not repeat are moved there on every sync). The Tasks tab's badge.
+    var remainingToday: Int { sections.first { $0.kind == .today }?.reminders.filter { !$0.isCompleted }.count ?? 0 }
+
     private var reminders: [Reminder] = []
     /// The form to save for a reminder once the change under way is done (`save(_:)`).
     private var queuedForms: [String: ReminderForm] = [:]
@@ -62,6 +65,11 @@ import Observation
         }
         if access == .notDetermined { access = await backend.requestAccess() }
         await refresh()
+    }
+
+    /// Starts only if the person has already allowed Reminders, so that what is shown outside the Tasks view (its badge) is kept up to date without asking.
+    func startIfAllowed() async {
+        if access == .granted { await start() }
     }
 
     func requestAccess() async {

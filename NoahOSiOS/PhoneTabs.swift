@@ -1,8 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
-/// Where the person is among the app's top-level screens: the notes (which hold the planner's folder first among the folders, as the Mac's sidebar does), Tasks, the inbox
-/// (while it is on), the Feed and the Scratchpad (the Mac keeps Tasks and the Feed in its right sidebar, the inbox above its folders). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
+/// Where the person is among the app's top-level screens: the notes (which hold the planner's folder first among the folders, as the Mac's sidebar does), the inbox
+/// (while it is on), Tasks, the Feed and the Scratchpad (the Mac keeps Tasks and the Feed in its right sidebar, the inbox above its folders). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
         case tasks
@@ -59,22 +60,37 @@ import UniformTypeIdentifiers
     #endif
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Notes, Tasks, Inbox, Feed, Pad). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Notes, Inbox, Tasks, Feed, Pad). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
     @Environment(PhoneVault.self) private var vault
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(TasksModel.self) private var tasks
     @State private var navigation = PhoneNavigation()
+
+    /// The tabs' badges (the inbox's notes, the day's open tasks) are the accent colour with white text, not the system's red. Set once, before the bar is made.
+    static func styleBadges() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            layout.normal.badgeBackgroundColor = Palette.accent
+            layout.normal.badgeTextAttributes = [.foregroundColor: UIColor.white]
+        }
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+    }
 
     var body: some View {
         @Bindable var vault = vault
         TabView(selection: shownPlace) {
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { tabLabel(.notes) }
-            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { tabLabel(.tasks) }
             if isShown(.inbox) {      // while the inbox is enabled in Settings
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { tabLabel(.inbox) }
+                    .badge(vault.inboxFolderNode?.ownCount ?? 0)
             }
+            Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { tabLabel(.tasks) }
+                .badge(tasks.remainingToday)
             Tab(value: PhoneNavigation.Place.feed) { FeedScreen().searchPage() } label: { tabLabel(.feed) }
             Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { tabLabel(.scratchpad) }
         }
@@ -82,6 +98,7 @@ struct PhoneTabs: View {
         .showsVaultMessages(of: vault)      // over any tab: a refused rename, a copy kept of edits and the like, wherever the person is
         .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
         .task { vault.takeFolderRequestFromSettings() }
+        .task { await tasks.startIfAllowed() }      // for the Tasks tab's badge; Reminders access is asked for when the tab is opened
         .onChange(of: scenePhase) {
             if scenePhase == .active {
                 vault.takeFolderRequestFromSettings()

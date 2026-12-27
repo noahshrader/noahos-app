@@ -1,0 +1,25 @@
+import SwiftUI
+
+/// A count as Apple draws a badge: a circle for a number of one digit, a capsule that widens for more, in the accent colour with white text (the inbox's
+/// notes beside its row, the open tasks of the day over the Tasks tab). On the accent's own highlight (a chosen row) the colours swap, so that it stays
+/// seen. Nothing for none.
+struct CountBadge: View {
+    @Environment(\.backgroundProminence) private var prominence
+    let count: Int
+
+    /// The circle's side, which is also the capsule's height.
+    private static let side: CGFloat = 16
+
+    var body: some View {
+        if count > 0 {
+            let onHighlight = prominence == .increased
+            Text(count, format: .number)
+                .font(.caption.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(onHighlight ? Color.accentColor : Color.white)
+                .padding(.horizontal, 5)
+                .frame(minWidth: Self.side, minHeight: Self.side)
+                .background(Capsule().fill(onHighlight ? Color.white : Color.accentColor))
+                .accessibilityLabel("\(count)")
+        }
+    }
+}

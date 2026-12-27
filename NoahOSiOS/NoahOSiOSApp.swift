@@ -6,6 +6,8 @@ import SwiftUI
     @State private var vault = PhoneVault()
     @State private var tasks = TasksModel.makeDefault()
 
+    init() { PhoneTabs.styleBadges() }
+
     var body: some Scene {
         WindowGroup {
             PhoneTabs()

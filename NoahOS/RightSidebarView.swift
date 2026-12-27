@@ -36,7 +36,7 @@ struct RightSidebarHeader: View {
         HStack(spacing: HeaderIcon.spacing) {
             ForEach(RightSidebarTab.allCases, id: \.self) { tab in
                 let isSelected = tab == selected
-                Button { selected = tab } label: { HeaderIcon(systemImage: tab.symbol, isOn: isSelected) }
+                Button { selected = tab } label: { HeaderIcon(systemImage: tab.symbol, isOn: isSelected, badge: tab == .tasks ? tasks.remainingToday : 0) }
                     .buttonStyle(HeaderIconButtonStyle())
                     .help(tab.title)
                     .accessibilityLabel(tab.title)
