@@ -101,7 +101,7 @@ enum PanelPage { case timeline, progress, home }
     }
 
     /// Makes `result` what the lists show, and, the first time a vault is shown, puts the person where they were (the folder, and the note
-    /// open in it), or in the first folder with its first note open, as a click on it would.
+    /// open in it), or in the first folder with its first note open, as a click on it would, and shows Home over it.
     override func showScanned(_ result: VaultIndex) {
         adopt(result)
         // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
@@ -114,7 +114,10 @@ enum PanelPage { case timeline, progress, home }
             if firstShown, let note = restoredPlace?.note, result.notes(in: shown ?? .allNotes).contains(where: { $0.id == note }) { noteSelection = note }
             else if moved { openFirstNote() }
         }
-        if firstShown { restoredPlace = nil; rememberPlace() }
+        if firstShown {
+            page = .home      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
+            restoredPlace = nil; rememberPlace()
+        }
     }
 
     /// Where the sidebar should be once `result` is in: where the person was, or else the first folder, for a vault that was just

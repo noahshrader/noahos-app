@@ -36,7 +36,7 @@ import UIKit
         }
     }
 
-    var place = Place.notes      // where the app opens
+    var place = Place.home      // where the app opens
 
     /// A note was opened (`PhoneVault.open`): it is read in the tab it belongs to.
     func show(_ noteID: String, in vault: PhoneVault) {
@@ -45,7 +45,9 @@ import UIKit
 
     #if DEBUG
     init() {
-        // Debug builds: `-devTab home|tasks|notes|inbox|scratchpad` starts on that tab, for the simulator.
+        // Debug builds: `-devTab home|tasks|notes|inbox|scratchpad` starts on that tab, for the simulator; a launch on a vault of its own (`-devVault`, the scenarios')
+        // starts on Notes, where they drive the lists and the notes.
+        if LaunchArguments.value(after: "-devVault") != nil { place = .notes }
         if let name = LaunchArguments.value(after: "-devTab") {
             switch name {
             case "home": place = .home
