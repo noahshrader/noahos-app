@@ -66,11 +66,11 @@ extension View {
         }
     }
 
-    /// Pins the tab's title and, under it, `items` as tabs (`pinnedHeading`); with no items, only the title. The room from the title to the tabs is that of every tab's title to its
-    /// content (`RightSidebarView.contentGap`), and so is the room under the tabs.
+    /// Pins the tab's title and, under it, `items` as tabs (`pinnedHeading`); with no items, only the title. The room under the tabs is that of every tab's title to its content
+    /// (`RightSidebarView.contentGap`); from the title to the tabs it is half of that.
     func sidebarTabs<ID: Hashable>(title: String, _ items: [SidebarTabs<ID>.Item], selection: Binding<ID?>) -> some View {
         pinnedHeading {
-            VStack(alignment: .leading, spacing: RightSidebarView.contentGap) {
+            VStack(alignment: .leading, spacing: RightSidebarView.contentGap / 2) {      // the tabs belong to the title: half the room a title leaves before its content
                 RightSidebarTitle(title: title).padding(.horizontal, RightSidebarView.contentInset)
                 if !items.isEmpty { SidebarTabs(items: items, selection: selection) }
             }
