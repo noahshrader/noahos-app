@@ -29,6 +29,14 @@ import Testing
         #expect(SidebarItem.allNotes.symbol == "tray.full" && SidebarItem.folder("A").symbol == "folder" && SidebarItem.tag("a").symbol == "number")
     }
 
+    @Test func theInboxAndThePlannerKeepTheirOwnSymbolsInATitle() {
+        var state = VaultState()
+        state.dailyNote.enabled = true
+        state.goals.plannerFolder = "Planner"
+        #expect(state.symbol(of: .folder("Inbox")) == InboxSettings.symbol && state.symbol(of: .folder("Planner")) == Planner.folderSymbol)
+        #expect(state.symbol(of: .folder("Notes")) == "folder" && state.symbol(of: .allNotes) == "tray.full")
+    }
+
     @Test func theInboxAndThePlannerAreSplitOffTheOtherFolders() {
         var state = VaultState()
         state.dailyNote.enabled = true
