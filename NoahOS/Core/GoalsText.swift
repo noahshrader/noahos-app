@@ -30,7 +30,7 @@ nonisolated enum GoalsSignals {
     }
 }
 
-/// The dates the goals check writes (`2026-12-07`, and an ISO 8601 time for when it was made) as Progress shows them.
+/// The dates the goals check writes (`2026-12-07`) as Progress shows them.
 nonisolated enum GoalsDates {
     private static func day(_ iso: String) -> Date? { CalendarDay(key: iso)?.date(in: Calendar(identifier: .gregorian)) }
 
@@ -38,13 +38,5 @@ nonisolated enum GoalsDates {
     static func range(_ start: String, _ end: String, locale: Locale = .current) -> String {
         func short(_ iso: String) -> String { day(iso).map { $0.formatted(Date.FormatStyle(locale: locale).month(.abbreviated).day()) } ?? iso }
         return "\(short(start)) – \(short(end))"
-    }
-
-    /// The moment an ISO 8601 time (`2026-12-14T13:29:00.000Z`, with or without fractions of a second) is; nil if there is none or it cannot be read.
-    static func date(_ iso: String?) -> Date? {
-        guard let iso else { return nil }
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return withFraction.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
     }
 }

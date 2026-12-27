@@ -5,11 +5,6 @@ struct SidebarView: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
     @State private var tagsExpanded = false
-    /// The room the list above the folders has besides its rows: its own room above the first, and below the last as much as the folders' list has above its
-    /// first row, so that the line between them has the same room on both sides.
-    private static let pinnedMargin: CGFloat = 20
-    /// What each row adds to it: the distance from one sidebar row to the next, as the list draws them (a row and the space between).
-    private static let rowHeight: CGFloat = 32
     /// The folders' and tags' selection, in both lists.
     private var selection: Binding<SidebarItem?> {
         Binding(get: { store.sidebarSelection }, set: { NoteKeyboard.leave(); store.choose($0) })
@@ -17,16 +12,13 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        let (inbox, planner, others) = store.state.sidebarSections(of: store.folderTree)      // the planner folder is shown above the folders in place of where it is
-        let namesInPlanner = planner.map { store.newFolderParent == $0.id } ?? false      // a folder being named in the planner folder has its row in this list
-        let pinnedRows = (planner == nil ? 0 : 1) + (inbox == nil ? 0 : 1) + (namesInPlanner ? 1 : 0)
+        let sections = store.state.sidebarSections(of: store.folderTree)      // the inbox's and the planner's folders are shown above the folders, in place of where they are
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack {
                 Text("NoahOS").font(.title2.weight(.semibold))
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
-                    HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
                     HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
                         .disabled(Scratchpad.note(in: store.index) == nil)      // the vault makes it when it is opened (`ensureScratchpad`)
                     HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
@@ -34,24 +26,15 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
-            // The planner folder and the inbox's folder stay where they are while the folders roll under the line below them. A list of its own, so that
-            // their rows are the sidebar's own (the same selection, the same size) and are chosen like the rows below.
-            if pinnedRows > 0 {
-                List(selection: selection) {
-                    if let planner { FolderItem(folder: planner.withoutChildren, systemImage: Planner.symbol, tag: SidebarItem.folder) }      // does not open out: its years are in its list
-                    if let inbox { FolderItem(folder: inbox.withoutChildren, systemImage: "tray", tag: SidebarItem.folder) }
-                }
-                .listStyle(.sidebar)
-                .scrollContentBackground(.hidden)
-                .frame(height: Self.pinnedMargin + Self.rowHeight * CGFloat(pinnedRows))
-                Divider()
-            }
             List(selection: selection) {
-                if let children = inbox?.children {      // the folders in the inbox's folder, which its row does not open out
-                    Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }
-                }
                 Section {
-                    FolderRows(folders: others, parent: "", tag: SidebarItem.folder)
+                    // The inbox's folder and the planner's, in that order, are the first rows of the folders: they are not dragged, and nothing is dropped above them (a row that
+                    // is not in a level's rows has no place between its folders).
+                    ForEach(sections.pinned, id: \.folder.id) { FolderItem(folder: $0.folder, systemImage: $0.symbol, isPinned: true, tag: SidebarItem.folder) }
+                    if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out
+                        FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder)
+                    }
+                    FolderRows(folders: sections.others, parent: "", tag: SidebarItem.folder)
                 }
 
                 if !store.index.tags.isEmpty {
@@ -126,6 +109,8 @@ private struct FolderRows<Tag: Hashable>: View {
 private struct FolderItem<Tag: Hashable>: View {
     let folder: FolderNode
     var systemImage = "folder"
+    /// The row is kept at the top (`PinnedFolder`): it is not dragged.
+    var isPinned = false
     /// What the row selects in its list, given the folder's path.
     let tag: (String) -> Tag
     @State private var isTargeted = false
@@ -133,10 +118,10 @@ private struct FolderItem<Tag: Hashable>: View {
 
     var body: some View {
         if folder.children != nil || store.newFolderParent == folder.id {      // a folder that does not open out does while a folder is named in it
-            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: folder.children ?? [], parent: folder.id, tag: tag) } label: { FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag(folder.id)) }
+            DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: folder.children ?? [], parent: folder.id, tag: tag) } label: { FolderRow(folder: folder, systemImage: systemImage, isPinned: isPinned, isTargeted: $isTargeted).tag(tag(folder.id)) }
                 .dropHighlight(isTargeted)
         } else {
-            FolderRow(folder: folder, systemImage: systemImage, isTargeted: $isTargeted).tag(tag(folder.id))
+            FolderRow(folder: folder, systemImage: systemImage, isPinned: isPinned, isTargeted: $isTargeted).tag(tag(folder.id))
                 .dropHighlight(isTargeted)
         }
     }
@@ -160,6 +145,7 @@ private struct FolderRow: View {
     @Environment(VaultStore.self) private var store
     let folder: FolderNode
     let systemImage: String
+    let isPinned: Bool
     @Binding var isTargeted: Bool
     /// What is typed in the field while the name is edited.
     @State private var name = ""
@@ -173,8 +159,7 @@ private struct FolderRow: View {
             .badge(folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
-            .draggable(FolderDrag(path: folder.id))
-            .dropDestination(for: FolderDrag.self) { drags, _ in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
+            .draggableAndDroppableUnlessPinned(isPinned, FolderDrag(path: folder.id)) { drags in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
             .onChange(of: isRenaming) { _, renaming in if renaming { name = folder.name; isTyping = true } }
             .onChange(of: isTyping) { _, typing in if !typing && isRenaming { store.renameFolder(folder.id, to: name) } }      // clicking elsewhere ends the edit as Return does
             .contextMenu {
@@ -240,7 +225,15 @@ private struct NewFolderRow: View {
     }
 }
 
-private extension FolderNode {
-    /// The folder as a row that does not open out: the planner's and the inbox's, whose folders are in their lists.
-    var withoutChildren: FolderNode { FolderNode(id: id, name: name, children: nil, count: count, ownCount: ownCount) }
+private extension View {
+    /// The folder can be dragged, and folders dropped on it to move them into it, unless its row is one kept at the top (the inbox's, which is kept as it is, and the
+    /// planner's).
+    @ViewBuilder func draggableAndDroppableUnlessPinned(_ isPinned: Bool, _ drag: FolderDrag, drop: @escaping ([FolderDrag]) -> Bool,
+                                                        isTargeted: @escaping (Bool) -> Void) -> some View {
+        if isPinned {
+            self
+        } else {
+            draggable(drag).dropDestination(for: FolderDrag.self, action: { drags, _ in drop(drags) }, isTargeted: isTargeted)
+        }
+    }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Progress: the view the planner folder's Progress row shows in the note's place (`VaultStore.showProgress`). It is the weekly goals check's results
+/// Progress: the view the planner's This Week and Progress cards open in the note's place (`VaultStore.showProgress`). It is the weekly goals check's results
 /// (`GoalsPage`), each section a heading that rolls up over a card (`PageSectionStyle.foldingCards`, as the phone's Progress sheets have it), which the vault remembers
 /// (`VaultState.toggleProgressSection`).
 struct PlannerProgressView: View {

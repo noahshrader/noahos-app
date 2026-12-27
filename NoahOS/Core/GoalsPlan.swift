@@ -89,11 +89,6 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         }
     }
 
-    /// When the goals check last wrote its results, which the Progress row shows under its title as a note's row shows its date; nil if it has not.
-    var updated: Date? {
-        if case .ready(let dashboard, _) = self { GoalsDates.date(dashboard.generatedAt) } else { nil }
-    }
-
     /// What Progress shows for a vault: the progress note and the development plan as the index last read them; `loading` while a scan (`isScanning`) has yet to read a note
     /// that is known (one iCloud has not downloaded is not read at all, and one that cannot be read is not read by the scan that has finished: both are `missing`).
     static func make(index: VaultIndex, state: VaultState, isScanning: Bool = false, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {

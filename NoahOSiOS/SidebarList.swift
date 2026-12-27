@@ -4,6 +4,10 @@ import UIKit
 /// The sidebar's folders and tags, as the system's own collapsible list (the one Apple Notes' sidebar is): the sections' headings
 /// and folders with folders in them have a chevron that rolls their rows open and closed, and a tap anywhere else on a row opens it.
 struct SidebarList: UIViewControllerRepresentable {
+    /// What is above the folders, as a row of the list that scrolls with it: the planner's cards (`PlannerProgressCards`), when there are any.
+    let cards: AnyView?
+    /// The folders kept above the others (the planner's), rows that do not open out.
+    let pinned: [PinnedFolder]
     let folders: [FolderNode]
     let tags: [TagCount]
     let open: (SidebarItem) -> Void
@@ -29,7 +33,8 @@ struct SidebarList: UIViewControllerRepresentable {
         controller.bottomInset = bottomInset
         controller.onExpansionChange = expansionChanged
         controller.folderActions = folderActions
-        controller.show(folders: folders, tags: tags)
+        controller.cards = cards
+        controller.show(pinned: pinned, folders: folders, tags: tags)
     }
 }
 
@@ -48,13 +53,15 @@ struct FolderActions {
 
 /// One line of the list: a heading, a folder or a tag.
 private nonisolated struct Entry: Hashable, Sendable {
-    enum Kind { case heading, folder, tag }
+    enum Kind { case heading, folder, tag, cards }
     let kind: Kind
     /// The folder's path or the tag's name; the heading's title.
     let value: String
     let title: String
     let count: Int
     let hasChildren: Bool
+    /// A folder's symbol.
+    var symbol = "folder"
 
     /// What stays the same when the numbers change, so that a folder is as open as it was.
     var id: String { "\(kind):\(value)" }
@@ -63,15 +70,18 @@ private nonisolated struct Entry: Hashable, Sendable {
 }
 
 final class SidebarController: UICollectionViewController {
-    private nonisolated enum Section: Hashable, Sendable { case folders, tags }
+    private nonisolated enum Section: Hashable, Sendable { case cards, folders, tags }
 
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onRefresh: () -> Void = {}
     var onExpansionChange: (Set<String>) -> Void = { _ in }
     var folderActions = FolderActions(inbox: InboxSettings(), newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
+    /// The row above the folders, if there is one: its view is made again whenever the list is told of a change (`cardsChanged`).
+    var cards: AnyView? { didSet { if isViewLoaded { cardsChanged() } } }
+    private static let cardsEntry = Entry(kind: .cards, value: "cards", title: "", count: 0, hasChildren: false)
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
-    private var shown: (folders: [FolderNode], tags: [TagCount])?
+    private var shown: (pinned: [PinnedFolder], folders: [FolderNode], tags: [TagCount])?
     /// The lines that are open: the folders' heading to begin with, as on the Mac; tags are folded.
     var expanded: Set<String> = [Entry.heading("Folders").id]
 
@@ -91,10 +101,21 @@ final class SidebarController: UICollectionViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-        configuration.headerMode = .firstItemInSection
-        configuration.trailingSwipeActionsConfigurationProvider = { [weak self] in self?.swipeActions(forItemAt: $0) }
-        collectionView.collectionViewLayout = UICollectionViewCompositionalLayout.list(using: configuration)
+        collectionView.collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] section, environment in
+            var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
+            if self?.dataSource.sectionIdentifier(for: section) == .cards {
+                configuration.showsSeparators = false      // the cards are not a row of a list
+            } else {
+                configuration.headerMode = .firstItemInSection
+                configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
+            }
+            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+        }
+        let cardsRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { [weak self] cell, _, _ in
+            cell.backgroundConfiguration = .clear()
+            cell.contentConfiguration = UIHostingConfiguration { self?.cards ?? AnyView(EmptyView()) }
+                .margins(.horizontal, SectionCard.inset).margins(.vertical, 8)
+        }
         let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { cell, _, entry in
             var content: UIListContentConfiguration
             switch entry.kind {
@@ -102,10 +123,11 @@ final class SidebarController: UICollectionViewController {
                 content = .prominentInsetGroupedHeader()
                 content.text = entry.title
                 cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
+            case .cards: return      // made by `cardsRegistration`
             case .folder, .tag:
                 content = .cell()
                 content.text = entry.title
-                content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
+                content.image = UIImage(systemName: entry.kind == .folder ? entry.symbol : "number")
                 content.imageProperties.tintColor = .label      // as the name is, not the accent
                 var accessories: [UICellAccessory] = []
                 if entry.count > 0 { accessories.append(.label(text: entry.count.formatted())) }
@@ -120,8 +142,12 @@ final class SidebarController: UICollectionViewController {
             cell.contentConfiguration = content
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, entry in
-            view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)
+            entry.kind == .cards ? view.dequeueConfiguredReusableCell(using: cardsRegistration, for: indexPath, item: entry)
+                                 : view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)
         }
+        var sections = NSDiffableDataSourceSnapshot<Section, Entry>()
+        sections.appendSections([.cards, .folders, .tags])      // in this order, whichever is filled first
+        dataSource.apply(sections, animatingDifferences: false)
         dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.setExpanded($0, true) }
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.setExpanded($0, false) }
 
@@ -132,14 +158,15 @@ final class SidebarController: UICollectionViewController {
         })
     }
 
-    func show(folders: [FolderNode], tags: [TagCount]) {
+    func show(pinned: [PinnedFolder], folders: [FolderNode], tags: [TagCount]) {
         loadViewIfNeeded()
-        guard shown?.folders != folders || shown?.tags != tags else { return }      // the app's state changed, not the sidebar's
-        shown = (folders, tags)
+        guard shown?.pinned != pinned || shown?.folders != folders || shown?.tags != tags else { return }      // the app's state changed, not the sidebar's
+        shown = (pinned, folders, tags)
         var folderLines = NSDiffableDataSourceSectionSnapshot<Entry>()
-        if !folders.isEmpty {
+        if !pinned.isEmpty || !folders.isEmpty {
             let heading = Entry.heading("Folders")
             folderLines.append([heading])
+            folderLines.append(pinned.map { Entry(kind: .folder, value: $0.folder.id, title: $0.folder.name, count: $0.folder.ownCount, hasChildren: false, symbol: $0.symbol) }, to: heading)
             func add(_ nodes: [FolderNode], to parent: Entry) {
                 let entries = nodes.map { Entry(kind: .folder, value: $0.id, title: $0.name, count: $0.ownCount, hasChildren: $0.children?.isEmpty == false) }
                 folderLines.append(entries, to: parent)
@@ -155,6 +182,21 @@ final class SidebarController: UICollectionViewController {
         }
         apply(folderLines, to: .folders)
         apply(tagLines, to: .tags)
+        cardsChanged()
+    }
+
+    /// The row of cards is shown, drawn again or taken away (the first time, and whenever what it holds may have changed).
+    private func cardsChanged() {
+        guard dataSource != nil else { return }
+        var lines = NSDiffableDataSourceSectionSnapshot<Entry>()
+        if cards != nil { lines.append([Self.cardsEntry]) }
+        let shown = dataSource.snapshot(for: .cards).items.contains(Self.cardsEntry)
+        dataSource.apply(lines, to: .cards, animatingDifferences: view.window != nil && shown != (cards != nil))
+        if cards != nil, shown {
+            var snapshot = dataSource.snapshot()
+            snapshot.reconfigureItems([Self.cardsEntry])
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
     }
 
     private func setExpanded(_ entry: Entry, _ isOpen: Bool) {
@@ -230,14 +272,15 @@ final class SidebarController: UICollectionViewController {
     }
 
     override func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        dataSource.itemIdentifier(for: indexPath)?.kind != .heading
+        guard let kind = dataSource.itemIdentifier(for: indexPath)?.kind else { return false }
+        return kind != .heading && kind != .cards
     }
 
     override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
         guard let entry = dataSource.itemIdentifier(for: indexPath) else { return }
         switch entry.kind {
-        case .heading: break
+        case .heading, .cards: break
         case .folder: onOpen(.folder(entry.value))
         case .tag: onOpen(.tag(entry.value))
         }

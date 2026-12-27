@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The inbox: the folder chosen in Settings, with the folders in it, in a tab of their own (`FolderTab`, `PhoneVault.inboxTab`),
-/// which opens in the notes of the folder. The folder is left out of the Notes tab's folders.
+/// The inbox: the folder chosen in Settings, with the folders in it, in a tab of its own (`FolderTab`, `PhoneVault.inboxTab`),
+/// which opens in the notes of the folder. The folder is left out of the Notes tab's folders (`PhoneVault.sidebarFolders`).
 struct InboxScreen: View {
     @Environment(PhoneVault.self) private var vault
 

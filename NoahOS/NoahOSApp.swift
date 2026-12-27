@@ -86,14 +86,17 @@ import SwiftUI
                     .disabled(store.vaultURL == nil)
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Save") { Task { await focusedEditor?.save() } }
+                // ⌘S searches, as the Note menu's item does with ⌥⌘F (a note is saved as it is typed; Save here writes it at once)
+                Button("Search Notes") { store.presentSearch() }
                     .keyboardShortcut("s")
+                    .disabled(store.vaultURL == nil)
+                Button("Save") { Task { await focusedEditor?.save() } }
                     .disabled(!canEdit)
             }
             CommandMenu("Note") {
                 Button(focusedEditor.map { store.isPinned($0.noteID) } == true ? "Unpin Note" : "Pin Note") { if let id = focusedEditor?.noteID { store.togglePin(id) } }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
-                    .disabled(focusedEditor.map { !store.canPin($0.noteID) } ?? true)
+                    .disabled(focusedEditor == nil)
                 Button("Rename…") { if let id = focusedEditor?.noteID { store.beginRename(id) } }
                     .keyboardShortcut("r", modifiers: [.command, .option])
                     .disabled(focusedEditor == nil)

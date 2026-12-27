@@ -15,7 +15,6 @@ enum PlannerView { case timeline, progress }
     /// A view of the planner shown in the note's place (`toggleTimeline`, `showProgress`): no note is selected while it is, and choosing a note or a folder ends it.
     private(set) var plannerView: PlannerView?
     var isTimelineShown: Bool { plannerView == .timeline }
-    var isProgressShown: Bool { plannerView == .progress }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
@@ -218,8 +217,8 @@ enum PlannerView { case timeline, progress }
 
     /// The folders directly in the open folder: none for All Notes or a tag.
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
-    /// Whether the open folder is the planner folder, which has the Timeline of its pictures to show.
-    var hasTimeline: Bool { state.isPlanner(sidebarSelection) }
+    /// Whether the open folder is the planner folder: its list has the cards above it, and its header the Timeline of its pictures.
+    var isPlannerOpen: Bool { state.isPlanner(sidebarSelection) }
 
     /// What the Timeline is made of, once there is a vault and a planner folder.
     var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }
@@ -243,10 +242,6 @@ enum PlannerView { case timeline, progress }
         plannerView = view
     }
 
-    /// Whether the open folder's list has the Progress row (`VaultState.listsProgress`).
-    var listsProgress: Bool { state.listsProgress(in: sidebarSelection) }
-    /// The day's note, which the planner folder's list has in its first section (`VaultState.dailyNoteListed`).
-    var dailyNoteListed: NoteRecord? { state.dailyNoteListed(in: sidebarSelection, of: index) }
 
     /// Whether the open folder's child folders are hidden, which is its own choice (Hide Folders in the list's menu), and hides or shows them again.
     var childFoldersHidden: Bool { hiddenChildFolders.isCollapsed(key: ChildFolders.key(in: sidebarSelection)) }

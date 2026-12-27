@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A tab of one folder's own (the inbox's, the planner's): it opens on the notes of the folder, with the folders in it listed under them (`ChildFolderSection`,
+/// A tab of one folder's own (the inbox's): it opens on the notes of the folder, with the folders in it listed under them (`ChildFolderSection`,
 /// whether or not child folders are shown in the Notes tab: there is no sidebar here to reach them from), and a back arrow only from those, never
 /// to a list of folders that holds nothing but this one. The folder open is `folder` (nil for the tab's own), and the stack of screens is made
 /// from it (`FolderPath.steps`), so that a note opened from elsewhere shows the folder it is in with the way back to the tab's own. Two columns
@@ -33,8 +33,7 @@ struct FolderTab: View {
     }
 }
 
-/// The notes of one folder, and the folders in it, as a screen of a stack (the tabs of one folder's own, and the Notes tab for the folders opened from a list):
-/// `open` is what a folder tapped in it does.
+/// The notes of one folder, and the folders in it, as a screen of a stack (the Inbox tab's, and the Notes tab's for the folders opened from a list): `open` is what a folder tapped in it does.
 struct FolderNotes: View {
     @Environment(PhoneVault.self) private var vault
     let place: SidebarItem

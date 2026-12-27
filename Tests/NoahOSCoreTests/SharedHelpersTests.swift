@@ -37,6 +37,11 @@ import Testing
         let sections = state.sidebarSections(of: tree)
         #expect(sections.inbox?.id == "Inbox" && sections.planner?.id == "Planner" && sections.planner?.children?.map(\.id) == ["Planner/2026"])
         #expect(sections.others.map(\.id) == ["Notes"])
+        // kept above the others, the inbox first and then the planner, each a row that does not open out
+        #expect(sections.pinned.map(\.folder.id) == ["Inbox", "Planner"] && sections.pinned.map(\.symbol) == ["tray", "book"])
+        #expect(sections.pinned.allSatisfy { $0.folder.children == nil })
+        state.inbox.enabled = false
+        #expect(state.sidebarSections(of: tree).pinned.map(\.folder.id) == ["Planner"])
     }
 }
 

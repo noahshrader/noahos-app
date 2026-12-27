@@ -33,6 +33,21 @@ nonisolated extension InboxSettings {
 
     /// What the inbox is called: its folder's name.
     var name: String { FolderPath.name(of: folder) }
+
+    /// The inbox's symbol, in the sidebar and the lists of folders.
+    static let symbol = "tray"
+}
+
+/// A folder kept at the top of the list of folders, above all the others, as a row of that list: the inbox's (with its own symbol) and the planner's. It does not open
+/// out (the folders in it are in its note list), it is not dragged anywhere, and nothing is dropped above it.
+nonisolated struct PinnedFolder: Equatable, Sendable {
+    let folder: FolderNode
+    let symbol: String
+}
+
+nonisolated extension FolderNode {
+    /// The folder as a row that does not open out.
+    var withoutChildren: FolderNode { FolderNode(id: id, name: name, children: nil, count: count, ownCount: ownCount) }
 }
 
 nonisolated extension Array where Element == FolderNode {
@@ -65,12 +80,24 @@ nonisolated extension Array where Element == FolderNode {
 }
 
 nonisolated extension VaultState {
-    /// The vault's folders as the sidebar (the Mac's) and the tabs (the phone's) show them: the inbox's folder, with the folders in it (there before it
+    /// The vault's folders as the sidebars (the Mac's and the phone's) show them: the inbox's folder, with the folders in it (there before it
     /// has a note, `separatingInbox`), and the planner's, with the years in it (once it is in the vault, `plannerFolder`), each apart, and all the
     /// others together.
-    func sidebarSections(of tree: [FolderNode]) -> (inbox: FolderNode?, planner: FolderNode?, others: [FolderNode]) {
+    struct SidebarSections {
+        let inbox: FolderNode?
+        let planner: FolderNode?
+        let others: [FolderNode]
+
+        /// The inbox's folder and the planner's as rows kept above the others.
+        var inboxRow: PinnedFolder? { inbox.map { PinnedFolder(folder: $0.withoutChildren, symbol: InboxSettings.symbol) } }
+        var plannerRow: PinnedFolder? { planner.map { PinnedFolder(folder: $0.withoutChildren, symbol: Planner.folderSymbol) } }
+        /// The rows kept above the others: the inbox's, then the planner's (the Mac's sidebar; the phone's Notes tab has only the planner's, the inbox being a tab).
+        var pinned: [PinnedFolder] { [inboxRow, plannerRow].compactMap { $0 } }
+    }
+
+    func sidebarSections(of tree: [FolderNode]) -> SidebarSections {
         let (inbox, rest) = tree.separatingInbox(self.inbox)
         let (planner, others) = rest.separatingFolder(plannerFolder)
-        return (inbox, planner, others)
+        return SidebarSections(inbox: inbox, planner: planner, others: others)
     }
 }

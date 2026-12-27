@@ -137,7 +137,7 @@ import Foundation
         #expect(s.plannerFolder == nil)        // the top of the vault is not a folder to show
     }
 
-    @Test func theDaysNoteIsListedOnlyInThePlannerFolderWhileDailiesAreKept() {
+    @Test func theDaysNoteIsFoundOnlyWhileDailiesAreKeptAndOnceItIsMade() {
         let day = date(2026, 12, 19)
         var index = VaultIndex()
         let note = NoteRecord(id: "Journal/2026/2026-12-19.md", title: "2026-12-19", folder: "Journal/2026", modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
@@ -145,35 +145,31 @@ import Foundation
         index.notesByID[note.id] = note
         var s = VaultState()
         s.goals.plannerFolder = "Journal"
-        #expect(!s.isPlanner(.folder("Journal")))      // dailies are not kept
-        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day) == nil)
+        #expect(!s.isPlanner(.folder("Journal")) && s.daysNote(in: index, on: day) == nil)      // dailies are not kept
         s.dailyNote.enabled = true
         #expect(s.isPlanner(.folder("Journal")) && !s.isPlanner(.folder("Journal/2026")) && !s.isPlanner(.allNotes) && !s.isPlanner(nil))
-        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: day)?.id == "Journal/2026/2026-12-19.md")
-        #expect(s.dailyNoteListed(in: .folder("Journal/2026"), of: index, on: day) == nil)      // not in the year's folder, nor any other
-        #expect(s.dailyNoteListed(in: .allNotes, of: index, on: day) == nil && s.dailyNoteListed(in: nil, of: index, on: day) == nil)
-        #expect(s.dailyNoteListed(in: .folder("Journal"), of: index, on: date(2026, 12, 20)) == nil)      // until the day's note is made
+        #expect(s.daysNote(in: index, on: day)?.id == "Journal/2026/2026-12-19.md")
+        #expect(s.daysNote(in: index, on: date(2026, 12, 20)) == nil)      // until the day's note is made
     }
 
-    @Test func theDaysNoteIsInThePlannerFoldersFirstSectionAfterProgressWithAnIconAndInNoOtherList() {
+    @Test func theDaysNoteIsInItsYearsFolderOnlyAndTheDaysIconIsTheCalendarPageOfTheDay() {
         var s = VaultState()
         s.goals.plannerFolder = "Journal"
         s.dailyNote.enabled = true
         let today = s.dailyNotePath()
         let index = VaultIndexer.listing(of: [today, "Journal/Loose.md", "Other/Loose.md"].map(NoteRecord.stub))
         let groups = NoteListing.groups(in: index, place: .folder("Journal"), state: s)
-        #expect(Set(groups.flatMap(\.notes).map(\.id)) == [today, "Journal/Loose.md"])      // it is in the year's folder, and listed with the planner folder's own notes
-        #expect(groups.first?.entries.map(\.id) == [Planner.progressID, today] && groups.flatMap(\.notes).filter { $0.id == today }.count == 1)      // with no plan, Progress, then the day's note
-        #expect(groups.first?.entries.first { $0.id == today } == .note(index.notesByID[today]!, symbol: Planner.dayNoteSymbol))
+        #expect(Set(groups.flatMap(\.notes).map(\.id)) == ["Journal/Loose.md"])      // the planner folder's list has its own notes: the day's is in the year's folder
+        #expect(Set(NoteListing.groups(in: index, place: .folder("Journal/\(Calendar.current.component(.year, from: Date()))"), state: s).flatMap(\.notes).map(\.id)) == [today])
         #expect(Set(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id)) == ["Other/Loose.md"])
-        #expect(!NoteListing.groups(in: index, place: .allNotes, state: s).flatMap(\.notes).isEmpty && s.plannerSection(in: .allNotes, of: index) == nil)
+        let first = CalendarDay(year: 2026, month: 3, day: 1).date(), last = CalendarDay(year: 2026, month: 12, day: 31).date()
+        #expect(Planner.dayNoteSymbol(on: first) == "1.calendar" && Planner.dayNoteSymbol(on: last) == "31.calendar")      // the icon is the calendar page of the day
         let withPlan = VaultIndexer.listing(of: [today, "Journal/Development Plan.md", "Journal/Loose.md"].map(NoteRecord.stub))
-        let section = NoteListing.groups(in: withPlan, place: .folder("Journal"), state: s).first
-        #expect(section?.entries.map(\.id) == [Planner.progressID, today, "Journal/Development Plan.md"])      // Progress, the day's note, the plan
-        #expect(section?.symbols == ["Journal/Development Plan.md": Planner.developmentPlanSymbol, today: Planner.dayNoteSymbol])
+        let planGroups = NoteListing.groups(in: withPlan, place: .folder("Journal"), state: s)
+        #expect(planGroups.flatMap(\.notes).map(\.id).contains("Journal/Development Plan.md"))      // the plan is a note of the list like the others
     }
 
-    @Test func thePlannerFoldersListHasAYearSectionWithThePlanProgressAndTheDaysNoteAndIconsOnTheNotes() {
+    @Test func theDevelopmentPlanIsTheYearsNoteInThePlannerFolderAndIsListedLikeAnyOther() {
         let year = Calendar.current.component(.year, from: Date())
         let plan = "Journal/\(year) Development Plan.md"
         let notes = ["Journal/2026/2026-12-19.md", "Journal/scratchpad.md", "Journal/Loose.md", "Other/Scratchpad.md", plan,
@@ -181,7 +177,7 @@ import Foundation
         let index = VaultIndexer.listing(of: notes)
         var s = VaultState()
         s.goals.plannerFolder = "Journal"
-        #expect(s.developmentPlan(in: index) == nil && s.plannerSection(in: .folder("Journal"), of: index) == nil && !s.listsProgress(in: .folder("Journal")))      // dailies are not kept
+        #expect(s.developmentPlan(in: index) == nil)      // dailies are not kept
         s.dailyNote.enabled = true
         #expect(s.developmentPlan(in: index)?.id == plan)      // the year's before another's, in the planner folder only, and not the daily regimen's
         func planOf(_ ids: String...) -> String? { s.developmentPlan(in: VaultIndexer.listing(of: ids.map(NoteRecord.stub)))?.id }
@@ -191,14 +187,9 @@ import Foundation
         s.pins = ["Journal/Development Plan.md"]
         #expect(planOf("Journal/Development Plan.md", "Journal/\(year) Development Plan.md") == "Journal/Development Plan.md")      // the pinned one, not one made after it for the year
         s.pins = []
-        #expect(s.listsProgress(in: .folder("Journal")) && !s.listsProgress(in: .folder("Other")) && !s.listsProgress(in: .allNotes))      // a view, not a note: the planner folder's row
-        #expect(s.plannerSection(in: .folder("Journal"), of: index)?.group.symbols == [plan: Planner.developmentPlanSymbol])      // the day's note is not there until it is made
-        #expect(s.plannerSection(in: .folder("Other"), of: index) == nil)
-        #expect(s.plannerSection(in: .folder("Journal"), of: index)?.group.isPlannerSection == true && NoteGroup(title: "Pinned", notes: []).isPlannerSection == false)      // the year section's notes are not pinned or unpinned
         let groups = NoteListing.groups(in: index, place: .folder("Journal"), state: s)
-        #expect(groups.first?.title == String(year) && groups.first?.notes.map(\.id) == [plan] && groups.first?.entries.map(\.id) == [Planner.progressID, plan])      // the year's section: Progress, then the plan
         #expect(Set(groups.flatMap(\.notes).map(\.id)) == ["Journal/scratchpad.md", "Journal/Loose.md", plan, "Journal/\(year - 1) Development Plan.md", "Journal/\(year) Daily Regimen Development Plan.md"])
-        #expect(!groups.dropFirst().flatMap(\.notes).map(\.id).contains(plan))      // the plan is in that section only
+        #expect(groups.flatMap(\.notes).map(\.id).contains(plan))      // the plan is a note of the list like the others
         #expect(Set(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id)) == ["Other/Scratchpad.md", "Other/\(year) Development Plan.md"])
     }
 

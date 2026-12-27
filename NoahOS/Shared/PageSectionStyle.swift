@@ -38,7 +38,7 @@ enum SectionCard {
         func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? 0.18 : 0.10) }
     }
     static let tint = Tint()
-    /// The grey panel: the system's own for a panel on a plain background, which the planner's year section and its cards, and the areas'
+    /// The grey panel: the system's own for a panel on a plain background, which the planner's cards, and the areas'
     /// cards, are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)

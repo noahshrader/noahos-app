@@ -26,7 +26,7 @@ struct GeneralSettingsSection: View {
     }
 }
 
-/// Inbox: turn it on, and choose the folder it is kept in. While it is on, the inbox is shown at the top of the sidebar (a tab of its own on the phone), nothing
+/// Inbox: turn it on, and choose the folder it is kept in. While it is on, the inbox is the first of the sidebar's folders (a tab of its own on the phone), nothing
 /// is added to its folder, and the folder is not renamed, moved or deleted (`InboxSettings`).
 struct InboxSettingsSection: View {
     let vault: VaultCore

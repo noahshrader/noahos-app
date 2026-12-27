@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The notes of a place (the one the Notes tab's sidebar shows, or a folder of a tab of one folder's own), in its sort order with the pinned notes first.
+/// The notes of a place (the one the Notes tab's sidebar shows, or a folder opened from its list), in its sort order with the pinned notes first.
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
     let place: SidebarItem?
@@ -18,24 +18,14 @@ struct NoteListScreen: View {
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
     @State private var showsTimeline = false
-    /// The part of Progress shown in a sheet (`PlannerProgressCards`).
-    @State private var progressPart: GoalsPage.Part?
 
     var body: some View {
         // Choosing a row opens its note (`selection`, which the split view shows), and leaves no row chosen, as in Search: a chosen row hides the rules above and
         // below it, and the note's row stayed chosen while coming back from it, until the split view let go of the note, when the rules came back with a jump.
-        // Nothing can be chosen but a note's row (`rows(of:)` says so): every other row, the progress cards and the folders now, and any added later, is not, by the
+        // Nothing can be chosen but a note's row (`rows(of:)` says so): every other row, the folders now, and any added later, is not, by the
         // one `selectionDisabled` over all of them. A tap on a row that could be chosen would take the phone to the note screen with no note open.
         List(selection: .opening { selection = $0 }) {
             Group {
-                if listsProgress {
-                    Section {
-                        PlannerProgressCards(content: vault.goalsContent, open: { progressPart = $0 })
-                            .listRowInsets(EdgeInsets(top: 8, leading: SectionCard.inset, bottom: 8, trailing: SectionCard.inset))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
-                }
                 ForEach(shownGroups) { group in
                     if group.title.isEmpty {      // a list with no sections
                         Section { rows(of: group) }
@@ -63,16 +53,17 @@ struct NoteListScreen: View {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {      // the same choices, in the same order, as the Mac's list header (the New menu is beside it)
-                    if isPlannerFolder {
-                        Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }
-                        Divider()
-                    }
                     Menu("Sort By", systemImage: "arrow.up.arrow.down") {
                         NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) }))
                     }
                     if !childFolders.isEmpty {
                         Button(ChildFolders.toggleTitle(hidden: isHidingFolders), systemImage: ChildFolders.toggleSymbol(hidden: isHidingFolders)) { vault.hiddenChildFolders.toggle(key: foldersKey) }
                     }
+                }
+            }
+            if isPlannerFolder {      // between More and New, as the Mac's list header has it
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }
                 }
             }
             if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
@@ -84,7 +75,6 @@ struct NoteListScreen: View {
                 }
             }
         }
-        .sheet(item: $progressPart) { PlannerProgressScreen(part: $0) }
         .navigationDestination(isPresented: $showsTimeline) {
             TimelineScreen { id in
                 showsTimeline = false
@@ -92,13 +82,13 @@ struct NoteListScreen: View {
             }
         }
         #if DEBUG
-        .opensDebugPlannerViews(inPlanner: isPlannerFolder, timeline: $showsTimeline, progress: $progressPart) { vault.newNote(inFolder: folder) }
+        .opensDebugPlannerViews(inPlanner: isPlannerFolder, timeline: $showsTimeline) { vault.newNote(inFolder: folder) }
         #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
         .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.trashFolder($0) }
         .overlay {
-            if groups.isEmpty && !listsProgress && !showsFolders && !vault.isIndexing { NoNotesView() }
+            if groups.isEmpty && !showsFolders && !vault.isIndexing { NoNotesView() }
         }
     }
 
@@ -106,16 +96,13 @@ struct NoteListScreen: View {
         ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
     }
 
-    /// The group's notes as rows. Its Progress row is not one here: Progress is the cards above the list (`PlannerProgressCards`).
+    /// The group's notes as rows.
     private func rows(of group: NoteGroup) -> some View {
-        let notes = group.entries.compactMap { entry -> (note: NoteRecord, symbol: String?)? in
-            if case .note(let note, let symbol) = entry { (note, symbol) } else { nil }
-        }
-        let isCard = group.isPlannerSection || group.isPinnedSection      // the year's section and the pinned notes are each one card, as Apple Notes draws its groups
-        return ForEach(Array(notes.enumerated()), id: \.element.note.id) { index, entry in
-            PhoneNoteRow(model: vault.rowModel(of: entry.note, detail: vault.sort(for: place).date(of: entry.note).formatted(Date.FormatStyle.noteDay), symbol: entry.symbol,
-                                               canPin: !group.isPlannerSection),
-                         requestDelete: { noteToDelete = entry.note }).equatable().tag(entry.note.id)
+        let notes = group.notes
+        let isCard = group.isPinnedSection      // the pinned notes are one card, as Apple Notes draws its groups
+        return ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
+            PhoneNoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay)),
+                         requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
                 .endsSection(index == notes.count - 1)
@@ -126,8 +113,6 @@ struct NoteListScreen: View {
     /// The notes' groups, with a heading for the notes where the folders under them have a heading too.
     private var shownGroups: [NoteGroup] { showsFolders ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// Whether the list has Progress, as the cards above it (the planner folder's list).
-    private var listsProgress: Bool { vault.state.listsProgress(in: place) }
     /// Whether the list is the planner folder's, which has the Timeline of its pictures.
     private var isPlannerFolder: Bool { vault.state.isPlanner(place) }
 
@@ -148,8 +133,6 @@ struct PhoneNoteRowModel: Equatable {
     /// Under the title: the date the list is sorted by, or the snippet of a search.
     let detail: String
     let isPinned: Bool
-    /// Whether the row can be pinned or unpinned: not the planner's own notes.
-    let canPin: Bool
 }
 
 struct PhoneNoteRow: View, Equatable {
@@ -163,8 +146,7 @@ struct PhoneNoteRow: View, Equatable {
     static func == (a: PhoneNoteRow, b: PhoneNoteRow) -> Bool { a.model == b.model }
 
     var body: some View {
-        HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-            if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: .primary) }
+        HStack(alignment: .center) {
             VStack(alignment: .leading) {
                 HStack {
                     Text(note.title).font(.headline).lineLimit(1)
@@ -176,7 +158,7 @@ struct PhoneNoteRow: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let thumbnail = model.content.thumbnail { NoteThumbnail(url: thumbnail) }
         }
-        .noteRowSwipeActions(canPin: model.canPin, isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
+        .noteRowSwipeActions(isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },

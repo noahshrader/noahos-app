@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The summaries of the person's resources, a topic at a time: the Mac's own `FeedPage`, with the topics in a select above the tab bar. It is
-/// pushed from the Notes tab's top bar (a button right of search), so the back arrow at the top left returns to the notes. A `[[link]]` in a
-/// summary opens its note in Notes. Each section of a summary rolls up over an outlined card (`PageSectionStyle`).
+/// a tab of its own (`PhoneTabs`), after the Inbox. A `[[link]]` in a summary opens its note in Notes. Each section of a summary rolls up over an outlined card (`PageSectionStyle`).
 struct FeedScreen: View {
     @Environment(PhoneVault.self) private var vault
     @Environment(PhoneNavigation.self) private var navigation
@@ -10,6 +9,12 @@ struct FeedScreen: View {
     @State private var collapsed = CollapsedSections.load(.feed)
 
     var body: some View {
+        NavigationStack {
+            if vault.vaultURL == nil { NeedsVault() } else { page }
+        }
+    }
+
+    @ViewBuilder private var page: some View {
         let topics = vault.feedTopics
         let topic = topics.first { $0.name == storedTopic } ?? topics.first      // the overview first, as the Mac's tabs have it
         ScrollView {

@@ -32,19 +32,30 @@ struct NoteListView: View {
         }
     }
 
-    /// What the list selects: the open note, or the Progress row while that view is shown.
-    private var selectedID: String? { store.isProgressShown ? Planner.progressID : store.noteSelection }
+    /// What the list selects: the open note.
+    private var selectedID: String? { store.noteSelection }
 
     /// `selectedID`, as the list binds to it: choosing a row first takes the keyboard out of the note's text (`NoteKeyboard.leave`).
     private var selection: Binding<String?> {
-        Binding(get: { selectedID },
-                set: { NoteKeyboard.leave(); if $0 == Planner.progressID { store.showProgress() } else { store.noteSelection = $0 } })
+        Binding(get: { selectedID }, set: { NoteKeyboard.leave(); store.noteSelection = $0 })
+    }
+
+    /// The planner folder's cards (the day's note, This Week and Progress) at the top of its list, where there are any (`PlannerProgressCards`).
+    @ViewBuilder private var cards: some View {
+        if store.isPlannerOpen {
+            PlannerProgressCards(day: store.plannerCardsDay, content: store.goalsContent,
+                                 openNote: { NoteKeyboard.leave(); store.noteSelection = $0 }, open: { _ in NoteKeyboard.leave(); store.showProgress() })      // Progress is one page here: This Week is its first section
+                .listRowInsets(EdgeInsets(top: 4, leading: NoteRow.insets.leading, bottom: 8, trailing: NoteRow.insets.trailing))
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+        }
     }
 
     var body: some View {
-        // The list's selection is the open note (or Progress). Nothing in it can be chosen but those rows (`rows(of:)` says so): every other row, the folders now and any
+        // The list's selection is the open note. Nothing in it can be chosen but those rows (`rows(of:)` says so): every other row, the folders now and any
         // added later, is not, by the one `selectionDisabled` over all of them. A folder's row would otherwise be chosen by its id, a folder's path, and open as a note.
         List(selection: selection) {
+            cards
             Group {
                 ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                     if group.title.isEmpty {
@@ -63,8 +74,8 @@ struct NoteListView: View {
         .scrollContentBackground(.hidden)
         .background(PinnedTitleChrome())
         .background(NoteSelectionWatch(isAccented: $selectionIsAccented))
-        .background(RowDoubleClick {      // the first click of it selected the note; Progress is a view, not a note
-            if !store.isProgressShown, let id = store.noteSelection { openInWindow(id) }
+        .background(RowDoubleClick {      // the first click of it selected the note
+            if let id = store.noteSelection { openInWindow(id) }
         })
         .background(ScrollsToTop(place: store.sidebarSelection))
         .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
@@ -74,7 +85,7 @@ struct NoteListView: View {
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
-            } else if store.noteCount == 0 && !store.listsProgress && childFolders.isEmpty {
+            } else if store.noteCount == 0 && !store.isPlannerOpen && childFolders.isEmpty {
                 NoNotesView()
             }
         }
@@ -86,47 +97,32 @@ struct NoteListView: View {
     }
 
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
-    private func rowModel(of note: NoteRecord, symbol: String?) -> NoteRowModel {
-        NoteRowModel(content: store.rowContent(of: note, symbol: symbol), date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
+    private func rowModel(of note: NoteRecord) -> NoteRowModel {
+        NoteRowModel(content: store.rowContent(of: note), date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
                      onAccent: isAccented(note.id), isSelected: selectedID == note.id)
     }
 
     private func rows(of group: NoteGroup) -> some View {
-        let entries = group.entries
-        return ForEach(entries) { entry in
-            row(entry, canPin: !group.isPlannerSection)
+        let notes = group.notes
+        return ForEach(notes) { note in
+            row(note)
             .listRowInsets(NoteRow.insets)
-            .listRowBackground(progressBackground(of: entry))
-            .tag(entry.id)
+            .tag(note.id)
             .selectionDisabled(false)      // the only rows that may be chosen
-            .listRowSeparator(.hidden, edges: entry.id == entries.first?.id ? .top : [])   // no line under a section's title,
-            .listRowSeparator(.hidden, edges: entry.id == entries.last?.id ? .bottom : [])  // or at its end; the lines between rows stay
+            .listRowSeparator(.hidden, edges: note.id == notes.first?.id ? .top : [])   // no line under a section's title,
+            .listRowSeparator(.hidden, edges: note.id == notes.last?.id ? .bottom : [])  // or at its end; the lines between rows stay
         }
     }
 
-    /// Whether the row `id` is shown selected in the accent: it is the selected row, and the note's text has no keyboard (Progress, a page, has none).
+    /// Whether the row `id` is shown selected in the accent: it is the selected row, and the note's text has no keyboard.
     private func isAccented(_ id: String) -> Bool { selectionIsAccented && selectedID == id }
 
-    /// The Progress row's highlight: the accent while the note's text has no keyboard, gray once it has. The list's own selection is not drawn (`NoteSelectionWatch`), so that a note's
-    /// row can draw its highlight itself, in its own content, where a swipe moves it with the row (`NoteRow`); Progress cannot be swiped, so its is the row's background.
-    @ViewBuilder private func progressBackground(of entry: NoteGroup.Entry) -> some View {
-        if case .progress = entry, selectedID == entry.id {
-            NoteRow.highlightShape(accented: isAccented(entry.id)).padding(.horizontal, NoteRow.highlightInset)
-        }
-    }
-
-    @ViewBuilder private func row(_ entry: NoteGroup.Entry, canPin: Bool) -> some View {
-        switch entry {
-        case .progress:
-            let colors = RowTextColors(onAccent: isAccented(entry.id))
-            PlannerProgressRow(updated: store.goalsContent.updated, titleFont: typography.font(.listTitle), detailFont: typography.font(.listDetail), height: NoteThumbnail.side,
-                               textColors: colors)
-        case .note(let note, let symbol):
-            NoteRow(model: rowModel(of: note, symbol: symbol)).equatable()
-            .noteRowSwipeActions(canPin: canPin, isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
+    private func row(_ note: NoteRecord) -> some View {
+        NoteRow(model: rowModel(of: note)).equatable()
+            .noteRowSwipeActions(isPinned: store.isPinned(note.id), togglePin: { store.togglePin(note.id) }, requestDelete: { noteToDelete = note })
             .contextMenu {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
-                if canPin { PinButton(isPinned: store.isPinned(note.id)) { store.togglePin(note.id) } }
+                PinButton(isPinned: store.isPinned(note.id)) { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
                 NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
                               destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox),
@@ -135,7 +131,6 @@ struct NoteListView: View {
                 Divider()
                 DeleteButton { noteToDelete = note }
             }
-        }
     }
 }
 
@@ -185,10 +180,10 @@ private struct NoteRow: View, Equatable {
     private static let inset: CGFloat = 4
     private static let textInset: CGFloat = 11.5
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
-    /// The selection has the corners the list's own had and sits this far in from the row's edges.
-    static let highlightRadius = Radius.row, highlightInset: CGFloat = 9.5
+    /// The selection has the corners the list's own had.
+    static let highlightRadius = Radius.row
     /// The selection's shape: the accent, or, when the note's text has the keyboard, the gray the list's own selection has in a window that is not the one typed in.
-    static func highlightShape(accented: Bool) -> some View {
+    private static func highlightShape(accented: Bool) -> some View {
         RoundedRectangle(radius: highlightRadius).fill(accented ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
     }
 
@@ -202,8 +197,7 @@ private struct NoteRow: View, Equatable {
         let _ = DebugRows.drawn += 1
         #endif
         HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .center, spacing: PlannerIcon.spacing) {
-                if let symbol = model.content.symbol { PlannerIcon(symbol: symbol, color: colors.title) }
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)
@@ -235,8 +229,8 @@ private struct NoteRow: View, Equatable {
     }
 }
 
-/// What the list shows: the folder's icon and name, and at the far right two menus, as the phone's bar has: More (the planner's Timeline, and how the notes are sorted)
-/// and New (a note, a folder).
+/// What the list shows: the folder's icon and name, and at the far right two menus, as the phone's bar has: More (how the notes are sorted)
+/// and New (a note, a folder), with the planner folder's Timeline, a button, between them.
 struct ListHeader: View {
     /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
     /// the folder's name keeps to their right.
@@ -262,14 +256,13 @@ struct ListHeader: View {
             Spacer(minLength: 0)
             HStack(spacing: HeaderIcon.spacing) {
                 HeaderIconMenu(title: "More", systemImage: "ellipsis") {
-                    if store.hasTimeline {
-                        Toggle("Timeline", systemImage: TimelinePage.symbol, isOn: Binding(get: { store.isTimelineShown }, set: { _ in store.toggleTimeline() }))
-                        Divider()
-                    }
                     Menu("Sort By", systemImage: "arrow.up.arrow.down") { NoteSortPickers(sort: $store.sort) }
                     if !store.childFolders.isEmpty {
                         Button(ChildFolders.toggleTitle(hidden: store.childFoldersHidden), systemImage: ChildFolders.toggleSymbol(hidden: store.childFoldersHidden)) { store.toggleChildFolders() }
                     }
+                }
+                if store.isPlannerOpen {      // the planner folder's: on while it is shown
+                    HeaderIconButton(title: "Timeline", systemImage: TimelinePage.symbol, isOn: store.isTimelineShown) { store.toggleTimeline() }
                 }
                 HeaderIconMenu(title: "New", systemImage: "plus") {
                     Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)

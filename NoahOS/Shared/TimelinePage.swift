@@ -106,7 +106,7 @@ struct TimelineSource {
 /// edge, the picture the pointer is on, and a row of buttons for Today and each year.
 struct TimelinePage: View {
     /// What opens the Timeline, in the list header on the Mac and the toolbar on the phone.
-    static let symbol = "clock"
+    static let symbol = "calendar.day.timeline.right"
 
     /// Nil where there is no vault.
     let source: TimelineSource?

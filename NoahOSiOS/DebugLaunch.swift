@@ -32,13 +32,20 @@ extension View {
         }
     }
 
-    /// Debug builds only. Opens the planner folder's Timeline, This Week or Progress, or a new note, for a screenshot.
-    func opensDebugPlannerViews(inPlanner: Bool, timeline: Binding<Bool>, progress: Binding<GoalsPage.Part?>, newNote: @escaping @MainActor () -> Void) -> some View {
+    /// Debug builds only. Opens the planner folder's Timeline, or a new note, for a screenshot.
+    func opensDebugPlannerViews(inPlanner: Bool, timeline: Binding<Bool>, newNote: @escaping @MainActor () -> Void) -> some View {
         task {
             if CommandLine.arguments.contains("-devTimeline") && inPlanner { timeline.wrappedValue = true }
-            if CommandLine.arguments.contains("-devFocus") && inPlanner { progress.wrappedValue = .focus }
-            if CommandLine.arguments.contains("-devProgress") && inPlanner { progress.wrappedValue = .rest }
             if CommandLine.arguments.contains("-devNewNote") { newNote() }      // the note a New Note makes
+        }
+    }
+
+    /// Debug builds only. Opens This Week (`-devFocus`), Progress (`-devProgress`) or the day's note (`-devDayCard`), from the cards at the top of the Notes list, for a screenshot.
+    func opensDebugCards(progress: Binding<GoalsPage.Part?>, day: @escaping @MainActor () async -> Void) -> some View {
+        task {
+            if CommandLine.arguments.contains("-devDayCard") { await day() }
+            if CommandLine.arguments.contains("-devFocus") { progress.wrappedValue = .focus }
+            if CommandLine.arguments.contains("-devProgress") { progress.wrappedValue = .rest }
         }
     }
 }
