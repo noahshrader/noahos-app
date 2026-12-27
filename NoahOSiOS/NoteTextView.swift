@@ -116,6 +116,7 @@ struct NoteTextView: UIViewRepresentable {
             formatting.cell = { [weak view] in view?.cells.editingView }
             attachCells(of: view)
             formatting.canEdit = { [weak self] in self?.session.status == .ready }
+            formatting.taskToggled = { [weak self] in Task { await self?.session.save() } }
             formatting.pendingChanged = { [weak self] _ in self?.showFormat() }
         }
 

@@ -31,6 +31,9 @@ import Foundation
     @ObservationIgnored var canEdit: () -> Bool = { false }
     /// What was asked for at the caret changed.
     @ObservationIgnored var pendingChanged: (PendingStyle) -> Void = { _ in }
+    /// A task was checked or unchecked: an edit that is whole as it is made, which the note saves at once rather than after the pause it leaves for typing (what shows
+    /// the note elsewhere, the planner's day card, follows it at once).
+    @ObservationIgnored var taskToggled: () -> Void = {}
     @ObservationIgnored private var isTypingStyled = false
 
     /// What the formatting controls show: what the caret is in, and what is asked for at it.
@@ -148,12 +151,14 @@ import Foundation
     func toggleChecked() {
         guard cell() == nil, let tv = text(), let edit = Formatting.toggleChecked(in: tv.content, selection: tv.selection) else { return }
         apply(edit)
+        taskToggled()
     }
 
     /// A tap on a task's checkbox: toggles that task and leaves the caret where it was.
     func toggleChecked(atLineStart lineStart: Int) {
         guard let tv = text(), let edit = Formatting.toggleChecked(in: tv.content, selection: NSRange(location: lineStart, length: 0)) else { return }
         apply(edit, selection: tv.selection)
+        taskToggled()
     }
 
     func toggleCodeBlock() {

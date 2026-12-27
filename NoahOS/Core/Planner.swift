@@ -12,6 +12,8 @@ nonisolated enum Planner {
 
     /// The planner folder's icon in the lists of folders: an open book, since it is a folder the app sets apart.
     static let folderSymbol = "book"
+    /// The section of a day's note that holds the day's habits, which the planner's first card shows as a checklist (`NotePreview.checklist`).
+    static let habitsHeading = "Habits"
 
     /// The icons before the headings of the planner's cards, Progress's and This Week's.
     static let progressSymbol = "target", focusSymbol = "scope"

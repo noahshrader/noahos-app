@@ -20,4 +20,20 @@ import Testing
     @Test func aNoteWithNothingInItHasNoLines() {
         #expect(NotePreview.lines(of: "---\na: b\n---\n\n", title: "x").isEmpty && NotePreview.lines(of: "", title: "x").isEmpty)
     }
+
+    @Test func theChecklistIsTheTasksUnderItsHeadingWithTheirBoxesAndNoEmphasis() {
+        let text = "## Habits\n- [ ] **Diet**\n- [x] **Exercise** (30 minutes)\n  - [X] `Reading`\nnot a task\n- plain bullet\n## Reflection\n- [ ] elsewhere\n"
+        #expect(NotePreview.checklist(under: "habits", in: text) == [.init(title: "Diet", isDone: false), .init(title: "Exercise (30 minutes)", isDone: true), .init(title: "Reading", isDone: true)])
+    }
+
+    @Test func aSectionEndsAtTheNextHeadingOfItsLevelOrAboveButNotAtADeeperOne() {
+        let text = "# Day\n### Habits\n- [ ] a\n#### Notes\n- [x] b\n### Other\n- [ ] c\n"
+        #expect(NotePreview.checklist(under: "Habits", in: text).map(\.title) == ["a", "b"])
+    }
+
+    @Test func noSectionOrNoTasksMeansNoChecklist() {
+        #expect(NotePreview.checklist(under: "Habits", in: "## Reflection\n- [ ] x\n").isEmpty)
+        #expect(NotePreview.checklist(under: "Habits", in: "## Habits\nnothing here\n").isEmpty)
+        #expect(NotePreview.checklist(under: "Habits", in: "").isEmpty)
+    }
 }

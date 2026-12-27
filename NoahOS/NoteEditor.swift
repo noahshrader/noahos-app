@@ -77,6 +77,7 @@ import AppKit
         formatting.text = { [weak self] in self?.textView }
         formatting.cell = { [weak self] in self?.cell }
         formatting.canEdit = { [weak self] in self?.status == .ready }
+        formatting.taskToggled = { [weak self] in Task { await self?.file.save() } }
         formatting.pendingChanged = { [weak self] new in
             let code = new.styles.contains(.code)
             (self?.textView as? EditorNSTextView)?.inlineCodeCaret.state = !code ? .idle : new.closing == 0 ? .waiting(at: new.location) : .typing

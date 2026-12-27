@@ -3,13 +3,15 @@ import SwiftUI
 /// The planner's cards, at the top of the phone's Notes list and of the Mac's planner folder list: three cards to swipe through (the Mac's trackpad and mouse scroll them sideways), with the next showing at the right of the one in view.
 /// On the Mac a click on a card that is only peeking in at an edge brings it into view, and a click on the one in view opens it.
 /// The day's note, tinted with the accent (when there is one), This Week and Progress, in the grey of the cards of a list's groups (`SectionCard.panel`), each with its heading small at its top left, preceded by an icon in the accent colour (`Planner.dayNoteSymbol`, `Planner.focusSymbol`, `Planner.progressSymbol`; the heading's text is `cardHeading`'s: the note's title, or the part's), and
-/// a glimpse of what it says (the note's first lines, `NotePreview`; the check's overview of the week's foci, `thisWeeksFocusSummary`; the year's summary). The cards are one height, that of five lines of the text, however much there is to say: what does not fit is cut off at the card's end. A tap on the day's note goes to the note (`openNote`); a tap on the others opens the whole of it in a sheet of its own (`PlannerProgressScreen`), `open` being what shows it.
+/// a glimpse of what it says (the day's habits, its checklist under "Habits", checked or open, or where it has none the note's first lines, `NotePreview`; the check's overview of the week's foci, `thisWeeksFocusSummary`; the year's summary). The cards are one height, that of five lines of the text, however much there is to say: what does not fit is cut off at the card's end. A tap on the day's note goes to the note (`openNote`); a tap on the others opens the whole of it in a sheet of its own (`PlannerProgressScreen`), `open` being what shows it.
 struct PlannerProgressCards: View {
     /// The day's note, as the first card shows it.
     struct Day: Equatable {
         let id: String
         let title: String
         let symbol: String
+        /// The day's habits (its checklist under `Planner.habitsHeading`), checked or not; when it has none, what the note says (`preview`) is shown instead.
+        let habits: [NotePreview.CheckItem]
         let preview: [String]
     }
 
@@ -30,7 +32,7 @@ struct PlannerProgressCards: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: SectionCard.cardGap) {
                     if let day {
-                        card(.day, day.title, symbol: day.symbol, fill: SectionCard.tint, proxy: proxy, opens: { openNote(day.id) }) { Text(day.preview.joined(separator: "\n")).font(.subheadline) }
+                        card(.day, day.title, symbol: day.symbol, fill: SectionCard.tint, proxy: proxy, opens: { openNote(day.id) }) { dayGlimpse(day) }
                     }
                     card(.focus, GoalsPage.focusTitle, symbol: Planner.focusSymbol, fill: SectionCard.panel, proxy: proxy, opens: { open(.focus) }) { focus }
                     card(.progress, Planner.progressTitle(), symbol: Planner.progressSymbol, fill: SectionCard.panel, proxy: proxy, opens: { open(.rest) }) { progress }
@@ -75,6 +77,23 @@ struct PlannerProgressCards: View {
         .id(id)
         .onScrollVisibilityChange(threshold: 0.9) { visible in
             if visible { inView.insert(id) } else { inView.remove(id) }
+        }
+    }
+
+    /// The day's habits as a checklist, a checked one filled in the accent colour and struck through and the others open, or, where the note has none, its first lines.
+    @ViewBuilder private func dayGlimpse(_ day: Day) -> some View {
+        if day.habits.isEmpty {
+            Text(day.preview.joined(separator: "\n")).font(.subheadline)
+        } else {
+            ForEach(Array(day.habits.enumerated()), id: \.offset) { _, habit in
+                Label {
+                    Text(habit.title).strikethrough(habit.isDone).foregroundStyle(habit.isDone ? .secondary : .primary).lineLimit(1)      // as a checked task is in the note
+                } icon: {
+                    Image(systemName: habit.isDone ? "checkmark.circle.fill" : "circle").foregroundStyle(habit.isDone ? Color.accentColor : Color.secondary)
+                }
+                .font(.subheadline)
+                .accessibilityValue(habit.isDone ? "Done" : "Not done")
+            }
         }
     }
 
@@ -123,7 +142,9 @@ extension VaultCore {
     /// The day's note, as the planner's first card shows it: nil while dailies are not kept, and until the note is made.
     var plannerCardsDay: PlannerProgressCards.Day? {
         state.daysNote(in: index).map { note in
-            .init(id: note.id, title: note.title, symbol: Planner.dayNoteSymbol(), preview: NotePreview.lines(of: index.texts[note.id] ?? "", title: note.title))
+            let text = index.texts[note.id] ?? ""
+            return .init(id: note.id, title: note.title, symbol: Planner.dayNoteSymbol(), habits: NotePreview.checklist(under: Planner.habitsHeading, in: text),
+                         preview: NotePreview.lines(of: text, title: note.title))
         }
     }
 }
