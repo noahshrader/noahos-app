@@ -18,6 +18,7 @@ struct SidebarView: View {
                 Text("NoahOS").font(.title2.weight(.semibold))
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
+                    HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
                     HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
                 }
             }
