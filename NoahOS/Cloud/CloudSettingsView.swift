@@ -6,6 +6,9 @@ struct CloudSettingsSection: View {
     @Environment(CloudModel.self) private var model
     @Environment(VaultStore.self) private var store
     @State private var token = ""
+    /// The address as it is typed: saved (to the pairing the phone shares) on Return, when the field is left, or when Settings closes, not at each keystroke.
+    @State private var server: String?
+    @FocusState private var editingServer: Bool
     @State private var confirmingOn = false
     @State private var preview = CloudScope.Preview()
     @State private var turningOff = false
@@ -171,10 +174,19 @@ struct CloudSettingsSection: View {
         }
     }
 
+    private func saveServer() {
+        if let server { model.serverAddress = server.trimmingCharacters(in: .whitespacesAndNewlines) }
+        server = nil
+    }
+
     @ViewBuilder private var connection: some View {
         LabeledContent("Server address") {
-            TextField("https://… (your Vercel address)", text: Binding(get: { model.serverAddress }, set: { model.serverAddress = $0 }))
+            TextField("https://… (your Vercel address)", text: Binding(get: { server ?? model.serverAddress }, set: { server = $0 }))
                 .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+                .focused($editingServer)
+                .onSubmit(saveServer)
+                .onChange(of: editingServer) { if !editingServer { saveServer() } }
+                .onDisappear(perform: saveServer)
         }
         LabeledContent("Device token") {
             HStack {
