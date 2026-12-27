@@ -99,7 +99,7 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         }
     }
 
-    /// The notes Progress is made from: the progress note, and this year's development plan. What a vault shown from its snapshot reads first (`VaultCore.readGoalsNotes`).
+    /// The notes Progress is made from: the progress note, and this year's development plan. What a vault shown from its snapshot reads first (`VaultCore.readPlannerCardNotes`, with the day's note).
     static func sources(index: VaultIndex, state: VaultState, year: Int = Calendar.current.component(.year, from: Date())) -> Set<String> {
         var ids: Set<String> = [state.goals.progressNote]
         if let plan = state.planNote(in: index, year: year) { ids.insert(plan.id) }

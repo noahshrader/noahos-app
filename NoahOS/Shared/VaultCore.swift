@@ -203,7 +203,7 @@ import Observation
         Task {
             let snapshot = await offMain { VaultSnapshot.load(for: folder) }
             guard vaultURL == folder else { return }
-            if let snapshot, index.notes.isEmpty { showScanned(snapshot); readGoalsNotes() }
+            if let snapshot, index.notes.isEmpty { showScanned(snapshot); readPlannerCardNotes() }
             reload()
         }
     }
@@ -391,9 +391,11 @@ import Observation
         return reading
     }
 
-    /// A vault shown from its snapshot has its notes and not their text, which its scan reads, all of it, before it is shown: the notes Progress is made from are read now,
-    /// alone, so that Progress and its row's date are there at once.
-    final func readGoalsNotes() { reconcile(GoalsContent.sources(index: index, state: state)) }
+    /// A vault shown from its snapshot has its notes and not their text, which its scan reads, all of it, before it is shown: the notes the planner's cards are made from
+    /// (the day's note, and those of This Week and Progress) are read now, alone, so that the cards are whole at once.
+    final func readPlannerCardNotes() {
+        reconcile(GoalsContent.sources(index: index, state: state).union([state.daysNote(in: index)?.id].compactMap { $0 }))
+    }
 
     // MARK: Settings
 
