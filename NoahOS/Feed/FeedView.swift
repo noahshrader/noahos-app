@@ -18,6 +18,6 @@ struct FeedView: View {
             .padding(.bottom, SectionCard.gap)
         }
         .id(topic?.name)   // each topic starts at its top
-        .sidebarTabs(topics.map { .init(id: $0.name, title: $0.name) }, selection: Binding(get: { topic?.name }, set: { storedTopic = $0 ?? "" }))
+        .sidebarTabs(title: RightSidebarTab.feed.title, topics.map { .init(id: $0.name, title: $0.name) }, selection: Binding(get: { topic?.name }, set: { storedTopic = $0 ?? "" }))
     }
 }

@@ -118,7 +118,7 @@ final class InlineEditUITextView: UITextView, EditableText {
         view.forgetHistory()
         isLoading = false
         view.isHidden = false
-        view.inputAccessoryView = host.formatBar      // the bar goes with the keyboard to the cell
+        view.inputAccessoryView = host.keyboardBar      // the bar, if there is one, goes with the keyboard to the cell
         reposition(ensuringLayout: true)
         _ = view.becomeFirstResponder()
         switch caret {
@@ -137,7 +137,7 @@ final class InlineEditUITextView: UITextView, EditableText {
 
     func didClose(giveFocusBack: Bool) {
         guard let host else { return }
-        host.inputAccessoryView = host.formatBar
+        host.inputAccessoryView = host.keyboardBar
         if giveFocusBack { _ = host.becomeFirstResponder() } else if view.isFirstResponder { _ = view.resignFirstResponder() }
     }
 

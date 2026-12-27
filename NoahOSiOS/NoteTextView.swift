@@ -39,6 +39,7 @@ struct NoteTextView: UIViewRepresentable {
         view.textContainerInset = UIEdgeInsets(top: 8, left: side, bottom: 64, right: side)   // the room under the last line
         view.noteTitleView.font = coordinator.typography.platformFont(.noteTitle)
         view.noteTitleView.delegate = coordinator.titleDelegate
+        view.showsFormatBar = title.isNote      // the Scratchpad (a title of the screen's own) has none
         view.configureForMarkdown()
         return view
     }

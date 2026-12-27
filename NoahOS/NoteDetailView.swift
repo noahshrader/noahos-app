@@ -12,14 +12,17 @@ struct NoteDetailView: View {
     }
 }
 
-/// A note's text, under its title, with the alerts of its editor: in the main window and in a note's own window.
+/// A note's text, under its title, with the alerts of its editor: in the main window, in a note's own window and, for the Scratchpad, in the right sidebar.
 struct NoteEditorPane: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
     @Bindable var editor: NoteEditor
+    /// What is above the text in place of the note's name, which is not edited: in the right sidebar, where the note is the Scratchpad and keeps its name.
+    /// The text is then in line with it (`columnTextInset`).
+    var columnHeader: AnyView?
 
     var body: some View {
-        EditorTextView(editor: editor, header: AnyView(header))      // the same text view for every note
+        EditorTextView(editor: editor, header: AnyView(header), textInset: columnHeader == nil ? EditorNSTextView.textInset : Self.columnTextInset)      // the same text view for every note
         .overlay {
             switch editor.status {
             case .loading:
@@ -35,9 +38,20 @@ struct NoteEditorPane: View {
         .noteSessionAlerts(editor.file)
     }
 
+    /// With a column header (the right sidebar's), the text is in line with the title and as far from the right edge as the title is from the left: the column's own inset.
+    private static let columnTextInset = RightSidebarView.contentInset - PreviewFragment.linePadding
+
     private var record: NoteRecord? { store.index.notesByID[editor.noteID] }
 
-    private var header: some View {
+    @ViewBuilder private var header: some View {
+        if let columnHeader {
+            columnHeader.environment(\.typography, typography)      // the text view hosts this on its own, outside the window's environment
+        } else {
+            titleHeader
+        }
+    }
+
+    private var titleHeader: some View {
         VStack(alignment: .leading, spacing: 2) {
             TitleField(editor: editor, name: store.displayedTitle(of: editor.noteID), typography: typography, commit: { store.rename(editor.noteID, to: $0) })
                 .id(ObjectIdentifier(editor))      // one field for each editor, which a rename does not change
@@ -65,12 +79,13 @@ struct DetailToolbar: View {
     /// The room right of the header's last icon, in the note's column and in the window's top right corner alike.
     static let trailingInset: CGFloat = 14
 
+    @Environment(VaultStore.self) private var store
     /// The note the controls act on, if there is one.
     let editor: NoteEditor?
 
     var body: some View {
         HStack(spacing: 0) {
-            if let editor { FormatBar(editor: editor) }
+            if let editor, !store.isScratchpad(editor.noteID) { FormatBar(editor: editor) }      // the Scratchpad has none
             Spacer(minLength: 12)
         }
         .padding(.leading, Self.textInset - Self.glyphInset)

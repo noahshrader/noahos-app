@@ -2,6 +2,19 @@
 import SwiftUI
 import UIKit
 
+/// Debug builds only. `-devScratchpadBar` (with `-devVault` on a vault that has a Scratchpad, and `-devTab scratchpad`) checks the Scratchpad is plain text with Markdown
+/// and no formatting bar over its keyboard, prints PASS/FAIL lines to stderr, and exits.
+enum ScratchpadBarScenario {
+    @MainActor static func run() async {
+        let s = Scenario()
+        guard let tv = await EditScenario.find(s, where: { _ in true }) else { s.check("the Scratchpad's text is up", false); s.finish() }
+        _ = tv.becomeFirstResponder()
+        s.check("the Scratchpad is editable text", tv.isEditable)
+        s.check("it has no bar over its keyboard", tv.inputAccessoryView == nil && tv.keyboardBar == nil)
+        s.finish()
+    }
+}
+
 /// Debug builds only. `-devEdit` (with `-devVault` on a disposable vault holding `Notes/E.md`, and `-devFolder Notes -devNote Notes/E.md`)
 /// drives the note's real text view through what typing, the bar above the keyboard and a tap do (the simulator cannot be tapped or typed
 /// in), checks the text and the file after each, prints PASS/FAIL lines to stderr, and exits. It overwrites that note.
@@ -12,6 +25,7 @@ enum EditScenario {
         func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
         guard let tv = await find(s, where: { $0.contains("see text now") }), s.checkNow("the note opened as editable text", tv.isEditable) else { s.finish() }
         _ = tv.becomeFirstResponder()      // as when the person taps into the note: typing goes through the delegate
+        s.check("a note has the bar over its keyboard", tv.inputAccessoryView === tv.formatBar)
         let original = tv.text ?? ""
         s.check("the text is the file, byte for byte", original == disk())
         let opened = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date

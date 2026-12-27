@@ -19,6 +19,8 @@ enum PlannerView { case timeline, progress }
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
     var windowEditors: [UUID: NoteEditor] = [:]
+    /// The Scratchpad's editor, in the right sidebar. Changed only by `VaultStore+Windows`, which is in another file.
+    var scratchpadEditor: NoteEditor?
     /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
     var prompt: Prompt?
     var promptText = ""
@@ -304,6 +306,7 @@ enum PlannerView { case timeline, progress }
 
     override func openNotesLeft(_ ids: Set<String>, neighbour: String?) {
         for (window, editor) in windowEditors where ids.contains(editor.noteID) { windowEditors[window] = nil }
+        if let scratchpad = scratchpadEditor, ids.contains(scratchpad.noteID) { scratchpadEditor = nil }
         super.openNotesLeft(ids, neighbour: neighbour)
     }
 

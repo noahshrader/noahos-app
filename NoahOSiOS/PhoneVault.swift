@@ -116,9 +116,6 @@ import Observation
         return FolderPath.isWithin(note.folder, folder: path)
     }
 
-    /// Whether the note is the Scratchpad, and so is read in the Scratchpad tab.
-    func isScratchpad(_ id: String) -> Bool { Scratchpad.note(in: index)?.id == id }
-
     // MARK: Choosing the folder
 
     /// The system's folder picker is up (or is to come up): from the button of a screen that has no vault yet, or from the Settings app's

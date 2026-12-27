@@ -53,7 +53,7 @@ enum SectionCard {
     /// which the phone's pages of cards are made to leave too, and the Mac's Progress.
     static let gap: CGFloat = 24
     /// A row of cards to swipe through (the phone's): the room the next card shows in at the right of the one in view, and between the cards.
-    static let peek: CGFloat = 36, cardGap: CGFloat = 12
+    static let peek: CGFloat = 24, cardGap: CGFloat = 12
 
     /// A rule across a card, between its heading and what it says, or between two things it says: a line as thick as the card's outline, in its colour.
     struct Rule: View {

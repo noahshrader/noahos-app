@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 struct SidebarView: View {
     @Environment(VaultStore.self) private var store
-    @Environment(\.openWindow) private var openWindow
     @State private var tagsExpanded = false
     /// The folders' and tags' selection, in both lists.
     private var selection: Binding<SidebarItem?> {
@@ -19,8 +18,6 @@ struct SidebarView: View {
                 Text("NoahOS").font(.title2.weight(.semibold))
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
-                    HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
-                        .disabled(Scratchpad.note(in: store.index) == nil)      // the vault makes it when it is opened (`ensureScratchpad`)
                     HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
                 }
             }

@@ -16,8 +16,6 @@ struct SidebarTabs<ID: Hashable>: View {
     @Binding var selection: ID?
     @Environment(\.typography) private var typography
 
-    fileprivate static var verticalPadding: CGFloat { 8 }
-
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -43,7 +41,6 @@ struct SidebarTabs<ID: Hashable>: View {
             .onAppear { reveal(selection, with: proxy, animated: false) }
             .onChange(of: selection) { _, chosen in reveal(chosen, with: proxy, animated: true) }
         }
-        .padding(.vertical, Self.verticalPadding)
     }
 
     private func reveal(_ id: ID?, with proxy: ScrollViewProxy, animated: Bool) {
@@ -53,14 +50,19 @@ struct SidebarTabs<ID: Hashable>: View {
 }
 
 extension View {
-    /// Pins `items` as tabs at the top of a scrolling view, below the window's top strip; with none, only the room for the strip, so
-    /// that what scrolls starts below it all the same.
-    func sidebarTabs<ID: Hashable>(_ items: [SidebarTabs<ID>.Item], selection: Binding<ID?>) -> some View {
+    /// Pins the tab's title and, under it, `items` as tabs at the top of a scrolling view, below the window's top strip; with no items, only the title.
+    /// The room from the title to the tabs, and from the tabs to what scrolls, is that of every tab's title to its content (`RightSidebarView.contentGap`).
+    func sidebarTabs<ID: Hashable>(title: String, _ items: [SidebarTabs<ID>.Item], selection: Binding<ID?>) -> some View {
         safeAreaInset(edge: .top, spacing: 0) {
-            if items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: WindowLayout.topStripHeight)
-            } else {
-                SidebarTabs(items: items, selection: selection).padding(.top, WindowLayout.topStripHeight - SidebarTabs<ID>.verticalPadding)
+                RightSidebarTitle(title: title).padding(.horizontal, RightSidebarView.contentInset)
+                if items.isEmpty {
+                    Color.clear.frame(height: RightSidebarView.contentGap)
+                } else {
+                    SidebarTabs(items: items, selection: selection)
+                        .padding(.vertical, RightSidebarView.contentGap)
+                }
             }
         }
     }

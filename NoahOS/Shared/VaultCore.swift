@@ -347,6 +347,9 @@ import Observation
         if made != noteGroups { noteGroups = made }
     }
 
+    /// Whether the note is the vault's Scratchpad, which has no formatting controls (the phone reads it in its own tab, the Mac in the right sidebar or a window).
+    func isScratchpad(_ id: String) -> Bool { Scratchpad.note(in: index)?.id == id }
+
     /// What the list shows: the chosen place, or All Notes before there is one.
     var place: SidebarItem { sidebarSelection ?? .allNotes }
 

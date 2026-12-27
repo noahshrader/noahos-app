@@ -10,6 +10,8 @@ import AppKit
 struct EditorTextView: NSViewRepresentable {
     let editor: NoteEditor
     let header: AnyView   // above the first line, and scrolls with it
+    /// The room between the view's side edges and the text container, to each side (the text starts that and a line's padding in).
+    var textInset = EditorNSTextView.textInset
     @Environment(\.typography) private var typography
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -41,7 +43,7 @@ struct EditorTextView: NSViewRepresentable {
         tv.configureForMarkdown()   // every automatic substitution rewrites what the user typed: Markdown source must stay exactly as typed
         tv.drawsBackground = false
         tv.usesFindBar = true
-        tv.textContainerInset = NSSize(width: EditorNSTextView.textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
+        tv.textContainerInset = NSSize(width: textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
         tv.setAccessibilityLabel("Note text")
         scroll.drawsBackground = false
         // the note runs up under the window's top strip (its gradient and blur), and starts below it; the scroller is inset by the same content inset, so it starts

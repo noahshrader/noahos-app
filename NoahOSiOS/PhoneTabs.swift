@@ -18,7 +18,7 @@ import UIKit
             case .inbox: "Inbox"
             case .feed: RightSidebarTab.feed.title
             case .tasks: RightSidebarTab.tasks.title
-            case .scratchpad: Scratchpad.name
+            case .scratchpad: RightSidebarTab.scratchpad.title
             }
         }
 
@@ -31,7 +31,7 @@ import UIKit
             case .inbox: InboxSettings.symbol
             case .feed: RightSidebarTab.feed.symbol
             case .tasks: RightSidebarTab.tasks.symbol
-            case .scratchpad: Scratchpad.symbol
+            case .scratchpad: RightSidebarTab.scratchpad.symbol
             }
         }
     }

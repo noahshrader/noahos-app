@@ -21,6 +21,10 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     private(set) var isApplying = false
 
     lazy var formatBar = FormatBar()
+    /// Whether the bar is over the keyboard: not for the Scratchpad, which keeps the Markdown but has no controls.
+    var showsFormatBar = true
+    /// What goes with the keyboard: the bar, or nothing.
+    var keyboardBar: FormatBar? { showsFormatBar ? formatBar : nil }
     /// The menu of a picture, brought up by a touch and hold on it.
     lazy var pictureMenu = PictureMenu(in: self)
     /// The editing of a table's cells, in a text view over the cell being edited.
@@ -53,10 +57,10 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
         return recognizer
     }()
 
-    /// Plain text with Markdown in it: nothing is rewritten as it is typed (quotes, dashes), and the bar is above the keyboard.
+    /// Plain text with Markdown in it: nothing is rewritten as it is typed (quotes, dashes), and the bar, where it has one, is above the keyboard.
     func configureForMarkdown() {
         configureMarkdownTyping()
-        inputAccessoryView = formatBar
+        inputAccessoryView = keyboardBar
         _ = tap
         _ = pictureMenu
     }

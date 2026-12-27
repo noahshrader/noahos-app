@@ -1,10 +1,13 @@
 import SwiftUI
 
 /// The column at the right of the note panel, opened from the header's right sidebar button: the Tasks view, the person's
-/// Apple Reminders laid out by day, or the Feed, as the header's icons choose.
+/// Apple Reminders laid out by day, the Feed or the Scratchpad, as the header's icons choose.
 struct RightSidebarView: View {
     /// From the column's edge to the text of its headings and rows.
     static let contentInset: CGFloat = 20
+    /// The room between a tab's title (`RightSidebarTitle`) and what is under it, on every tab, to what is seen of the content: the first heading of Tasks, the first
+    /// line of the Scratchpad, the topic tabs of the Feed (and the same again from the tabs to the summary).
+    static let contentGap: CGFloat = 12
 
     @Environment(TasksModel.self) private var tasks
     @AppStorage(WindowLayout.rightSidebarTab) private var tab = RightSidebarTab.tasks
@@ -19,14 +22,51 @@ struct RightSidebarView: View {
                 case .denied: TasksAccessNotice(denied: true)
                 }
             case .feed: FeedView()
+            case .scratchpad: ScratchpadPane()
             }
         }
         .task { await tasks.start() }
     }
 }
 
-/// The column's header, in the window's top strip: a tab for each thing it shows, and to the left of the button that closes the
-/// column, one that brings the reminders up to date (they also update by themselves). Laid over the panel by `NotePanel`, above
+/// The name of what a tab shows, at the top of it: set as a note's level 4 heading is, with its room above it (the same on every tab) and none
+/// below, which is the content's to leave (`contentGap`). The icon of what the tab can do (`accessory`: Tasks' sync, the Scratchpad's pop-out) is at the
+/// far right of it, its glyph as far from the edge as the text is from the left; it takes no room of the title's.
+struct RightSidebarTitle<Accessory: View>: View {
+    @Environment(\.typography) private var typography
+    let title: String
+    @ViewBuilder let accessory: Accessory
+
+    var body: some View {
+        Text(title)
+            .font(typography.font(.heading(4)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, typography.spaceBefore(heading: 4))
+            .accessibilityAddTraits(.isHeader)
+            .overlay(alignment: .trailing) { accessory.offset(x: (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2, y: typography.spaceBefore(heading: 4) / 2) }
+    }
+}
+
+extension RightSidebarTitle where Accessory == EmptyView {
+    init(title: String) { self.init(title: title) { EmptyView() } }
+}
+
+/// Brings the reminders up to date (they also update by themselves): the Tasks title's icon.
+private struct SyncRemindersButton: View {
+    @Environment(TasksModel.self) private var tasks
+
+    var body: some View {
+        Button { Task { await tasks.refresh() } } label: {
+            if tasks.isSyncing { ProgressView().controlSize(.small).frame(width: HeaderIcon.boxSide, height: HeaderIcon.boxSide) }
+            else { HeaderIcon(systemImage: "arrow.clockwise") }
+        }
+        .buttonStyle(HeaderIconButtonStyle())
+        .help("Sync with Reminders")
+        .accessibilityLabel("Sync Reminders")
+    }
+}
+
+/// The column's header, in the window's top strip: a tab for each thing it shows. Laid over the panel by `NotePanel`, above
 /// the blur that the strip puts over what scrolls under it.
 struct RightSidebarHeader: View {
     @Environment(TasksModel.self) private var tasks
@@ -43,16 +83,6 @@ struct RightSidebarHeader: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
             Spacer(minLength: 0)
-            if selected == .tasks, tasks.access == .granted {
-                Button { Task { await tasks.refresh() } } label: {
-                    if tasks.isSyncing { ProgressView().controlSize(.small).frame(width: HeaderIcon.boxSide, height: HeaderIcon.boxSide) }
-                    else { HeaderIcon(systemImage: "arrow.clockwise") }
-                }
-                .buttonStyle(HeaderIconButtonStyle())
-                .help("Sync with Reminders")
-                .accessibilityLabel("Sync Reminders")
-                .padding(.trailing, HeaderIcon.boxSide + HeaderIcon.spacing)   // the button that closes the column is over this corner
-            }
         }
         .padding(.leading, RightSidebarView.contentInset - (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2)   // the first icon's glyph is where the text starts
         .padding(.trailing, DetailToolbar.trailingInset)
@@ -73,6 +103,7 @@ private struct TaskList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                RightSidebarTitle(title: RightSidebarTab.tasks.title) { SyncRemindersButton() }.padding(.bottom, RightSidebarView.contentGap)
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
                 ForEach(tasks.sections) { section in
                     TaskSectionView(section: section, isCollapsed: collapsed.isCollapsed(section),
@@ -193,5 +224,35 @@ private struct TasksAccessNotice: View {
         }
         .padding(.horizontal, RightSidebarView.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The Scratchpad, in the column: its text, under the tab's title in place of the note's name (the note is the Scratchpad and keeps its name). Its editor is the store's
+/// (`VaultStore.scratchpadEditor`), so that what is typed is saved with the others' and follows the note on disk.
+private struct ScratchpadPane: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Group {
+            if let editor = store.scratchpadEditor {
+                NoteEditorPane(editor: editor, columnHeader: AnyView(title))
+                    .id(ObjectIdentifier(editor))
+                    .focusedSceneValue(\.noteEditor, editor)      // the formatting commands go to it while the caret is in it
+            } else {
+                ContentUnavailableView("No Scratchpad Yet", systemImage: Scratchpad.symbol, description: Text("NoahOS makes it, at the top of the vault, when it opens one."))
+            }
+        }
+        .task(id: Scratchpad.note(in: store.index)?.id) { store.syncScratchpadEditor() }
+    }
+
+    /// The title, with the icon that pops the Scratchpad out into a window. It is shown by the text view's own header, outside this view's environment, so it holds what it uses.
+    private var title: some View {
+        let store = store, openWindow = openWindow
+        return RightSidebarTitle(title: RightSidebarTab.scratchpad.title) {
+            HeaderIconButton(title: "Open in Window", systemImage: "arrow.up.forward.square", help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
+        }
+        .padding(.horizontal, RightSidebarView.contentInset)
+        .padding(.bottom, RightSidebarView.contentGap - EditorNSTextView.headerGap)      // the text view leaves its own room under a header
     }
 }
