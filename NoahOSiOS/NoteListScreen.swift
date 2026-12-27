@@ -47,7 +47,6 @@ struct NoteListScreen: View {
         .contentMargins(.bottom, PhoneLayout.sectionGap, for: .scrollContent)      // the last row does not butt up against the tab bar
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
-        .refreshable { vault.reload() }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.trash($0.id) }
         .toolbar {
             SearchToolbarItem()

@@ -79,7 +79,6 @@ private struct TaskList: View {
         .background { KeyboardHolderView().frame(width: 1, height: 1) }
         .environment(\.defaultMinListRowHeight, 0)
         .scrollDismissesKeyboard(.interactively)      // the way out of writing a title is swiping the keyboard down; a tap on another title only moves the writing there
-        .refreshable { await tasks.refresh() }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
         .reminderSheets(editing: $editing)

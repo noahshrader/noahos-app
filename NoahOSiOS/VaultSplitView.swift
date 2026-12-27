@@ -132,7 +132,7 @@ private struct FolderSidebar: View {
     var body: some View {
         GeometryReader { proxy in
             SidebarList(cards: cards, pinned: pinned, folders: roots, tags: tags, open: open,
-                        refresh: { vault.reload() }, bottomInset: proxy.safeAreaInsets.bottom,
+                        bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
                         folderActions: FolderActions(inbox: vault.state.inbox, newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: { vault.moveFolder($0, into: $1) },
                                                      sortFolders: vault.sortFolders, requestDelete: { folderToDelete = $0 }))

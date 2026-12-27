@@ -11,7 +11,6 @@ struct SidebarList: UIViewControllerRepresentable {
     let folders: [FolderNode]
     let tags: [TagCount]
     let open: (SidebarItem) -> Void
-    let refresh: () -> Void
     /// The room at the bottom that the screen's own bar takes: the list runs under it, and its end stops clear of it.
     let bottomInset: CGFloat
     /// The lines that were open when the person last left them, if they have chosen any; otherwise the list opens as it starts.
@@ -29,7 +28,6 @@ struct SidebarList: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: SidebarController, context: Context) {
         controller.onOpen = open
-        controller.onRefresh = refresh
         controller.bottomInset = bottomInset
         controller.onExpansionChange = expansionChanged
         controller.folderActions = folderActions
@@ -73,7 +71,6 @@ final class SidebarController: UICollectionViewController {
     private nonisolated enum Section: Hashable, Sendable { case cards, folders, tags }
 
     var onOpen: (SidebarItem) -> Void = { _ in }
-    var onRefresh: () -> Void = {}
     var onExpansionChange: (Set<String>) -> Void = { _ in }
     var folderActions = FolderActions(inbox: InboxSettings(), newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
     /// The row above the folders, if there is one: its view is made again whenever the list is told of a change (`cardsChanged`).
@@ -151,12 +148,6 @@ final class SidebarController: UICollectionViewController {
         dataSource.apply(sections, animatingDifferences: false)
         dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.setExpanded($0, true) }
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.setExpanded($0, false) }
-
-        collectionView.alwaysBounceVertical = true      // so that a short list can still be pulled down to reload
-        collectionView.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
-            self?.onRefresh()
-            self?.collectionView.refreshControl?.endRefreshing()
-        })
     }
 
     func show(pinned: [PinnedFolder], folders: [FolderNode], tags: [TagCount]) {
