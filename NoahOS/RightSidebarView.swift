@@ -7,7 +7,7 @@ struct RightSidebarView: View {
     static let contentInset: CGFloat = 20
     /// The room between a tab's title (`RightSidebarTitle`) and what is under it, on every tab, to what is seen of the content: the first heading of Tasks, the first
     /// line of the Scratchpad, the topic tabs of the Feed (and the same again from the tabs to the summary).
-    static let contentGap: CGFloat = 12
+    static let contentGap: CGFloat = 20
 
     @Environment(TasksModel.self) private var tasks
     @AppStorage(WindowLayout.rightSidebarTab) private var tab = RightSidebarTab.tasks
@@ -103,7 +103,6 @@ private struct TaskList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                RightSidebarTitle(title: RightSidebarTab.tasks.title) { SyncRemindersButton() }.padding(.bottom, RightSidebarView.contentGap)
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
                 ForEach(tasks.sections) { section in
                     TaskSectionView(section: section, isCollapsed: collapsed.isCollapsed(section),
@@ -114,7 +113,10 @@ private struct TaskList: View {
             .padding(.horizontal, RightSidebarView.contentInset)
             .padding(.bottom, SectionCard.gap)
         }
-        .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)
+        .pinnedHeading {
+            RightSidebarTitle(title: RightSidebarTab.tasks.title) { SyncRemindersButton() }
+                .padding(.horizontal, RightSidebarView.contentInset)
+        }
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
     }
@@ -232,27 +234,26 @@ private struct TasksAccessNotice: View {
 private struct ScratchpadPane: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
+    /// How much of the top the strip and the title take, which the text starts below (`pinnedHeading`).
+    @State private var headingHeight = WindowLayout.topStripHeight
 
     var body: some View {
         Group {
             if let editor = store.scratchpadEditor {
-                NoteEditorPane(editor: editor, columnHeader: AnyView(title))
+                NoteEditorPane(editor: editor, columnTopInset: headingHeight)
                     .id(ObjectIdentifier(editor))
                     .focusedSceneValue(\.noteEditor, editor)      // the formatting commands go to it while the caret is in it
             } else {
                 ContentUnavailableView("No Scratchpad Yet", systemImage: Scratchpad.symbol, description: Text("NoahOS makes it, at the top of the vault, when it opens one."))
             }
         }
-        .task(id: Scratchpad.note(in: store.index)?.id) { store.syncScratchpadEditor() }
-    }
-
-    /// The title, with the icon that pops the Scratchpad out into a window. It is shown by the text view's own header, outside this view's environment, so it holds what it uses.
-    private var title: some View {
-        let store = store, openWindow = openWindow
-        return RightSidebarTitle(title: RightSidebarTab.scratchpad.title) {
-            HeaderIconButton(title: "Open in Window", systemImage: "arrow.up.forward.square", help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
+        .ignoresSafeArea(.container, edges: .top)      // the text runs up under the heading, as it does under the window's strip: it starts below it by `columnTopInset`
+        .pinnedHeading(onHeight: { headingHeight = $0 }) {
+            RightSidebarTitle(title: RightSidebarTab.scratchpad.title) {
+                HeaderIconButton(title: "Open in Window", systemImage: "arrow.up.forward.square", help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
+            }
+            .padding(.horizontal, RightSidebarView.contentInset)
         }
-        .padding(.horizontal, RightSidebarView.contentInset)
-        .padding(.bottom, RightSidebarView.contentGap - EditorNSTextView.headerGap)      // the text view leaves its own room under a header
+        .task(id: Scratchpad.note(in: store.index)?.id) { store.syncScratchpadEditor() }
     }
 }

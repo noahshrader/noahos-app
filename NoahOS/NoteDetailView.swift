@@ -17,12 +17,12 @@ struct NoteEditorPane: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
     @Bindable var editor: NoteEditor
-    /// What is above the text in place of the note's name, which is not edited: in the right sidebar, where the note is the Scratchpad and keeps its name.
-    /// The text is then in line with it (`columnTextInset`).
-    var columnHeader: AnyView?
+    /// In the right sidebar, where the note is the Scratchpad and keeps its name: how much of the top a pinned heading takes (`pinnedHeading`). The text starts below it (less the room
+    /// the text view leaves above its first line itself), in line with the heading (`columnTextInset`), with no name above it to edit.
+    var columnTopInset: CGFloat?
 
     var body: some View {
-        EditorTextView(editor: editor, header: AnyView(header), textInset: columnHeader == nil ? EditorNSTextView.textInset : Self.columnTextInset)      // the same text view for every note
+        EditorTextView(editor: editor, header: AnyView(header), textInset: columnTopInset == nil ? EditorNSTextView.textInset : Self.columnTextInset, topInset: columnTopInset.map { $0 - EditorNSTextView.headerGap } ?? WindowLayout.topStripHeight)      // the same text view for every note
         .overlay {
             switch editor.status {
             case .loading:
@@ -38,14 +38,14 @@ struct NoteEditorPane: View {
         .noteSessionAlerts(editor.file)
     }
 
-    /// With a column header (the right sidebar's), the text is in line with the title and as far from the right edge as the title is from the left: the column's own inset.
+    /// In the right sidebar the text is in line with the title and as far from the right edge as the title is from the left: the column's own inset.
     private static let columnTextInset = RightSidebarView.contentInset - PreviewFragment.linePadding
 
     private var record: NoteRecord? { store.index.notesByID[editor.noteID] }
 
     @ViewBuilder private var header: some View {
-        if let columnHeader {
-            columnHeader.environment(\.typography, typography)      // the text view hosts this on its own, outside the window's environment
+        if columnTopInset != nil {
+            Color.clear.frame(height: 0)      // nothing above the text (an empty view would take all the room it is offered)
         } else {
             titleHeader
         }

@@ -50,19 +50,29 @@ struct SidebarTabs<ID: Hashable>: View {
 }
 
 extension View {
-    /// Pins the tab's title and, under it, `items` as tabs at the top of a scrolling view, below the window's top strip; with no items, only the title.
-    /// The room from the title to the tabs, and from the tabs to what scrolls, is that of every tab's title to its content (`RightSidebarView.contentGap`).
-    func sidebarTabs<ID: Hashable>(title: String, _ items: [SidebarTabs<ID>.Item], selection: Binding<ID?>) -> some View {
-        safeAreaInset(edge: .top, spacing: 0) {
+    /// Pins `heading` under the window's top strip, over the strip's fade made as tall as the strip, the heading and the room under it (`RightSidebarView.contentGap`): what scrolls up
+    /// passes under all of it, blurred and faded more the higher it goes, and what scrolls starts below it, where the fade has gone. `onHeight` is told how tall they are together, for what
+    /// is not a scroll view of SwiftUI's own (the Scratchpad's text view) to start below.
+    func pinnedHeading<Heading: View>(onHeight: @escaping (CGFloat) -> Void = { _ in }, @ViewBuilder _ heading: () -> Heading) -> some View {
+        let heading = heading()
+        return safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: WindowLayout.topStripHeight)
+                heading
+                Color.clear.frame(height: RightSidebarView.contentGap)
+            }
+            .background { TopStripFade(height: nil) }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: onHeight)
+        }
+    }
+
+    /// Pins the tab's title and, under it, `items` as tabs (`pinnedHeading`); with no items, only the title. The room from the title to the tabs is that of every tab's title to its
+    /// content (`RightSidebarView.contentGap`), and so is the room under the tabs.
+    func sidebarTabs<ID: Hashable>(title: String, _ items: [SidebarTabs<ID>.Item], selection: Binding<ID?>) -> some View {
+        pinnedHeading {
+            VStack(alignment: .leading, spacing: RightSidebarView.contentGap) {
                 RightSidebarTitle(title: title).padding(.horizontal, RightSidebarView.contentInset)
-                if items.isEmpty {
-                    Color.clear.frame(height: RightSidebarView.contentGap)
-                } else {
-                    SidebarTabs(items: items, selection: selection)
-                        .padding(.vertical, RightSidebarView.contentGap)
-                }
+                if !items.isEmpty { SidebarTabs(items: items, selection: selection) }
             }
         }
     }

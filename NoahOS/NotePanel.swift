@@ -54,6 +54,7 @@ struct NotePanel: View {
             // What scrolls up under the top strip, in both columns, blurs and fades into the panel, the way it does in ChatGPT.
             TopStripFade()
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.panel))   // overlays are not clipped with the panel
+                .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the right sidebar's heading has a fade of its own, behind it and taller
         }
         .windowDragStrip()      // over what scrolls under the strip, under the headers that follow
         .overlay {
