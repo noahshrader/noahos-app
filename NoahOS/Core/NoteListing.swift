@@ -107,15 +107,6 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
         case .tag(let name): "#" + name
         }
     }
-
-    /// The symbol that goes with `title`.
-    var symbol: String {
-        switch self {
-        case .allNotes: "tray.full"
-        case .folder: "folder"
-        case .tag: "number"
-        }
-    }
 }
 
 nonisolated extension VaultIndex {

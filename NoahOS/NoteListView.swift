@@ -247,12 +247,10 @@ struct ListHeader: View {
             if let previous = store.folderBackTarget {
                 HeaderIconButton(title: "Back", systemImage: "chevron.backward", help: "Back to \(previous.title)") { store.goBackInFolders() }
             }
-            HStack(spacing: 8) {
-                Image(systemName: store.state.symbol(of: store.place)).fontWeight(.regular)   // the name is semibold, its icon is not
-                Text(store.place.title).lineLimit(1)
-            }
-            .font(WindowLayout.headerTitleFont)
-            .padding(.horizontal, 12).padding(.vertical, 7)
+            Text(store.place.title)
+                .lineLimit(1)
+                .font(WindowLayout.headerTitleFont)
+                .padding(.horizontal, 12).padding(.vertical, 7)
             Spacer(minLength: 0)
             HStack(spacing: HeaderIcon.spacing) {
                 HeaderIconMenu(title: "More", systemImage: "ellipsis") {

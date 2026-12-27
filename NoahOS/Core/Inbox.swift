@@ -95,12 +95,6 @@ nonisolated extension VaultState {
         var pinned: [PinnedFolder] { [inboxRow, plannerRow].compactMap { $0 } }
     }
 
-    /// The symbol a place goes by in a title: the inbox's and the planner's own, as their sidebar rows have, else the place's.
-    func symbol(of place: SidebarItem) -> String {
-        if place == inbox.place { return InboxSettings.symbol }
-        return isPlanner(place) ? Planner.folderSymbol : place.symbol
-    }
-
     func sidebarSections(of tree: [FolderNode]) -> SidebarSections {
         let (inbox, rest) = tree.separatingInbox(self.inbox)
         let (planner, others) = rest.separatingFolder(plannerFolder)

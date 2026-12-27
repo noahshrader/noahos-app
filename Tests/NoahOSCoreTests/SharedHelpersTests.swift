@@ -26,15 +26,6 @@ import Testing
 @Suite struct SidebarHelpersTests {
     @Test func aPlaceIsNamedAfterItsFolderItsTagOrAllNotes() {
         #expect(SidebarItem.allNotes.title == "All Notes" && SidebarItem.folder("Work/2026").title == "2026" && SidebarItem.tag("idea").title == "#idea")
-        #expect(SidebarItem.allNotes.symbol == "tray.full" && SidebarItem.folder("A").symbol == "folder" && SidebarItem.tag("a").symbol == "number")
-    }
-
-    @Test func theInboxAndThePlannerKeepTheirOwnSymbolsInATitle() {
-        var state = VaultState()
-        state.dailyNote.enabled = true
-        state.goals.plannerFolder = "Planner"
-        #expect(state.symbol(of: .folder("Inbox")) == InboxSettings.symbol && state.symbol(of: .folder("Planner")) == Planner.folderSymbol)
-        #expect(state.symbol(of: .folder("Notes")) == "folder" && state.symbol(of: .allNotes) == "tray.full")
     }
 
     @Test func theInboxAndThePlannerAreSplitOffTheOtherFolders() {
