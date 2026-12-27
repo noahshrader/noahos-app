@@ -37,6 +37,13 @@ import SwiftUI
     @FocusedValue(\.noteEditor) private var focusedEditor
     private var canEdit: Bool { focusedEditor?.status == .ready }
 
+    /// A find command for the text view that has the keyboard (the system's find bar answers it, by the item's tag, as it would a menu's).
+    private func find(_ action: NSTextFinder.Action) {
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: item)
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -77,6 +84,16 @@ import SwiftUI
                     .keyboardShortcut("r")
                     .disabled(store.vaultURL == nil)
             }
+            // Find in the note being written: the text view's own find bar, which the menu's items open and step through (the vault's search is Note, Search Notes).
+            CommandGroup(after: .textEditing) {
+                Menu("Find") {
+                    Button("Find…") { find(.showFindInterface) }.keyboardShortcut("f")
+                    Button("Find Next") { find(.nextMatch) }.keyboardShortcut("g")
+                    Button("Find Previous") { find(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
+                    Button("Use Selection for Find") { find(.setSearchString) }.keyboardShortcut("e")
+                }
+                .disabled(focusedEditor == nil)
+            }
             CommandGroup(replacing: .sidebar) {
                 Button(sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { sidebarVisible.toggle() }
                     .keyboardShortcut("s", modifiers: [.command, .control])
@@ -84,8 +101,17 @@ import SwiftUI
                 Button(rightSidebarVisible ? "Hide Right Sidebar" : "Show Right Sidebar") { rightSidebarVisible.toggle() }
                     .keyboardShortcut("0", modifiers: [.command, .option])
                     .disabled(store.vaultURL == nil)
+                Divider()
+                Button("Enter Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }      // the standard item, which a window with no title bar does not get by itself
+                    .keyboardShortcut("f", modifiers: [.command, .control])
             }
             CommandGroup(replacing: .saveItem) {
+                // The standard File commands this group stands in for: closing the window in front, as every Mac app does, and all of them.
+                Button("Close") { NSApp.keyWindow?.performClose(nil) }
+                    .keyboardShortcut("w")
+                Button("Close All") { NSApp.windows.filter(\.isVisible).forEach { $0.performClose(nil) } }
+                    .keyboardShortcut("w", modifiers: [.command, .option])
+                Divider()
                 // ⌘S searches, as the Note menu's item does with ⌥⌘F (a note is saved as it is typed; Save here writes it at once)
                 Button("Search Notes") { store.presentSearch() }
                     .keyboardShortcut("s")

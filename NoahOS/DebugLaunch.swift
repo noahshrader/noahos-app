@@ -96,6 +96,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devCloud") { runCloudScenario(); return }
         if CommandLine.arguments.contains("-devTags") { runTagScenario(); return }
         if CommandLine.arguments.contains("-devWindows") { runWindowScenario(); return }
+        if CommandLine.arguments.contains("-devMenus") { runMenuScenario(); return }
         if CommandLine.arguments.contains("-devTopStrip") { runTopStripScenario(); return }
         if CommandLine.arguments.contains("-devNoteDoubleClick") { runNoteDoubleClickScenario(); return }
         if CommandLine.arguments.contains("-devListFocus") { runListFocusScenario(); return }
