@@ -229,7 +229,7 @@ private struct NoteRow: View, Equatable {
     }
 }
 
-/// What the list shows: the folder's icon and name, and at the far right two menus, as the phone's bar has: More (how the notes are sorted)
+/// What the list shows: the folder's name, and at the far right two menus, as the phone's bar has: More (how the notes are sorted)
 /// and New (a note, a folder), with the planner folder's Timeline, a button, between them.
 struct ListHeader: View {
     /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
