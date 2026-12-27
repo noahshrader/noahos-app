@@ -107,6 +107,7 @@ final class SidebarController: UICollectionViewController {
                 configuration.showsSeparators = false      // the cards are not a row of a list
             } else {
                 configuration.headerMode = .firstItemInSection
+                configuration.headerTopPadding = HeadingRowRoom.afterSection      // with the heading's own margin above its text, the room above a heading that every list of the phone leaves (`PhoneLayout.sectionGap`)
                 configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
             }
             return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
@@ -114,7 +115,7 @@ final class SidebarController: UICollectionViewController {
         let cardsRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { [weak self] cell, _, _ in
             cell.backgroundConfiguration = .clear()
             cell.contentConfiguration = UIHostingConfiguration { self?.cards ?? AnyView(EmptyView()) }
-                .margins(.horizontal, SectionCard.inset).margins(.vertical, 8)
+                .margins(.horizontal, SectionCard.inset).margins(.top, 8).margins(.bottom, 0)      // nothing under the cards: the next heading's room is measured from their edge
         }
         let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { cell, _, entry in
             var content: UIListContentConfiguration

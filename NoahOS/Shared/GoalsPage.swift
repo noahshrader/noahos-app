@@ -210,9 +210,11 @@ struct AreasSection: View {
     }
 
     var body: some View {
-        GoalsBlock(title: "Areas of Improvement", spacing: 16) {
+        GoalsBlock(title: "Areas of Improvement", spacing: SectionCard.gap) {      // the chart and its ranking are one part, the cards another: the room between sections apart
             if areas.count >= PriorityChart.minimumAreas { ranking(areas) }
-            ForEach(dashboard.categoryAlignmentCards ?? []) { card in areaCard(card).sectionCard(.panel) }
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(dashboard.categoryAlignmentCards ?? []) { card in areaCard(card).sectionCard(.panel) }
+            }
         }
     }
 
