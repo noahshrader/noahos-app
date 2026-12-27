@@ -38,8 +38,8 @@ nonisolated extension InboxSettings {
     static let symbol = "tray"
 }
 
-/// A folder kept at the top of the list of folders, above all the others, as a row of that list: the inbox's (with its own symbol) and the planner's. It does not open
-/// out (the folders in it are in its note list), it is not dragged anywhere, and nothing is dropped above it.
+/// A folder kept apart from the others, as a row of its own: the inbox's (with its own symbol) and the planner's (the Mac's sidebar has them under Home, above the folders; the phone's
+/// Notes tab has the planner's first of the folders). It does not open out (the folders in it are in its note list), it is not dragged anywhere, and nothing is dropped on it.
 nonisolated struct PinnedFolder: Equatable, Sendable {
     let folder: FolderNode
     let symbol: String
@@ -88,11 +88,9 @@ nonisolated extension VaultState {
         let planner: FolderNode?
         let others: [FolderNode]
 
-        /// The inbox's folder and the planner's as rows kept above the others.
+        /// The inbox's folder and the planner's as rows kept apart from the others.
         var inboxRow: PinnedFolder? { inbox.map { PinnedFolder(folder: $0.withoutChildren, symbol: InboxSettings.symbol) } }
         var plannerRow: PinnedFolder? { planner.map { PinnedFolder(folder: $0.withoutChildren, symbol: Planner.folderSymbol) } }
-        /// The rows kept above the others: the inbox's, then the planner's (the Mac's sidebar; the phone's Notes tab has only the planner's, the inbox being a tab).
-        var pinned: [PinnedFolder] { [inboxRow, plannerRow].compactMap { $0 } }
     }
 
     func sidebarSections(of tree: [FolderNode]) -> SidebarSections {

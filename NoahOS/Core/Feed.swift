@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the Feed view finds its notes: the topic summaries (`<Topic> Summary.md`) an agent keeps up to date in one folder.
+/// Where the Feed view finds its notes: the topic summaries an agent keeps up to date, each in the folder it summarizes, under one folder (`<Topic>/<Topic> Summary.md`).
 nonisolated struct FeedSettings: Codable, Equatable, Sendable {
     var folder = "Resources"
 
@@ -21,20 +21,17 @@ nonisolated struct FeedTopic: Equatable, Sendable, Identifiable {
 
 /// The Feed: a summary note for each topic of the person's resources, one topic at a time.
 nonisolated enum Feed {
-    private static let overview = "Overview"
-    private static let suffix = try! NSRegularExpression(pattern: #"\s+summary$"#, options: .caseInsensitive)
+    private static let suffix = " Summary"
 
-    /// The topics, one for each summary note in `folder` (a note named `<Topic> Summary`), the overview first and then by name.
+    /// The topics, one for each folder directly in `folder` that holds its own summary, a note named `<Folder> Summary` (the folder is the topic: `Resources/AI/AI Summary.md` is the
+    /// topic AI), by name.
     static func topics(in notes: [NoteRecord], folder: String) -> [FeedTopic] {
         notes.compactMap { note -> FeedTopic? in
-            guard note.folder == folder, let range = suffix.firstMatch(in: note.title, range: NSRange(location: 0, length: (note.title as NSString).length))?.range else { return nil }
-            let name = (note.title as NSString).replacingCharacters(in: range, with: "").trimmingCharacters(in: .whitespaces)
-            return name.isEmpty ? nil : FeedTopic(name: name, noteID: note.id)
+            let topic = FolderPath.name(of: note.folder)
+            guard !note.folder.isEmpty, FolderPath.parent(of: note.folder) == folder, note.title.caseInsensitiveCompare(topic + suffix) == .orderedSame else { return nil }
+            return FeedTopic(name: topic, noteID: note.id)
         }
-        .sorted { left, right in
-            if (left.name == overview) != (right.name == overview) { return left.name == overview }
-            return left.name.localizedStandardCompare(right.name) == .orderedAscending
-        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// The topics of a vault, by the folder its settings name.

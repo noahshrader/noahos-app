@@ -25,6 +25,7 @@ extension VaultStore {
                 choose(.folder(folder))
                 if args.contains("-devTimeline") { toggleTimeline() }      // the planner's Timeline, over the folder
                 if args.contains("-devProgress") { showProgress() }      // its Progress view
+                if args.contains("-devHome") { showHome() }      // Home, in the place of the list and the note
             }
         }
         if let query = LaunchArguments.value(after: "-devSearch") { searchText = query; presentSearch() }

@@ -3,36 +3,67 @@ import UniformTypeIdentifiers
 
 struct SidebarView: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
     @State private var tagsExpanded = false
-    /// The folders' and tags' selection, in both lists.
-    private var selection: Binding<SidebarItem?> {
-        Binding(get: { store.sidebarSelection }, set: { NoteKeyboard.leave(); store.choose($0) })
+    /// The room around the rows of the list under the title (its own above the first and below the last), and what each row of it takes: the distance from one sidebar row to the next,
+    /// as the list draws them (a row and the space between).
+    private static let topRoom: CGFloat = 20, topRowHeight: CGFloat = 32
+
+    /// What the list under the title selects: Home's page, or the inbox's or the planner's folder.
+    private enum Top: Hashable { case home, place(SidebarItem) }
+
+    /// The places of the list under the title that are folders: the inbox's and the planner's, which the folders' list under them does not have.
+    private func topPlaces(_ sections: VaultState.SidebarSections) -> [SidebarItem] {
+        [sections.inboxRow, sections.plannerRow].compactMap { $0.map { .folder($0.folder.id) } }
+    }
+
+    /// What is selected of the rows under the title, and of the folders and tags under them. A row that is not in a list is not selected in it, so each shows what is its own.
+    private func topSelection(_ sections: VaultState.SidebarSections) -> Binding<Top?> {
+        Binding(get: { store.isHomeShown ? .home : store.sidebarSelection.flatMap { topPlaces(sections).contains($0) ? .place($0) : nil } },
+                set: { switch $0 { case .home?: NoteKeyboard.leave(); store.showHome(); case .place(let place)?: NoteKeyboard.leave(); store.choose(place); case nil: break } })
+    }
+
+    private func foldersSelection(_ sections: VaultState.SidebarSections) -> Binding<SidebarItem?> {
+        Binding(get: { store.isHomeShown || store.sidebarSelection.map(topPlaces(sections).contains) == true ? nil : store.sidebarSelection },
+                set: { NoteKeyboard.leave(); store.choose($0) })
     }
 
     var body: some View {
         @Bindable var store = store
-        let sections = store.state.sidebarSections(of: store.folderTree)      // the inbox's and the planner's folders are shown above the folders, in place of where they are
+        let sections = store.state.sidebarSections(of: store.folderTree)      // the inbox's and the planner's folders are shown under Home, in place of where they are
+        let top = [sections.inboxRow, sections.plannerRow].compactMap { $0 }
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack {
                 Text("NoahOS").font(.title2.weight(.semibold))
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
-                    HeaderIconButton(title: "Search", systemImage: "magnifyingglass", help: "Search notes") { store.presentSearch() }
+                    HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
+                        .disabled(Scratchpad.note(in: store.index) == nil)      // the vault makes it when it is opened (`ensureScratchpad`)
                     HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
                 }
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, 14).padding(.bottom, 10)
-            List(selection: selection) {
-                Section {
-                    // The inbox's folder and the planner's, in that order, are the first rows of the folders: they are not dragged, and nothing is dropped above them (a row that
-                    // is not in a level's rows has no place between its folders).
-                    ForEach(sections.pinned, id: \.folder.id) { FolderItem(folder: $0.folder, systemImage: $0.symbol, isPinned: true, tag: SidebarItem.folder) }
-                    if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out
-                        FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder)
-                    }
-                    FolderRows(folders: sections.others, parent: "", tag: SidebarItem.folder)
+            // Home, the inbox and the planner stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
+            // selection, the same size) and are chosen like the rows below. Not dragged, and nothing is dropped on them.
+            List(selection: topSelection(sections)) {
+                Label { Text("Home") } icon: { SidebarIcon(systemImage: "house") }.tag(Top.home)
+                ForEach(top, id: \.folder.id) { FolderItem(folder: $0.folder, systemImage: $0.symbol, isPinned: true) { Top.place(.folder($0)) } }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(height: Self.topRoom + Self.topRowHeight * CGFloat(1 + top.count))
+            Divider()
+            List(selection: foldersSelection(sections)) {
+                if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out
+                    Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }
+                }
+                // The folders at the top of the vault: one that only holds folders is a heading over them, in its saved place among the rows of the others.
+                if store.newFolderParent == "" { NewFolderRow() }
+                ForEach(sections.others) { folder in
+                    if folder.isGroup { FolderGroup(folder: folder) } else { FolderItem(folder: folder, tag: SidebarItem.folder) }
                 }
 
                 if !store.index.tags.isEmpty {
@@ -55,6 +86,22 @@ struct SidebarView: View {
             })
         }
         .confirmingDeletion(of: $store.folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { store.trashFolder($0) }
+    }
+}
+
+/// A folder at the top of the vault that only holds folders: a heading with a chevron, the system's section header of a sidebar, that opens and closes over the folders in it
+/// (which the vault remembers, as it does for a folder's row). It is not a place to choose, so no note is made in it from the sidebar.
+private struct FolderGroup: View {
+    @Environment(VaultStore.self) private var store
+    let folder: FolderNode
+
+    var body: some View {
+        Section(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) {
+            FolderRows(folders: folder.children ?? [], parent: folder.id, tag: SidebarItem.folder)
+        } header: {
+            Text(folder.name)
+                .contextMenu { Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) } }
+        }
     }
 }
 
@@ -154,11 +201,13 @@ private struct FolderRow: View {
     private static let systemBadgeInset: CGFloat = 3.5
     /// The inbox's count is a badge, in place of the plain number the other rows have.
     private var isInbox: Bool { store.state.inbox.place == .folder(folder.id) }
+    /// The planner's row has no count: what its own notes number (a plan or two, the days being in its years' folders) says little.
+    private var isPlanner: Bool { store.state.isPlanner(.folder(folder.id)) }
 
     var body: some View {
         let isMoving = store.pendingFolderMove.map { !$0.isRename && $0.newPath == folder.id } ?? false      // a rename shows at once, as it will be
         label
-            .badge(isInbox ? 0 : folder.ownCount)   // what its list shows
+            .badge(isInbox || isPlanner ? 0 : folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
             .draggableAndDroppableUnlessPinned(isPinned, FolderDrag(path: folder.id)) { drags in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }

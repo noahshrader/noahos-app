@@ -28,6 +28,15 @@ import Testing
         #expect(SidebarItem.allNotes.title == "All Notes" && SidebarItem.folder("Work/2026").title == "2026" && SidebarItem.tag("idea").title == "#idea")
     }
 
+    @Test func aTopFolderThatOnlyHoldsFoldersIsAGroup() {
+        let tree = VaultIndexer.folderTree(counts: ["Projects": 3, "Projects/A": 2, "Projects/B": 1, "Meetings": 5, "Areas": 2, "Areas/C": 1],
+                                           ownCounts: ["Projects/A": 2, "Projects/B": 1, "Meetings": 5, "Areas": 1, "Areas/C": 1])
+        let byName = Dictionary(uniqueKeysWithValues: tree.map { ($0.name, $0) })
+        #expect(byName["Projects"]?.isGroup == true)      // folders and no note of its own
+        #expect(byName["Meetings"]?.isGroup == false)      // notes and no folder
+        #expect(byName["Areas"]?.isGroup == false)         // a note of its own: not hidden behind a heading
+    }
+
     @Test func theInboxAndThePlannerAreSplitOffTheOtherFolders() {
         var state = VaultState()
         state.dailyNote.enabled = true
@@ -36,11 +45,11 @@ import Testing
         let sections = state.sidebarSections(of: tree)
         #expect(sections.inbox?.id == "Inbox" && sections.planner?.id == "Planner" && sections.planner?.children?.map(\.id) == ["Planner/2026"])
         #expect(sections.others.map(\.id) == ["Notes"])
-        // kept above the others, the inbox first and then the planner, each a row that does not open out
-        #expect(sections.pinned.map(\.folder.id) == ["Inbox", "Planner"] && sections.pinned.map(\.symbol) == ["tray", "book"])
-        #expect(sections.pinned.allSatisfy { $0.folder.children == nil })
+        // each a row that does not open out, with its own symbol
+        #expect(sections.plannerRow?.folder.id == "Planner" && sections.plannerRow?.symbol == "book" && sections.inboxRow?.folder.id == "Inbox" && sections.inboxRow?.symbol == "tray")
+        #expect(sections.plannerRow?.folder.children == nil && sections.inboxRow?.folder.children == nil)
         state.inbox.enabled = false
-        #expect(state.sidebarSections(of: tree).pinned.map(\.folder.id) == ["Planner"])
+        #expect(state.sidebarSections(of: tree).inboxRow == nil && state.sidebarSections(of: tree).plannerRow?.folder.id == "Planner")
     }
 }
 

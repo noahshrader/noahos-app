@@ -15,7 +15,7 @@ struct FeedPage: View {
             if let topic {
                 FeedSummary(topic: topic, text: text, follow: follow)
             } else {
-                SidebarNotice(title: "No summaries yet", text: "Each topic is a note called “<Topic> Summary” in the “\(folder)” folder. They show here as tabs once there are some.")
+                SidebarNotice(title: "No summaries yet", text: "Each topic is a folder in “\(folder)” with a note of its own called “<Topic> Summary”. They show here as tabs once there are some.")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

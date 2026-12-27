@@ -51,9 +51,8 @@ struct SidebarTabs<ID: Hashable>: View {
 
 extension View {
     /// Pins `heading` under the window's top strip, over the strip's fade made as tall as the strip, the heading and the room under it (`RightSidebarView.contentGap`): what scrolls up
-    /// passes under all of it, blurred and faded more the higher it goes, and what scrolls starts below it, where the fade has gone. `onHeight` is told how tall they are together, for what
-    /// is not a scroll view of SwiftUI's own (the Scratchpad's text view) to start below.
-    func pinnedHeading<Heading: View>(onHeight: @escaping (CGFloat) -> Void = { _ in }, @ViewBuilder _ heading: () -> Heading) -> some View {
+    /// passes under all of it, blurred and faded more the higher it goes, and what scrolls starts below it, where the fade has gone.
+    func pinnedHeading<Heading: View>(@ViewBuilder _ heading: () -> Heading) -> some View {
         let heading = heading()
         return safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -62,7 +61,6 @@ extension View {
                 Color.clear.frame(height: RightSidebarView.contentGap)
             }
             .background { TopStripFade(height: nil) }
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: onHeight)
         }
     }
 

@@ -2,23 +2,23 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-/// Where the person is among the app's top-level screens: the notes (which hold the planner's folder first among the folders, as the Mac's sidebar does), the inbox
-/// (while it is on), Tasks, the Feed and the Scratchpad (the Mac keeps Tasks and the Feed in its right sidebar, the inbox above its folders). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
+/// Where the person is among the app's top-level screens: Home, the notes (which hold the planner's folder first among the folders, as the Mac's sidebar does), the inbox
+/// (while it is on), Tasks and the Scratchpad (the Mac keeps Tasks in its right sidebar, the inbox above its folders; the Feed is pushed from the Notes tab). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
+        case home
         case tasks
         case notes
         case inbox
-        case feed
         case scratchpad
 
         var name: String {
             switch self {
+            case .home: "Home"
             case .notes: "Notes"
             case .inbox: "Inbox"
-            case .feed: RightSidebarTab.feed.title
             case .tasks: RightSidebarTab.tasks.title
-            case .scratchpad: RightSidebarTab.scratchpad.title
+            case .scratchpad: Scratchpad.name
             }
         }
 
@@ -27,11 +27,11 @@ import UIKit
 
         var symbol: String {
             switch self {
+            case .home: "house"
             case .notes: "text.book.closed"      // a notebook
             case .inbox: InboxSettings.symbol
-            case .feed: RightSidebarTab.feed.symbol
             case .tasks: RightSidebarTab.tasks.symbol
-            case .scratchpad: RightSidebarTab.scratchpad.symbol
+            case .scratchpad: Scratchpad.symbol
             }
         }
     }
@@ -45,13 +45,13 @@ import UIKit
 
     #if DEBUG
     init() {
-        // Debug builds: `-devTab tasks|notes|inbox|feed|scratchpad` starts on that tab, for the simulator.
+        // Debug builds: `-devTab home|tasks|notes|inbox|scratchpad` starts on that tab, for the simulator.
         if let name = LaunchArguments.value(after: "-devTab") {
             switch name {
+            case "home": place = .home
             case "notes": place = .notes
             case "tasks": place = .tasks
             case "inbox": place = .inbox
-            case "feed": place = .feed
             case "scratchpad": place = .scratchpad
             default: break
             }
@@ -60,7 +60,7 @@ import UIKit
     #endif
 }
 
-/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Notes, Inbox, Tasks, Feed, Pad). Each screen keeps where it is (the
+/// The screens, chosen with the system's tab bar (Liquid Glass) at the bottom: an icon and a label for each (Home, Notes, Inbox, Tasks, Pad). Each screen keeps where it is (the
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
@@ -84,6 +84,7 @@ struct PhoneTabs: View {
     var body: some View {
         @Bindable var vault = vault
         TabView(selection: shownPlace) {
+            Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { tabLabel(.home) }
             Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { tabLabel(.notes) }
             if isShown(.inbox) {      // while the inbox is enabled in Settings
                 Tab(value: PhoneNavigation.Place.inbox) { InboxScreen().searchPage() } label: { tabLabel(.inbox) }
@@ -91,7 +92,6 @@ struct PhoneTabs: View {
             }
             Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { tabLabel(.tasks) }
                 .badge(tasks.remainingToday)
-            Tab(value: PhoneNavigation.Place.feed) { FeedScreen().searchPage() } label: { tabLabel(.feed) }
             Tab(value: PhoneNavigation.Place.scratchpad) { ScratchpadScreen().searchPage() } label: { tabLabel(.scratchpad) }
         }
         .onChange(of: navigation.place) { vault.endSearch() }
@@ -124,7 +124,7 @@ struct PhoneTabs: View {
     private func isShown(_ place: PhoneNavigation.Place) -> Bool {
         switch place {
         case .inbox: vault.state.inbox.enabled
-        case .notes, .tasks, .feed, .scratchpad: true
+        case .home, .notes, .tasks, .scratchpad: true
         }
     }
 

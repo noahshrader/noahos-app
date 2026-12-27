@@ -10,10 +10,6 @@ import AppKit
 struct EditorTextView: NSViewRepresentable {
     let editor: NoteEditor
     let header: AnyView   // above the first line, and scrolls with it
-    /// The room between the view's side edges and the text container, to each side (the text starts that and a line's padding in).
-    var textInset = EditorNSTextView.textInset
-    /// How much of the top is taken by what the note runs up under (the window's top strip, or the right sidebar's heading too): the text starts below it.
-    var topInset = WindowLayout.topStripHeight
     @Environment(\.typography) private var typography
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -45,14 +41,14 @@ struct EditorTextView: NSViewRepresentable {
         tv.configureForMarkdown()   // every automatic substitution rewrites what the user typed: Markdown source must stay exactly as typed
         tv.drawsBackground = false
         tv.usesFindBar = true
-        tv.textContainerInset = NSSize(width: textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
+        tv.textContainerInset = NSSize(width: EditorNSTextView.textInset, height: 8)   // the height is the header's, see `EditorNSTextView.layout`
         tv.setAccessibilityLabel("Note text")
         scroll.drawsBackground = false
         // the note runs up under the window's top strip (its gradient and blur), and starts below it; the scroller is inset by the same content inset, so it starts
         // at the strip's edge, as the lists' do (a scroller inset of its own would be on top of it, and put the scroller a strip's height lower)
         scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: -topInset))
+        scroll.contentInsets = NSEdgeInsets(top: WindowLayout.topStripHeight, left: 0, bottom: 0, right: 0)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: -WindowLayout.topStripHeight))
         editor.textView = tv
         return scroll
     }
@@ -81,11 +77,6 @@ struct EditorTextView: NSViewRepresentable {
         c.useEmbeds(of: editor, in: tv)
         c.use(typography, in: tv)
         (tv as? EditorNSTextView)?.header = header
-        if scroll.contentInsets.top != topInset {      // what is pinned over the top changed height (the heading was measured); a note at its top stays there
-            let atTop = scroll.contentView.bounds.origin.y <= -scroll.contentInsets.top + 1
-            scroll.contentInsets.top = topInset
-            if atTop { scroll.contentView.scroll(to: NSPoint(x: 0, y: -topInset)); scroll.reflectScrolledClipView(scroll.contentView) }
-        }
         if c.appliedLoad != editor.loadCount { c.show(in: scroll, keepingPosition: editor.keepsPositionOnLoad); c.appliedLoad = editor.loadCount }
         tv.isEditable = editor.status == .ready
         scroll.window?.isDocumentEdited = editor.isDirty

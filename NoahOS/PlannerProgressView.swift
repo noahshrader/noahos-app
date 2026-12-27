@@ -1,22 +1,23 @@
 import SwiftUI
 
-/// Progress: the view the planner's This Week and Progress cards open in the note's place (`VaultStore.showProgress`). It is the weekly goals check's results
-/// (`GoalsPage`), each section a heading that rolls up over a card (`PageSectionStyle.foldingCards`, as the phone's Progress sheets have it), which the vault remembers
-/// (`VaultState.toggleProgressSection`).
-struct PlannerProgressView: View {
+/// The widest the page is, which it is centered at: about the measure of a comfortable line of text, with the cards and the charts in it.
+private let pageWidth: CGFloat = 760
+
+/// The weekly goals check's results (`GoalsPage`) under a `header`, each section a heading that rolls up over a card (`PageSectionStyle.foldingCards`, as the phone's Progress sheets
+/// have it), which the vault remembers (`VaultState.toggleProgressSection`). It is Progress, which the planner's This Week and Progress cards open in the note's place
+/// (`VaultStore.showProgress`, under its title), and Home, which the sidebar's first row opens in the place of the list and the note too (`VaultStore.showHome`, under a greeting).
+struct PlannerProgressView<Header: View>: View {
     @Environment(VaultStore.self) private var store
-    @Environment(\.typography) private var typography
-    /// The widest the page is, which it is centered at: about the measure of a comfortable line of text, with the cards and the charts in it.
-    private static let maxWidth: CGFloat = 760
+    @ViewBuilder let header: Header
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Planner.progressTitle()).font(typography.font(.noteTitle)).padding(.top, 8)      // the title, as a note has its own
+                header
                 GoalsPage(content: store.goalsContent, progressNote: store.state.goals.progressNote)
                     .environment(\.pageSectionStyle, style)
             }
-            .frame(maxWidth: Self.maxWidth)
+            .frame(maxWidth: pageWidth)
             .padding(.horizontal, RightSidebarView.contentInset)
             .padding(.bottom, SectionCard.gap)
             .frame(maxWidth: .infinity)      // centered, in the room the column has
@@ -55,5 +56,14 @@ private struct ProgressSectionHeader: View {
         .accessibilityLabel(title)
         .accessibilityHint(isFolded ? "Show" : "Hide")
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Progress's title, as a note has its own, at the top of its page.
+struct ProgressTitle: View {
+    @Environment(\.typography) private var typography
+
+    var body: some View {
+        Text(Planner.progressTitle()).font(typography.font(.noteTitle)).padding(.top, 8)
     }
 }

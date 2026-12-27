@@ -2,8 +2,8 @@
 import AppKit
 
 extension VaultStore {
-    /// Debug builds only. `-devFeed` (with `-devVault` on a disposable vault whose `Resources` folder holds `Overview Summary.md`,
-    /// `Design Summary.md` and `The Value of Inconvenient Design.md`) checks the Feed's tabs follow the summary notes on disk, and that a
+    /// Debug builds only. `-devFeed` (with `-devVault` on a disposable vault whose `Resources` folder holds `Design/Design Summary.md`, `Brand/Brand Summary.md` and
+    /// `The Value of Inconvenient Design.md`) checks the Feed's tabs follow the summary notes on disk, and that a
     /// link in a summary opens its note. Launch with `-rightSidebarVisible YES -rightSidebarTab feed -devHold` to look at it.
     func runFeedScenario() {
         Task { @MainActor in
@@ -14,13 +14,14 @@ extension VaultStore {
 
             await reread()
             let names = feedTopics.map(\.name)
-            s.check("a tab for each summary, the overview first (\(names.prefix(3)))", names.first == "Overview" && names.contains("Design") && !names.contains("The Value of Inconvenient Design"))
+            s.check("a tab for each folder's summary, by name (\(names))", names == ["Brand", "Design"])
 
-            let added = folder.appending(path: "Aardvark Summary.md")
+            let added = folder.appending(path: "Aardvark/Aardvark Summary.md")
+            try? FileManager.default.createDirectory(at: added.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? "#### Themes\n- One\n".write(to: added, atomically: true, encoding: .utf8)
             await reread()
-            s.check("a new summary is a new tab", feedTopics.map(\.name).prefix(2) == ["Overview", "Aardvark"])
-            try? FileManager.default.removeItem(at: added)
+            s.check("a new summary is a new tab", feedTopics.map(\.name).prefix(2) == ["Aardvark", "Brand"])
+            try? FileManager.default.removeItem(at: added.deletingLastPathComponent())
             await reread()
             s.check("and a deleted one is gone", !feedTopics.map(\.name).contains("Aardvark"))
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The note list, the open note (or, for the planner's Timeline and Progress, a view in its place) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
+/// The note list, the open note (or, for the planner's Timeline and Progress, a view in its place; for Home, one page in place of both) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
 /// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
 /// the window, behind the headers.
 struct NotePanel: View {
@@ -23,18 +23,23 @@ struct NotePanel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            NoteListView()   // runs up behind the header, and keeps its first note clear of it
-                .frame(width: listColumnWidth)
-            Rectangle().fill(.separator).frame(width: 1)
-                .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
-            Group {
-                switch store.plannerView {
-                case .timeline: TimelinePage(source: store.timelineSource, isCompact: false, background: Surface.panel) { store.open(noteID: $0) }
-                case .progress: PlannerProgressView()
-                case nil: NoteDetailView()   // runs up behind the header too, and starts below it
+            if store.isHomeShown {
+                PlannerProgressView { HomeHeader() }   // one column where the note list and the note are
+                    .frame(maxWidth: .infinity)
+            } else {
+                NoteListView()   // runs up behind the header, and keeps its first note clear of it
+                    .frame(width: listColumnWidth)
+                Rectangle().fill(.separator).frame(width: 1)
+                    .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
+                Group {
+                    switch store.page {
+                    case .timeline: TimelinePage(source: store.timelineSource, isCompact: false, background: Surface.panel) { store.open(noteID: $0) }
+                    case .progress: PlannerProgressView { ProgressTitle() }
+                    case .home, nil: NoteDetailView()   // runs up behind the header too, and starts below it
+                    }
                 }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
             if rightSidebarVisible {
                 HStack(spacing: 0) {
                     Rectangle().fill(.separator).frame(width: 1)
@@ -71,7 +76,7 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            if store.plannerView == nil {
+            if store.page == nil {
                 DetailToolbar(editor: store.editor)
                     .padding(.leading, listColumnWidth + 1)
                     .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
@@ -94,8 +99,10 @@ struct NotePanel: View {
         .overlay(alignment: .topLeading) {
             // In the window's top strip, over the list. An overlay, because the system draws a band over scroll views that
             // reach up under the toolbar, and it would hide a header laid out as part of the list.
-            ListHeader(sidebarVisible: sidebarVisible)
-                .frame(width: listColumnWidth)
+            if !store.isHomeShown {
+                ListHeader(sidebarVisible: sidebarVisible)
+                    .frame(width: listColumnWidth)
+            }
         }
         .animation(WindowLayout.animation, value: rightSidebarVisible)
     }

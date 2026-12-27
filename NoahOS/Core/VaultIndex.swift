@@ -24,6 +24,10 @@ nonisolated struct FolderNode: Identifiable, Hashable, Sendable {
 }
 
 nonisolated extension FolderNode {
+    /// Whether the folder only holds folders: it has some and no note of its own. The Mac's sidebar shows such a folder at the top of the vault (Projects, Areas, Resources) as a
+    /// heading that opens and closes over its folders, not as a folder to choose, so that no note is kept in it and none is hidden by it (a folder with notes of its own is a row).
+    var isGroup: Bool { children?.isEmpty == false && ownCount == 0 }
+
     /// This folder and everything below it, at `path`.
     func relocated(to path: String) -> FolderNode {
         FolderNode(id: path, name: name, children: children?.map { $0.relocated(to: FolderPath.join(path, $0.name)) }, count: count, ownCount: ownCount)

@@ -40,22 +40,10 @@ struct NoteListView: View {
         Binding(get: { selectedID }, set: { NoteKeyboard.leave(); store.noteSelection = $0 })
     }
 
-    /// The planner folder's cards (the day's note, This Week and Progress) at the top of its list, where there are any (`PlannerProgressCards`).
-    @ViewBuilder private var cards: some View {
-        if store.isPlannerOpen {
-            PlannerProgressCards(day: store.plannerCardsDay, content: store.goalsContent,
-                                 openNote: { NoteKeyboard.leave(); store.noteSelection = $0 }, open: { _ in NoteKeyboard.leave(); store.showProgress() })      // Progress is one page here: This Week is its first section
-                .listRowInsets(EdgeInsets(top: 4, leading: NoteRow.insets.leading, bottom: 8, trailing: NoteRow.insets.trailing))
-                .listRowSeparator(.hidden)
-                .selectionDisabled()
-        }
-    }
-
     var body: some View {
         // The list's selection is the open note. Nothing in it can be chosen but those rows (`rows(of:)` says so): every other row, the folders now and any
         // added later, is not, by the one `selectionDisabled` over all of them. A folder's row would otherwise be chosen by its id, a folder's path, and open as a note.
         List(selection: selection) {
-            cards
             Group {
                 ForEach(Array(noteGroups.enumerated()), id: \.element.id) { index, group in
                     if group.title.isEmpty {
@@ -85,7 +73,7 @@ struct NoteListView: View {
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
                 ProgressView("Reading Vault…")
-            } else if store.noteCount == 0 && !store.isPlannerOpen && childFolders.isEmpty {
+            } else if store.noteCount == 0 && childFolders.isEmpty {
                 NoNotesView()
             }
         }

@@ -1,8 +1,8 @@
 import SwiftUI
 import Observation
 
-/// The views of the planner that can take the note's place.
-enum PlannerView { case timeline, progress }
+/// The pages that can take the note's place: the planner's Timeline and Progress, and Home, which takes the note list's place as well (one page where the two columns are).
+enum PanelPage { case timeline, progress, home }
 
 /// The Mac's vault: `VaultCore` with the main window's editor and the windows of notes, the planner's views, the questions the sidebar and the list ask, and where the person
 /// was when they left.
@@ -12,15 +12,14 @@ enum PlannerView { case timeline, progress }
     /// Debug builds: every value `noteSelection` is given while this is not nil, in order (the sequence scenarios ask what it passed through).
     @ObservationIgnored var debugSelectionTrail: [String?]?
     #endif
-    /// A view of the planner shown in the note's place (`toggleTimeline`, `showProgress`): no note is selected while it is, and choosing a note or a folder ends it.
-    private(set) var plannerView: PlannerView?
-    var isTimelineShown: Bool { plannerView == .timeline }
+    /// A page shown in the note's place (`toggleTimeline`, `showProgress`, `showHome`): no note is selected while it is, and choosing a note or a folder ends it.
+    private(set) var page: PanelPage?
+    var isTimelineShown: Bool { page == .timeline }
+    var isHomeShown: Bool { page == .home }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
     var windowEditors: [UUID: NoteEditor] = [:]
-    /// The Scratchpad's editor, in the right sidebar. Changed only by `VaultStore+Windows`, which is in another file.
-    var scratchpadEditor: NoteEditor?
     /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
     var prompt: Prompt?
     var promptText = ""
@@ -139,7 +138,7 @@ enum PlannerView { case timeline, progress }
 
     override func sidebarSelectionChanged() {
         if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
-        plannerView = nil
+        page = nil
         folderTrail.placeChanged(to: sidebarSelection)
         Signposts.measure("folder.switch") { refreshList() }
         rememberPlace()
@@ -151,7 +150,7 @@ enum PlannerView { case timeline, progress }
         #endif
         if noteSelection != old { openEditor() }
         if let old, old != noteSelection { discardIfBlank(old) }
-        if noteSelection != nil { plannerView = nil }      // a note chosen is read in place of it
+        if noteSelection != nil { page = nil }      // a note chosen is read in place of it
         rememberPlace()
     }
 
@@ -229,7 +228,7 @@ enum PlannerView { case timeline, progress }
     /// note it had selected is a choice again.
     func toggleTimeline() {
         if isTimelineShown {
-            plannerView = nil
+            page = nil
             openFirstNote()
         } else {
             show(.timeline)
@@ -239,9 +238,18 @@ enum PlannerView { case timeline, progress }
     /// Shows the goals' results (Progress, a row of the planner folder's list) in the note's place.
     func showProgress() { show(.progress) }
 
-    private func show(_ view: PlannerView) {
+    /// Home was chosen in the sidebar: its page takes the place of the note list and the note, and nothing of the sidebar's folders is selected.
+    func showHome() { show(.home) }
+
+    /// Progress, from Home's cards: shown in the planner folder, as a row of its list shows it, so that the sidebar and the list say where it is.
+    func showPlannerProgress() {
+        if let planner = state.plannerFolder { choose(.folder(planner)) }
+        showProgress()
+    }
+
+    private func show(_ view: PanelPage) {
         noteSelection = nil
-        plannerView = view
+        page = view
     }
 
 
@@ -306,7 +314,6 @@ enum PlannerView { case timeline, progress }
 
     override func openNotesLeft(_ ids: Set<String>, neighbour: String?) {
         for (window, editor) in windowEditors where ids.contains(editor.noteID) { windowEditors[window] = nil }
-        if let scratchpad = scratchpadEditor, ids.contains(scratchpad.noteID) { scratchpadEditor = nil }
         super.openNotesLeft(ids, neighbour: neighbour)
     }
 

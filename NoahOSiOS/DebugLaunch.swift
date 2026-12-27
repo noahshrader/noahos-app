@@ -41,7 +41,7 @@ extension View {
         }
     }
 
-    /// Debug builds only. Opens This Week (`-devFocus`), Progress (`-devProgress`) or the day's note (`-devDayCard`), from the cards at the top of the Notes list, for a screenshot.
+    /// Debug builds only. Opens This Week (`-devFocus`), Progress (`-devProgress`) or the day's note (`-devDayCard`), from the cards on Home, for a screenshot.
     func opensDebugCards(progress: Binding<GoalsPage.Part?>, day: @escaping @MainActor () async -> Void) -> some View {
         task {
             if CommandLine.arguments.contains("-devDayCard") { await day() }

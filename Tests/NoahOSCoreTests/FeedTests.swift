@@ -8,22 +8,27 @@ import Foundation
         NoteRecord(id: folder.isEmpty ? "\(title).md" : "\(folder)/\(title).md", title: title, folder: folder, modified: .distantPast, created: .distantPast, byteCount: 0, tags: [], contentSkipped: false)
     }
 
-    @Test func eachSummaryNoteIsATopicWithTheOverviewFirst() {
-        let notes = [note("Design Summary"), note("Overview Summary"), note("AI summary"), note("Notes"), note("Summary"), note("Health Summary", in: "Elsewhere"),
-                     note("Product 10 Summary"), note("Product 2 Summary")]
+    @Test func eachFoldersOwnSummaryNoteIsATopicByName() {
+        let notes = [note("Design Summary", in: "Resources/Design"), note("AI summary", in: "Resources/AI"), note("Product 10 Summary", in: "Resources/Product 10"), note("Product 2 Summary", in: "Resources/Product 2"),
+                     note("Design Summary", in: "Resources"),                       // not in a folder of its own
+                     note("Health Summary", in: "Resources/Design"),                // another folder's name
+                     note("Weekly Summary", in: "Resources/AI"),                    // a note of the folder that happens to end in Summary
+                     note("Health Summary", in: "Elsewhere/Health"),                // outside the Feed's folder
+                     note("Deep Summary", in: "Resources/Design/Deep"),             // not directly in it
+                     note("Notes", in: "Resources/AI")]
         let topics = Feed.topics(in: notes, folder: "Resources")
-        #expect(topics.map(\.name) == ["Overview", "AI", "Design", "Product 2", "Product 10"])
-        #expect(topics[2].noteID == "Resources/Design Summary.md")
+        #expect(topics.map(\.name) == ["AI", "Design", "Product 2", "Product 10"])
+        #expect(topics[1].noteID == "Resources/Design/Design Summary.md")
     }
 
     @Test func aVaultsTopicsAndGoalsComeFromItsOwnSettings() {
         var index = VaultIndex()
-        index.notes = [note("Design Summary"), note("Design Summary", in: "Elsewhere")]
+        index.notes = [note("Design Summary", in: "Resources/Design"), note("Design Summary", in: "Elsewhere/Design")]
         index.texts = ["Areas/NoahOS/Tasks/Goals Progress.md": "nope"]
         var state = VaultState()
         #expect(Feed.topics(in: index, state: state).map(\.name) == ["Design"])
         state.feed.folder = "Elsewhere"
-        #expect(Feed.topics(in: index, state: state).map(\.noteID) == ["Elsewhere/Design Summary.md"])
+        #expect(Feed.topics(in: index, state: state).map(\.noteID) == ["Elsewhere/Design/Design Summary.md"])
         #expect(GoalsContent.make(index: index, state: state) == .unreadable("The note is not valid JSON."))
         state.goals.progressNote = "Somewhere else.md"
         #expect(GoalsContent.make(index: index, state: state) == .missing)

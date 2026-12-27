@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// The column at the right of the note panel, opened from the header's right sidebar button: the Tasks view, the person's
-/// Apple Reminders laid out by day, the Feed or the Scratchpad, as the header's icons choose.
+/// Apple Reminders laid out by day, or the Feed, as the header's icons choose.
 struct RightSidebarView: View {
     /// From the column's edge to the text of its headings and rows.
     static let contentInset: CGFloat = 20
-    /// The room between a tab's title (`RightSidebarTitle`) and what is under it, on every tab, to what is seen of the content: the first heading of Tasks, the first
-    /// line of the Scratchpad, the topic tabs of the Feed (and the same again from the tabs to the summary).
+    /// The room between a tab's title (`RightSidebarTitle`) and what is under it, on every tab, to what is seen of the content: the first heading of Tasks, the
+    /// topic tabs of the Feed (and the same again from the tabs to the summary).
     static let contentGap: CGFloat = 20
 
     @Environment(TasksModel.self) private var tasks
@@ -22,7 +22,6 @@ struct RightSidebarView: View {
                 case .denied: TasksAccessNotice(denied: true)
                 }
             case .feed: FeedView()
-            case .scratchpad: ScratchpadPane()
             }
         }
         .task { await tasks.start() }
@@ -30,7 +29,7 @@ struct RightSidebarView: View {
 }
 
 /// The name of what a tab shows, at the top of it: set as a note's level 4 heading is, with its room above it (the same on every tab) and none
-/// below, which is the content's to leave (`contentGap`). The icon of what the tab can do (`accessory`: Tasks' sync, the Scratchpad's pop-out) is at the
+/// below, which is the content's to leave (`contentGap`). The icon of what the tab can do (`accessory`: Tasks' sync) is at the
 /// far right of it, its glyph as far from the edge as the text is from the left; it takes no room of the title's.
 struct RightSidebarTitle<Accessory: View>: View {
     @Environment(\.typography) private var typography
@@ -226,34 +225,5 @@ private struct TasksAccessNotice: View {
         }
         .padding(.horizontal, RightSidebarView.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// The Scratchpad, in the column: its text, under the tab's title in place of the note's name (the note is the Scratchpad and keeps its name). Its editor is the store's
-/// (`VaultStore.scratchpadEditor`), so that what is typed is saved with the others' and follows the note on disk.
-private struct ScratchpadPane: View {
-    @Environment(VaultStore.self) private var store
-    @Environment(\.openWindow) private var openWindow
-    /// How much of the top the strip and the title take, which the text starts below (`pinnedHeading`).
-    @State private var headingHeight = WindowLayout.topStripHeight
-
-    var body: some View {
-        Group {
-            if let editor = store.scratchpadEditor {
-                NoteEditorPane(editor: editor, columnTopInset: headingHeight)
-                    .id(ObjectIdentifier(editor))
-                    .focusedSceneValue(\.noteEditor, editor)      // the formatting commands go to it while the caret is in it
-            } else {
-                ContentUnavailableView("No Scratchpad Yet", systemImage: Scratchpad.symbol, description: Text("NoahOS makes it, at the top of the vault, when it opens one."))
-            }
-        }
-        .ignoresSafeArea(.container, edges: .top)      // the text runs up under the heading, as it does under the window's strip: it starts below it by `columnTopInset`
-        .pinnedHeading(onHeight: { headingHeight = $0 }) {
-            RightSidebarTitle(title: RightSidebarTab.scratchpad.title) {
-                HeaderIconButton(title: "Open in Window", systemImage: "arrow.up.forward.square", help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
-            }
-            .padding(.horizontal, RightSidebarView.contentInset)
-        }
-        .task(id: Scratchpad.note(in: store.index)?.id) { store.syncScratchpadEditor() }
     }
 }
