@@ -104,6 +104,17 @@ import Foundation
         #expect(script.calls.contains("remove") && whole.confirmation == CloudSyncEngine.Confirmation(count: 30, total: 40) && whole.removed == 0)
     }
 
+    @Test func thePhoneSendsOnlyNotesNeverTheSettingsTheLedgerOrARemoval() async throws {
+        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
+        let index = VaultIndexer.build(root: vault.root)
+        let script = Script()
+        script.manifest = #"{"need":["Areas/A.md"],"needLinks":[],"stale":["Gone.md"],"unchanged":0,"outOfScope":0}"#
+        script.notesAnswer = #"{"stored":1,"rejected":[]}"#
+        let report = try await CloudSyncEngine(transport: script).sync(.init(root: vault.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
+        #expect(script.calls == ["manifest", "notes"])
+        #expect(report.uploaded == 1 && report.removed == 0 && !report.removalsHeldBack)
+    }
+
     @Test func aNoteTooLargeForTheCopyIsLeftOutAndSaidSo() async throws {
         let vault = ScratchVault()
         vault.write("Areas/Small.md", "small")

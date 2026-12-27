@@ -130,6 +130,11 @@ async function manifest(sql: Sql, policy: Policy, body: Record<string, unknown>)
   return { need, needLinks, stale, unchanged, outOfScope };
 }
 
+/**
+ * Stores the notes sent. More than one device sends them (the Mac and the phone, each from its own copy of the vault in iCloud), and one that has not yet received a change
+ * the other made still holds the note as it was: a note older than the copy's is not stored over it (not counted in `stored`), and the device sends it again once it has
+ * the note as it is now.
+ */
 async function putNotes(sql: Sql, policy: Policy, body: Record<string, unknown>) {
   const list = Array.isArray(body.notes) ? body.notes : [];
   const rows: Record<string, unknown>[] = [];
@@ -174,7 +179,7 @@ async function putNotes(sql: Sql, policy: Policy, body: Record<string, unknown>)
          folder = excluded.folder, folder_key = excluded.folder_key, modified = excluded.modified, created = excluded.created, body = excluded.body,
          title_folded = excluded.title_folded, body_folded = excluded.body_folded, linked_from = excluded.linked_from, links_hash = excluded.links_hash,
          synced_at = now()
-       where notes.pending_contribution_id is null
+       where notes.pending_contribution_id is null and notes.modified <= excluded.modified
        returning path`, [jsonText(batch)]);
     stored += done.length;
   }

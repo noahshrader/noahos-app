@@ -2,7 +2,9 @@ import Foundation
 
 /// One synchronization of the cloud copy with this Mac's vault, and nothing else: the Mac says what it holds (a manifest of the notes in scope, each by the
 /// hash of its file), the cloud says what it lacks, the Mac sends those notes and the links that changed, and notes the Mac no longer has are removed from the
-/// copy. The copy is derived data and the vault is never written here. Every run starts again from the manifest, so an interrupted or repeated run is harmless.
+/// copy. The copy is derived data and the vault is never written here. Every run starts again from the manifest, so an interrupted or repeated run is harmless. The phone runs it
+/// too, sending only notes (`Input.notesOnly`); a device that sends a note older than the copy's (it has not yet received the other's change) does not replace it (the cloud keeps
+/// the newer), and sends it again once it has.
 actor CloudSyncEngine {
     struct Input: Sendable {
         var root: URL
@@ -12,6 +14,9 @@ actor CloudSyncEngine {
         var scanComplete: Bool
         /// The person agreed to a removal of many notes the cloud held back (`Report.confirmation`).
         var confirmRemovals = false
+        /// Only the notes are sent, as the phone sends them: the Mac keeps the copy's settings, its ledger and what it removes, since the phone's view of the vault (which iCloud brings
+        /// it later than the Mac's own) is not one to take a note away by.
+        var notesOnly = false
     }
 
     struct Confirmation: Equatable, Sendable { var count: Int; var total: Int }
@@ -57,15 +62,17 @@ actor CloudSyncEngine {
 
         // 1. The cloud learns the settings (permissions, sign-in, what is copied) and drops what fell out of scope. It is told whether it holds every note of the vault, since only then
         //    can it know that the name of a note is its alone (a note an AI adds links to others by name only then).
-        let settings: JSONValue = try .object(["settings": CloudWire.settingsJSON(input.settings, namesComplete: inScope.count == input.index.notes.count)])
-        let pushed: CloudSettingsAnswer = try await call("settings", settings)
-        report.purged = pushed.purged
+        if !input.notesOnly {
+            let settings: JSONValue = try .object(["settings": CloudWire.settingsJSON(input.settings, namesComplete: inScope.count == input.index.notes.count)])
+            let pushed: CloudSettingsAnswer = try await call("settings", settings)
+            report.purged = pushed.purged
 
-        // 1b. What AI tools contributed through this Mac's own MCP (the vault's ledger), so that an id used there is a duplicate in the cloud too, whether or not its note is still there
-        //     or in the copy: an old contribution must never bring back a note the person deleted. Only ids and paths go, never text.
-        //     Not when nothing is to be copied (the copy turned off and deleted): then nothing at all is sent.
-        if input.settings.cloudAll || !input.settings.cloudFolders.isEmpty { try await seedLedger(root: input.root) }
-        if pushed.purged > 0 { refused = [:] }
+            // 1b. What AI tools contributed through this Mac's own MCP (the vault's ledger), so that an id used there is a duplicate in the cloud too, whether or not its note is still
+            //     there or in the copy: an old contribution must never bring back a note the person deleted. Only ids and paths go, never text.
+            //     Not when nothing is to be copied (the copy turned off and deleted): then nothing at all is sent.
+            if input.settings.cloudAll || !input.settings.cloudFolders.isEmpty { try await seedLedger(root: input.root) }
+            if pushed.purged > 0 { refused = [:] }
+        }
 
         // 2. What this Mac holds.
         var entries: [CloudManifestEntry] = []
@@ -120,7 +127,7 @@ actor CloudSyncEngine {
         }
 
         // 6. Notes the Mac no longer has. Only from a vault shown whole: a scan that is under way or was cut short lists fewer notes than there are.
-        if !answer.stale.isEmpty {
+        if !answer.stale.isEmpty, !input.notesOnly {
             if !input.scanComplete || input.index.notes.isEmpty {
                 report.removalsHeldBack = true
             } else {

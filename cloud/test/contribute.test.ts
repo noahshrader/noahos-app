@@ -360,12 +360,13 @@ describe("on_duplicate: update", () => {
     await create({ contribution_id: "u" });
     await applyAll();
     const body = (await row("AI/Inbox/Sleep review.md")).body as string;
-    await sync("notes", { notes: [upload("AI/Inbox/Sleep review.md", body + "\nThe person added a line.\n")] });
+    const edited = { modified: "2026-12-12T10:00:00Z" };      // the person's edit comes after the AI's note
+    await sync("notes", { notes: [upload("AI/Inbox/Sleep review.md", body + "\nThe person added a line.\n", edited)] });
     const r = await update();
     expect(r.value).toMatchObject({ status: "duplicate", edited_by_person: true });
     expect(await pending()).toHaveLength(0);
     // Editing only the properties is not editing the text.
-    await sync("notes", { notes: [upload("AI/Inbox/Sleep review.md", body.replace("kind: observation\n", "").replace("source:", "reviewed: yes\nsource:"))] });
+    await sync("notes", { notes: [upload("AI/Inbox/Sleep review.md", body.replace("kind: observation\n", "").replace("source:", "reviewed: yes\nsource:"), edited)] });
     expect((await update()).value.status).toBe("updated");
   });
 
@@ -484,5 +485,19 @@ describe("the storage limit", () => {
       // The same note replaced by a longer text does not count its old text twice.
       expect((await sync("notes", { notes: [upload("Areas/Big.md", body(250))] })).body.stored).toBe(1);
     } finally { delete process.env.CLOUD_MAX_BYTES; }
+  });
+});
+
+describe("more than one device sending notes", () => {
+  it("keeps the newer version of a note: one sent from a device that has not caught up is not stored over it", async () => {
+    const newer = upload("Areas/Shared.md", "Edited on the phone.\n", { modified: "2026-12-26T14:00:00Z" });
+    const older = upload("Areas/Shared.md", "As it was in the morning.\n", { modified: "2026-12-26T09:00:00Z" });
+    expect((await sync("notes", { notes: [newer] })).body.stored).toBe(1);
+    const late = (await sync("notes", { notes: [older] })).body;
+    expect(late.stored).toBe(0);
+    expect(late.rejected).toEqual([]);
+    expect((await sync("manifest", { entries: [{ path: older.path, sha: older.sha, links: "" }] })).body.need).toEqual([older.path]);
+    // A later version from either device is stored.
+    expect((await sync("notes", { notes: [upload("Areas/Shared.md", "Edited on the Mac.\n", { modified: "2026-12-26T15:00:00Z" })] })).body.stored).toBe(1);
   });
 });

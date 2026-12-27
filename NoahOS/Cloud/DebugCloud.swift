@@ -65,37 +65,28 @@ nonisolated final class DebugCloudServer: CloudTransport, @unchecked Sendable {
     }
 }
 
-nonisolated final class DebugCloudTokens: CloudTokenStore, @unchecked Sendable {
+nonisolated final class DebugCloudPairings: CloudPairingStore, @unchecked Sendable {
     private let lock = NSLock()
-    private var token: String?
-    func load() -> String? { lock.withLock { token } }
-    func save(_ token: String) throws { lock.withLock { self.token = token } }
-    func remove() { lock.withLock { token = nil } }
+    private var pairing: CloudPairing?
+    init(_ pairing: CloudPairing? = nil) { self.pairing = pairing }
+    func load() -> CloudPairing? { lock.withLock { pairing } }
+    func save(_ pairing: CloudPairing) throws { lock.withLock { self.pairing = pairing } }
 }
 
 extension CloudModel {
-    /// A model that touches neither the person's settings nor their Keychain, and a fake cloud.
+    /// A model that touches neither the person's Keychain nor their cloud: a fake cloud.
     static func makeDebug(store: VaultStore, server: DebugCloudServer) -> CloudModel {
-        let defaults = UserDefaults(suiteName: "com.noahshrader.NoahOSNotes.devCloud")!
-        defaults.removePersistentDomain(forName: "com.noahshrader.NoahOSNotes.devCloud")
-        return CloudModel(store: store, defaults: defaults, tokens: DebugCloudTokens(), makeTransport: { _, _ in server })
+        CloudModel(store: store, pairings: DebugCloudPairings(), makeTransport: { _, _ in server })
     }
 }
 
 extension CloudModel {
     /// Debug builds only. `-devCloudLive` (with `-devVault` on a disposable vault): the app as it is, with the cloud copy on against the server and device token in the environment
-    /// (`NOAHOS_DEV_CLOUD_URL`, `NOAHOS_DEV_CLOUD_TOKEN`), but with a settings domain of its own and the token in memory, so that the person's settings and Keychain are not touched.
+    /// (`NOAHOS_DEV_CLOUD_URL`, `NOAHOS_DEV_CLOUD_TOKEN`), with the pairing in memory, so that the person's Keychain is not touched.
     static func makeLive(store: VaultStore) -> CloudModel? {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["NOAHOS_DEV_CLOUD_URL"], let token = env["NOAHOS_DEV_CLOUD_TOKEN"] else { return nil }
-        let suite = "com.noahshrader.NoahOSNotes.devCloudLive"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defaults.set(true, forKey: "cloud.enabled")
-        defaults.set(url, forKey: "cloud.server")
-        let tokens = DebugCloudTokens()
-        try? tokens.save(token)
-        return CloudModel(store: store, defaults: defaults, tokens: tokens)
+        return CloudModel(store: store, pairings: DebugCloudPairings(CloudPairing(server: url, token: token, isOn: true)))
     }
 }
 

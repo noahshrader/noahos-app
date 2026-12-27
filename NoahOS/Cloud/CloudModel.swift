@@ -6,11 +6,8 @@ import Observation
 /// to date. What is copied (all folders, or chosen ones) is the vault's (`MCPSettings.cloudAll`, `cloudFolders`). The copy is made only by `CloudSyncEngine`, which
 /// never writes to the vault. Nothing is sent until the person has turned it on, after seeing what would be copied.
 @MainActor @Observable final class CloudModel {
-    private static let enabledKey = "cloud.enabled", serverKey = "cloud.server"
-
     let store: VaultStore
-    private let tokens: any CloudTokenStore
-    private let defaults: UserDefaults
+    private let pairings: any CloudPairingStore
     private let makeTransport: (URL, String) -> any CloudTransport
     @ObservationIgnored private var engine: CloudSyncEngine?
     @ObservationIgnored private var applier: CloudContributionApplier?
@@ -23,8 +20,15 @@ import Observation
     @ObservationIgnored private var emptyAgain = false
     @ObservationIgnored private var contributionsAgain = false
 
-    private(set) var isEnabled: Bool
-    private(set) var hasToken: Bool
+    /// The server, the token and the switch, shared with the phone through iCloud Keychain: saved whenever they change.
+    private var pairing: CloudPairing {
+        didSet {
+            guard pairing != oldValue else { return }
+            do { try pairings.save(pairing) } catch { problem = error.localizedDescription }
+        }
+    }
+    var isEnabled: Bool { pairing.isOn }
+    var hasToken: Bool { pairing.token != nil }
     private(set) var isSyncing = false
     private(set) var lastSync: Date?
     private(set) var report: CloudSyncEngine.Report?
@@ -36,18 +40,18 @@ import Observation
     private(set) var lastApplied: Date?
     private(set) var applied: CloudContributionApplier.Report?
     private(set) var contributionProblem: String?
-    var serverAddress: String { didSet { defaults.set(serverAddress, forKey: Self.serverKey) } }
+    var serverAddress: String {
+        get { pairing.server }
+        set { pairing.server = newValue }
+    }
 
-    /// The defaults are the app's own; a debug check passes its own so that it touches neither the person's settings nor their Keychain, and a fake cloud.
-    init(store: VaultStore, defaults: UserDefaults = .standard, tokens: any CloudTokenStore = KeychainCloudTokenStore(),
+    /// The pairing is the Keychain's; a debug check passes its own so that it touches neither the person's Keychain nor their cloud, and a fake cloud.
+    init(store: VaultStore, pairings: any CloudPairingStore = KeychainCloudPairingStore(),
          makeTransport: @escaping (URL, String) -> any CloudTransport = { URLSessionCloudTransport(server: $0, token: $1) }) {
         self.store = store
-        self.defaults = defaults
-        self.tokens = tokens
+        self.pairings = pairings
         self.makeTransport = makeTransport
-        isEnabled = defaults.bool(forKey: Self.enabledKey)
-        serverAddress = defaults.string(forKey: Self.serverKey) ?? ""
-        hasToken = tokens.load() != nil
+        pairing = pairings.load() ?? CloudPairing()
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.syncSoon(after: .seconds(3)) }
@@ -100,23 +104,23 @@ import Observation
     func saveToken(_ token: String) {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        do { try tokens.save(trimmed); hasToken = true; problem = nil; engine = nil; syncSoon(after: .seconds(1)) }
-        catch { problem = error.localizedDescription }
+        problem = nil
+        pairing.token = trimmed
+        engine = nil
+        syncSoon(after: .seconds(1))
     }
 
-    func forgetToken() { tokens.remove(); hasToken = false; engine = nil }
+    func forgetToken() { pairing.token = nil; engine = nil }
 
     /// The person saw what would be copied and agreed.
     func turnOn() {
-        isEnabled = true
-        defaults.set(true, forKey: Self.enabledKey)
+        pairing.isOn = true
         syncSoon(after: .zero)
     }
 
     /// Stops copying. With `deletingCopy`, also empties the cloud copy (nothing is in scope any more), which takes the next run; the vault is never touched.
     func turnOff(deletingCopy: Bool) {
-        isEnabled = false
-        defaults.set(false, forKey: Self.enabledKey)
+        pairing.isOn = false
         debounce?.cancel()
         confirmation = nil
         if deletingCopy { run(emptying: true) }
@@ -144,7 +148,7 @@ import Observation
 
     /// The two ends of the cloud's endpoints, made again when the address or the token changes.
     private func clients() -> (CloudSyncEngine, CloudContributionApplier)? {
-        guard let server = URLSessionCloudTransport.serverURL(serverAddress), let token = tokens.load() else {
+        guard let (server, token) = pairing.connection else {
             problem = "Set the server address and the device token to copy notes to the cloud."
             return nil
         }
