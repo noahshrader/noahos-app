@@ -9,12 +9,12 @@ struct SidebarView: View {
     /// as the list draws them (a row and the space between).
     private static let topRoom: CGFloat = 20, topRowHeight: CGFloat = 32
 
-    /// What the list under the title selects: Home's page, or the inbox's or the planner's folder.
+    /// What the list under the title selects: Home's page, or the planner's or the inbox's folder.
     private enum Top: Hashable { case home, place(SidebarItem) }
 
-    /// The places of the list under the title that are folders: the inbox's and the planner's, which the folders' list under them does not have.
+    /// The places of the list under the title that are folders: the planner's and the inbox's, which the folders' list under them does not have.
     private func topPlaces(_ sections: VaultState.SidebarSections) -> [SidebarItem] {
-        [sections.inboxRow, sections.plannerRow].compactMap { $0.map { .folder($0.folder.id) } }
+        [sections.plannerRow, sections.inboxRow].compactMap { $0.map { .folder($0.folder.id) } }
     }
 
     /// What is selected of the rows under the title, and of the folders and tags under them. A row that is not in a list is not selected in it, so each shows what is its own.
@@ -30,8 +30,8 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        let sections = store.state.sidebarSections(of: store.folderTree)      // the inbox's and the planner's folders are shown under Home, in place of where they are
-        let top = [sections.inboxRow, sections.plannerRow].compactMap { $0 }
+        let sections = store.state.sidebarSections(of: store.folderTree)      // the planner's and the inbox's folders are shown under Home, in place of where they are
+        let top = [sections.plannerRow, sections.inboxRow].compactMap { $0 }
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack {
@@ -45,7 +45,7 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, WindowLayout.sidebarHeaderTop).padding(.bottom, 10)
-            // Home, the inbox and the planner stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
+            // Home, the planner and the inbox stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
             // selection, the same size) and are chosen like the rows below. Not dragged, and nothing is dropped on them.
             List(selection: topSelection(sections)) {
                 Label { Text("Home") } icon: { SidebarIcon(systemImage: "house") }.tag(Top.home)

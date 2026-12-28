@@ -11,8 +11,7 @@ struct HomePage: View {
         ScrollView {
             VStack(spacing: 0) {
                 // The greeting's line is the sidebar header's (its title and buttons), so the two stand level across the window.
-                GreetingBanner(openTodaysNote: { store.openDailyNote() },      // made from the template if it is not there yet, as ⌘D does
-                               topInset: WindowLayout.sidebarHeaderTop, lineHeight: HeaderIcon.boxSide)
+                GreetingBanner(topInset: WindowLayout.sidebarHeaderTop, lineHeight: HeaderIcon.boxSide)
                 HomeDashboard(content: store.goalsContent, progressNote: store.state.goals.progressNote)
             }
             .frame(maxWidth: HomeLayout.maxWidth)

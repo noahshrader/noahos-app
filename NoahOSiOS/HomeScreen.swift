@@ -1,13 +1,14 @@
 import SwiftUI
 
 /// Home: the greeting, and under it the goals check's briefing (`HomeDashboard`, the Mac's Home too), one column that scrolls, with the margins the Notes list gives its cards. Nothing
-/// is written. Right of search, in one bubble, are the Timeline (with the planner on) and the Feed, each pushed over Home with the way back.
+/// is written. Right of search, in one bubble, are the Timeline (with the planner on) and the Feed, and in a bubble of its own after it today's note (once the Mac has made it), the calendar
+/// page of the day; each is pushed over Home with the way back.
 struct HomeScreen: View {
     @Environment(PhoneVault.self) private var vault
     @Environment(PhoneNavigation.self) private var navigation
     @State private var showsTimeline = false
     @State private var showsFeed = false
-    /// Today's note, pushed over Home from the greeting's button, with Back to Home: it opens where it was asked for, not in Notes.
+    /// Today's note, pushed over Home from its bubble, with Back to Home: it opens where it was asked for, not in Notes.
     @State private var todaysNoteID: String?
     #if DEBUG
     @State private var debugPosition = ScrollPosition()
@@ -22,7 +23,7 @@ struct HomeScreen: View {
     private var page: some View {
         ScrollView {
             VStack(spacing: 0) {
-                GreetingBanner(openTodaysNote: openTodaysNote, topInset: 32, bottomInset: 40, isCentered: true)
+                GreetingBanner(topInset: 32, bottomInset: 40, isCentered: true)
                 HomeDashboard(content: vault.goalsContent, progressNote: vault.state.goals.progressNote)
             }
             .padding(.horizontal, SectionCard.inset)
@@ -44,6 +45,12 @@ struct HomeScreen: View {
                     Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }
                 }
                 Button(RightSidebarTab.feed.title, systemImage: RightSidebarTab.feed.symbol) { showsFeed = true }
+            }
+            if let openTodaysNote {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) {      // a bubble of its own
+                    Button("Today’s note", systemImage: Greeting.calendarSymbol(at: .now), action: openTodaysNote)
+                }
             }
         }
         .navigationDestination(isPresented: $showsTimeline) {
