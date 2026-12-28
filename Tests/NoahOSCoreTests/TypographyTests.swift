@@ -85,6 +85,7 @@ import CoreGraphics
         let t = Typography()
         #expect(t.size(.listTitle) < t.size(.body))
         #expect(t.size(.listDetail) < t.size(.listTitle) && t.size(.dayLabel) < t.size(.listDetail))
+        #expect(t.size(.cardTitle) < t.size(.subtext) && t.size(.subtext) < t.size(.body))      // a Home card's title, a step under the line that says more
         #expect(t.weight(.listTitle) == .semibold && t.weight(.listDetail) == .regular)
     }
 

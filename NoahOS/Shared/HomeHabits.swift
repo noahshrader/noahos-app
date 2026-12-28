@@ -84,7 +84,7 @@ struct WeekHabits: View {
         let total = GoalsDashboard.total(of: habits)
         VStack(alignment: .leading, spacing: 10) {
             HomeTitleRow(detail: daysRecorded.map { $0 == 1 ? "1 day recorded" : "\($0) days recorded" }) {
-                Label { Text("Habits").homeCardTitle() } icon: { Image(systemName: "checklist").foregroundStyle(Color.accentColor) }
+                HomeCardLabel("Habits", symbol: "checklist")
             }
             GeometryReader { proxy in
                 HStack(spacing: 0) {

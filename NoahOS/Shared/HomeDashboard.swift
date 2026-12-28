@@ -44,14 +44,15 @@ enum HomeLayout {
 // MARK: The big picture and this week's focus
 
 /// Home's opening, under the greeting: two cards side by side, level at the top and one height (`ProportionalPair`), one under the other where the room is narrow (a phone, a small window).
-/// The Big Picture, 40% of the width, in the grey panel: the year's read (`GoalsDashboard.Read.text`) under its title. Focus this week, the rest, outlined: its title with the week it is for at the
+/// Big Picture, 30% of the width, in the grey panel: the year's read (`GoalsDashboard.Read.text`) under its title. Focus this week, the rest, outlined: its title with the week it is for at the
 /// right (the seven days after the review) and up to three priorities, each a plain grey number beside its headline over its summary. With no read of the year the focus card stands alone, across the
 /// width. The check's headline and summary of the focus are not shown: they say again what the priorities say.
 struct HomeOpeningSection: View {
     let dashboard: GoalsDashboard
+    @Environment(\.typography) private var typography
 
     var body: some View {
-        ProportionalPair(leadingShare: 0.4) {
+        ProportionalPair(leadingShare: 0.3) {
             if let text = dashboard.yearRead?.text { bigPicture(text).homeCard(.panel) }
             focus.homeCard(.outlined)
         }
@@ -59,7 +60,7 @@ struct HomeOpeningSection: View {
 
     private func bigPicture(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label { Text("The Big Picture").homeCardTitle() } icon: { Image(systemName: "star").foregroundStyle(Color.accentColor) }
+            HomeCardLabel("Big Picture", symbol: "binoculars")
             Text(text).noteText()
         }
     }
@@ -79,14 +80,15 @@ struct HomeOpeningSection: View {
     private var focus: some View {
         VStack(alignment: .leading, spacing: 12) {
             HomeTitleRow(detail: dashboard.focusPeriod.map { GoalsDates.range($0.start, $0.end) }) {
-                Label { Text("Focus this week").homeCardTitle() } icon: { Image(systemName: "scope").foregroundStyle(Color.accentColor) }
+                HomeCardLabel("Focus this week", symbol: "scope")
             }
             let priorities = Array((dashboard.thisWeeksFocus ?? []).prefix(3))
             if priorities.isEmpty { HomeEmptyText("No priorities for this week yet.") }
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(priorities.enumerated()), id: \.offset) { index, priority in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {      // the number on the headline's line, as wide as it is (the digits are monospaced, so the text lines up)
+                    HStack(alignment: .firstTextBaseline, spacing: HomeCardLabel.gap) {      // the number on the headline's line, centred under the title's icon, and the text where the title's starts
                         Text("\(index + 1).").noteText().monospacedDigit().foregroundStyle(.secondary)
+                            .frame(width: HomeCardLabel.iconColumn(typography))
                             .accessibilityHidden(true)
                         priorityText(priority).frame(maxWidth: HomeLayout.measure, alignment: .leading)
                     }
@@ -100,8 +102,8 @@ struct HomeOpeningSection: View {
 
 // MARK: Last week's review
 
-/// Last week as a reflection, under a heading (`HomeHeading`: "Last Week", with the review's dates at the right of its line) and, under it, a grey card for each of the week's habits
-/// (`WeekHabits`: a fact of the week, where the trend over the weeks is Habit Consistency's), what went well and what to work on. Each observation is its headline in semibold over one paragraph in grey, the
+/// Last week as a reflection, under a heading (`HomeHeading`: "Last Week", with the review's dates at the right of its line) and, under it, a grey card for what went well and one for what to work on, side by side,
+/// half the width each (`ProportionalPair`), and under them the week's habits across the width (`WeekHabits`: a fact of the week, where the trend over the weeks is Habit Consistency's). Each observation is its headline in semibold over one paragraph in grey, the
 /// check's `summary` (its assessment alone in a file from before summaries), apart from the next by the room between them and by no bullet, icon or rule. Nothing else is shown of an observation: the assessment,
 /// example, why it matters, notes and confidence are the evidence under it, left to the note. Neither group is padded to match the other.
 struct HomeWeeklyReviewSection: View {
@@ -111,20 +113,22 @@ struct HomeWeeklyReviewSection: View {
         let period = dashboard.reviewPeriod
         VStack(alignment: .leading, spacing: 16) {
             HomeHeading(title: "Last Week", detail: GoalsDates.range(period.start, period.end))
-            let habits = dashboard.latestHabits
-            if !habits.isEmpty { WeekHabits(habits: habits, daysRecorded: dashboard.daysRecorded).sectionCard(.panel) }
             if let review = dashboard.weeklyReview {
-                group("What went well", symbol: "arrow.up.right", review.strengths ?? [], empty: "Nothing noted as going well.").sectionCard(.panel)
-                group("What to work on", symbol: "bolt", review.improvements ?? [], empty: "Nothing noted to work on.").sectionCard(.panel)
+                ProportionalPair(leadingShare: 0.5) {
+                    group("What went well", symbol: "arrow.up.right", review.strengths ?? [], empty: "Nothing noted as going well.").homeCard(.panel)
+                    group("What to work on", symbol: "bolt", review.improvements ?? [], empty: "Nothing noted to work on.").homeCard(.panel)
+                }
             } else {
                 HomeEmptyText("No review of last week yet.")
             }
+            let habits = dashboard.latestHabits
+            if !habits.isEmpty { WeekHabits(habits: habits, daysRecorded: dashboard.daysRecorded).sectionCard(.panel) }
         }
     }
 
     private func group(_ title: String, symbol: String, _ observations: [GoalsDashboard.Observation], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label { Text(title).homeCardTitle() } icon: { Image(systemName: symbol).foregroundStyle(Color.accentColor) }
+            HomeCardLabel(title, symbol: symbol)
             if observations.isEmpty { HomeEmptyText(empty) }
             ForEach(Array(observations.enumerated()), id: \.offset) { _, observation in
                 if observation.headline != nil || observation.paragraph != nil {
@@ -140,6 +144,30 @@ struct HomeWeeklyReviewSection: View {
 }
 
 // MARK: Pieces
+
+/// A card's title with its icon in the accent colour: the icon centred in a column of its own (`iconColumn`), the title a gap (`gap`) after it, so what is under the title can line up
+/// with both (the focus card's numbers under the icon, their text under the title). The font is set on the row, so the icon takes the title's size as the title's size changes.
+struct HomeCardLabel: View {
+    let title: String
+    let symbol: String
+    @Environment(\.typography) private var typography
+
+    init(_ title: String, symbol: String) { self.title = title; self.symbol = symbol }
+
+    /// The width of the icon's column: room for any icon at the title's size, and for a list's number under it.
+    static func iconColumn(_ typography: Typography) -> CGFloat { (typography.size(.cardTitle) * 1.5).rounded() }
+    /// The room between the icon's column and the title.
+    static let gap: CGFloat = 6
+
+    var body: some View {
+        HStack(spacing: Self.gap) {
+            Image(systemName: symbol).foregroundStyle(Color.accentColor).frame(width: Self.iconColumn(typography))
+                .accessibilityHidden(true)
+            Text(title).homeCardTitle()
+        }
+        .font(typography.font(.cardTitle))
+    }
+}
 
 /// The heading that opens a part of Home with no card round it (Last Week, My Life Areas, Habit Consistency): its title as a small label, a line across the rest of the row, as Tasks' headings have, and, where there is
 /// one, its detail (the dates it is for) in grey at the far right, a heading's gap (`HeadingGap`) from the line, as a chevron is in Tasks.
@@ -203,8 +231,8 @@ extension View {
         frame(maxHeight: .infinity, alignment: .topLeading).sectionCard(look)
     }
 
-    /// The title of a part of a section (Focus this week, What went well, an area): the body's size, semibold.
-    func homeCardTitle() -> some View { noteText().fontWeight(.semibold).accessibilityAddTraits(.isHeader) }
+    /// The title of a part of a section (Focus this week, What went well, an area): `Typography.Role.cardTitle`.
+    func homeCardTitle() -> some View { noteText(.cardTitle).accessibilityAddTraits(.isHeader) }
 
     /// The small label of a section's heading (`HomeHeading`): small, semibold, in capitals, in grey.
     func homeEyebrow() -> some View {
