@@ -84,7 +84,7 @@ import CoreGraphics
     @Test func listTextIsSmallerThanBodyAndTheTitleOutranksItsDetail() {
         let t = Typography()
         #expect(t.size(.listTitle) < t.size(.body))
-        #expect(t.size(.listDetail) < t.size(.listTitle))
+        #expect(t.size(.listDetail) < t.size(.listTitle) && t.size(.dayLabel) < t.size(.listDetail))
         #expect(t.weight(.listTitle) == .semibold && t.weight(.listDetail) == .regular)
     }
 

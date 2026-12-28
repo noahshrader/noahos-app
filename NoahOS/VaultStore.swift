@@ -228,6 +228,8 @@ enum PanelPage { case timeline, home }
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
     /// Whether the open folder is the planner folder: its list has the cards above it, and its header the Timeline of its pictures.
     var isPlannerOpen: Bool { state.isPlanner(sidebarSelection) }
+    /// Whether the open folder is the planner folder or one inside it, whose lists have the planner's days (`PlannerDays`).
+    var isInPlanner: Bool { state.isInPlanner(sidebarSelection) }
 
     /// What the Timeline is made of, once there is a vault and a planner folder.
     var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }

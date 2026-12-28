@@ -11,6 +11,8 @@ struct NoteListView: View {
     @State private var collapsed = CollapsedSections.load(.notes)
     /// Whether the open note's selection is shown in the accent: while the note's text has no keyboard (`NoteSelectionWatch`). Once the person clicks into the text it is the list's gray.
     @State private var selectionIsAccented = true
+    /// How tall the planner's days are (`PlannerDays`), which the first note starts below.
+    @State private var daysHeight: CGFloat = 0
 
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
@@ -66,7 +68,15 @@ struct NoteListView: View {
             if let id = store.noteSelection { openInWindow(id) }
         })
         .background(ScrollsToTop(place: store.sidebarSelection))
-        .safeAreaPadding(.top, WindowLayout.topStripHeight + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header; the notes scroll up behind it
+        .safeAreaPadding(.top, WindowLayout.topStripHeight + (store.isInPlanner ? daysHeight : 0) + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header (and, in the planner, its days); the notes scroll up behind it
+        .overlay(alignment: .top) {
+            if store.isInPlanner {
+                PlannerDays()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
+                    .padding(.top, WindowLayout.topStripHeight)
+                    .background(Surface.panel)      // over the strip too: the notes scroll away under the days, not on up under the header
+            }
+        }
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { store.trash($0.id) }
         .onChange(of: collapsed) { collapsed.save() }
@@ -226,8 +236,17 @@ struct ListHeader: View {
 
     @Environment(VaultStore.self) private var store
 
+    /// From the header's edges to what is first in it, at the left (with the sidebar shown) and at the right.
+    static let leadingEdgeInset: CGFloat = 10
+    static let trailingEdgeInset: CGFloat = 12
+    /// The room round the folder's name at the sides.
+    static let titleInset: CGFloat = 12
+    /// Where the folder's name starts and where the last icon's glyph ends, measured from the column's edges (with the sidebar shown): what the planner's days line up with.
+    static let nameLeading = leadingEdgeInset + titleInset
+    static let glyphTrailing = trailingEdgeInset + (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2
+
     /// From the header's edge to the folder's name: a little, or, with the sidebar hidden, past its button.
-    private var leadingInset: CGFloat { sidebarVisible ? 10 : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
+    private var leadingInset: CGFloat { sidebarVisible ? Self.leadingEdgeInset : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
 
     var body: some View {
         @Bindable var store = store
@@ -238,7 +257,7 @@ struct ListHeader: View {
             Text(store.place.title)
                 .lineLimit(1)
                 .font(WindowLayout.headerTitleFont)
-                .padding(.horizontal, 12).padding(.vertical, 7)
+                .padding(.horizontal, Self.titleInset).padding(.vertical, 7)
             Spacer(minLength: 0)
             HStack(spacing: HeaderIcon.spacing) {
                 HeaderIconMenu(title: "More", systemImage: "ellipsis") {
@@ -256,7 +275,7 @@ struct ListHeader: View {
                 }
             }
         }
-        .padding(.leading, leadingInset).padding(.trailing, 12)
+        .padding(.leading, leadingInset).padding(.trailing, Self.trailingEdgeInset)
         .frame(height: WindowLayout.topStripHeight)
     }
 }

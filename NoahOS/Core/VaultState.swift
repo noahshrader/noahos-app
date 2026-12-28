@@ -201,7 +201,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// Nothing changes if `day` is already the one pinned, so a note the person unpinned stays unpinned.
     mutating func pinDay(_ day: String, note path: String) {
         guard dailyNote.pinnedDay != day else { return }
-        if let last = dailyNote.pinnedDay { pins.removeAll { FolderPath.name(of: $0) == last + NotePath.suffix } }
+        if let last = dailyNote.pinnedDay { pins.removeAll { DailyNote.day(ofTitle: NotePath.title(of: $0))?.key == last } }
         pins.removeAll { $0 == path }
         pins.insert(path, at: 0)
         dailyNote.pinnedDay = day
@@ -361,19 +361,57 @@ nonisolated enum DailyNote {
         } ?? Data()
     }
 
-    /// `2026-12-16`
-    static func name(for date: Date, calendar: Calendar = .current) -> String {
+    /// The calendar days' notes are named in: the Gregorian, in `calendar`'s time zone, whatever calendar the person uses. What a `CalendarDay` of a day's note is turned into a
+    /// date, and counted on, in.
+    static func calendar(_ calendar: Calendar = .current) -> Calendar {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
-        return CalendarDay(date, calendar: gregorian).key
+        return gregorian
+    }
+
+    /// The day `date` is in (`calendar(_:)`): what the day's note is named by.
+    static func day(for date: Date, calendar: Calendar = .current) -> CalendarDay { CalendarDay(date, calendar: self.calendar(calendar)) }
+
+    /// `2026-12-16`
+    static func name(for date: Date, calendar: Calendar = .current) -> String { day(for: date, calendar: calendar).key }
+
+    /// The day a daily note's title names: `2026-12-16`, or that followed by a space and more (`2026-12-16 🚢`), as a day's note the person has added to the name of.
+    /// Nil for any other title.
+    static func day(ofTitle title: String) -> CalendarDay? {
+        guard title.count == 10 || title.dropFirst(10).first == " " else { return nil }
+        return CalendarDay(key: String(title.prefix(10)))
+    }
+
+    /// The day the note `id` is the daily note of: one whose title names a day (`day(ofTitle:)`), in that day's year folder in the planner folder. Nil for any other note.
+    static func day(ofNote id: String, planner: String) -> CalendarDay? {
+        guard let day = day(ofTitle: NotePath.title(of: id)), FolderPath.parent(of: id) == yearFolder(for: day, planner: planner) else { return nil }
+        return day
+    }
+
+    /// The days that have a note (`day(ofNote:)`): what the planner's days outline (`PlannerDays`).
+    static func days(withNotesIn index: VaultIndex, planner: String) -> Set<CalendarDay> {
+        let folder = plannerFolder(planner)
+        return Set(index.notes.lazy.filter { FolderPath.isWithin($0.folder, folder: folder) }.compactMap { day(ofNote: $0.id, planner: planner) })
+    }
+
+    /// The note of `day`: `Planner/2026/2026-12-16.md` where it is there, or else the first note in the year's folder whose title names the day (`day(ofTitle:)`), so that a
+    /// day's note the person renamed is still the day's. The one opened for the day, and the reason none is made for it. Nil where the day has none.
+    static func note(on day: CalendarDay, planner: String, in index: VaultIndex) -> NoteRecord? {
+        let folder = yearFolder(for: day, planner: planner)
+        if let note = index.notesByID[NotePath.id(folder: folder, title: day.key)] { return note }
+        return index.notes.filter { $0.folder == folder && Self.day(ofTitle: $0.title) == day }.min { $0.title < $1.title }
     }
 
     /// The planner folder the setting names, as a path in the vault (`FolderPath.cleaned`).
     static func plannerFolder(_ setting: String) -> String { FolderPath.cleaned(setting) }
 
     /// The folder the year's daily notes are kept in, in the planner folder: `Planner/2026`.
+    static func yearFolder(for day: CalendarDay, planner: String) -> String {
+        FolderPath.join(plannerFolder(planner), String(day.key.prefix(4)))
+    }
+
     static func yearFolder(for date: Date, planner: String, calendar: Calendar = .current) -> String {
-        FolderPath.join(plannerFolder(planner), String(name(for: date, calendar: calendar).prefix(4)))
+        yearFolder(for: day(for: date, calendar: calendar), planner: planner)
     }
 
     /// Vault-relative path of the daily note for `date`, e.g. `Planner/2026/2026-12-16.md`.

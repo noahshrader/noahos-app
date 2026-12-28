@@ -152,6 +152,44 @@ import Foundation
         #expect(s.daysNote(in: index, on: date(2026, 12, 20)) == nil)      // until the day's note is made
     }
 
+    @Test func aDaysNoteIsNamedByItsDayAloneOrByItsDayAndMore() {
+        #expect(DailyNote.day(ofTitle: "2026-12-16") == CalendarDay(year: 2026, month: 12, day: 16))
+        #expect(DailyNote.day(ofTitle: "2026-03-15 🚢") == CalendarDay(year: 2026, month: 3, day: 15))      // a day's note the person added to the name of
+        for title in ["2026-12-16x", "2026-12-1", "2026-02-30", "Notes 2026-12-16", "2026-12-16-draft", ""] { #expect(DailyNote.day(ofTitle: title) == nil, "\(title)") }
+        #expect(DailyNote.day(ofNote: "Planner/2026/2026-12-16 🎄.md", planner: "Planner") == CalendarDay(year: 2026, month: 12, day: 16))
+        #expect(DailyNote.day(ofNote: "Planner/2025/2026-12-16.md", planner: "Planner") == nil && DailyNote.day(ofNote: "Inbox/2026-12-16.md", planner: "Planner") == nil)      // only in its own year's folder
+    }
+
+    @Test func theDaysNoteIsTheOneNamedByTheDayOrElseOneNamedByTheDayAndMoreInItsYearsFolder() {
+        let day = CalendarDay(year: 2026, month: 3, day: 15)
+        let renamed = VaultIndexer.listing(of: ["Planner/2026/2026-03-15 🚢.md", "Planner/2026/2026-03-16.md", "Planner/2025/2026-03-15.md", "Inbox/2026-03-15.md"].map(NoteRecord.stub))
+        #expect(DailyNote.note(on: day, planner: "Planner", in: renamed)?.id == "Planner/2026/2026-03-15 🚢.md")      // the renamed one, so that no other is made for the day
+        let both = VaultIndexer.listing(of: ["Planner/2026/2026-03-15 🚢.md", "Planner/2026/2026-03-15.md"].map(NoteRecord.stub))
+        #expect(DailyNote.note(on: day, planner: "Planner", in: both)?.id == "Planner/2026/2026-03-15.md")      // the one named by the day alone first
+        #expect(DailyNote.note(on: CalendarDay(year: 2028, month: 1, day: 1), planner: "Planner", in: both) == nil)      // a day with none, in a year with no folder yet
+        #expect(DailyNote.yearFolder(for: CalendarDay(year: 2028, month: 1, day: 1), planner: "Planner") == "Planner/2028")      // where one is made for it
+    }
+
+    @Test func thePlannersWeekKnowsTheDaysWithANoteAndIsInEveryFolderOfThePlanner() {
+        let index = VaultIndexer.listing(of: ["Planner/2026/2026-03-15 🚢.md", "Planner/2026/2026-03-16.md", "Planner/2025/2026-03-17.md", "Planner/Development Plan.md", "Inbox/2026-03-18.md"].map(NoteRecord.stub))
+        #expect(DailyNote.days(withNotesIn: index, planner: "Planner") == [CalendarDay(year: 2026, month: 3, day: 15), CalendarDay(year: 2026, month: 3, day: 16)])      // in their own year's folder only
+        var s = VaultState()
+        #expect(!s.isInPlanner(.folder("Planner")))      // not while the planner is off
+        s.dailyNote.enabled = true
+        #expect(s.isInPlanner(.folder("Planner")) && s.isInPlanner(.folder("Planner/2026")) && !s.isInPlanner(.folder("Planners")) && !s.isInPlanner(.folder("Inbox")) && !s.isInPlanner(.allNotes) && !s.isInPlanner(nil))
+    }
+
+    @Test func aRenamedDaysNoteIsStillThePinnedOneAndIsUnpinnedTheNextDay() {
+        var s = VaultState()
+        s.dailyNote.enabled = true
+        s.pinDay("2026-12-16", note: "Planner/2026/2026-12-16.md")
+        s.renamed("Planner/2026/2026-12-16.md", to: "Planner/2026/2026-12-16 🎄.md")
+        let index = VaultIndexer.listing(of: ["Planner/2026/2026-12-16 🎄.md"].map(NoteRecord.stub))
+        #expect(s.pinnedDaysNote(in: index)?.id == "Planner/2026/2026-12-16 🎄.md")
+        s.pinDay("2026-12-17", note: "Planner/2026/2026-12-17.md")
+        #expect(s.pins == ["Planner/2026/2026-12-17.md"])
+    }
+
     @Test func theDaysNoteIsInItsYearsFolderOnlyAndTheDaysIconIsTheCalendarPageOfTheDay() {
         var s = VaultState()
         s.goals.plannerFolder = "Journal"

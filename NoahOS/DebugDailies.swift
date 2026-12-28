@@ -6,8 +6,8 @@ extension VaultStore {
     /// `Planner/2024/p.md`, `2026/2026-12-16.md` (a year folder left at the top by an older version) and `Resources/Templates/Day Template.md`;
     /// add `-devHold` to look at the Settings window) runs Dailies on the real store and files: the stray year folder gathered into the planner,
     /// today's note made from the template in the planner's year folder and pinned, the day before's unpinned, the year's folder shown apart
-    /// from the planner's, the new year taking its place, a stray folder of a year the planner has merged in, and what turning it off, and
-    /// running it twice, does.
+    /// from the planner's, the new year taking its place, a stray folder of a year the planner has merged in, a day years ahead given its note (the planner's
+    /// days) and a renamed day's note kept as the day's, and what turning it off, and running it twice, does.
     func runDailiesScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -74,6 +74,15 @@ extension VaultStore {
             await refreshIndex()
             await dailies.roll(on: newYearDay)
             check("a stray folder of a year the planner has is merged in, nothing replaced", exists("Planner/2025/old.md") && file("Planner/2025/p.md") != "clash" && file("2025/p.md") == "clash" && !exists("2025/old.md"))
+
+            let later = day(year + 2, 3, 4), laterName = DailyNote.name(for: later), laterPath = "Planner/\(year + 2)/\(laterName).md"
+            let made = await ensureDailyNote(for: later)      // what the planner's days do for a day chosen that has no note
+            check("a day years ahead gets its note from the template, in a year's folder made for it", made?.path == laterPath && made?.isNew == true && file(laterPath) == file("Resources/Templates/Day Template.md"))
+            check("…and asked again, it is that note, not another", await ensureDailyNote(for: later).map { $0 == (laterPath, false) } == true)
+            let renamed = "Planner/\(year + 2)/\(laterName) 🚢.md"
+            try? FileManager.default.moveItem(at: root.appendingPathComponent(laterPath), to: root.appendingPathComponent(renamed))
+            await refreshIndex()
+            check("a day's note the person renamed is still the day's: no other is made for it", await ensureDailyNote(for: later).map { $0 == (renamed, false) } == true && !exists(laterPath))
 
             updateState { $0.dailyNote.enabled = false }
             await dailies.roll(on: day(nextYear, 1, 2))
