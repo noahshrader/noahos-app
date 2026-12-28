@@ -74,10 +74,8 @@ nonisolated enum FeedSegment: Equatable, Sendable {
 }
 
 nonisolated enum FeedMarkdown {
-    /// The levels of a summary's own headings: "Main Themes" and the rest are `####`, and what is under one of them (a framework in "Frameworks
-    /// and Models") is `#####`. The Goals page sets its sections and its labels at the same two.
+    /// The level of a summary's own sections' headings: "Main Themes" and the rest are `####` (what is under one of them, a framework in "Frameworks and Models", is `#####`).
     static let sectionLevel = 4
-    static let labelLevel = 5
 
     private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$"#)
     private static let bullet = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+]\s+(.*)$"#)

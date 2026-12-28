@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Corner radii, named for what is rounded, so that the same kind of thing is the same everywhere. All are drawn with the continuous corner (`RoundedRectangle(radius:)`).
 enum Radius {
-    /// A panel or a card: the note panel, a card of the Progress page, a group of rows on the phone.
+    /// A panel or a card: the note panel, a card on Home, a group of rows on the phone.
     static let panel: CGFloat = 20
     /// A floating panel over the window: search.
     static let overlay: CGFloat = 22
@@ -14,8 +14,6 @@ enum Radius {
     static let small: CGFloat = 6
     /// A bar or a block in a chart.
     static let bar: CGFloat = 4
-    /// A small swatch.
-    static let swatch: CGFloat = 2
 }
 
 /// The size of an icon's glyph, in points.

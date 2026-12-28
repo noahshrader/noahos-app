@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Notes tab: the planner's cards, the vault's folders, the planner's first (`PinnedFolder`; the inbox's is the Inbox tab's), and its tags.
+/// The Notes tab: the vault's folders, the planner's first (`PinnedFolder`; the inbox's is the Inbox tab's), and its tags.
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
 

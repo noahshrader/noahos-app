@@ -1,47 +1,35 @@
 import SwiftUI
 
-/// What the phone's sheets share, so that one number changes them all: the three that have a title (the year's Progress, This Week and a
-/// reminder's details) are laid out from these and `SheetTitle`, and `threeQuarterSheet` and `sheetTitleBar` are the rest of how a sheet is made.
+/// What the phone's sheets share, so that one number changes them all: a sheet with a title (a reminder's details) is laid out from these and `SheetTitle`, and
+/// `threeQuarterSheet` and `sheetTitleBar` are the rest of how a sheet is made.
 enum SheetLayout {
-    /// The room at the sides of what a sheet shows: the title's and the cards' (the details' rows are set by the form itself, in line with it).
-    static let inset = SectionCard.inset
-    /// The room between a title and the first card under it.
+    /// The room between a title and the first group of rows under it.
     static let titleGap: CGFloat = 16
-    /// What a form puts round its section headings itself, which a title in a form takes off to be where it is in the others (measured on
-    /// the details sheet against the Focus sheet: `-devDetails` beside `-devFocus`, with the form as `sheetForm` makes it): in from its card's
-    /// edge, down from the top, and the room it leaves under.
+    /// What a form puts round its section headings itself, which the title takes off so that it sits in line with the rows, at the top (measured with `-devDetails`,
+    /// with the form as `sheetForm` makes it): in from its group's edge, down from the top, and the room it leaves under.
     static let formHeaderInset: CGFloat = 20
     static let formHeaderTop: CGFloat = 9
     static let formHeaderBottom: CGFloat = 10
 }
 
-/// The name a sheet is about, at the top of what it scrolls, in the size of a note's title (`Typography.Role.noteTitle`): it goes up with
-/// the content, and the bar above it, which stays, then shows the name small (`sheetTitleBar`). In a scroll view it is the first thing in it;
-/// in a form (`inForm`) it is the heading of the first section, and is put where it would be in a scroll view (`SheetLayout`).
+/// The name a sheet is about, at the top of its form, in the size of a note's title (`Typography.Role.noteTitle`): the heading of the form's first section, so it goes up
+/// with the content, and the bar above it, which stays, then shows the name small (`sheetTitleBar`).
 struct SheetTitle: View {
     let text: String
-    let inForm: Bool
     @Environment(\.typography) private var typography
 
-    init(_ text: String, inForm: Bool = false) {
-        self.text = text
-        self.inForm = inForm
-    }
+    init(_ text: String) { self.text = text }
 
     var body: some View {
-        let title = Text(text)
+        Text(text)
             .font(typography.font(.noteTitle))
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)      // a long name takes the lines it needs, and is never cut off
             .accessibilityAddTraits(.isHeader)
-        if inForm {
-            title.textCase(nil).foregroundStyle(.primary)
-                .padding(.horizontal, -SheetLayout.formHeaderInset)
-                .padding(.top, -SheetLayout.formHeaderTop)
-                .padding(.bottom, SheetLayout.titleGap - SheetLayout.formHeaderBottom)
-        } else {
-            title.padding(.horizontal, SheetLayout.inset).padding(.bottom, SheetLayout.titleGap)
-        }
+            .textCase(nil).foregroundStyle(.primary)
+            .padding(.horizontal, -SheetLayout.formHeaderInset)
+            .padding(.top, -SheetLayout.formHeaderTop)
+            .padding(.bottom, SheetLayout.titleGap - SheetLayout.formHeaderBottom)
     }
 }
 
@@ -101,14 +89,13 @@ private struct SheetTitleBar: ViewModifier {
 #endif
 
 extension View {
-    /// How every sheet on the phone comes up: at three quarters of the screen, with no grab handle, on the system's own background (the glass). By default that is its
-    /// one height, so it never goes up to full height (what does not fit scrolls and never lifts it); `canGoFull` lets a flick up take it to the full height of the
-    /// screen too, and a flick down bring it back to three quarters (a page long enough to want the room: Progress's). A pull down on its content, once that is at its
-    /// top, takes the sheet with it (`.resizes`), so a sheet is swiped down from anywhere on it, and nothing on it reloads when pulled: a sheet only shows what is
-    /// already there. It is closed with its close button too (`sheetCloseButton`). The Mac's sheets have a size of their own.
-    @ViewBuilder func threeQuarterSheet(canGoFull: Bool = false) -> some View {
+    /// How every sheet on the phone comes up: at three quarters of the screen, its one height, so it never goes up to full height (what does not fit scrolls and never
+    /// lifts it), with no grab handle, on the system's own background (the glass). A pull down on its content, once that is at its top, takes the sheet with it
+    /// (`.resizes`), so a sheet is swiped down from anywhere on it, and nothing on it reloads when pulled: a sheet only shows what is already there. It is closed with
+    /// its close button too (`sheetCloseButton`). The Mac's sheets have a size of their own.
+    @ViewBuilder func threeQuarterSheet() -> some View {
         #if os(iOS)
-        presentationDetents(canGoFull ? [.fraction(0.75), .large] : [.fraction(0.75)])
+        presentationDetents([.fraction(0.75)])
             .presentationDragIndicator(.hidden)
             .presentationContentInteraction(.resizes)
         #else

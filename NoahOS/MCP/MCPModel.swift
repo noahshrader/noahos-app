@@ -54,9 +54,8 @@ import os
         #endif
         return settings.publicURL
     }
-    var localEndpoint: String { "http://127.0.0.1:\(port)\(MCPHTTPRouter.endpoint)" }
 
-    /// The address to give a provider, once a tunnel makes the server reachable: the public address, or the local one if there is none.
+    /// The address to give a provider, once a tunnel makes the server reachable: the public address with the server's endpoint; nil while there is none.
     var publicEndpoint: String? {
         let trimmed = publicURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
