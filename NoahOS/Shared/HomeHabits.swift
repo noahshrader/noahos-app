@@ -66,14 +66,14 @@ private struct HabitTrendChart: View {
             .frame(height: 200)
             .padding(.top, 8)      // the top axis label is drawn at the chart's edge, so this puts it as far under the title as the other sections' first content is
             .accessibilityLabel("Weekly habit consistency, by habit")
-            HabitLegend(entries: habits.map { (name: $0, text: $0) })
+            HabitLegend(entries: habits.map { (name: $0, count: nil) })
         }
     }
 }
 
 /// The habits in the latest week reviewed, at the top of Last Week: its heading with the days the check had a record for at the right (`2 days recorded`, left out where it did not say), one bar across with each
-/// habit's days done in its colour (each its days out of every habit's possible days, so the filled part is the week's share), and each habit's count under it (`Diet 2/6`), with no text
-/// under them. A day with no record is not among the days that could be done, so it is never a miss.
+/// habit's days done in its colour (each its days out of every habit's possible days, so the filled part is the week's share), and, over it, each habit's key with its count under the name (`2/6`), with
+/// no text under the bar. A day with no record is not among the days that could be done, so it is never a miss.
 struct WeekHabits: View {
     /// The latest week's habits, in their order (`GoalsDashboard.latestHabits`).
     let habits: [GoalsDashboard.HabitTally]
@@ -86,6 +86,7 @@ struct WeekHabits: View {
             HomeTitleRow(detail: daysRecorded.map { $0 == 1 ? "1 day recorded" : "\($0) days recorded" }) {
                 HomeCardLabel("Habits", symbol: "checklist")
             }
+            HabitLegend(entries: habits.map { (name: $0.name, count: "\($0.count.completed)/\($0.count.possible)") })      // over the bar: each habit and its count
             GeometryReader { proxy in
                 HStack(spacing: 0) {
                     ForEach(habits) { habit in
@@ -101,26 +102,38 @@ struct WeekHabits: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Habits last week")
             .accessibilityValue("\(total.completed) of \(total.possible) habit days: " + habits.map { "\($0.name) \($0.count.completed) of \($0.count.possible)" }.joined(separator: ", "))
-            HabitLegend(entries: habits.map { (name: $0.name, text: "\($0.name) \($0.count.completed)/\($0.count.possible)") })
         }
     }
 }
 
-/// The habits' key, one for the latest week's bar and for the consistency chart, so that they match: a dot in the habit's colour and a line of text (its name, or its name and count) for each, in a grid
-/// that fills the width. Read out by the chart or bar it sits under.
+/// The habits' key, one for the latest week's bar and for the consistency chart, so that they match: a dot in the habit's colour and its name for each (`listDetail`) and, where there is a count (the
+/// week's bar), the count under the name as a headline is set (`homeHeadline`: the body's size, semibold), so the week's numbers read as a row of headings. On one line where they fit the width, otherwise in a grid that fills
+/// it. Read out by the chart or bar it sits with.
 struct HabitLegend: View {
-    let entries: [(name: String, text: String)]
+    let entries: [(name: String, count: String?)]
+    /// The room between one habit's key and the next, and between a dot and its name.
+    private static let itemGap: CGFloat = 28
+    private static let dotGap: CGFloat = 4
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), alignment: .leading)], alignment: .leading, spacing: 6) {
-            ForEach(entries, id: \.name) { entry in
-                HStack(spacing: 6) {
-                    Circle().fill(HabitColor.color(of: entry.name)).frame(width: 8, height: 8)
-                    Text(entry.text).noteText(.listDetail).monospacedDigit()
-                }
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: Self.itemGap) { items }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), alignment: .leading)], alignment: .leading, spacing: 10) { items }
         }
         .accessibilityHidden(true)
+    }
+
+    private var items: some View {
+        ForEach(entries, id: \.name) { entry in
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Self.dotGap) {
+                    Circle().fill(HabitColor.color(of: entry.name)).frame(width: 8, height: 8)
+                    Text(entry.name).noteText(.listDetail).lineLimit(1)
+                }
+                if let count = entry.count { Text(count).homeHeadline().monospacedDigit() }
+            }
+            .fixedSize()
+        }
     }
 }
 

@@ -69,7 +69,7 @@ struct HomeOpeningSection: View {
     @ViewBuilder private func priorityText(_ priority: GoalsDashboard.FocusItem) -> some View {
         if let headline = priority.headline {
             VStack(alignment: .leading, spacing: 4) {
-                Text(headline).noteText().fontWeight(.semibold)
+                Text(headline).homeHeadline()
                 if let summary = priority.summary { Text(summary).noteText(.subtext).foregroundStyle(.secondary) }
             }
         } else if let summary = priority.summary {
@@ -133,7 +133,7 @@ struct HomeWeeklyReviewSection: View {
             ForEach(Array(observations.enumerated()), id: \.offset) { _, observation in
                 if observation.headline != nil || observation.paragraph != nil {
                     VStack(alignment: .leading, spacing: 4) {      // the room between observations tells them apart: no bullet, rule or card
-                        if let headline = observation.headline { Text(headline).noteText().fontWeight(.semibold) }
+                        if let headline = observation.headline { Text(headline).homeHeadline() }
                         if let paragraph = observation.paragraph { Text(paragraph).noteText(.subtext).foregroundStyle(.secondary) }
                     }
                     .accessibilityElement(children: .combine)
@@ -230,6 +230,9 @@ extension View {
     func homeCard(_ look: SectionCard.Look) -> some View {
         frame(maxHeight: .infinity, alignment: .topLeading).sectionCard(look)
     }
+
+    /// The headline of a priority or an observation, and a habit's count: the body's size, semibold.
+    func homeHeadline() -> some View { noteText().fontWeight(.semibold) }
 
     /// The title of a part of a section (Focus this week, What went well, an area): `Typography.Role.cardTitle`.
     func homeCardTitle() -> some View { noteText(.cardTitle).accessibilityAddTraits(.isHeader) }
