@@ -95,14 +95,19 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var improvements: [Observation]?
     }
 
-    /// One observation of the review: a few words, the assessment, an example from the week, why it matters to the plan, the notes it rests on, and how sure the check is.
+    /// One observation of the review: a short headline and the paragraph under it (`summary`, which Home shows), then the evidence: the assessment (shown where there is no summary, in an older file), an example
+    /// from the week, why it matters to the plan, the notes it rests on, and how sure the check is.
     struct Observation: Decodable, Equatable, Sendable {
         var headline: String?
+        var summary: String?
         var assessment: String?
         var example: String?
         var whyItMatters: String?
         var sourcePaths: [String]?
         var confidence: String?
+
+        /// The paragraph Home shows under the headline: the `summary`, or, in a file from before there were summaries, the `assessment` alone (never the evidence joined to it).
+        var paragraph: String? { summary ?? assessment }
     }
 
     /// One area of improvement, as the week's check found it: how it stands against the area's goals (`signal`), how it moved, the evidence and its notes, and what to consider next, if anything.
@@ -147,6 +152,10 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     var categoryAlignmentCards: [Card]?
     var habits: [Habit]?
     var habitTrend: HabitTrend?
+    var habitCoverage: HabitCoverage?
+
+    /// The days of the latest week that had a habit record, as the check counted them (the days not counted are not misses); nil where it did not say.
+    var daysRecorded: Int? { habitCoverage?.currentWeekHabitDays }
 
     /// The year of the plan the check was made against (the year its review period ends in, where the check names none).
     var planYear: Int? { developmentPlan?.year ?? Int(periodEnd.prefix(4)) }

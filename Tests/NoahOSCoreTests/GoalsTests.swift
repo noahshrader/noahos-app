@@ -13,13 +13,14 @@ import Foundation
       "thisWeeksFocus": ["Sleep slipped: stop work at nine.", "Write daily."],
       "yearRead": {"headline": "Writing moves, sleep doesn't", "shortSummary": "Reading is steady; sleep is the gap.", "summary": "On the whole aligned.", "signals": ["Aligned: reading"]},
       "weeklyReview": {"periodStart": "2026-12-07", "periodEnd": "2026-12-13",
-        "strengths": [{"headline": "Asked early", "assessment": "You asked for input first.", "example": "In the review.", "whyItMatters": "The plan asks for it.", "sourcePaths": ["Meetings/A.md"], "confidence": "high"}],
+        "strengths": [{"headline": "Asked early", "summary": "You asked for input before deciding, which kept the work from being redone.", "assessment": "You asked for input first.", "example": "In the review.", "whyItMatters": "The plan asks for it.", "sourcePaths": ["Meetings/A.md"], "confidence": "high"}],
         "improvements": [], "commitments": [{"text": "Send it", "owner": "Sam", "status": "pending"}]},
       "habits": [
         {"name": "Diet", "completedCurrentWeek": 5, "possibleCurrentWeek": 7, "completedYearToDate": 20, "possibleYearToDate": 40},
         {"name": "Sleep", "completedCurrentWeek": 2, "possibleCurrentWeek": 7, "completedYearToDate": 10, "possibleYearToDate": 40},
         {"name": "Yoga", "completedCurrentWeek": 7, "possibleCurrentWeek": 7, "completedYearToDate": 40, "possibleYearToDate": 40}
       ],
+      "habitCoverage": {"currentWeekHabitDays": 6, "missingDays": ["2026-12-09"]},
       "somethingNew": {"a": 1}
     }
     """
@@ -77,8 +78,23 @@ import Foundation
         let strength = try #require(d.weeklyReview?.strengths?.first)
         #expect(strength.headline == "Asked early" && strength.assessment == "You asked for input first." && strength.example == "In the review.")
         #expect(strength.whyItMatters == "The plan asks for it." && strength.sourcePaths == ["Meetings/A.md"] && strength.confidence == "high")
+        #expect(strength.summary == "You asked for input before deciding, which kept the work from being redone.")
         #expect(d.weeklyReview?.improvements == [])      // none is none: nothing is made up to match the strengths
         #expect(try bare().weeklyReview == nil)      // a check before the review
+    }
+
+    @Test func anObservationShowsItsSummaryOrElseItsAssessmentAlone() throws {
+        let observations = try #require(try dashboard(json).weeklyReview?.strengths)
+        #expect(observations.first?.paragraph == "You asked for input before deciding, which kept the work from being redone.")
+        let older = try bare(#""weeklyReview": {"strengths": [{"headline": "H", "assessment": "A.", "example": "E.", "whyItMatters": "W."}, {"headline": "Only"}]}"#).weeklyReview?.strengths
+        #expect(older?.first?.paragraph == "A.")      // the example and why it matters are evidence, not appended
+        #expect(older?.last?.paragraph == nil)
+    }
+
+    @Test func theDaysRecordedAreTheChecksCoverageOfTheWeek() throws {
+        #expect(try dashboard(json).daysRecorded == 6)
+        #expect(try bare().daysRecorded == nil)      // not said: no count is made up
+        #expect(try bare(#""habitCoverage": {"currentWeekHabitDays": 0}"#).daysRecorded == 0)
     }
 
     @Test func theReviewsDatesAreItsOwnOrTheChecks() throws {

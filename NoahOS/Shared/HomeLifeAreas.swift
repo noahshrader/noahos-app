@@ -10,7 +10,7 @@ struct HomeLifeAreasSection: View {
     var body: some View {
         let cards = dashboard.cards(inOrderOf: areas)
         HomeSection(title: "Your Life Areas") {
-            VStack(alignment: .leading, spacing: 28) {      // the chart stands well off the cards
+            VStack(alignment: .leading, spacing: 24) {      // the chart stands off the cards
                 if !areas.isEmpty { LifeAreaPriorityChart(areas: areas) }
                 if cards.isEmpty {
                     HomeEmptyText("No assessment of the areas yet.")
@@ -29,19 +29,22 @@ struct LifeAreaPriorityChart: View {
     let areas: [GoalsDashboard.Area]
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                ForEach(areas) { area in
-                    GridRow {
-                        LifeAreaSymbol(area: area.area, side: 22)
-                        Text(area.label).noteText(.listDetail)
-                        GeometryReader { proxy in
-                            RoundedRectangle(radius: Radius.bar).fill(fill(area)).frame(width: max(4, proxy.size.width * share(area)))
-                        }
-                        .frame(height: 8)
+        Grid(alignment: .leading, horizontalSpacing: HomeLayout.markerGap, verticalSpacing: 8) {
+            ForEach(areas) { area in
+                GridRow {
+                    LifeAreaSymbol(area: area.area, side: HomeLayout.markerSide)
+                    Text(area.label).noteText(.listDetail)
+                    GeometryReader { proxy in      // the bar over a faint track the width of the row, so each is seen against the whole
+                        RoundedRectangle(radius: Radius.bar).fill(Color.primary.opacity(Palette.Fill.soft))
+                            .overlay(alignment: .leading) {
+                                RoundedRectangle(radius: Radius.bar).fill(fill(area)).frame(width: max(4, proxy.size.width * share(area)))
+                            }
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(area.label): priority \(area.placement) of \(areas.count), weight \(area.weight)")
+                    .frame(height: 8)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(area.label): priority \(area.placement) of \(areas.count), weight \(area.weight)")
+            }
         }
     }
 
@@ -58,8 +61,7 @@ struct LifeAreaSymbol: View {
     var body: some View {
         Image(systemName: Planner.areaSymbol(for: area))
             .font(.system(size: side * 0.5, weight: .regular))
-            .frame(width: side, height: side)
-            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Color.primary.opacity(Palette.Fill.soft)))
+            .homeMarker(side: side, fill: Color.primary.opacity(Palette.Fill.soft))
             .accessibilityHidden(true)
     }
 }

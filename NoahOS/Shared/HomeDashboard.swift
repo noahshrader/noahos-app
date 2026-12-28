@@ -36,6 +36,16 @@ enum HomeLayout {
     static let sectionGap: CGFloat = 20
     /// The widest a paragraph that is not in a card runs, for a readable line.
     static let measure: CGFloat = 680
+    /// A row's marker (a life area's symbol, a priority's number): a square of this side, and the room between it and the row's text.
+    static let markerSide: CGFloat = 22
+    static let markerGap: CGFloat = 10
+}
+
+extension View {
+    /// A row's marker in its soft square (`HomeLayout.markerSide` by default), on `fill`.
+    func homeMarker(side: CGFloat = HomeLayout.markerSide, fill: some ShapeStyle) -> some View {
+        frame(width: side, height: side).background(RoundedRectangle(cornerRadius: Radius.small).fill(fill))
+    }
 }
 
 // MARK: Your current picture and this week's focus
@@ -71,11 +81,10 @@ struct HomeOpeningSection: View {
             let priorities = Array((dashboard.thisWeeksFocus ?? []).prefix(3))
             if priorities.isEmpty { HomeEmptyText("No priorities for this week yet.") }
             ForEach(Array(priorities.enumerated()), id: \.offset) { index, priority in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(String(format: "%02d", index + 1))
-                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: Radius.small).fill(SectionCard.tint))
+                HStack(alignment: .top, spacing: HomeLayout.markerGap) {      // as a life area's row
+                    Text("\(index + 1)")
+                        .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Color.accentColor)
+                        .homeMarker(fill: SectionCard.tint)
                         .accessibilityHidden(true)
                     Text(verbatim: priority).noteText().frame(maxWidth: HomeLayout.measure, alignment: .leading)
                 }
@@ -88,10 +97,10 @@ struct HomeOpeningSection: View {
 
 // MARK: Last week's review
 
-/// Last week as a reflection: what went well over what to work on, one under the other and neither in a card of its own, each observation a bullet of one paragraph, the check's
-/// assessment (its example where it wrote none) and, in grey after it, why it matters. Nothing else is shown of an observation: its headline would say again what the assessment
-/// says, and its example, notes and confidence are the evidence under it, left to the note. Neither group is padded to match the other.
-/// Under them, after a rule, the week's habits (`WeekHabits`): a fact of the week, where the trend over the weeks is Habit Consistency's.
+/// Last week as a reflection: what went well over what to work on, one under the other and neither in a card of its own, each observation its headline in semibold over one paragraph in grey, the
+/// check's `summary` (its assessment alone in a file from before summaries), apart from the next by the room between them and by no bullet, icon or rule. Nothing else is shown of an observation: the assessment,
+/// example, why it matters, notes and confidence are the evidence under it, left to the note. Neither group is padded to match the other.
+/// Above them, over a rule, the week's habits (`WeekHabits`): a fact of the week, where the trend over the weeks is Habit Consistency's.
 struct HomeWeeklyReviewSection: View {
     let dashboard: GoalsDashboard
 
@@ -99,6 +108,11 @@ struct HomeWeeklyReviewSection: View {
         let period = dashboard.reviewPeriod
         HomeSection(title: "Last Week’s Review", detail: GoalsDates.range(period.start, period.end)) {
             VStack(alignment: .leading, spacing: 20) {
+                let habits = dashboard.latestHabits
+                if !habits.isEmpty {
+                    WeekHabits(habits: habits, daysRecorded: dashboard.daysRecorded)
+                    SectionCard.Rule()
+                }
                 if let review = dashboard.weeklyReview {
                     group("What went well", symbol: "arrow.up.right", review.strengths ?? [], empty: "Nothing noted as going well.")
                     SectionCard.Rule()
@@ -106,34 +120,23 @@ struct HomeWeeklyReviewSection: View {
                 } else {
                     HomeEmptyText("No review of last week yet.")
                 }
-                let habits = dashboard.latestHabits
-                if !habits.isEmpty {
-                    SectionCard.Rule()
-                    WeekHabits(habits: habits)
-                }
             }
-            .frame(maxWidth: HomeLayout.measure, alignment: .leading)
         }
     }
 
     private func group(_ title: String, symbol: String, _ observations: [GoalsDashboard.Observation], empty: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             Label { Text(title).homeCardTitle() } icon: { Image(systemName: symbol).foregroundStyle(Color.accentColor) }
             if observations.isEmpty { HomeEmptyText(empty) }
             ForEach(Array(observations.enumerated()), id: \.offset) { _, observation in
-                if let text = paragraph(observation) { SidebarListItem { text.noteText() } }
+                if observation.headline != nil || observation.paragraph != nil {
+                    VStack(alignment: .leading, spacing: 4) {      // the room between observations tells them apart: no bullet, rule or card
+                        if let headline = observation.headline { Text(headline).noteText().fontWeight(.semibold) }
+                        if let paragraph = observation.paragraph { Text(paragraph).noteText().foregroundStyle(.secondary) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
-        }
-    }
-
-    /// An observation as one paragraph: what happened, then, in grey, why it matters; nil where the check wrote neither.
-    private func paragraph(_ observation: GoalsDashboard.Observation) -> Text? {
-        let lead = observation.assessment ?? observation.example
-        switch (lead, observation.whyItMatters) {
-        case let (lead?, why?): return Text(lead) + Text(" ") + Text(why).foregroundStyle(.secondary)
-        case let (lead?, nil): return Text(lead)
-        case let (nil, why?): return Text(why)
-        case (nil, nil): return nil
         }
     }
 }

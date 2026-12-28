@@ -42,6 +42,11 @@ nonisolated extension GoalsDashboard {
         var yearToDateRate: Double?
     }
 
+    /// What days the check had habit records for.
+    struct HabitCoverage: Decodable, Equatable, Sendable {
+        var currentWeekHabitDays: Int?
+    }
+
     /// One week of the trend: what was done of what could be over the four habits, and each habit's own count.
     struct HabitWeek: Decodable, Equatable, Sendable, Identifiable {
         let periodStart: String
