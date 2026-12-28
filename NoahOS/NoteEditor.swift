@@ -172,6 +172,10 @@ import AppKit
         if let notice = formatting.cleanUpFormatting(noteID: noteID) { notify(notice) }
     }
 
+    /// Set by what knows the vault: asks where to keep this note as a PDF and writes it (`VaultStore.exportPDF(of:)`).
+    @ObservationIgnored var exportPDFAsked: (() -> Void)?
+    func exportPDF() { exportPDFAsked?() }
+
     func jump(toHeading heading: String) {
         guard let tv = textView, let range = WikiLinkFinder.headingRange(heading, in: tv.string) else { return }
         tv.setSelectedRange(NSRange(location: range.location, length: 0))

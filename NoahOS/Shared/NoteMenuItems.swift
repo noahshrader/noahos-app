@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What a note's menu offers, one definition for both apps and for each place the menu is: moving the note to another folder, cleaning up its
-/// formatting, and enabling or disabling its properties. On the phone it is the menu on the open note (the ellipsis at the top right, which acts on
+/// formatting, enabling or disabling its properties, and exporting it as a PDF. On the phone it is the menu on the open note (the ellipsis at the top right, which acts on
 /// the text as it is typed) and on a note in a list (held down, which acts on the note's file); on the Mac, the menu on a note in the list. What a
 /// menu has besides is its own: the Mac's opens a window, pins, renames and deletes; the phone's pin is a swipe, and delete is a swipe and an item of
 /// the menu of a note held down, which asks first.
@@ -15,6 +15,8 @@ struct NoteMenuItems: View {
     let move: (_ folder: String) -> Void
     let cleanUp: () -> Void
     let changeProperties: (PropertiesChange) -> Void
+    /// Writes the note as a PDF (`NotePDF`): the Mac asks where to keep it, the phone shares it.
+    let exportPDF: () -> Void
 
     var body: some View {
         MoveMenu(destinations: destinations, move: move)
@@ -23,6 +25,7 @@ struct NoteMenuItems: View {
             Button(change.title, systemImage: change == .add ? "list.bullet.rectangle" : "rectangle.badge.minus") { changeProperties(change) }
                 .disabled(!canEdit)
         }
+        Button(NotePDF.menuTitle, systemImage: "arrow.down.doc", action: exportPDF)
     }
 }
 

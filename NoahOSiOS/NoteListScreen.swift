@@ -147,7 +147,8 @@ struct PhoneNoteRow: View, Equatable {
         .contextMenu {
             NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
-                          cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) })
+                          cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) },
+                          exportPDF: { vault.exportPDF(of: note.id) })
             Divider()
             DeleteButton(action: requestDelete)
         }

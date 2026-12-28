@@ -52,6 +52,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
     var onClickBelowText: (() -> Void)?
     var onInsertLink: (() -> Void)?
     var onCleanUpFormatting: (() -> Void)?
+    var onExportPDF: (() -> Void)?
     /// A click on a picture or card, once the click has selected it.
     var onClickEmbed: (() -> Void)?
     /// The text view became, or stopped being, the first responder.
@@ -184,7 +185,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
     }
 
     /// The text's menu, with Insert Link, Clean Up Formatting and what is the properties': on a name, to remove the property; in the box, to add one; and
-    /// anywhere, to enable the note's properties or disable them.
+    /// anywhere, to enable the note's properties or disable them, and to export the note as a PDF.
     override func menu(for event: NSEvent) -> NSMenu? {
         let hit = propertiesHit(at: event)
         // the text's own menu selects what it was asked for under the pointer, which in the properties is some of their hidden text
@@ -210,6 +211,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
             }
         }
         if let change { items.append(menuItem(change.title) { [weak self] in self?.properties.perform(change) }) }
+        items.append(menuItem(NotePDF.menuTitle) { [weak self] in self?.onExportPDF?() })
         guard !items.isEmpty else { return menu }
         menu.insertItem(.separator(), at: 0)
         for item in items.reversed() { menu.insertItem(item, at: 0) }

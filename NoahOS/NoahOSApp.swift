@@ -123,6 +123,11 @@ import SwiftUI
                     .disabled(store.vaultURL == nil)
                 Button("Save") { Task { await focusedEditor?.save() } }
                     .disabled(!canEdit)
+                Divider()
+                // the note being written, as a PDF: the menu's own place for it, with the text's menu and a note's in the list
+                Button(NotePDF.menuTitle) { if let id = focusedEditor?.noteID { store.exportPDF(of: id) } }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(focusedEditor == nil)
             }
             CommandMenu("Note") {
                 Button(focusedEditor.map { store.isPinned($0.noteID) } == true ? "Unpin Note" : "Pin Note") { if let id = focusedEditor?.noteID { store.togglePin(id) } }

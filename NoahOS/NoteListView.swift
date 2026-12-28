@@ -115,7 +115,7 @@ struct NoteListView: View {
                 NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
                               destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox),
                               move: { store.moveNote(note.id, into: $0) }, cleanUp: { store.cleanUpFormatting(note.id) },
-                              changeProperties: { _ in store.changeProperties(of: note.id) })
+                              changeProperties: { _ in store.changeProperties(of: note.id) }, exportPDF: { store.exportPDF(of: note.id) })
                 Divider()
                 DeleteButton { noteToDelete = note }
             }

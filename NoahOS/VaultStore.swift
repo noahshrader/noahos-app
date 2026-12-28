@@ -206,6 +206,7 @@ enum PanelPage { case timeline, home }
             guard let self, let editor else { return nil }
             return EmbedResolver.locate(ref, noteFolder: editor.folder, index: self.index)
         }, filesAdded: { [weak self] in self?.reload() })
+        editor.exportPDFAsked = { [weak self, weak editor] in if let id = editor?.noteID { self?.exportPDF(of: id) } }
         // a note being made has no file yet: `noteWasMade` loads it when it has
         if !notesBeingMade.contains(id) { editor.load(seededWith: index.texts[id]) }
         editor.focusesTitleOnLoad = blankNotes.contains(id)

@@ -1,0 +1,14 @@
+#if DEBUG
+import UIKit
+
+/// Debug builds only. `-devExportPDF <file>` (with `-devVault` on a disposable vault in the app's container, as `ExportPDFChecks` describes) exports the fixture note as its
+/// menu does, through the page renderer in the app's window, and checks the PDF (`ExportPDFChecks`). Prints PASS/FAIL lines to stderr and exits.
+enum ExportScenario {
+    @MainActor static func run(vault: PhoneVault) async {
+        let s = Scenario()
+        guard await s.wait(20, { vault.index.notesByID[ExportPDFChecks.noteID] != nil }) else { s.check("the vault has the note", false); s.finish() }
+        await ExportPDFChecks.run(s, vault: vault)
+        s.finish()
+    }
+}
+#endif

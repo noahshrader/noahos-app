@@ -82,7 +82,8 @@ private struct NoteReader: View {
         Menu("Note", systemImage: "ellipsis") {
             NoteMenuItems(propertiesChange: formatting.propertiesChange,
                           destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
-                          cleanUp: { if let message = formatting.cleanUpFormatting(noteID: note.id) { vault.addNotice(message) } }, changeProperties: formatting.perform)
+                          cleanUp: { if let message = formatting.cleanUpFormatting(noteID: note.id) { vault.addNotice(message) } }, changeProperties: formatting.perform,
+                          exportPDF: { vault.exportPDF(of: vault.readers.id(of: key) ?? note.id) })
         }
     }
 

@@ -2,7 +2,7 @@
 import SwiftUI
 
 extension View {
-    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devVault`, `-devTyping`, `-devEdit`, `-devScratchpadBar`, `-devCodeCopy`, `-devTapFocus`, `-devPictureMenu`, `-devPhoneOps`, `-devTables` and `-devTableScroll`), run
+    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devVault`, `-devTyping`, `-devEdit`, `-devScratchpadBar`, `-devCodeCopy`, `-devTapFocus`, `-devPictureMenu`, `-devPhoneOps`, `-devTables`, `-devTableScroll` and `-devExportPDF`), run
     /// once the app is up. `-devNavigation` is run by the tabs (it needs their navigation).
     func runsDebugScenarios(vault: PhoneVault, tasks: TasksModel) -> some View {
         task {
@@ -19,6 +19,7 @@ extension View {
             if arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: root) }
             if arguments.contains("-devTables") { await TableScenario.run(vaultRoot: root) }
             if arguments.contains("-devTableScroll") { await TableScrollScenario.run() }
+            if arguments.contains("-devExportPDF") { await ExportScenario.run(vault: vault) }
         }
     }
 

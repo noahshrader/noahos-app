@@ -28,6 +28,7 @@ struct EditorTextView: NSViewRepresentable {
         }
         tv.onInsertLink = { [weak coordinator = context.coordinator] in coordinator?.editor.insertLink() }
         tv.onCleanUpFormatting = { [weak coordinator = context.coordinator] in coordinator?.editor.cleanUpFormatting() }
+        tv.onExportPDF = { [weak coordinator = context.coordinator] in coordinator?.editor.exportPDF() }
         tv.onClickBelowText = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedBelowText(in: tv) } }
         tv.onClickEmbed = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedEmbed(in: tv) } }
         tv.onFocusChange = { [weak coordinator = context.coordinator] focused in coordinator?.focusChanged(to: focused) }

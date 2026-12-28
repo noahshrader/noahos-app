@@ -80,14 +80,6 @@ import Observation
         restore()
     }
 
-    /// Where the embedded files of a note in `folder` are: found in the vault's index, read from where the vault is.
-    func embedSource(forNoteIn folder: String) -> EmbedSource? {
-        guard let root = vaultURL else { return nil }
-        return EmbedSource(root: root) { [weak self] ref in
-            self.flatMap { EmbedResolver.locate(ref, noteFolder: folder, index: $0.index) }
-        }
-    }
-
     /// Which lines of the sidebar (its headings and folders, by the sidebar's own names for them) the person left open, if they have opened
     /// or closed one. Kept on this device for this vault (the Mac keeps its own in the vault's settings: `AUDIT-PLAN.md` I2).
     var savedSidebarExpansion: Set<String>? {
