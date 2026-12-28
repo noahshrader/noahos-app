@@ -101,7 +101,15 @@ import Foundation
         let empty = try await engine.sync(.init(root: vault.root, index: .empty, settings: MCPSettings(), scanComplete: true))
         #expect(empty.removalsHeldBack && !script.calls.contains("remove"))
         let whole = try await engine.sync(.init(root: vault.root, index: index, settings: MCPSettings(), scanComplete: true))
-        #expect(script.calls.contains("remove") && whole.confirmation == CloudSyncEngine.Confirmation(count: 30, total: 40) && whole.removed == 0)
+        #expect(script.calls.contains("remove") && whole.confirmation == CloudSyncEngine.Confirmation(count: 30, total: 40, folders: [.init(name: "", notes: 1)]) && whole.removed == 0)
+    }
+
+    @Test func aHeldBackRemovalSaysWhichFoldersItsNotesAreIn() {
+        let folders = CloudSyncEngine.folders(of: ["Areas/Health/A.md", "Areas/Health/Deep/B.md", "Projects/Alpha/C.md", "Top.md", "Areas/Health/D.md", "Projects/Beta/E.md"])
+        #expect(folders.map(\.name) == ["Areas/Health", "", "Projects/Alpha", "Projects/Beta"])
+        #expect(folders.map(\.notes) == [3, 1, 1, 1])
+        #expect(CloudFolderCount.list(folders, limit: 2) == "Areas/Health (3), Notes at the top (1), and 2 other folders")
+        #expect(CloudFolderCount.list(folders) == "Areas/Health (3), Notes at the top (1), Projects/Alpha (1), Projects/Beta (1)")
     }
 
     @Test func thePhoneSendsOnlyNotesNeverTheSettingsTheLedgerOrARemoval() async throws {

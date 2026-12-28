@@ -28,9 +28,7 @@ nonisolated struct CloudScope: Sendable {
         var notes = 0
         var bytes = 0
         /// Top-level folders (the vault's root as "") in name order, with their notes.
-        var folders: [(name: String, notes: Int)] = []
-
-        static func == (a: Preview, b: Preview) -> Bool { a.notes == b.notes && a.bytes == b.bytes && a.folders.map(\.name) == b.folders.map(\.name) && a.folders.map(\.notes) == b.folders.map(\.notes) }
+        var folders: [CloudFolderCount] = []
     }
 
     func preview(of index: VaultIndex) -> Preview {
@@ -41,7 +39,24 @@ nonisolated struct CloudScope: Sendable {
             result.bytes += note.byteCount
             counts[note.folder.split(separator: "/").first.map(String.init) ?? "", default: 0] += 1
         }
-        result.folders = counts.sorted { naturalOrder($0.key, $1.key) }.map { (name: $0.key, notes: $0.value) }
+        result.folders = counts.sorted { naturalOrder($0.key, $1.key) }.map { CloudFolderCount(name: $0.key, notes: $0.value) }
         return result
+    }
+}
+
+/// A folder of the vault (its top as "") and how many notes of the copy are in it, as the person is shown it: what turning the copy on would copy (`CloudScope.Preview`), and
+/// what a removal the cloud held back would take away (`CloudSyncEngine.Confirmation`).
+nonisolated struct CloudFolderCount: Equatable, Sendable {
+    let name: String
+    let notes: Int
+
+    /// "Areas (12)", or "Notes at the top (3)".
+    var label: String { (name.isEmpty ? "Notes at the top" : name) + " (\(notes))" }
+
+    /// The labels of the first `limit` folders, and how many others there are: "Areas (12), Meetings (4), and 2 other folders".
+    static func list(_ folders: [CloudFolderCount], limit: Int = .max) -> String {
+        let shown = folders.prefix(limit).map(\.label).joined(separator: ", ")
+        let more = folders.count - min(limit, folders.count)
+        return more > 0 ? shown + ", and " + Plural.count(more, "other folder") : shown
     }
 }

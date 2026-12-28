@@ -136,7 +136,7 @@ extension VaultStore {
             // 4. A removal of many notes is held back until confirmed; confirming during a copy under way is not lost.
             server.stale = true
             model.turnOn()
-            s.check("a removal of many notes is held back and the person is asked", await s.wait(10) { model.confirmation == CloudSyncEngine.Confirmation(count: 30, total: 40) })
+            s.check("a removal of many notes is held back and the person is asked", await s.wait(10) { model.confirmation == CloudSyncEngine.Confirmation(count: 30, total: 40, folders: [.init(name: "", notes: 1)]) })
             _ = await settled()
             server.holding = true
             model.syncNow()

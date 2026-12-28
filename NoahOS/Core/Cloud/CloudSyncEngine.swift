@@ -19,7 +19,22 @@ actor CloudSyncEngine {
         var notesOnly = false
     }
 
-    struct Confirmation: Equatable, Sendable { var count: Int; var total: Int }
+    /// A removal the cloud held back, of `count` of the `total` notes it holds, and the folders those notes are in, the most first (`folders(of:)`), so the person can see
+    /// what would go before agreeing.
+    struct Confirmation: Equatable, Sendable {
+        var count: Int
+        var total: Int
+        var folders: [CloudFolderCount] = []
+    }
+
+    /// The folders `paths` are in, by their first two levels ("Areas/Health"; a note at the top of the vault is under ""), the most notes first, then by name.
+    static func folders(of paths: [String]) -> [CloudFolderCount] {
+        let counts = Dictionary(grouping: paths) { path in
+            let parts = path.split(separator: "/").dropLast()
+            return parts.prefix(2).joined(separator: "/")
+        }.mapValues(\.count)
+        return counts.map { CloudFolderCount(name: $0.key, notes: $0.value) }.sorted { ($0.notes, $1.name) > ($1.notes, $0.name) }
+    }
 
     struct Report: Equatable, Sendable {
         var inScope = 0
@@ -134,7 +149,7 @@ actor CloudSyncEngine {
                 let (status, removal): (Int, CloudRemoveAnswer) = try await callAllowing([200, 409], "remove", RemoveRequest(paths: answer.stale, confirm: input.confirmRemovals))
                 report.removed = removal.removed
                 if removal.removed > 0 { refused = [:] }      // room again: what was refused is tried again next time
-                if status == 409 || removal.needsConfirmation { report.confirmation = Confirmation(count: removal.count, total: removal.total) }
+                if status == 409 || removal.needsConfirmation { report.confirmation = Confirmation(count: removal.count, total: removal.total, folders: Self.folders(of: answer.stale)) }
             }
         }
         return report

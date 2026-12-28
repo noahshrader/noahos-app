@@ -53,7 +53,7 @@ struct CloudSettingsSection: View {
 
     private var confirmMessage: String {
         let size = ByteCountFormatter.string(fromByteCount: Int64(preview.bytes), countStyle: .file)
-        let names = preview.folders.map { ($0.name.isEmpty ? "Notes at the top" : $0.name) + " (\($0.notes))" }.joined(separator: ", ")
+        let names = CloudFolderCount.list(preview.folders)
         return "\(size) from \(names.isEmpty ? "no folders" : names) will be stored in your private cloud database, so that AI tools can read them when this Mac is off. "
             + "Choose specific folders first if some should stay out (Meetings holds your meeting transcripts). Only notes AI tools may already read are copied."
     }
@@ -78,6 +78,7 @@ struct CloudSettingsSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(confirmation.count) of \(confirmation.total) notes would be removed from the copy.").foregroundStyle(.orange)
                 Text("They are gone from this Mac’s vault as it is shown now. If that is right, remove them from the copy.").settingsNote()
+                if !confirmation.folders.isEmpty { Text("In \(CloudFolderCount.list(confirmation.folders, limit: 5)).").settingsNote() }
                 Button("Remove Them from the Copy") { model.syncNow(confirmingRemovals: true) }
             }
         }

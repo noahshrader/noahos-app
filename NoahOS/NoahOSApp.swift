@@ -28,7 +28,11 @@ import SwiftUI
         #if DEBUG
         // A cloud check never lets the app's own model reach the person's Keychain or server while it runs.
         if CommandLine.arguments.contains("-devCloudLive"), let live = CloudModel.makeLive(store: store) { _cloud = State(initialValue: live); return }
-        if CommandLine.arguments.contains("-devCloud") { _cloud = State(initialValue: CloudModel.makeDebug(store: store, server: DebugCloudServer())); return }
+        // A disposable vault (`-devVault`) is never copied to the person's cloud, as the phone's is not: its notes would be added to the copy and every note of the vault the person
+        // keeps would look removed. It gets the in-memory server, as `-devCloud` does.
+        if CommandLine.arguments.contains("-devCloud") || LaunchArguments.value(after: "-devVault") != nil {
+            _cloud = State(initialValue: CloudModel.makeDebug(store: store, server: DebugCloudServer())); return
+        }
         #endif
         _cloud = State(initialValue: CloudModel(store: store))
     }
