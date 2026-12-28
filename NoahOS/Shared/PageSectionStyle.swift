@@ -28,8 +28,8 @@ extension PageSectionStyle {
 }
 
 enum SectionCard {
-    /// How a section's card is drawn: an outline and no fill, the grey panel (a card inside a card), or a faint wash of the accent colour with no outline (`wash`).
-    enum Look { case outlined, panel, tinted }
+    /// How a section's card is drawn: an outline and no fill, or the grey panel (a card inside a card).
+    enum Look { case outlined, panel }
     /// A fill of the accent colour (the blue) faintly, on both platforms: `light` of it in the light appearance, and `dark` in the dark, where the same share is washed out against the near-black page.
     struct Tint: ShapeStyle {
         var light: Double
@@ -38,8 +38,6 @@ enum SectionCard {
     }
     /// The tint (the phone's Tasks' card of pinned notes): 10% of the accent, and 18% in the dark.
     static let tint = Tint(light: 0.10, dark: 0.18)
-    /// The wash of a card (Home's Big Picture): lighter than the tint, 7% of the accent, and 14% in the dark.
-    static let wash = Tint(light: 0.07, dark: 0.14)
     /// The grey panel: the system's own for a panel on a plain background, which Home's cards are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)
@@ -70,7 +68,6 @@ extension View {
         switch look {
         case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
         case .panel: card.background(shape.fill(SectionCard.panel))
-        case .tinted: card.background(shape.fill(SectionCard.wash))
         }
     }
 }
