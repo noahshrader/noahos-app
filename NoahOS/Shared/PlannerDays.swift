@@ -120,8 +120,8 @@ struct PlannerDays: View {
     }
 }
 
-/// A day: its weekday over its date. The selected one has the accent's tint behind it and its words in the accent; one with a note, an outline and the text's colour; otherwise grey.
-/// Today has a darker outline (`SectionCard.strongOutline`), whether it has a note or not, which is the accent's when it is the selected one. A day with no action is not a button.
+/// A day: its weekday over its date. The selected one is filled with the accent and its words are white; today has the accent's tint behind it, with no outline, and its words in the accent (selected, it is the
+/// selected one); any other, with a note, has an outline and the text's colour, and without, is grey. A day with no action is not a button.
 private struct DayButton: View {
     let day: CalendarDay
     /// The day's start, as a date, to show it by.
@@ -132,7 +132,7 @@ private struct DayButton: View {
     let action: (() -> Void)?
     @Environment(\.typography) private var typography
 
-    private var color: Color { isSelected ? .accentColor : hasNote ? .primary : .secondary }
+    private var color: Color { isSelected ? .white : isToday ? .accentColor : hasNote ? .primary : .secondary }
 
     var body: some View {
         Button { action?() } label: {
@@ -145,9 +145,9 @@ private struct DayButton: View {
             .padding(.vertical, 6)
             .background {
                 let shape = RoundedRectangle(radius: Radius.row)
-                if isSelected { shape.fill(SectionCard.tint) }
-                if isToday { shape.strokeBorder(isSelected ? Color.accentColor : SectionCard.strongOutline) }
-                else if hasNote && !isSelected { shape.strokeBorder(SectionCard.outline) }
+                if isSelected { shape.fill(Color.accentColor) }
+                else if isToday { shape.fill(SectionCard.tint) }
+                else if hasNote { shape.strokeBorder(SectionCard.outline) }
             }
             .contentShape(Rectangle())
         }
