@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The summaries of the person's resources, a topic at a time: the Mac's own `FeedPage`, with the topics in a select above the tab bar. It is pushed from Home (the
-/// Feed button in its toolbar, `HomeScreen`), and Back returns to Home. A `[[link]]` in a summary opens its note in Notes. Each section of a summary rolls up over an outlined card (`PageSectionStyle`).
+/// The summaries of the person's resources, a topic at a time: the Mac's own `FeedPage`, with the topics in a select above the tab bar. It is in More
+/// (`MoreScreen`, chosen in its menu). A `[[link]]` in a summary opens its note in Notes. Each section of a summary rolls up over an outlined card (`PageSectionStyle`).
 struct FeedScreen: View {
     @Environment(PhoneVault.self) private var vault
     @Environment(PhoneNavigation.self) private var navigation

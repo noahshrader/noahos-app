@@ -10,13 +10,18 @@ import Observation
 @MainActor @Observable final class PhoneVault: VaultCore {
     /// The folders opened from the list of that choice, one inside the other: the Notes tab slides to each as it does to the first. A new choice starts again.
     var sidebarSteps: [String] = []
-    /// Where the person is in the Inbox tab: the folder open in it, which is the tab's own (nil) or one of the folders in it, and the note open from it. It has its
-    /// own place from the Notes tab's, which it leaves as it is.
+    /// Where the person is in a tab of one folder's own (the Inbox's, the Planner's, `FolderTabScreen`): the folder open in it, which is the tab's own (nil) or one of the folders in it, and the
+    /// note open from it. Each has its own place from the Notes tab's, which it leaves as it is.
     struct TabPlace: Equatable {
         var folder: SidebarItem?
         var note: String?
     }
     var inboxTab = TabPlace()
+    var plannerTab = TabPlace()
+    /// The tabs of one folder's own, each with what says a note is read there.
+    private var folderTabs: [(place: ReferenceWritableKeyPath<PhoneVault, TabPlace>, holds: (String) -> Bool)] {
+        [(\.inboxTab, isInInbox), (\.plannerTab, isInPlanner)]
+    }
     /// The headings of the note lists the person has rolled up (a folder's note groups, its Folders heading), and the folders whose child folders they
     /// have hidden, which stay so the next time (`CollapsedSections`). The vault's, not a list's: the lists of a tab's stack all keep to one answer.
     var collapsedHeadings = CollapsedSections.load(.notes) { didSet { collapsedHeadings.save() } }
@@ -92,17 +97,22 @@ import Observation
 
     private static func expansionKey(_ vault: URL) -> String { "sidebarExpansion:\(vault.path)" }
 
-    /// The vault's folders as the Notes tab lists them (`VaultState.sidebarSections`): the planner's first (once it is in the vault: it is made with the first daily
-    /// note, on the Mac), then the others. The inbox's is the Inbox tab's, and is left out.
-    var sidebarFolders: (pinned: [PinnedFolder], others: [FolderNode]) {
-        let sections = state.sidebarSections(of: folderTree)
-        return ([sections.plannerRow].compactMap { $0 }, sections.others)
+    /// The vault's folders as the Notes tab lists them (`VaultState.sidebarSections`): the planner's and the inbox's have screens of their own, and are left out.
+    var sidebarFolders: [FolderNode] { state.sidebarSections(of: folderTree).others }
+
+    /// The planner's folder, with the years in it: the Planner tab's, once it is in the vault (it is made with the first daily note, on the Mac) and while dailies are kept.
+    var plannerFolderNode: FolderNode? { state.sidebarSections(of: folderTree).planner }
+
+    /// Whether the note is in the planner's folder or one of its years, and so is read in the Planner tab.
+    func isInPlanner(_ id: String) -> Bool {
+        guard let planner = state.plannerFolder, let note = index.notesByID[id] else { return false }
+        return FolderPath.isWithin(note.folder, folder: planner)
     }
 
-    /// The inbox's folder, with the folders in it: the Inbox tab's.
+    /// The inbox's folder, with the folders in it: the Inbox's, in More.
     var inboxFolderNode: FolderNode? { state.sidebarSections(of: folderTree).inbox }
 
-    /// Whether the note is in the inbox's folder or one of its folders, and so is read in the Inbox tab.
+    /// Whether the note is in the inbox's folder or one of its folders, and so is read in the Inbox, in More.
     func isInInbox(_ id: String) -> Bool {
         guard case .folder(let path)? = state.inbox.place, let note = index.notesByID[id] else { return false }
         return FolderPath.isWithin(note.folder, folder: path)
@@ -137,7 +147,7 @@ import Observation
         readers.reset()
         sidebarSelection = nil                            // the phone opens on the folders, never inside the one it was left in
         noteSelection = nil
-        inboxTab = TabPlace()
+        for tab in folderTabs { self[keyPath: tab.place] = TabPlace() }
         endSearch()
         guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else {
             closeVault()
@@ -162,8 +172,10 @@ import Observation
     private func leaveWhatIsGone(from index: VaultIndex) {
         if let place = sidebarSelection, !place.isAvailable(in: index, inbox: state.inbox) { sidebarSelection = nil }
         if let note = noteSelection, index.notesByID[note] == nil { noteSelection = nil }
-        if let place = inboxTab.folder, !place.isAvailable(in: index, inbox: state.inbox) { inboxTab.folder = nil }
-        if let note = inboxTab.note, index.notesByID[note] == nil { inboxTab.note = nil }
+        for tab in folderTabs {
+            if let place = self[keyPath: tab.place].folder, !place.isAvailable(in: index, inbox: state.inbox) { self[keyPath: tab.place].folder = nil }
+            if let note = self[keyPath: tab.place].note, index.notesByID[note] == nil { self[keyPath: tab.place].note = nil }
+        }
         if let gone = sidebarSteps.firstIndex(where: { !SidebarItem.folder($0).isAvailable(in: index, inbox: state.inbox) }) { sidebarSteps.removeSubrange(gone...) }
     }
 
@@ -189,13 +201,15 @@ import Observation
     override func openNotesMoved(_ moves: [String: String]) {
         readers.moved(moves)
         super.openNotesMoved(moves)
-        if let note = inboxTab.note, let new = moves[note] { inboxTab.note = isInInbox(new) ? new : nil }          // a note that left the inbox is not open there
+        for tab in folderTabs {      // a note that left a tab's folder is not open there
+            if let note = self[keyPath: tab.place].note, let new = moves[note] { self[keyPath: tab.place].note = tab.holds(new) ? new : nil }
+        }
     }
 
     /// No selection names a note that is gone.
     override func openNotesLeft(_ ids: Set<String>, neighbour: String?) {
         super.openNotesLeft(ids, neighbour: nil)
-        if let note = inboxTab.note, ids.contains(note) { inboxTab.note = nil }
+        for tab in folderTabs { if let note = self[keyPath: tab.place].note, ids.contains(note) { self[keyPath: tab.place].note = nil } }
         if let note = noteToFocus, ids.contains(note) { noteToFocus = nil }
     }
 
@@ -209,15 +223,15 @@ import Observation
 
     // MARK: Opening notes
 
-    /// Opens a note: in the Scratchpad tab if it is the Scratchpad (which shows it, `ScratchpadScreen`), in the Inbox tab if it is in the inbox's folder (`isInInbox`),
-    /// showing the folder it is in, else in the Notes tab, showing its folder in the list beside it.
+    /// Opens a note: in More if it is the Scratchpad (which shows it, `ScratchpadScreen`), in the tab of a folder's own it is in (the inbox's, `isInInbox`, in More, or the
+    /// planner's, `isInPlanner`), showing the folder it is in, else in the Notes tab, showing its folder in the list beside it. (`PhoneNavigation.show` shows the tab.)
     override func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
         guard let note = index.notesByID[id] else { return }
         endSearch()
         if focus { noteToFocus = id }
-        guard !isScratchpad(id) else { return }      // the Scratchpad tab shows it
-        if isInInbox(id) {
-            inboxTab = TabPlace(folder: SidebarItem(containing: note), note: id)
+        guard !isScratchpad(id) else { return }      // its screen shows it
+        if let tab = folderTabs.first(where: { $0.holds(id) }) {
+            self[keyPath: tab.place] = TabPlace(folder: SidebarItem(containing: note), note: id)
         } else {
             sidebarSelection = SidebarItem(containing: note)
             noteSelection = id

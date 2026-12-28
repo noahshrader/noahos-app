@@ -4,8 +4,6 @@ import UIKit
 /// The sidebar's folders and tags, as the system's own collapsible list (the one Apple Notes' sidebar is): the sections' headings
 /// and folders with folders in them have a chevron that rolls their rows open and closed, and a tap anywhere else on a row opens it.
 struct SidebarList: UIViewControllerRepresentable {
-    /// The folders kept above the others (the planner's), rows that do not open out.
-    let pinned: [PinnedFolder]
     let folders: [FolderNode]
     let tags: [TagCount]
     let open: (SidebarItem) -> Void
@@ -29,7 +27,7 @@ struct SidebarList: UIViewControllerRepresentable {
         controller.bottomInset = bottomInset
         controller.onExpansionChange = expansionChanged
         controller.folderActions = folderActions
-        controller.show(pinned: pinned, folders: folders, tags: tags)
+        controller.show(folders: folders, tags: tags)
     }
 }
 
@@ -55,8 +53,6 @@ private nonisolated struct Entry: Hashable, Sendable {
     let title: String
     let count: Int
     let hasChildren: Bool
-    /// A folder's symbol.
-    var symbol = "folder"
 
     /// What stays the same when the numbers change, so that a folder is as open as it was.
     var id: String { "\(kind):\(value)" }
@@ -65,7 +61,7 @@ private nonisolated struct Entry: Hashable, Sendable {
 }
 
 final class SidebarController: UICollectionViewController {
-    /// The sections: the folders (the planner's, and the top folders that hold notes) as rows with no heading, a section for each top folder that only holds folders (`FolderNode.isGroup`: Projects,
+    /// The sections: the top folders that hold notes, as rows with no heading, a section for each top folder that only holds folders (`FolderNode.isGroup`: Projects,
     /// Areas, Resources, Archives), under a heading of its own with its folders under it, and the tags.
     private nonisolated enum Section: Hashable, Sendable { case folders, group(String), tags }
     /// The top folders that are sections now (their paths), in order.
@@ -76,7 +72,7 @@ final class SidebarController: UICollectionViewController {
     var folderActions = FolderActions(inbox: InboxSettings(), newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
-    private var shown: (pinned: [PinnedFolder], folders: [FolderNode], tags: [TagCount])?
+    private var shown: (folders: [FolderNode], tags: [TagCount])?
     /// The lines that are open: the folders' heading to begin with, as on the Mac; tags are folded.
     var expanded: Set<String> = []
 
@@ -101,7 +97,11 @@ final class SidebarController: UICollectionViewController {
             configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
             if self?.dataSource.sectionIdentifier(for: section) != .folders {
                 configuration.headerMode = .firstItemInSection
-                configuration.headerTopPadding = HeadingRowRoom.afterSection      // with the heading's own margin above its text, the room above a heading that every list of the phone leaves (`PhoneLayout.sectionGap`)
+                // with the heading's own margin above its text, the room above a heading that every list of the phone leaves (`PhoneLayout.sectionGap`) after a section before it; the first
+                // heading of the list, straight under the title, has the heading's own margin only, as the Inbox's first heading has
+                let snapshot = self?.dataSource.snapshot()
+                let hasSectionBefore = snapshot.map { snapshot in snapshot.sectionIdentifiers.prefix(section).contains { snapshot.numberOfItems(inSection: $0) > 0 } } ?? false
+                configuration.headerTopPadding = hasSectionBefore ? HeadingRowRoom.afterSection : 0
             } else {      // the folders' own rows have no heading, and no line over the first, under the title, as no other list of the phone has
                 configuration.itemSeparatorHandler = { indexPath, separator in
                     var separator = separator
@@ -121,7 +121,7 @@ final class SidebarController: UICollectionViewController {
             case .folder, .tag:
                 content = .cell()
                 content.text = entry.title
-                content.image = UIImage(systemName: entry.kind == .folder ? entry.symbol : "number")
+                content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
                 content.imageProperties.tintColor = .label      // as the name is, not the accent
                 var accessories: [UICellAccessory] = []
                 if entry.count > 0 { accessories.append(.label(text: entry.count.formatted())) }
@@ -145,10 +145,10 @@ final class SidebarController: UICollectionViewController {
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.setExpanded($0, false) }
     }
 
-    func show(pinned: [PinnedFolder], folders: [FolderNode], tags: [TagCount]) {
+    func show(folders: [FolderNode], tags: [TagCount]) {
         loadViewIfNeeded()
-        guard shown?.pinned != pinned || shown?.folders != folders || shown?.tags != tags else { return }      // the app's state changed, not the sidebar's
-        shown = (pinned, folders, tags)
+        guard shown?.folders != folders || shown?.tags != tags else { return }      // the app's state changed, not the sidebar's
+        shown = (folders, tags)
         func add(_ nodes: [FolderNode], to parent: Entry?, in lines: inout NSDiffableDataSourceSectionSnapshot<Entry>) {
             let entries = nodes.map { Entry(kind: .folder, value: $0.id, title: $0.name, count: $0.ownCount, hasChildren: $0.children?.isEmpty == false) }
             lines.append(entries, to: parent)
@@ -156,7 +156,6 @@ final class SidebarController: UICollectionViewController {
         }
         let groups = folders.filter(\.isGroup), plain = folders.filter { !$0.isGroup }
         var folderLines = NSDiffableDataSourceSectionSnapshot<Entry>()
-        folderLines.append(pinned.map { Entry(kind: .folder, value: $0.folder.id, title: $0.folder.name, count: $0.folder.ownCount, hasChildren: false, symbol: $0.symbol) })      // under no heading
         add(plain, to: nil, in: &folderLines)
         setGroupSections(groups.map(\.id))
         var groupLines: [(Section, NSDiffableDataSourceSectionSnapshot<Entry>)] = []

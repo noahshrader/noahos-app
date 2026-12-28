@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Timeline, pushed from Home (its toolbar, with the planner on): the tunnel of the pictures in the daily notes (`TimelinePage`), with the way back to Home. A
-/// picture tapped opens the note it is in (in Notes), which ends the Timeline.
+/// The Timeline, in More (with the planner on): the tunnel of the pictures in the daily notes (`TimelinePage`). A
+/// picture tapped opens the note it is in, in the Planner, where the daily notes are.
 struct TimelineScreen: View {
     @Environment(PhoneVault.self) private var vault
     /// Opens the note (its path in the vault) that a picture is in.

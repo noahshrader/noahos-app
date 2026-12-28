@@ -43,7 +43,7 @@ extension View {
 }
 
 extension PhoneVault {
-    /// Debug builds only. `-devVault <folder>` opens a folder without the picker, and `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox tab) and
+    /// Debug builds only. `-devVault <folder>` opens a folder without the picker, and `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox) and
     /// `-devSearch <text>` (an empty text is the search page, as it is when tapped) start in a place in it, for the simulator. `-devRemember` keeps the folder as the
     /// vault to open next time. `-devRenameFolder old:new`, `-devMoveNote note:into` and `-devMoveFolder folder:into` (empty for the top level) do that two seconds
     /// after launch, as the person would with a tap, and `-devShowSearch` taps the search field then. Compiled out of Release builds.

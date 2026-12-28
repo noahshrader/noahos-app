@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The Notes tab: the vault's folders, the planner's first (`PinnedFolder`; the inbox's is the Inbox tab's), and its tags.
+/// The Notes tab: the vault's folders (the planner's and the inbox's have screens of their own: the Planner tab, the Inbox in More), and its tags.
 struct VaultSplitView: View {
     @Environment(PhoneVault.self) private var vault
 
     var body: some View {
         @Bindable var vault = vault
-        FolderBrowser(roots: vault.sidebarFolders.others, pinned: vault.sidebarFolders.pinned, tags: vault.index.tags, folder: $vault.sidebarSelection, steps: $vault.sidebarSteps, note: $vault.noteSelection, groups: vault.noteGroups)
+        FolderBrowser(roots: vault.sidebarFolders, tags: vault.index.tags, folder: $vault.sidebarSelection, steps: $vault.sidebarSteps, note: $vault.noteSelection, groups: vault.noteGroups)
     }
 }
 
@@ -17,7 +17,6 @@ struct FolderBrowser: View {
     @Environment(PhoneVault.self) private var vault
     /// The folders it lists, and the tags.
     let roots: [FolderNode]
-    let pinned: [PinnedFolder]
     let tags: [TagCount]
     /// What is chosen: the folder (or tag) whose notes are listed, and the note open.
     @Binding var folder: SidebarItem?
@@ -30,7 +29,7 @@ struct FolderBrowser: View {
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
-            FolderSidebar(roots: roots, pinned: pinned, tags: tags, open: { folder = $0; column = .content })
+            FolderSidebar(roots: roots, tags: tags, open: { folder = $0; column = .content })
         } content: {
             NavigationStack(path: $steps) {
                 NoteListScreen(place: folder, groups: groups, childFolders: vault.folderTree.children(of: folder),
@@ -98,11 +97,10 @@ struct NoteDetail: View {
     }
 }
 
-/// The Notes tab's folders, the planner's first and then the others in the order the vault keeps them, and the tags. (There is no list of every note, as on the Mac.)
+/// The Notes tab's folders, in the order the vault keeps them, and the tags. (There is no list of every note, as on the Mac.)
 private struct FolderSidebar: View {
     @Environment(PhoneVault.self) private var vault
     let roots: [FolderNode]
-    let pinned: [PinnedFolder]
     let tags: [TagCount]
     /// Chooses what was tapped and shows its notes.
     let open: (SidebarItem) -> Void
@@ -115,7 +113,7 @@ private struct FolderSidebar: View {
 
     var body: some View {
         GeometryReader { proxy in
-            SidebarList(pinned: pinned, folders: roots, tags: tags, open: open,
+            SidebarList(folders: roots, tags: tags, open: open,
                         bottomInset: proxy.safeAreaInsets.bottom,
                         expanded: vault.savedSidebarExpansion, expansionChanged: vault.saveSidebarExpansion,
                         folderActions: FolderActions(inbox: vault.state.inbox, newNote: { vault.newNote(inFolder: $0) }, newFolder: { newFolderParent = $0 }, rename: { folderToRename = $0 }, move: { vault.moveFolder($0, into: $1) },

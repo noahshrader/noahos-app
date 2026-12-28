@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Scratchpad, in the last tab: the note itself, open as soon as the tab is, under a title of the screen's own as large as the other tabs', which scrolls with the text and
+/// The Scratchpad, in More (`MoreScreen`, chosen in its menu): the note itself, under a title of the screen's own as large as the tabs', which scrolls with the text and
 /// is in line with it (`NoteEditorScreen.screenTitle`; the note's name is not shown or edited here). The Mac makes the note (`VaultStore.ensureScratchpad`); until it has,
 /// there is nothing here to write in, and the phone does not make one of its own, which iCloud would then have twice.
 struct ScratchpadScreen: View {

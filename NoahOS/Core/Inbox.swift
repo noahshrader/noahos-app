@@ -38,8 +38,8 @@ nonisolated extension InboxSettings {
     static let symbol = "tray"
 }
 
-/// A folder kept apart from the others, as a row of its own: the inbox's (with its own symbol) and the planner's (the Mac's sidebar has them under Home, above the folders; the phone's
-/// Notes tab has the planner's first of the folders). It does not open out (the folders in it are in its note list), it is not dragged anywhere, and nothing is dropped on it.
+/// A folder kept apart from the others, as a row of its own: the inbox's (with its own symbol) and the planner's (the Mac's sidebar has them under Home, above the folders; the phone
+/// has a screen for each instead, `FolderTabScreen`). It does not open out (the folders in it are in its note list), it is not dragged anywhere, and nothing is dropped on it.
 nonisolated struct PinnedFolder: Equatable, Sendable {
     let folder: FolderNode
     let symbol: String

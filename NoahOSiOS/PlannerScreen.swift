@@ -1,0 +1,14 @@
+import SwiftUI
+
+/// The planner: its folder, with the years in it, in a tab of its own between Home and Notes (`FolderTabScreen`, `PhoneVault.plannerTab`), which opens in the notes of the
+/// folder. The folder is left out of the Notes tab's folders (`PhoneVault.sidebarFolders`). The tab is there while dailies are kept; until the Mac has made the folder, it says so.
+struct PlannerScreen: View {
+    @Environment(PhoneVault.self) private var vault
+
+    var body: some View {
+        @Bindable var vault = vault
+        FolderTabScreen(folder: vault.plannerFolderNode, place: $vault.plannerTab) {
+            ContentUnavailableView("No Planner Yet", systemImage: Planner.folderSymbol, description: Text("NoahOS on the Mac makes it with the first daily note."))
+        }
+    }
+}
