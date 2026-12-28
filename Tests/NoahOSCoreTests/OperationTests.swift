@@ -162,8 +162,6 @@ import Foundation
         #expect(Set(groups.flatMap(\.notes).map(\.id)) == ["Journal/Loose.md"])      // the planner folder's list has its own notes: the day's is in the year's folder, and is not pinned yet
         #expect(Set(NoteListing.groups(in: index, place: .folder("Journal/\(Calendar.current.component(.year, from: Date()))"), state: s).flatMap(\.notes).map(\.id)) == [today])
         #expect(Set(NoteListing.groups(in: index, place: .folder("Other"), state: s).flatMap(\.notes).map(\.id)) == ["Other/Loose.md"])
-        let first = CalendarDay(year: 2026, month: 3, day: 1).date(), last = CalendarDay(year: 2026, month: 12, day: 31).date()
-        #expect(Planner.dayNoteSymbol(on: first) == "1.calendar" && Planner.dayNoteSymbol(on: last) == "31.calendar")      // the icon is the calendar page of the day
         let withPlan = VaultIndexer.listing(of: [today, "Journal/Development Plan.md", "Journal/Loose.md"].map(NoteRecord.stub))
         let planGroups = NoteListing.groups(in: withPlan, place: .folder("Journal"), state: s)
         #expect(planGroups.flatMap(\.notes).map(\.id).contains("Journal/Development Plan.md"))      // the plan is a note of the list like the others

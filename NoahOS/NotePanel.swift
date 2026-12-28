@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The note list, the open note (or, for the planner's Timeline and Progress, a view in its place; for Home, one page in place of both) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
+/// The note list, the open note (or, for the planner's Timeline, a view in its place; for Home, one page in place of both) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
 /// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
 /// the window, behind the headers.
 struct NotePanel: View {
@@ -24,7 +24,7 @@ struct NotePanel: View {
     var body: some View {
         HStack(spacing: 0) {
             if store.isHomeShown {
-                PlannerProgressView { HomeHeader() }   // one column where the note list and the note are
+                HomePage()   // one column where the note list and the note are
                     .frame(maxWidth: .infinity)
             } else {
                 NoteListView()   // runs up behind the header, and keeps its first note clear of it
@@ -34,7 +34,6 @@ struct NotePanel: View {
                 Group {
                     switch store.page {
                     case .timeline: TimelinePage(source: store.timelineSource, isCompact: false, background: Surface.panel) { store.open(noteID: $0) }
-                    case .progress: PlannerProgressView { ProgressTitle() }
                     case .home, nil: NoteDetailView()   // runs up behind the header too, and starts below it
                     }
                 }

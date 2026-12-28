@@ -5,11 +5,11 @@ extension View {
     func endsSection(_ isLast: Bool) -> some View { listRowSeparator(.hidden, edges: isLast ? .bottom : []) }
 
     /// A row of a list section that is drawn as one card, as Apple Notes draws its groups (the pinned notes), where `isCard`, and as it is otherwise. The rows share a panel (`SectionCard.panel`,
-    /// rounded at `Radius.panel`, as the cards of the Progress page are), with its rule between the rows and none above its first or under its last.
+    /// rounded at `Radius.panel`, as Home's cards are), with its rule between the rows and none above its first or under its last.
     /// `index` is the row's place in the section of `count` rows.
     func cardRow(_ index: Int, of count: Int, when isCard: Bool) -> some View { cardRow(index, of: count, when: isCard, fill: SectionCard.panel) }
 
-    /// `cardRow` in `fill`: the grey panel, or the accent's tint (`SectionCard.tint`, the card of This Week).
+    /// `cardRow` in `fill`: the grey panel, or the accent's tint (`SectionCard.tint`).
     @ViewBuilder func cardRow<Fill: ShapeStyle>(_ index: Int, of count: Int, when isCard: Bool, fill: Fill) -> some View {
         if isCard {
             let radius = Radius.panel

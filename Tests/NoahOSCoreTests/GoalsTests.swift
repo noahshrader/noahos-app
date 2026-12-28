@@ -2,22 +2,23 @@ import Testing
 import Foundation
 @testable import NoahOSCore
 
-/// Progress's goals data, from invented notes (never the person's own).
+/// Home's goals data, from invented notes (never the person's own).
 @Suite struct GoalsTests {
     private let json = """
     {
       "generatedAt": "2026-12-14T13:29:00Z", "periodStart": "2026-12-07", "periodEnd": "2026-12-13",
       "developmentPlan": {"year": 2026, "title": "Sample Plan"},
-      "weeklyAssessment": {"status": "mixed", "summary": "A steady week with one slip."},
+      "thisWeeksFocusHeadline": "Protect your evenings",
       "thisWeeksFocusSummary": "Protect your evenings and write a little each day.",
-      "thisWeeksFocus": [{"title": "Protect evenings", "reason": "Sleep slipped.", "action": "Stop work at nine.", "relatedArea": "Health"}, {"title": "Write daily"}],
-      "weeklyReflection": {"wins": ["Wrote daily"], "tensions": [], "learnings": ["Evenings are hard"]},
-      "weeklyRead": {"whatMoved": ["Moved fallback"], "whatsOff": ["Off fallback"], "whatToWatch": ["Watch fallback"]},
-      "yearRead": {"summary": "On the whole aligned.", "signals": ["Aligned: reading", "Drifting: sleep"]},
+      "thisWeeksFocus": ["Sleep slipped: stop work at nine.", "Write daily."],
+      "yearRead": {"headline": "Writing moves, sleep doesn't", "shortSummary": "Reading is steady; sleep is the gap.", "summary": "On the whole aligned.", "signals": ["Aligned: reading"]},
+      "weeklyReview": {"periodStart": "2026-12-07", "periodEnd": "2026-12-13",
+        "strengths": [{"headline": "Asked early", "assessment": "You asked for input first.", "example": "In the review.", "whyItMatters": "The plan asks for it.", "sourcePaths": ["Meetings/A.md"], "confidence": "high"}],
+        "improvements": [], "commitments": [{"text": "Send it", "owner": "Sam", "status": "pending"}]},
       "habits": [
-        {"name": "Diet", "completedCurrentWeek": 5, "possibleCurrentWeek": 7, "completedMonthToDate": 20, "possibleMonthToDate": 28},
-        {"name": "Sleep", "completedCurrentWeek": 2, "possibleCurrentWeek": 7},
-        {"name": "Yoga", "completedCurrentWeek": 7, "possibleCurrentWeek": 7}
+        {"name": "Diet", "completedCurrentWeek": 5, "possibleCurrentWeek": 7, "completedYearToDate": 20, "possibleYearToDate": 40},
+        {"name": "Sleep", "completedCurrentWeek": 2, "possibleCurrentWeek": 7, "completedYearToDate": 10, "possibleYearToDate": 40},
+        {"name": "Yoga", "completedCurrentWeek": 7, "possibleCurrentWeek": 7, "completedYearToDate": 40, "possibleYearToDate": 40}
       ],
       "somethingNew": {"a": 1}
     }
@@ -27,13 +28,22 @@ import Foundation
         guard case .ready(let dashboard) = GoalsProgressNote.read(text) else { throw Failure() }
         return dashboard
     }
+    private func bare(_ fields: String = "") throws -> GoalsDashboard {
+        try dashboard(#"{"periodStart": "2026-12-07", "periodEnd": "2026-12-13""# + (fields.isEmpty ? "" : ", " + fields) + "}")
+    }
     private struct Failure: Error {}
 
     // MARK: Reading the note
 
     @Test func aBareJSONNoteIsRead() throws {
         let d = try dashboard(json)
-        #expect(d.periodEnd == "2026-12-13" && d.weekStatus == .mixed && d.developmentPlan?.year == 2026)
+        #expect(d.periodEnd == "2026-12-13" && d.developmentPlan?.year == 2026)
+    }
+
+    @Test func theFocusIsForTheWeekAfterTheReview() throws {
+        #expect(try bare().focusPeriod! == ("2026-12-14", "2026-12-20"))
+        #expect(try dashboard(#"{"periodStart": "2026-12-21", "periodEnd": "2026-12-27"}"#).focusPeriod! == ("2026-12-28", "2027-01-03"))      // across the year
+        #expect(try dashboard(#"{"periodStart": "x", "periodEnd": "soon"}"#).focusPeriod == nil)
     }
 
     @Test func aFencedAndACommentedNoteAreRead() throws {
@@ -47,42 +57,109 @@ import Foundation
         #expect(GoalsProgressNote.read(#"{"periodStart": "2026-12-07"}"#) == .unreadable("The note has no “periodEnd”."))
     }
 
-    @Test func theWeeksColumnsFallBackToTheWeeklyRead() throws {
-        let d = try dashboard(json)
-        #expect(d.wins == ["Wrote daily"] && d.learnings == ["Evenings are hard"])
-        #expect(d.tensions == ["Off fallback"])   // the reflection's list is empty
+    @Test func theYearsHeadlineAndShortSummaryAreReadBesideItsSummary() throws {
+        let read = try #require(try dashboard(json).yearRead)
+        #expect(read.headline == "Writing moves, sleep doesn't" && read.shortSummary == "Reading is steady; sleep is the gap." && read.summary == "On the whole aligned.")
+        #expect(try bare(#""yearRead": {"summary": "Old."}"#).yearRead?.headline == nil)   // a check before them
     }
 
-    @Test func theWeeksFocusIsReadWithWhatIsWrittenOfEach() throws {
-        let focus = try #require(try dashboard(json).thisWeeksFocus)
-        #expect(focus.map(\.title) == ["Protect evenings", "Write daily"])
-        #expect(focus[0].reason == "Sleep slipped." && focus[0].action == "Stop work at nine." && focus[0].relatedArea == "Health")
-        #expect(focus[1].reason == nil && focus[1].action == nil && focus[1].relatedArea == nil)   // only a title is needed
-        #expect(try dashboard(json).thisWeeksFocusSummary == "Protect your evenings and write a little each day.")      // the overview of them, which the phone's card says
-        #expect(try dashboard(#"{"periodStart": "2026-12-07", "periodEnd": "2026-12-13"}"#).thisWeeksFocus == nil)
-        #expect(try dashboard(#"{"periodStart": "2026-12-07", "periodEnd": "2026-12-13"}"#).thisWeeksFocusSummary == nil)
+    @Test func theWeeksFocusIsReadAsPlainSentences() throws {
+        let d = try dashboard(json)
+        #expect(d.thisWeeksFocus == ["Sleep slipped: stop work at nine.", "Write daily."])
+        #expect(d.thisWeeksFocusHeadline == "Protect your evenings" && d.thisWeeksFocusSummary == "Protect your evenings and write a little each day.")
+        #expect(try bare().thisWeeksFocus == nil && bare().thisWeeksFocusHeadline == nil && bare().thisWeeksFocusSummary == nil)
+    }
+
+    // MARK: Last week's review
+
+    @Test func theReviewsObservationsAreReadWhole() throws {
+        let d = try dashboard(json)
+        let strength = try #require(d.weeklyReview?.strengths?.first)
+        #expect(strength.headline == "Asked early" && strength.assessment == "You asked for input first." && strength.example == "In the review.")
+        #expect(strength.whyItMatters == "The plan asks for it." && strength.sourcePaths == ["Meetings/A.md"] && strength.confidence == "high")
+        #expect(d.weeklyReview?.improvements == [])      // none is none: nothing is made up to match the strengths
+        #expect(try bare().weeklyReview == nil)      // a check before the review
+    }
+
+    @Test func theReviewsDatesAreItsOwnOrTheChecks() throws {
+        #expect(try bare(#""weeklyReview": {"periodStart": "2026-12-01", "periodEnd": "2026-12-06"}"#).reviewPeriod == ("2026-12-01", "2026-12-06"))
+        #expect(try bare().reviewPeriod == ("2026-12-07", "2026-12-13"))
+    }
+
+    // MARK: Life areas
+
+    @Test func everyCardIsShownInThePlansOrderUnderItsFriendlyName() throws {
+        let d = try bare(#"""
+        "categoryAlignmentCards": [
+          {"title": "Extraordinary Family Life", "status": "aligned", "change": "unchanged"},
+          {"title": "Extraordinary Mental Power", "status": "needs_attention", "change": "improved", "nextConsideration": "Decide first.", "sourcePaths": ["a.md"], "evidence": ["one"]},
+          {"title": "Side Quest", "status": "not_assessed", "change": "no_new_evidence"},
+          {"title": "Extraordinary Product Design", "status": "brilliant"}]
+        """#)
+        func area(_ name: String, _ placement: Int) -> GoalsDashboard.Area { .init(area: name, placement: placement, weight: 8 - placement) }
+        let ranked = [area("Extraordinary Mental Power", 1), area("Extraordinary Product Design", 2), area("Extraordinary Physical Power", 3), area("Extraordinary Family Life", 4)]
+        let cards = d.cards(inOrderOf: ranked)
+        #expect(cards.map(\.title) == ["Extraordinary Mental Power", "Extraordinary Product Design", "Extraordinary Family Life", "Side Quest"])      // Physical Power has no card: none is made up
+        #expect(cards.map(\.label) == ["Mental Power", "Product Design", "Family Life", "Side Quest"] && ranked[0].label == "Mental Power")
+        #expect(cards.map(\.goalsStatus) == [.needsAttention, nil, .aligned, .notAssessed])      // a status the app does not know is not shown
+        #expect(cards.map { $0.goalsChange?.title } == ["Improved", nil, "Unchanged", nil])      // no new evidence: the status says so
+        #expect(cards[0].nextConsideration == "Decide first." && cards[0].sourcePaths == ["a.md"] && cards[0].evidence == ["one"] && cards[1].nextConsideration == nil)
+        #expect(d.cards(inOrderOf: []).count == 4)      // no plan ranks them: as the check wrote them
+    }
+
+    @Test func statusesAreGoodNewsAConcernOrNeither() {
+        #expect([GoalsStatus.aligned, .onTrack].allSatisfy { $0.tone == .good })
+        #expect([GoalsStatus.drifting, .needsAttention].allSatisfy { $0.tone == .concern })
+        #expect([GoalsStatus.mixed, .notAssessed].allSatisfy { $0.tone == .neutral } && GoalsStatus.notAssessed.title == "Not assessed")
+    }
+
+    @Test func eachAreaHasASymbolOfItsOwn() {
+        let titles = ["Mental Power", "Product Design", "Physical Power", "Financial Power", "Family Life", "Contribution", "Relationships"].map { "Extraordinary " + $0 }
+        #expect(titles.map(Planner.areaSymbol(for:)) == ["brain.head.profile", "pencil.and.outline", "heart", "chart.line.uptrend.xyaxis", "house", "hands.sparkles", "person.2"])
+        #expect(Planner.areaSymbol(for: "Gardening") == "circle.grid.2x2")
     }
 
     // MARK: Habits
 
-    @Test func habitBarsSumTheFourHabitsAndIgnoreOthers() throws {
-        let week = try dashboard(json).habitWindows[0]
-        #expect(week.label == "Past week" && week.completed == 7 && week.possible == 14 && week.percent == 50)
-        #expect(week.segments.map(\.name) == ["Diet", "Sleep"])
-        #expect(week.segments.map(\.share) == [5.0 / 14, 2.0 / 14])
-        #expect(try dashboard(json).habitWindows[2].possible == 0)   // nothing written for the year
-        #expect(HabitWindow.percent(3, of: 0) == 0 && HabitWindow.percent(9, of: 4) == 100)
+    private let trend = #"""
+    "habitTrend": {"yearToDateRate": 0.081, "weeks": [
+      {"periodStart": "2026-12-14", "periodEnd": "2026-12-20", "completed": 2, "possible": 24, "rate": 0.0833},
+      {"periodStart": "2026-11-02", "periodEnd": "2026-11-08", "completed": 0, "possible": 0},
+      {"periodStart": "2026-12-21", "periodEnd": "2026-12-27", "completed": 3, "possible": 24, "daysWithRecords": 6, "daysInWindow": 7,
+       "byHabit": {"Sleep": {"completed": 1, "possible": 6}, "Diet": {"completed": 2, "possible": 6}, "Yoga": {"completed": 6, "possible": 6}}, "note": "Sunday was still open."}
+    ]}
+    """#
+
+    @Test func theTrendIsTheWeeksTheCheckCountedInTheOrderTheyRan() throws {
+        let d = try bare(trend)
+        #expect(d.habitWeeks.map(\.periodStart) == ["2026-12-14", "2026-12-21"])      // a week with nothing that could be done has no rate: it is not drawn as zero
+        #expect(d.habitWeeks.map(\.consistency) == [0.0833, 0.125])      // the rate written, or the one its counts give
+        let many = (1...10).map { #"{"periodStart": "2026-10-\#(String(format: "%02d", $0))", "periodEnd": "x", "completed": 1, "possible": 2}"# }.joined(separator: ",")
+        #expect(try bare(#""habitTrend": {"weeks": [\#(many)]}"#).habitWeeks.map(\.periodStart).first == "2026-10-03")      // the last eight
+        #expect(try bare().habitWeeks.isEmpty)
+        let shares = try bare(trend).habitWeeks[1].shares      // by habit: each its days done of every habit's possible days, so they add up to the week's rate
+        #expect(shares.map(\.habit) == ["Diet", "Sleep"] && shares.map(\.share) == [2.0 / 24, 1.0 / 24])
+        #expect(try bare(trend).habitWeeks[0].shares.map(\.habit) == [GoalsDashboard.allHabits] && bare(trend).habitWeeks[0].shares.map(\.share) == [0.0833])      // not by habit: the whole rate
     }
 
-    // MARK: Signals and dates
-
-    @Test func signalsGroupUnderTheirWord() {
-        let groups = GoalsSignals.groups(["Drifting: sleep", "aligned: reading", "Aligned: writing", "Other"])
-        #expect(groups.map(\.label) == ["Aligned", "Drifting", nil])
-        #expect(groups[0].items == ["reading", "writing"] && groups[2].items == ["Other"])
-        #expect(GoalsSignals.groups(["a", "b"]) == [.init(label: nil, items: ["a", "b"])])
-        #expect(GoalsSignals.groups([]).isEmpty)
+    @Test func theLatestWeekShowsEachHabit() throws {
+        let latest = try bare(trend).latestHabits
+        #expect(latest.map(\.name) == ["Diet", "Sleep"])      // in their order; a habit the check does not count is left out
+        #expect(latest.map(\.count) == [HabitCount(completed: 2, possible: 6), HabitCount(completed: 1, possible: 6)])
+        #expect(GoalsDashboard.total(of: latest) == HabitCount(completed: 3, possible: 12))      // the habits it counts, together
+        #expect(try dashboard(json).latestHabits.map(\.count) == [HabitCount(completed: 5, possible: 7), HabitCount(completed: 2, possible: 7)])      // no trend: the week the check's totals cover
+        #expect(try bare().latestHabits.isEmpty)
     }
+
+    @Test func theYearsRateIsTheChecksOrItsTotals() throws {
+        #expect(try bare(trend).habitYearToDateRate == 0.081)
+        #expect(try dashboard(json).habitYearToDateRate == 30.0 / 80)      // Diet and Sleep; Yoga is not counted
+        #expect(try bare().habitYearToDateRate == nil)
+        #expect(GoalsDashboard.percent(0.081) == 8 && GoalsDashboard.percent(1.4) == 100 && GoalsDashboard.percent(-1) == 0)
+        #expect(HabitCount(completed: 3, possible: 0).rate == nil)
+    }
+
+    // MARK: Dates
 
     @Test func datesAreShownShort() {
         let us = Locale(identifier: "en_US")

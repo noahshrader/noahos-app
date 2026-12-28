@@ -40,15 +40,6 @@ extension View {
             if CommandLine.arguments.contains("-devNewNote") { newNote() }      // the note a New Note makes
         }
     }
-
-    /// Debug builds only. Opens This Week (`-devFocus`), Progress (`-devProgress`) or the day's note (`-devDayCard`), from the cards on Home, for a screenshot.
-    func opensDebugCards(progress: Binding<GoalsPage.Part?>, day: @escaping @MainActor () async -> Void) -> some View {
-        task {
-            if CommandLine.arguments.contains("-devDayCard") { await day() }
-            if CommandLine.arguments.contains("-devFocus") { progress.wrappedValue = .focus }
-            if CommandLine.arguments.contains("-devProgress") { progress.wrappedValue = .rest }
-        }
-    }
 }
 
 extension PhoneVault {

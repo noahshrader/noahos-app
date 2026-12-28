@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where Progress finds the notes of its goals. The defaults match how this vault is laid out; a vault can override them in its state file.
+/// Where Home finds the notes of its goals. The defaults match how this vault is laid out; a vault can override them in its state file.
 nonisolated struct GoalsSettings: Codable, Equatable, Sendable {
     /// The note the weekly goals check writes its results to: one JSON object (`GoalsDashboard`).
     var progressNote = "Areas/NoahOS/Tasks/Goals Progress.md"
@@ -17,9 +17,12 @@ nonisolated struct GoalsSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// How a goal, an area or the week stands: the words the weekly goals check uses for every `status` it writes.
+/// How an area stands: the words the weekly goals check uses for every `status` it writes. A status it does not know is not shown.
 nonisolated enum GoalsStatus: String, Sendable {
-    case aligned, onTrack = "on_track", mixed, drifting, needsAttention = "needs_attention"
+    case aligned, onTrack = "on_track", mixed, drifting, needsAttention = "needs_attention", notAssessed = "not_assessed"
+
+    /// Whether it is good news, a concern, or neither (mixed, or not assessed for want of evidence): how Home colours the word, faintly.
+    enum Tone: Sendable { case good, concern, neutral }
 
     var title: String {
         switch self {
@@ -28,23 +31,46 @@ nonisolated enum GoalsStatus: String, Sendable {
         case .mixed: "Mixed"
         case .drifting: "Drifting"
         case .needsAttention: "Needs attention"
+        case .notAssessed: "Not assessed"
         }
     }
 
-    /// Whether it is good news: shown green, where the others are orange.
-    var isGood: Bool { self == .aligned || self == .onTrack }
+    var tone: Tone {
+        switch self {
+        case .aligned, .onTrack: .good
+        case .drifting, .needsAttention: .concern
+        case .mixed, .notAssessed: .neutral
+        }
+    }
 }
 
-/// What the weekly goals check writes to the progress note, as far as Progress shows it. Every field the page can do without
-/// may be missing, and one it does not know is ignored, so a note written by a newer or an older check still shows.
+/// How an area moved since the review before, as the check writes it in a card's `change`.
+nonisolated enum GoalsChange: String, Sendable {
+    case improved, unchanged, declined, noNewEvidence = "no_new_evidence"
+
+    /// What Home says of it beside the status; nothing where there was no new evidence (the status says so, or the area was not assessed).
+    var title: String? {
+        switch self {
+        case .improved: "Improved"
+        case .unchanged: "Unchanged"
+        case .declined: "Declined"
+        case .noNewEvidence: nil
+        }
+    }
+}
+
+/// What the weekly goals check writes to the progress note, as far as Home shows it. Every field Home can do without may be missing, and one it
+/// does not know is ignored, so a note written by a newer or an older check still shows.
 nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
-    /// An area of the development plan, ranked: `placement` 1 is the first priority and `weight` is how much it counts.
+    /// An area of the development plan, ranked: `placement` 1 is the first priority and `weight` is how much it counts (a priority, never a measure of progress).
     struct Area: Decodable, Equatable, Sendable, Identifiable {
         let area: String
         let placement: Int
         let weight: Int
         var notes: String?
         var id: String { area }
+        /// What Home calls it: `GoalsDashboard.label(of:)`.
+        var label: String { GoalsDashboard.label(of: area) }
     }
 
     struct DevelopmentPlan: Decodable, Equatable, Sendable {
@@ -53,75 +79,58 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var areasOfImprovement: [Area]?
     }
 
-    struct Assessment: Decodable, Equatable, Sendable {
-        var status: String?
-        var summary: String?
-    }
-
-    /// The year's read (and the month's): a summary and its signals, each `Aligned: …` or `Drifting: …`.
+    /// The year's read: a judgment in a few words (`headline`) and a sentence or two under it (`shortSummary`), which Home opens with; the long `summary` is what a check before
+    /// them wrote, which Home shows in their place.
     struct Read: Decodable, Equatable, Sendable {
+        var headline: String?
+        var shortSummary: String?
         var summary: String?
-        var signals: [String]?
     }
 
-    struct WeeklyRead: Decodable, Equatable, Sendable {
-        var whatMoved: [String]?
-        var whatsOff: [String]?
-        var whatToWatch: [String]?
+    /// Last week's developmental review: what was done well and what could be better, each an observation of the check's.
+    struct WeeklyReview: Decodable, Equatable, Sendable {
+        var periodStart: String?
+        var periodEnd: String?
+        var strengths: [Observation]?
+        var improvements: [Observation]?
     }
 
-    struct Reflection: Decodable, Equatable, Sendable {
-        var wins: [String]?
-        var tensions: [String]?
-        var learnings: [String]?
+    /// One observation of the review: a few words, the assessment, an example from the week, why it matters to the plan, the notes it rests on, and how sure the check is.
+    struct Observation: Decodable, Equatable, Sendable {
+        var headline: String?
+        var assessment: String?
+        var example: String?
+        var whyItMatters: String?
+        var sourcePaths: [String]?
+        var confidence: String?
     }
 
-    /// One area of improvement, as the week's check found it.
+    /// One area of improvement, as the week's check found it: how it stands against the area's goals (`signal`), how it moved, the evidence and its notes, and what to consider next, if anything.
     struct Card: Decodable, Equatable, Sendable, Identifiable {
         let title: String
         var status: String?
         var signal: String?
+        var change: String?
+        var evidence: [String]?
+        var sourcePaths: [String]?
+        var nextConsideration: String?
         var id: String { title }
+        /// What Home calls it: `GoalsDashboard.label(of:)`.
+        var label: String { GoalsDashboard.label(of: title) }
+        var goalsStatus: GoalsStatus? { status.flatMap(GoalsStatus.init(rawValue:)) }
+        var goalsChange: GoalsChange? { change.flatMap(GoalsChange.init(rawValue:)) }
     }
 
-    /// What the week's check says to focus on: what, and what to do about it (`action`, which says why too), with its `reason` and the area of improvement it is about (`relatedArea`) kept for other uses: Progress shows the title and the action.
-    struct Focus: Decodable, Equatable, Sendable, Identifiable {
-        let title: String
-        var reason: String?
-        var action: String?
-        var relatedArea: String?
-        var id: String { title }
-    }
+    /// What Home calls an area: its title less the plan's "Extraordinary" ("Extraordinary Mental Power" is Mental Power). The title itself is the plan's, and is not changed.
+    static func label(of title: String) -> String { title.hasPrefix(labelPrefix) ? String(title.dropFirst(labelPrefix.count)) : title }
+    private static let labelPrefix = "Extraordinary "
 
-    struct Habit: Decodable, Equatable, Sendable {
-        let name: String
-        var completedCurrentWeek = 0, possibleCurrentWeek = 0
-        var completedMonthToDate = 0, possibleMonthToDate = 0
-        var completedYearToDate = 0, possibleYearToDate = 0
-
-        private enum CodingKeys: String, CodingKey {
-            case name, completedCurrentWeek, possibleCurrentWeek, completedMonthToDate, possibleMonthToDate, completedYearToDate, possibleYearToDate
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            name = try c.decode(String.self, forKey: .name)
-            completedCurrentWeek = try c.decodeIfPresent(Int.self, forKey: .completedCurrentWeek) ?? 0
-            possibleCurrentWeek = try c.decodeIfPresent(Int.self, forKey: .possibleCurrentWeek) ?? 0
-            completedMonthToDate = try c.decodeIfPresent(Int.self, forKey: .completedMonthToDate) ?? 0
-            possibleMonthToDate = try c.decodeIfPresent(Int.self, forKey: .possibleMonthToDate) ?? 0
-            completedYearToDate = try c.decodeIfPresent(Int.self, forKey: .completedYearToDate) ?? 0
-            possibleYearToDate = try c.decodeIfPresent(Int.self, forKey: .possibleYearToDate) ?? 0
-        }
-    }
-
-    struct Coverage: Decodable, Equatable, Sendable {
-        var yearToDateReviewedDays: Int?
-        var yearToDatePossibleDays: Int?
-    }
-
-    struct Sources: Decodable, Equatable, Sendable {
-        var developmentPlanPath: String?
+    /// Every card, in the order the plan ranks its areas (`areas`, the first priority first), then any card for an area the plan does not rank, as the check wrote them. An area the check
+    /// wrote no card for has none: nothing is made up for it.
+    func cards(inOrderOf areas: [Area]) -> [Card] {
+        let cards = categoryAlignmentCards ?? []
+        let ranked = areas.compactMap { area in cards.first { $0.title == area.area } }
+        return ranked + cards.filter { card in !areas.contains { $0.area == card.title } }
     }
 
     /// When the check was made (ISO 8601), and the days it covers (`2026-12-07`).
@@ -129,29 +138,28 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     let periodStart: String
     let periodEnd: String
     var developmentPlan: DevelopmentPlan?
-    var weeklyAssessment: Assessment?
-    var thisWeeksFocus: [Focus]?
-    /// The check's overview of the week's foci, in a few sentences: what the phone's This Week card says, the foci themselves being under it.
+    /// What the week's check says to do: one to three plain sentences, each the context and the move together, under a headline and a summary of them.
+    var thisWeeksFocus: [String]?
+    var thisWeeksFocusHeadline: String?
     var thisWeeksFocusSummary: String?
     var yearRead: Read?
-    var weeklyRead: WeeklyRead?
-    var weeklyReflection: Reflection?
+    var weeklyReview: WeeklyReview?
     var categoryAlignmentCards: [Card]?
     var habits: [Habit]?
-    var journalCoverage: Coverage?
-    var sourceStatus: Sources?
+    var habitTrend: HabitTrend?
 
-    var weekStatus: GoalsStatus? { weeklyAssessment?.status.flatMap(GoalsStatus.init(rawValue:)) }
+    /// The year of the plan the check was made against (the year its review period ends in, where the check names none).
+    var planYear: Int? { developmentPlan?.year ?? Int(periodEnd.prefix(4)) }
 
-    /// What the week's three columns show: the reflection's wins, tensions and learnings, and, where the check wrote none, what moved,
-    /// what is off and what to watch.
-    var wins: [String] { weeklyReflection?.wins.nonEmpty ?? weeklyRead?.whatMoved ?? [] }
-    var tensions: [String] { weeklyReflection?.tensions.nonEmpty ?? weeklyRead?.whatsOff ?? [] }
-    var learnings: [String] { weeklyReflection?.learnings.nonEmpty ?? weeklyRead?.whatToWatch ?? [] }
-}
+    /// The week the focus is for: the seven days after the review period ends (`2026-12-28` to `2027-01-03` after a review ending `2026-12-27`); nil for an end that is not a day.
+    var focusPeriod: (start: String, end: String)? {
+        guard let end = CalendarDay(key: periodEnd) else { return nil }
+        let calendar = Calendar(identifier: .gregorian)
+        return (end.adding(days: 1, in: calendar).key, end.adding(days: 7, in: calendar).key)
+    }
 
-private extension Optional where Wrapped == [String] {
-    var nonEmpty: [String]? { self?.isEmpty == false ? self : nil }
+    /// The days last week's review covers: its own, or the check's.
+    var reviewPeriod: (start: String, end: String) { (weeklyReview?.periodStart ?? periodStart, weeklyReview?.periodEnd ?? periodEnd) }
 }
 
 /// The progress note: the dashboard as JSON, bare as the check writes it, in a code fence, or in the comment the app of old wrote.
@@ -175,7 +183,7 @@ nonisolated enum GoalsProgressNote {
         } catch let DecodingError.dataCorrupted(context) where context.codingPath.isEmpty {
             return .unreadable("The note is not valid JSON.")
         } catch {
-            return .unreadable("The note is not a goals check as Progress reads it.")
+            return .unreadable("The note is not a goals check as Home reads it.")
         }
     }
 

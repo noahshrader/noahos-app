@@ -21,7 +21,7 @@ struct VaultRootView: View {
     }
 }
 
-/// What Progress and the Feed say until the vault has been chosen (in Notes).
+/// What Home and the Feed say until the vault has been chosen (in Notes).
 struct NeedsVault: View {
     var body: some View {
         ContentUnavailableView("Choose Your Vault", systemImage: "folder", description: Text("Pick the folder that holds your notes in Notes first."))

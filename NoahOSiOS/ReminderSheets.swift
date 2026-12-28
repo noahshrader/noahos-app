@@ -99,7 +99,7 @@ private struct ReminderSheet: View {
                     if edit.form.hasTime { DatePicker("Time", selection: $edit.form.time, displayedComponents: .hourAndMinute) }
                 } header: {
                     // The reminder's name, in the size of a note's title (the form never edits it): the first section's heading, so it is not a row
-                    // with a shape of its own to cut a long name off, and it scrolls away with the rest. `SheetTitle` puts it where the Progress sheets' is.
+                    // with a shape of its own to cut a long name off, and it scrolls away with the rest..
                     SheetTitle(reminder.title, inForm: true)
                 }
                 Section {

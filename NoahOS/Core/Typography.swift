@@ -49,7 +49,7 @@ nonisolated struct Typography: Equatable, Sendable {
     func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }
 
     /// The room above a heading: enough to set it apart from what came before, and more than is below it, so that it belongs to what
-    /// follows. The editor, the Feed and the phone's Goals all take their headings' room from here and `spaceAfter`.
+    /// follows. The editor and the Feed take their headings' room from here and `spaceAfter`.
     func spaceBefore(heading level: Int) -> CGFloat { (base * [1.05, 0.9, 0.7, 0.55, 0.55, 0.55][Self.index(of: level)]).rounded() }
 
     /// The room below a heading, a little, so that the text under it is not set hard against it.
@@ -149,8 +149,8 @@ nonisolated struct Typography: Equatable, Sendable {
     private static func index(of level: Int) -> Int { min(max(level, 1), 6) - 1 }
 }
 
-/// What a block of a page is, for the room between it and the one before. Every page that sets its text as a note is set (the Feed, the
-/// Goals page) spaces its blocks by `Typography.gap`, so that a heading has the same room around it on all of them.
+/// What a block of a page is, for the room between it and the one before. Every page that sets its text as a note is set (the Feed)
+/// spaces its blocks by `Typography.gap`, so that a heading has the same room around it on all of them.
 nonisolated enum FlowKind: Equatable, Sendable {
     case heading(Int)
     /// A bullet or a numbered line.

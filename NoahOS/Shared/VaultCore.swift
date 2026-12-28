@@ -203,7 +203,7 @@ import Observation
         Task {
             let snapshot = await offMain { VaultSnapshot.load(for: folder) }
             guard vaultURL == folder else { return }
-            if let snapshot, index.notes.isEmpty { showScanned(snapshot); readPlannerCardNotes() }
+            if let snapshot, index.notes.isEmpty { showScanned(snapshot); readHomeNotes() }
             reload()
         }
     }
@@ -391,10 +391,10 @@ import Observation
         return reading
     }
 
-    /// A vault shown from its snapshot has its notes and not their text, which its scan reads, all of it, before it is shown: the notes the planner's cards are made from
-    /// (the day's note, and those of This Week and Progress) are read now, alone, so that the cards are whole at once.
-    final func readPlannerCardNotes() {
-        reconcile(GoalsContent.sources(index: index, state: state).union([state.daysNote(in: index)?.id].compactMap { $0 }))
+    /// A vault shown from its snapshot has its notes and not their text, which its scan reads, all of it, before it is shown: the notes Home is made from (the goals check's and the
+    /// development plan) are read now, alone, so that Home is whole at once.
+    final func readHomeNotes() {
+        reconcile(GoalsContent.sources(index: index, state: state))
     }
 
     // MARK: Settings
@@ -428,9 +428,6 @@ import Observation
 
     /// The headings folded in a note, which stay folded the next time it is opened (here, and on the other app and device).
     func setFolds(_ keys: Set<String>, in id: String) { updateState { $0.setFoldedHeadings(keys, in: id) } }
-
-    /// Rolls a section of Progress up, or opens it, so that it stays so on both apps and on another device.
-    func toggleProgressSection(_ title: String) { updateState { $0.toggleProgressSection(title) } }
 
     func isPinned(_ id: String) -> Bool { state.pins.contains(id) }
 

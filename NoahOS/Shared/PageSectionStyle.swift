@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// How a host sets the sections of Goals and of the Feed (each a heading over what it says) where it sets them its own way: a heading that rolls up over
-/// an outlined card (`foldingCards`: the Mac's Progress, and the phone's Feed and Progress sheets). Without one (the Mac's Feed) a page sets its sections itself, as
-/// headings in a flow.
+/// How a host sets the sections of the Feed (each a heading over what it says) where it sets them its own way: a heading that rolls up over
+/// an outlined card (`foldingCards`: the phone's Feed). Without one (the Mac's Feed) a page sets its sections itself, as headings in a flow.
 struct PageSectionStyle {
     /// The room between a section's edge and what it holds, which what stands under the sections lines up with.
     let inset: CGFloat
@@ -15,10 +14,9 @@ extension EnvironmentValues {
 }
 
 extension PageSectionStyle {
-    /// The sections as headings that roll up over outlined cards, on the Mac and in the phone's Feed: each section's heading (`header`, which a platform sets in its own
-    /// style: the phone's `FoldableHeader`, the Mac's `ProgressSectionHeader`) outside its card, with `insets` around it, and a chevron that rolls the card up or
-    /// opens it. What is rolled up is the host's (`isFolded`, `toggle`, by section title), which Progress (the Mac's) keeps in the vault so that every device agrees
-    /// (`VaultState.toggleProgressSection`) and the Feed on the device (`CollapsedSections`).
+    /// The sections as headings that roll up over outlined cards, in the phone's Feed: each section's heading (`header`, the phone's `FoldableHeader`) outside its card, with
+    /// `insets` around it, and a chevron that rolls the card up or opens it. What is rolled up is the host's (`isFolded`, `toggle`, by section title), which the Feed keeps
+    /// on the device (`CollapsedSections`).
     static func foldingCards<Header: View>(
         insets: EdgeInsets, isFolded: @escaping (String) -> Bool, toggle: @escaping (String) -> Void,
         @ViewBuilder header: @escaping (_ title: String, _ accessory: AnyView, _ isFolded: Bool, _ toggle: @escaping () -> Void) -> Header
@@ -38,8 +36,7 @@ enum SectionCard {
         func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? 0.18 : 0.10) }
     }
     static let tint = Tint()
-    /// The grey panel: the system's own for a panel on a plain background, which the planner's cards, and the areas'
-    /// cards, are drawn on. (The Mac has no such background; its faint fill is the nearest.)
+    /// The grey panel: the system's own for a panel on a plain background, which Home's cards are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)
     #else
@@ -50,10 +47,10 @@ enum SectionCard {
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
-    /// which the phone's pages of cards are made to leave too, and the Mac's Progress.
+    /// which the phone's pages of cards are made to leave too.
     static let gap: CGFloat = 24
-    /// A row of cards to swipe through (the phone's): the room the next card shows in at the right of the one in view, and between the cards.
-    static let peek: CGFloat = 24, cardGap: CGFloat = 12
+    /// The room between the cards of Home's columns (`ColumnGrid`), across and down.
+    static let cardGap: CGFloat = 12
 
     /// A rule across a card, between its heading and what it says, or between two things it says: a line as thick as the card's outline, in its colour.
     struct Rule: View {

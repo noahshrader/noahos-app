@@ -1,8 +1,8 @@
 import SwiftUI
 import Observation
 
-/// The pages that can take the note's place: the planner's Timeline and Progress, and Home, which takes the note list's place as well (one page where the two columns are).
-enum PanelPage { case timeline, progress, home }
+/// The pages that can take the note's place: the planner's Timeline, and Home, which takes the note list's place as well (one page where the two columns are).
+enum PanelPage { case timeline, home }
 
 /// The Mac's vault: `VaultCore` with the main window's editor and the windows of notes, the planner's views, the questions the sidebar and the list ask, and where the person
 /// was when they left.
@@ -12,7 +12,7 @@ enum PanelPage { case timeline, progress, home }
     /// Debug builds: every value `noteSelection` is given while this is not nil, in order (the sequence scenarios ask what it passed through).
     @ObservationIgnored var debugSelectionTrail: [String?]?
     #endif
-    /// A page shown in the note's place (`toggleTimeline`, `showProgress`, `showHome`): no note is selected while it is, and choosing a note or a folder ends it.
+    /// A page shown in the note's place (`toggleTimeline`, `showHome`): no note is selected while it is, and choosing a note or a folder ends it.
     private(set) var page: PanelPage?
     var isTimelineShown: Bool { page == .timeline }
     var isHomeShown: Bool { page == .home }
@@ -238,17 +238,8 @@ enum PanelPage { case timeline, progress, home }
         }
     }
 
-    /// Shows the goals' results (Progress, a row of the planner folder's list) in the note's place.
-    func showProgress() { show(.progress) }
-
     /// Home was chosen in the sidebar: its page takes the place of the note list and the note, and nothing of the sidebar's folders is selected.
     func showHome() { show(.home) }
-
-    /// Progress, from Home's cards: shown in the planner folder, as a row of its list shows it, so that the sidebar and the list say where it is.
-    func showPlannerProgress() {
-        if let planner = state.plannerFolder { choose(.folder(planner)) }
-        showProgress()
-    }
 
     private func show(_ view: PanelPage) {
         noteSelection = nil

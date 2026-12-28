@@ -3,9 +3,9 @@ import AppKit
 
 extension VaultStore {
     /// Debug builds only. `-devGoals` (with `-devVault` on a disposable vault holding a goals check at the default path, and a development
-    /// plan in `Planner`) checks what the Progress view reads: the progress note, and the areas from the plan; that it follows both notes as
-    /// they change on disk; and that it says so when the note is gone or cannot be read. Launch with `-devFolder Planner -devProgress` (and
-    /// `-devHold`) to look at the page.
+    /// plan in `Planner`) checks what Home reads: the progress note, and the areas from the plan; that it follows both notes as
+    /// they change on disk; and that it says so when the note is gone or cannot be read. Launch without it (the app opens on Home; `-devHold`
+    /// keeps it open) to look at the page.
     func runGoalsScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -17,7 +17,7 @@ extension VaultStore {
 
             await reread()
             guard case .ready(let dashboard, let areas) = goalsContent else { s.check("the goals check is read (\(goalsContent))", false); s.finish() }
-            s.check("the goals check is read: its week and status", dashboard.periodEnd == "2026-12-13" && dashboard.weekStatus != nil)
+            s.check("the goals check is read: its week", dashboard.periodEnd == "2026-12-13")
             s.check("the areas come from the plan (\(areas.map(\.area)))", areas.map(\.area) == ["Health", "Writing", "Craft", "Money"])
 
             try? "## Areas of Improvement\n| Area | Placement |\n|---|---|\n| Craft | 1 |\n| Health | 2 |\n".write(to: plan, atomically: true, encoding: .utf8)

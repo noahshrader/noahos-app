@@ -1,6 +1,6 @@
 import Foundation
 
-/// The development plan, as far as Progress reads it: its areas of improvement, ranked, which the chart is drawn from. Read
+/// The development plan, as far as Home reads it: its areas of improvement, ranked, which the priority chart is drawn from. Read
 /// from the plan note itself, so that changing the plan changes the chart without waiting for the next goals check.
 nonisolated enum GoalsPlan {
     private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{2,3})\s+areas of improvement\s*$"#, options: .caseInsensitive)
@@ -64,7 +64,7 @@ nonisolated enum GoalsPlan {
     }
 }
 
-/// What Progress shows: the progress note as the goals check left it, with the chart's areas from the plan itself.
+/// What Home shows: the progress note as the goals check left it, with the chart's areas from the plan itself.
 nonisolated enum GoalsContent: Equatable, Sendable {
     /// There is no progress note: no goals check has been made.
     case missing
@@ -82,14 +82,13 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         switch read(progress) {
         case .unreadable(let problem): return .unreadable(problem)
         case .ready(let dashboard):
-            let year = dashboard.developmentPlan?.year ?? Int(dashboard.periodEnd.prefix(4)) ?? 0
-            let live = plan(year).map(GoalsPlan.areas(in:)) ?? []
+            let live = plan(dashboard.planYear ?? 0).map(GoalsPlan.areas(in:)) ?? []
             let areas = live.isEmpty ? dashboard.developmentPlan?.areasOfImprovement ?? [] : live
             return .ready(dashboard, areas: areas.sorted { $0.placement < $1.placement })
         }
     }
 
-    /// What Progress shows for a vault: the progress note and the development plan as the index last read them; `loading` while a scan (`isScanning`) has yet to read a note
+    /// What Home shows for a vault: the progress note and the development plan as the index last read them; `loading` while a scan (`isScanning`) has yet to read a note
     /// that is known (one iCloud has not downloaded is not read at all, and one that cannot be read is not read by the scan that has finished: both are `missing`).
     static func make(index: VaultIndex, state: VaultState, isScanning: Bool = false, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {
         let path = state.goals.progressNote
@@ -99,7 +98,7 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         }
     }
 
-    /// The notes Progress is made from: the progress note, and this year's development plan. What a vault shown from its snapshot reads first (`VaultCore.readPlannerCardNotes`, with the day's note).
+    /// The notes Home is made from: the progress note, and this year's development plan. What a vault shown from its snapshot reads first (`VaultCore.readHomeNotes`).
     static func sources(index: VaultIndex, state: VaultState, year: Int = Calendar.current.component(.year, from: Date())) -> Set<String> {
         var ids: Set<String> = [state.goals.progressNote]
         if let plan = state.planNote(in: index, year: year) { ids.insert(plan.id) }
