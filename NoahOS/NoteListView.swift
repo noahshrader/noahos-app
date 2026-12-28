@@ -32,7 +32,7 @@ struct NoteListView: View {
     @ViewBuilder private var foldersSection: some View {
         if !childFolders.isEmpty {
             Section {
-                if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
+                if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0, startsSection: $0.id == childFolders.first?.id) } }
             } header: { SectionBadge(title: ChildFolders.heading, isFirst: noteGroups.isEmpty, roomAbove: noteGroups.isEmpty ? daysRoom : 0, lift: scrolledIntoDaysRoom, isCollapsed: foldersCollapsed) }
         }
     }
@@ -111,7 +111,7 @@ struct NoteListView: View {
     private func rows(of group: NoteGroup) -> some View {
         let notes = group.notes
         return ForEach(notes) { note in
-            row(note)
+            NoteRow.trimmed(row(note), startsTitledSection: note.id == notes.first?.id && !group.title.isEmpty, endsSection: note.id == notes.last?.id)
             .listRowInsets(NoteRow.insets)
             .tag(note.id)
             .selectionDisabled(false)      // the only rows that may be chosen
@@ -145,8 +145,16 @@ private struct ChildFolderRow: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
     let folder: FolderNode
+    /// Whether it is the first under the section's title (`NoteRow.trimmed`).
+    let startsSection: Bool
 
     var body: some View {
+        NoteRow.trimmed(button, startsTitledSection: startsSection, endsSection: false)
+            .listRowInsets(NoteRow.insets)
+            .listRowSeparator(.hidden)
+    }
+
+    private var button: some View {
         Button { NoteKeyboard.leave(); store.openChildFolder(folder.id) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "folder")
@@ -157,8 +165,6 @@ private struct ChildFolderRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowInsets(NoteRow.insets)
-        .listRowSeparator(.hidden)
     }
 }
 
@@ -186,6 +192,16 @@ private struct NoteRow: View, Equatable {
     private static let inset: CGFloat = 4
     private static let textInset: CGFloat = 11.5
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
+    /// How much nearer to its title a section's first row is than the list's own room puts it, and how much nearer to the next section a section's last row is. The row's content is
+    /// moved by padding it negatively (the row's height follows, and its separator stays under its content; a negative row inset or header padding is cut off or crosses the content), and
+    /// the selection, drawn past the content by `inset`, has room for it.
+    private static let titleGapTrim: CGFloat = 12
+    private static let sectionGapTrim: CGFloat = 6
+
+    /// The row `row` of a section, nearer its title if it is the first of a titled section and nearer the next section if it is the last.
+    static func trimmed<Row: View>(_ row: Row, startsTitledSection: Bool, endsSection: Bool) -> some View {
+        row.padding(.top, startsTitledSection ? -titleGapTrim : 0).padding(.bottom, endsSection ? -sectionGapTrim : 0)
+    }
     /// The selection has the corners the list's own had.
     static let highlightRadius = Radius.row
     /// The selection's shape: the accent, or, when the note's text has the keyboard, the gray the list's own selection has in a window that is not the one typed in.
