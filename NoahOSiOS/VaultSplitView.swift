@@ -106,8 +106,6 @@ private struct FolderSidebar: View {
     let tags: [TagCount]
     /// Chooses what was tapped and shows its notes.
     let open: (SidebarItem) -> Void
-    /// The Feed is pushed over the Notes list (`FeedScreen`).
-    @State private var showsFeed = false
     /// The folder a new folder is being named in.
     @State private var newFolderParent: String?
     /// The folder being renamed.
@@ -124,18 +122,14 @@ private struct FolderSidebar: View {
                                                      sortFolders: vault.sortFolders, requestDelete: { folderToDelete = $0 }))
                 .newFolderAlert(in: $newFolderParent)
                 .renameFolderAlert(of: $folderToRename)
-                .navigationDestination(isPresented: $showsFeed) { FeedScreen() }
                 .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.trashFolder($0) }
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the tab bar below
         }
         .navigationTitle("Notes")
-        #if DEBUG
-        .task { if CommandLine.arguments.contains("-devFeed") { showsFeed = true } }      // the Feed, pushed, for a screenshot
-        #endif
         .toolbar {
             SearchToolbarItem()
-            ToolbarItem(placement: .topBarTrailing) {      // right of search, in a bubble of its own
-                Button(RightSidebarTab.feed.title, systemImage: RightSidebarTab.feed.symbol) { showsFeed = true }
+            ToolbarItem(placement: .topBarTrailing) {      // right of search, in a bubble of its own: named in an alert, at the top of the vault
+                Button("New Folder", systemImage: "folder.badge.plus") { newFolderParent = "" }
             }
         }
     }

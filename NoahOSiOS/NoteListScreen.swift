@@ -17,7 +17,6 @@ struct NoteListScreen: View {
     @State private var folderToRename: String?
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
-    @State private var showsTimeline = false
 
     var body: some View {
         // Choosing a row opens its note (`selection`, which the split view shows), and leaves no row chosen, as in Search: a chosen row hides the rules above and
@@ -60,11 +59,6 @@ struct NoteListScreen: View {
                     }
                 }
             }
-            if isPlannerFolder {      // between More and New, as the Mac's list header has it
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Timeline", systemImage: TimelinePage.symbol) { showsTimeline = true }
-                }
-            }
             if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("New", systemImage: "plus") {
@@ -74,14 +68,8 @@ struct NoteListScreen: View {
                 }
             }
         }
-        .navigationDestination(isPresented: $showsTimeline) {
-            TimelineScreen { id in
-                showsTimeline = false
-                vault.open(noteID: id)
-            }
-        }
         #if DEBUG
-        .opensDebugPlannerViews(inPlanner: isPlannerFolder, timeline: $showsTimeline) { vault.newNote(inFolder: folder) }
+        .opensDebugNewNote { vault.newNote(inFolder: folder) }
         #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
@@ -112,8 +100,6 @@ struct NoteListScreen: View {
     /// The notes' groups, with a heading for the notes where the folders under them have a heading too.
     private var shownGroups: [NoteGroup] { showsFolders ? groups.underSections() : groups }
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
-    /// Whether the list is the planner folder's, which has the Timeline of its pictures.
-    private var isPlannerFolder: Bool { vault.state.isPlanner(place) }
 
     private var foldersKey: String { ChildFolders.key(in: place) }
     private var isHidingFolders: Bool { vault.hiddenChildFolders.isCollapsed(key: foldersKey) }

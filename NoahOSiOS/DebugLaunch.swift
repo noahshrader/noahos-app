@@ -33,10 +33,9 @@ extension View {
         }
     }
 
-    /// Debug builds only. Opens the planner folder's Timeline, or a new note, for a screenshot.
-    func opensDebugPlannerViews(inPlanner: Bool, timeline: Binding<Bool>, newNote: @escaping @MainActor () -> Void) -> some View {
+    /// Debug builds only. Makes a new note, for a screenshot.
+    func opensDebugNewNote(_ newNote: @escaping @MainActor () -> Void) -> some View {
         task {
-            if CommandLine.arguments.contains("-devTimeline") && inPlanner { timeline.wrappedValue = true }
             if CommandLine.arguments.contains("-devNewNote") { newNote() }      // the note a New Note makes
         }
     }

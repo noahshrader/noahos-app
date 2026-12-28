@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import UIKit
 
 /// Where the person is among the app's top-level screens: Home, the notes (which hold the planner's folder first among the folders, as the Mac's sidebar does), the inbox
-/// (while it is on), Tasks and the Scratchpad (the Mac keeps Tasks in its right sidebar, the inbox above its folders; the Feed is pushed from the Notes tab). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
+/// (while it is on), Tasks and the Scratchpad (the Mac keeps Tasks in its right sidebar, the inbox above its folders; the Feed and the Timeline are pushed from Home). The tab bar (`PhoneTabs`) changes it, and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
     enum Place: Hashable {
         case home
