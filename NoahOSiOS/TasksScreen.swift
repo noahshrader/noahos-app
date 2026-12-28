@@ -67,8 +67,8 @@ private struct TaskList: View {
                             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
                         }
                         .suggestionsPill(cards[line.id])
-                case .suggestionsEnd:
-                    Color.clear.frame(height: HeadingRowRoom.afterSection)      // the room a day leaves after it, before the first day's heading
+                case .gap(_, let height):
+                    Color.clear.frame(height: height)
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                         .moveDisabled(true)
@@ -107,6 +107,7 @@ private struct TaskList: View {
         .reminderSheets(editing: $editing)
         #if DEBUG
         .opensDebugReminderDetails(of: tasks, in: $editing)
+        .onAppear { if CommandLine.arguments.contains("-devSuggestionsOpen") { suggestionsCollapsed = false } }      // the suggestions open, for a screenshot
         .onAppear { TaskTitleScenario.beginEditing = { title in      // what a tap on the row does, for `-devTaskTitle`
             guard let reminder = tasks.sections.flatMap(\.reminders).first(where: { $0.title == title }) else { return false }
             beginWriting(reminder)
@@ -176,18 +177,21 @@ private extension View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: SectionCard.tint)
     }
 
-    /// The row as part of the suggestions' pill (`Pill`, as the Mac's): its heading and its suggestions as one card in the pill's fill, with no rules between them.
+    /// The row as part of the suggestions' pill (`Pill`, as the Mac's): the heading a pill of its own, and the suggestions, while open, a card in the same fill under it, with no
+    /// rules between them. Apart, so that the heading keeps its shape and the suggestions slide in and out as a day's reminders do.
     func suggestionsPill(_ place: TaskLine.CardPlace?) -> some View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: Pill.fill)
             .listRowSeparator(.hidden)
     }
 }
 
-/// A line of the list: the suggestions' heading, a suggestion or the room after them, a day's heading, a reminder, the new one being typed, or the room that ends a day.
+/// A line of the list: the suggestions' heading or a suggestion, the room above and below their pill, a day's heading, a reminder, the new one being typed, or the room that ends a day.
 private enum TaskLine: Identifiable {
     case suggestionsHeading
     case suggestion(TaskSuggestion)
-    case suggestionsEnd
+    /// Room of `height`, named by `id`: above the suggestions' pill, the room every list of the phone leaves above its first heading (`PhoneLayout.sectionGap`, as the
+    /// Notes tab's); between it and their card (`pillToCard`); and under them, the room a day leaves after it.
+    case gap(id: String, height: CGFloat)
     case heading(ReminderSection)
     case reminder(Reminder)
     case draft(TasksModel.Draft)
@@ -197,7 +201,7 @@ private enum TaskLine: Identifiable {
         switch self {
         case .suggestionsHeading: "suggestions"
         case .suggestion(let suggestion): suggestion.dragID
-        case .suggestionsEnd: "suggestions-end"
+        case .gap(let id, _): id
         case .heading(let section): "heading:" + section.id
         case .reminder(let reminder): reminder.id
         case .draft(let draft): draft.id.uuidString
@@ -208,10 +212,15 @@ private enum TaskLine: Identifiable {
     var isHeading: Bool { if case .heading = self { true } else { false } }
     var reminderID: String? { if case .reminder(let reminder) = self { reminder.id } else { nil } }
 
+    /// The room between the suggestions' pill and the card of them under it, while they are open.
+    static let pillToCard: CGFloat = 8
+
     /// The suggestions under their heading, where there are any (the heading alone while they are rolled up); then each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in
     /// that day, after the reminder it goes under (at the end if that one is not there), and last the day's room.
     static func lines(of sections: [ReminderSection], suggestions: [TaskSuggestion], suggestionsCollapsed: Bool, draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
-        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.suggestionsHeading] + (suggestionsCollapsed ? [] : suggestions.map(TaskLine.suggestion)) + [.suggestionsEnd]
+        let open: [TaskLine] = suggestionsCollapsed ? [] : [.gap(id: "suggestions-between", height: Self.pillToCard)] + suggestions.map(TaskLine.suggestion)
+        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.gap(id: "suggestions-above", height: PhoneLayout.sectionGap), .suggestionsHeading]
+            + open + [.gap(id: "suggestions-below", height: HeadingRowRoom.afterSection)]
         for section in sections {
             lines.append(.heading(section))
             if !collapsed.isCollapsed(section) {
@@ -232,8 +241,8 @@ private enum TaskLine: Identifiable {
         let index: Int, count: Int
     }
 
-    /// Where each line of Today's reminders (and the draft among them), and the suggestions' heading and each suggestion, is in the one card each group is drawn as; the other
-    /// days' lines are not in the result.
+    /// Where each line of Today's reminders (and the draft among them), and each suggestion, is in the one card each group is drawn as, and the suggestions' heading in its own; the
+    /// other days' lines are not in the result.
     static func cardPlaces(in lines: [TaskLine]) -> [String: CardPlace] {
         var places: [String: CardPlace] = [:]
         var run: [String] = []
@@ -244,8 +253,9 @@ private enum TaskLine: Identifiable {
         }
         for line in lines {
             switch line {
-            case .suggestionsHeading, .suggestion: run.append(line.id)
-            case .suggestionsEnd: close()
+            case .suggestionsHeading: close(); run.append(line.id); close()      // a pill of its own, whose shape never changes as the suggestions open and close
+            case .suggestion: run.append(line.id)
+            case .gap: close()
             case .heading(let section): close(); inToday = section.kind == .today
             case .reminder, .draft: if inToday { run.append(line.id) }
             case .room: close(); inToday = false

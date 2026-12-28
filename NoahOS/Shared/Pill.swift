@@ -4,6 +4,8 @@ import SwiftUI
 /// with the same room inside it on both platforms. The Tasks view's suggestions sit in one (an accordion: its heading alone while they are rolled up), and a button that opens
 /// something is one (`PillButtonStyle`: Home's Open today's note).
 enum Pill {
+    /// The words of a pill (a button's, an accordion's heading): the system's default text size, a weight up from regular.
+    static let font = Font.body.weight(.medium)
     #if os(iOS)
     static let fill = Color(uiColor: .tertiarySystemFill)
     #else
@@ -22,12 +24,12 @@ extension View {
     }
 }
 
-/// A button drawn as a pill (`Pill`): its icon and its label (`PillLabelStyle`) in the system's default text size, dimmed while pressed.
+/// A button drawn as a pill (`Pill`): its icon and its label (`PillLabelStyle`) in the pill's font (`Pill.font`), dimmed while pressed.
 struct PillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(PillLabelStyle())
-            .font(.body)
+            .font(Pill.font)
             .pill()
             .contentShape(RoundedRectangle(radius: Radius.panel))
             .opacity(configuration.isPressed ? 0.6 : 1)
@@ -42,7 +44,7 @@ struct PillLabelStyle: LabelStyle {
 }
 
 /// The heading of a pill that opens and rolls up (an accordion: the Tasks view's suggestions), set as a pill button's label is (`PillButtonStyle`, Home's Open today's note): its
-/// icon in the accent colour, its name in the system's default text size, how many it holds in grey, and at the far right a chevron, right while it is rolled up and down while it is open.
+/// icon in the accent colour, its name in the pill's font, how many it holds in grey, and at the far right a chevron, right while it is rolled up and down while it is open.
 /// It takes the pill's width; the room around it is the pill's (`pill()`, or, on the phone, where the pill is a list's card, the row's).
 struct PillAccordionHeading: View {
     let title: String
@@ -59,7 +61,7 @@ struct PillAccordionHeading: View {
                 Spacer(minLength: 0)
                 FoldChevron(isFolded: isCollapsed).foregroundStyle(.secondary)
             }
-            .font(.body)      // the system's default text size, as a button's is
+            .font(Pill.font)      // as a pill button's
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
