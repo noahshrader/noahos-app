@@ -34,42 +34,129 @@ struct TaskLine<Title: View, Trailing: View>: View {
     }
 }
 
-/// The title as a text field that wraps, written in place, without its own frame. Return ends it (`onSubmit`); a new line can
-/// never be typed, since a reminder's title is one line.
-private struct TaskTitleField: View {
+/// The title, written in place: an AppKit text view, whose one layout is what it is measured by (`sizeThatFits`), what it draws and what it is edited in, so the row is always as tall as the lines
+/// the title is on. (SwiftUI's vertical `TextField`, and an `NSTextField`, ask for a height laid out a few points narrower than the text is drawn, so a title just short of the column's width was
+/// given a blank second line; and edited in a field editor that wraps at a width of its own.) Return ends it (`onSubmit`), Escape is `onCancel` and Delete in an empty title `onDeleteEmpty`; a new
+/// line can never be typed or pasted, since a reminder's title is one line. A done reminder is grey and struck through, and plain while it is edited. `isEditing` follows the view holding the
+/// keyboard, and setting it gives the view the keyboard or takes it away.
+private struct TaskTitleField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
     var isCompleted = false
-    var focus: FocusState<Bool>.Binding
+    @Binding var isEditing: Bool
+    var isEnabled = true
     let onSubmit: () -> Void
+    var onCancel: () -> Void = {}
+    var onDeleteEmpty: (() -> Void)?
 
-    @Environment(\.typography) private var typography
+    func makeNSView(context: Context) -> TitleTextView {
+        let view = TitleTextView()
+        view.drawsBackground = false
+        view.isRichText = false
+        view.importsGraphics = false
+        view.allowsUndo = true
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0      // the text starts at the view's edge, as the checkbox's column ends
+        view.textContainer?.widthTracksTextView = true
+        view.delegate = context.coordinator
+        view.focusChanged = { [weak coordinator = context.coordinator] focused in coordinator?.parent.isEditing = focused }
+        return view
+    }
 
-    /// A done reminder is grey and struck through, as a checked item is in a note. A text field cannot draw a strikethrough, so the
-    /// same words are drawn over it, laid out identically; the field stays under them to take the click, and shows itself, plain,
-    /// while the title is being edited.
-    private var showsDone: Bool { isCompleted && !focus.wrappedValue }
+    func updateNSView(_ view: TitleTextView, context: Context) {
+        context.coordinator.parent = self
+        let typography = context.environment.typography
+        let font = typography.platformFont(.taskTitle)
+        let editing = view.window?.firstResponder === view
+        let lines = NSMutableParagraphStyle()      // each line the task title's height, as the checkbox beside the first is (`TaskLine`) and as the editor sets its lines
+        lines.minimumLineHeight = typography.fixedLineHeight(.taskTitle, font: font)
+        lines.maximumLineHeight = lines.minimumLineHeight
+        view.isEditable = isEnabled
+        view.isSelectable = isEnabled
+        view.placeholder = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor, .paragraphStyle: lines])
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: isCompleted ? NSColor.secondaryLabelColor : NSColor.labelColor, .paragraphStyle: lines]
+        view.typingAttributes = attributes
+        if !editing {
+            if isCompleted { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            let shown = NSAttributedString(string: text, attributes: attributes)
+            if !view.attributedString().isEqual(to: shown) { view.textStorage?.setAttributedString(shown) }      // renamed elsewhere, completed or not
+        }
+        // The keyboard follows `isEditing`, after this update: giving or taking it tells the binding again, which is not to be changed during an update.
+        if isEditing, !editing {
+            DispatchQueue.main.async { if view.window?.firstResponder !== view { view.window?.makeFirstResponder(view) } }
+        } else if !isEditing, editing {
+            DispatchQueue.main.async { if view.window?.firstResponder === view { view.window?.makeFirstResponder(nil) } }
+        }
+    }
 
-    var body: some View {
-        TextField(placeholder, text: $text, axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(typography.font(.taskTitle))
-            .foregroundStyle(isCompleted ? Color.secondary : Color.primary)
-            .opacity(showsDone ? 0 : 1)
-            .overlay(alignment: .topLeading) {
-                if showsDone {
-                    Text(text).font(typography.font(.taskTitle)).strikethrough().foregroundStyle(.secondary).allowsHitTesting(false)
-                }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: TitleTextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 200
+        guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
+        container.size = NSSize(width: width, height: .greatestFiniteMagnitude)      // the width it is drawn at: the same container, laid out once
+        layout.ensureLayout(for: container)
+        let height = view.string.isEmpty ? context.environment.typography.lineHeight(.taskTitle) : layout.usedRect(for: container).height
+        return CGSize(width: width, height: height.rounded(.up))
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// The text view, telling when it takes the keyboard and lets it go, and drawing the placeholder while it is empty.
+    final class TitleTextView: NSTextView {
+        var focusChanged: (Bool) -> Void = { _ in }
+        var placeholder: NSAttributedString? { didSet { if string.isEmpty { needsDisplay = true } } }
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            focusChanged(true)
+            needsDisplay = true
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            setSelectedRange(NSRange(location: (string as NSString).length, length: 0))      // no selection left drawn
+            focusChanged(false)
+            return true
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            if string.isEmpty, let placeholder { placeholder.draw(at: textContainerOrigin) }
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: TaskTitleField
+        init(_ parent: TaskTitleField) { self.parent = parent }
+
+        /// The title as typed; a line break (pasted) is joined into the line and ends it, as Return does.
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            let typed = view.string
+            guard typed.contains(where: \.isNewline) else { parent.text = typed; return }
+            let joined = typed.split(whereSeparator: \.isNewline).joined(separator: " ")
+            view.string = joined
+            parent.text = joined
+            parent.onSubmit()
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+                parent.onSubmit()
+            case #selector(NSResponder.cancelOperation(_:)):
+                parent.onCancel()
+            case #selector(NSResponder.deleteBackward(_:)) where textView.string.isEmpty && parent.onDeleteEmpty != nil:
+                parent.onDeleteEmpty?()
+            case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+                textView.window?.makeFirstResponder(nil)      // Tab leaves the title, as it leaves a field
+            default:
+                return false
             }
-            .lineLimit(1...10)
-            .focused(focus)
-            .endsEditingOnClickOutside(focus.wrappedValue)
-            .onSubmit(onSubmit)
-            .onChange(of: text) { _, new in
-                guard new.contains(where: \.isNewline) else { return }
-                text = new.split(whereSeparator: \.isNewline).joined(separator: " ")
-                onSubmit()
-            }
+            return true
+        }
     }
 }
 
@@ -86,7 +173,7 @@ struct TaskRow: View {
     @State private var isHovered = false
     @State private var showsDetails = false
     @State private var isDropTarget = false
-    @FocusState private var isEditing: Bool
+    @State private var isEditing = false
 
     init(reminder: Reminder, section: ReminderSection) {
         self.reminder = reminder
@@ -101,9 +188,9 @@ struct TaskRow: View {
     private var isSaving: Bool { tasks.savingIDs.contains(reminder.id) }
     var body: some View {
         TaskLine(isCompleted: reminder.isCompleted, toggle: { tasks.toggle(reminder.id) }) {
-            TaskTitleField(placeholder: "Title", text: $title, isCompleted: reminder.isCompleted, focus: $isEditing, onSubmit: submit)
-                .disabled(isSaving)
-                .onKeyPress(.escape) { title = reminder.title; isEditing = false; return .handled }
+            TaskTitleField(placeholder: "Title", text: $title, isCompleted: reminder.isCompleted, isEditing: $isEditing, isEnabled: !isSaving, onSubmit: submit,
+                           onCancel: { title = reminder.title; isEditing = false })
+                .endsEditingOnClickOutside(isEditing)
         } trailing: {
             HStack(spacing: 4) {
                 if reminder.isRecurring { Image(systemName: "arrow.trianglehead.2.clockwise").accessibilityLabel("Repeats") }
@@ -233,17 +320,13 @@ struct DraftRow: View {
     let draft: TasksModel.Draft
 
     @Environment(TasksModel.self) private var tasks
-    @FocusState private var isEditing: Bool
+    @State private var isEditing = false
 
     var body: some View {
         TaskLine {
-            TaskTitleField(placeholder: "New task…", text: tasks.titleBinding(for: draft), focus: $isEditing, onSubmit: { tasks.commitDraft(draft.id) })
-                .onKeyPress(.escape) { tasks.cancelDraft(); return .handled }
-                .onKeyPress(.delete) {
-                    guard tasks.draftTitle(draft.id).isEmpty else { return .ignored }
-                    tasks.cancelDraft()
-                    return .handled
-                }
+            TaskTitleField(placeholder: "New task…", text: tasks.titleBinding(for: draft), isEditing: $isEditing, onSubmit: { tasks.commitDraft(draft.id) },
+                           onCancel: { tasks.cancelDraft() }, onDeleteEmpty: { tasks.cancelDraft() })
+                .endsEditingOnClickOutside(isEditing)
         } trailing: { EmptyView() }
         .onAppear { isEditing = true }
         .onChange(of: isEditing) { _, editing in if !editing { tasks.commitDraft(draft.id) } }

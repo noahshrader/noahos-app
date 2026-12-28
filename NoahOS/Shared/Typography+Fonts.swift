@@ -9,6 +9,11 @@ extension Typography {
         }
     }
 
+    /// The height a line of `font` in `role` is set to in a text view: the role's line height, or the font's own where that is taller (a heading's emoji).
+    func fixedLineHeight(_ role: Role, font: PlatformFont) -> CGFloat {
+        max(lineHeight(role), (font.ascender - font.descender + font.leading).rounded(.up))
+    }
+
     /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
     func checkboxImage(checked: Bool) -> PlatformImage? {
         PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide, weight: checkboxWeight,

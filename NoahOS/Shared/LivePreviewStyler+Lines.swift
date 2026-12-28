@@ -143,8 +143,7 @@ extension LivePreviewStyler {
 
     /// Makes a paragraph's lines as tall as its role gives them (see where a line is styled).
     private func fixLineHeight(of paragraph: NSMutableParagraphStyle, role: Typography.Role, font: PlatformFont) {
-        let fontHeight = (font.ascender - font.descender + font.leading).rounded(.up)
-        paragraph.minimumLineHeight = max(typography.lineHeight(role), fontHeight)
+        paragraph.minimumLineHeight = typography.fixedLineHeight(role, font: font)
         paragraph.maximumLineHeight = paragraph.minimumLineHeight
     }
 
