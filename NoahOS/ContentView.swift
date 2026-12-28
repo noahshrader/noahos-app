@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
@@ -29,6 +30,7 @@ struct ContentView: View {
         }
         .showsVaultMessages(of: store)
         .fileImporter(isPresented: $store.isPickingFolder, allowedContentTypes: [.folder]) { store.choose($0) }
+        .task(id: store.vaultURL) { store.reopenWindows(using: openWindow) }      // the notes that were in windows of their own when the person left this vault
     }
 
     private var promptTitle: String { store.prompt?.title ?? "" }

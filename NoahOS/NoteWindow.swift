@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A note in a window of its own: the note's column of the main window and nothing else, with the formatting controls in the top
 /// strip, beside the traffic lights. Its editor is the store's (`VaultStore+Windows`), found by the window's token; the window
-/// closes when its note is trashed or the vault changes, and goes on showing it when it is renamed or moved.
+/// closes when its note is trashed or the vault changes, and goes on showing it when it is renamed or moved. A window left open when the app quit comes back with it
+/// (`VaultStore.reopenWindows`; one macOS brings back itself keeps its token, and `restoreWindow` gives it its note again).
 struct NoteWindow: View {
     static let id = "note"
     /// The narrowest the window goes, and the width a new one opens at.
@@ -20,7 +21,7 @@ struct NoteWindow: View {
                 NoteEditorPane(editor: editor)
                     .id(ObjectIdentifier(editor))   // a renamed note is the same editor: its text view stays bound
             } else {
-                Color.clear   // closing (its note is gone, or this is a window left from the last run)
+                Color.clear   // closing (its note is gone, or this is a window left from the last run that has no note to come back to)
             }
         }
         .frame(minWidth: Self.minWidth, maxWidth: .infinity, maxHeight: .infinity)
@@ -40,7 +41,8 @@ struct NoteWindow: View {
         .focusedSceneValue(\.noteEditor, editor)
         .showsVaultMessages(of: store)
         .usesTypographySetting()
-        .onChange(of: editor == nil, initial: true) { _, gone in if gone { dismiss() } }
+        .task { if !store.restoreWindow(token) { dismiss() } }
+        .onChange(of: editor == nil) { _, gone in if gone { dismiss() } }
         .onDisappear { store.closeWindow(token) }
     }
 }

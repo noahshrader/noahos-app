@@ -17,6 +17,23 @@ extension VaultStore {
         return token
     }
 
+    /// Opens the windows the person left open in this vault (`LastPlace.windows`), each under the token it had: one macOS has already brought back with the app, with its
+    /// place and size, is brought forward and not made twice, so this does not depend on macOS having kept it (it does not when the person has it close windows on quitting).
+    func reopenWindows(using openWindow: OpenWindowAction) {
+        for token in Array(windowsToRestore.keys) where restoreWindow(token) { openWindow(id: NoteWindow.id, value: token) }
+    }
+
+    /// Whether the window named `token` has an editor: it has one while it is open, and one that macOS has brought back from the last run (the window is kept, with
+    /// its place and size, by its token) is given one here, for the note it showed when the person left, if that is still there. False closes it.
+    func restoreWindow(_ token: UUID) -> Bool {
+        if windowEditors[token] != nil { return true }
+        guard let id = windowsToRestore.removeValue(forKey: token), let root = vaultURL,
+              ICloudFile.availability(of: root.appendingPathComponent(id)) != nil,      // a note not on this device yet is still the person's
+              let editor = makeEditor(for: id) else { return false }
+        windowEditors[token] = editor
+        return true
+    }
+
     /// Opens the note's window (`windowToken(for:)`): the one it has, brought to the front, or a new one.
     func openWindow(for id: String, using openWindow: OpenWindowAction) {
         if let token = windowToken(for: id) { openWindow(id: NoteWindow.id, value: token) }

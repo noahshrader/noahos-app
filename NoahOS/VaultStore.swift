@@ -19,7 +19,10 @@ enum PanelPage { case timeline, home }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
-    var windowEditors: [UUID: NoteEditor] = [:]
+    /// Kept with where the person was, so that the windows come back after a launch (`restoreWindow`).
+    var windowEditors: [UUID: NoteEditor] = [:] { didSet { rememberPlace() } }
+    /// The notes that were open in windows when the person last left this vault, by token, until each is given back its window (`reopenWindows`) or the window macOS brought back for it asks for it (`restoreWindow`).
+    @ObservationIgnored var windowsToRestore: [UUID: String] = [:]
     /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
     var prompt: Prompt?
     var promptText = ""
@@ -89,6 +92,7 @@ enum PanelPage { case timeline, home }
         closeAllWindows()
         beginOpening(url, scopeStarted: scopeStarted, remembering: remembering)
         restoredPlace = remembering ? LastPlace.load(for: url) : nil
+        windowsToRestore = restoredPlace?.windows ?? [:]
         selectsFirstFolderOnLoad = true                  // until the vault is shown: the places chosen on the way are not where the person was
         keepsScratchpadAfterScan = true
         renamingFolder = nil
@@ -157,7 +161,7 @@ enum PanelPage { case timeline, home }
         rememberPlace()
     }
 
-    /// Where the person is is kept for the next launch once they have stayed a moment: moving down a list with the arrow keys is not a write each.
+    /// Where the person is (and which notes are in windows) is kept for the next launch once they have stayed a moment: moving down a list with the arrow keys is not a write each.
     private func rememberPlace() {
         guard remembers, !selectsFirstFolderOnLoad else { return }
         placeIsUnsaved = true
@@ -170,7 +174,7 @@ enum PanelPage { case timeline, home }
         guard placeIsUnsaved else { return }
         placeIsUnsaved = false
         guard remembers, !selectsFirstFolderOnLoad, let root = vaultURL else { return }
-        LastPlace(sidebar: sidebarSelection, note: noteSelection).save(for: root)
+        LastPlace(sidebar: sidebarSelection, note: noteSelection, windows: windowEditors.mapValues(\.noteID)).save(for: root)
     }
 
     // MARK: What the lists show

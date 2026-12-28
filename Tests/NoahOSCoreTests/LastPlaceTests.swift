@@ -20,6 +20,20 @@ import Foundation
         #expect(LastPlace.load(for: b, from: defaults) == LastPlace(sidebar: .tag("idea"), note: nil))
     }
 
+    @Test func theNotesOpenInWindowsAreRememberedByTheirTokens() {
+        let defaults = defaults(), root = URL(fileURLWithPath: "/tmp/vault")
+        let a = UUID(), b = UUID()
+        let place = LastPlace(sidebar: .folder("Notes"), note: nil, windows: [a: "Notes/A.md", b: "Notes/B.md"])
+        place.save(for: root, to: defaults)
+        #expect(LastPlace.load(for: root, from: defaults) == place)
+    }
+
+    @Test func aPlaceKeptBeforeWindowsWereRememberedHasNone() throws {
+        let kept = Data(#"{"sidebar":{"folder":{"_0":"Notes"}},"note":"Notes/A.md"}"#.utf8)
+        let place = try JSONDecoder().decode(LastPlace.self, from: kept)
+        #expect(place.note == "Notes/A.md" && place.windows.isEmpty)
+    }
+
     @Test func nothingChosenIsRememberedAsNothingChosen() {
         let defaults = defaults(), root = URL(fileURLWithPath: "/tmp/vault")
         LastPlace(sidebar: nil, note: nil).save(for: root, to: defaults)

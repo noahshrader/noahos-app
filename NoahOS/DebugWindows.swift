@@ -29,6 +29,15 @@ extension VaultStore {
             s.check("a trashed note's window is closed", await s.wait(5) { windowEditors[b] == nil && windowEditors[a] != nil })
             closeWindow(a)
             s.check("a closed window lets go of its editor", windowEditors.isEmpty)
+
+            // a window macOS brings back after a launch has its token, and the notes kept for the tokens (`LastPlace.windows`) say what it showed
+            let gone = UUID()
+            windowsToRestore = [a: "Archive/Notes/Renamed.md", gone: "Archive/Notes/Missing.md"]
+            s.check("a window brought back is given its note again", restoreWindow(a) && windowEditors[a]?.noteID == "Archive/Notes/Renamed.md")
+            s.check("…with its editor loaded", await s.wait(5) { windowEditors[a]?.status == .ready })
+            s.check("a window whose note is gone, or that was not kept, is not given one", !restoreWindow(gone) && !restoreWindow(UUID()) && windowEditors.count == 1)
+            s.check("a token is given its note once", windowsToRestore.isEmpty)
+            closeWindow(a)
             s.finish()
         }
     }
