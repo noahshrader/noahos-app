@@ -1,14 +1,15 @@
 import Charts
 import SwiftUI
 
-/// The habits' consistency, in the grey panel: the year so far under the title, a stacked bar of the weekly rate, habit by habit, for each of the trend's weeks (up to eight, in the order they ran, with the year's rate as a dashed
-/// line). Only the weeks the check counted are drawn; the week, four weeks and year totals are not points of it. The latest week's habits are in Last Week's Review (`WeekHabits`).
+/// The habits' consistency, under a heading (`HomeHeading`) with the year so far at the right of its line, in no card of its own: a stacked bar of the weekly rate, habit by habit, for each of the trend's weeks (up to eight, in the order they ran, with the year's rate as a dashed
+/// line). Only the weeks the check counted are drawn; the week, four weeks and year totals are not points of it. The latest week's habits are in Last Week (`WeekHabits`).
 struct HomeHabitConsistencySection: View {
     let dashboard: GoalsDashboard
 
     var body: some View {
         let weeks = dashboard.habitWeeks, yearToDate = dashboard.habitYearToDateRate
-        HomeSection(title: "Habit Consistency", detail: yearToDate.map { "\(GoalsDashboard.percent($0))% YTD" }) {
+        VStack(alignment: .leading, spacing: 16) {
+            HomeHeading(title: "Habit Consistency", detail: yearToDate.map { "\(GoalsDashboard.percent($0))% YTD" })
             if weeks.isEmpty {
                 HomeEmptyText("No habit data yet.")
             } else if weeks.count >= 2 {
@@ -70,7 +71,7 @@ private struct HabitTrendChart: View {
     }
 }
 
-/// The habits in the latest week reviewed, at the top of Last Week's Review: its heading with the days the check had a record for at the right (`2 days recorded`, left out where it did not say), one bar across with each
+/// The habits in the latest week reviewed, at the top of Last Week: its heading with the days the check had a record for at the right (`2 days recorded`, left out where it did not say), one bar across with each
 /// habit's days done in its colour (each its days out of every habit's possible days, so the filled part is the week's share), and each habit's count under it (`Diet 2/6`), with no text
 /// under them. A day with no record is not among the days that could be done, so it is never a miss.
 struct WeekHabits: View {

@@ -51,6 +51,8 @@ enum WindowLayout {
 
     /// The height of the window's top strip, where the traffic lights are and the headers sit. The window has no toolbar, so this is ours.
     static let topStripHeight: CGFloat = 52
+    /// The room between the top strip and the sidebar's header row (its title and buttons, `HeaderIcon.boxSide` tall), which Home's greeting stands level with.
+    static let sidebarHeaderTop: CGFloat = 14
     /// The name in a header of the top strip: the open folder's, "Tasks".
     static let headerTitleFont = Font.system(size: 14, weight: .semibold)
 

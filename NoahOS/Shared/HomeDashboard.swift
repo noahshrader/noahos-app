@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Home's briefing, on the Mac and the phone alike, under the greeting: the weekly goals check's results (`GoalsContent`) as four sections. Your current picture with the week's focus
-/// (the year's read and the week's priorities), last week's review (what went well, what to work on, and the week's habits), your life areas (how the plan ranks them, and how each is
+/// Home's briefing, on the Mac and the phone alike, under the greeting: the weekly goals check's results (`GoalsContent`) as four sections. The big picture with the week's focus
+/// (the year's read and the week's priorities), last week (what went well, what to work on, and the week's habits), your life areas (how the plan ranks them, and how each is
 /// going) and habit consistency (the weekly trend). All of it is read on the page: nothing rolls up and nothing opens elsewhere. Columns follow the width the page is given
 /// (`ColumnGrid`), not the device, so a narrow Mac window stacks as the phone does. Nothing here is written, and nothing is said that the check did not write.
 struct HomeDashboard: View {
@@ -36,60 +36,63 @@ enum HomeLayout {
     static let sectionGap: CGFloat = 20
     /// The widest a paragraph that is not in a card runs, for a readable line.
     static let measure: CGFloat = 680
-    /// A row's marker (a life area's symbol, a priority's number): a square of this side, and the room between it and the row's text.
+    /// A life area's symbol in the priorities chart: a square of this side, and the room between it and the area's name.
     static let markerSide: CGFloat = 22
     static let markerGap: CGFloat = 10
 }
 
-extension View {
-    /// A row's marker in its soft square (`HomeLayout.markerSide` by default), on `fill`.
-    func homeMarker(side: CGFloat = HomeLayout.markerSide, fill: some ShapeStyle) -> some View {
-        frame(width: side, height: side).background(RoundedRectangle(cornerRadius: Radius.small).fill(fill))
-    }
-}
+// MARK: The big picture and this week's focus
 
-// MARK: Your current picture and this week's focus
-
-/// Home's opening, one outlined card: the year's read (a small label, the check's judgment as a heading, and its sentence or two in grey; a
-/// check that wrote no headline has its summary instead), and under it the week's focus in a card tinted with the accent colour (its heading with the week it is for at the right, the seven days after the review, and up to three
-/// priorities, each numbered, the check's sentence as it wrote it). The check's headline and summary of the focus are not shown: they say again what the priorities say. The year's read
-/// and the week's focus are each shown as the check last wrote them, so one changes without the other.
+/// Home's opening, under the greeting: two cards side by side, level at the top and one height (`ProportionalPair`), one under the other where the room is narrow (a phone, a small window).
+/// The Big Picture, 40% of the width, in the accent's faint wash: the year's read (`GoalsDashboard.Read.text`) under its title. Focus this week, the rest, outlined: its title with the week it is for at the
+/// right (the seven days after the review) and up to three priorities, each a plain grey number beside its headline over its summary. With no read of the year the focus card stands alone, across the
+/// width. The check's headline and summary of the focus are not shown: they say again what the priorities say.
 struct HomeOpeningSection: View {
     let dashboard: GoalsDashboard
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let read = dashboard.yearRead { assessment(read) }
-            focus.sectionCard(.tinted)
+        ProportionalPair(leadingShare: 0.4) {
+            if let text = dashboard.yearRead?.text { bigPicture(text).homeCard(.tinted) }
+            focus.homeCard(.outlined)
         }
-        .sectionCard(.outlined)
     }
 
-    private func assessment(_ read: GoalsDashboard.Read) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Where I Stand").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase).kerning(0.6)
-            if let headline = read.headline { Text(headline).noteText(.heading(1)).accessibilityAddTraits(.isHeader) }
-            if let supporting = read.headline == nil && read.shortSummary == nil ? read.summary : read.shortSummary {
-                Text(supporting).noteText().foregroundStyle(.secondary).frame(maxWidth: HomeLayout.measure, alignment: .leading)
+    private func bigPicture(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label { Text("The Big Picture").homeCardTitle() } icon: { Image(systemName: "star").foregroundStyle(Color.accentColor) }
+            Text(text).noteText()
+        }
+    }
+
+    /// A priority's headline in semibold over its summary in grey, left aligned with it; a priority with no headline (one a check wrote as a plain sentence) is that sentence in the text colour.
+    @ViewBuilder private func priorityText(_ priority: GoalsDashboard.FocusItem) -> some View {
+        if let headline = priority.headline {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(headline).noteText().fontWeight(.semibold)
+                if let summary = priority.summary { Text(summary).noteText(.subtext).foregroundStyle(.secondary) }
             }
+        } else if let summary = priority.summary {
+            Text(summary).noteText()
         }
     }
 
     private var focus: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HomeTitleRow(detail: dashboard.focusPeriod.map { GoalsDates.range($0.start, $0.end) }) { Text("My focus this week").homeCardTitle() }
+            HomeTitleRow(detail: dashboard.focusPeriod.map { GoalsDates.range($0.start, $0.end) }) {
+                Label { Text("Focus this week").homeCardTitle() } icon: { Image(systemName: "scope").foregroundStyle(Color.accentColor) }
+            }
             let priorities = Array((dashboard.thisWeeksFocus ?? []).prefix(3))
             if priorities.isEmpty { HomeEmptyText("No priorities for this week yet.") }
-            ForEach(Array(priorities.enumerated()), id: \.offset) { index, priority in
-                HStack(alignment: .top, spacing: HomeLayout.markerGap) {      // as a life area's row
-                    Text("\(index + 1)")
-                        .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Color.accentColor)
-                        .homeMarker(fill: SectionCard.tint)
-                        .accessibilityHidden(true)
-                    Text(verbatim: priority).noteText().frame(maxWidth: HomeLayout.measure, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(priorities.enumerated()), id: \.offset) { index, priority in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {      // the number on the headline's line, as wide as it is (the digits are monospaced, so the text lines up)
+                        Text("\(index + 1).").noteText().monospacedDigit().foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        priorityText(priority).frame(maxWidth: HomeLayout.measure, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Priority \(index + 1): \([priority.headline, priority.summary].compactMap { $0 }.joined(separator: ". "))")
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Priority \(index + 1): \(priority)")
             }
         }
     }
@@ -97,29 +100,24 @@ struct HomeOpeningSection: View {
 
 // MARK: Last week's review
 
-/// Last week as a reflection: what went well over what to work on, one under the other and neither in a card of its own, each observation its headline in semibold over one paragraph in grey, the
+/// Last week as a reflection, under a heading (`HomeHeading`: "Last Week", with the review's dates at the right of its line) and, under it, a grey card for each of the week's habits
+/// (`WeekHabits`: a fact of the week, where the trend over the weeks is Habit Consistency's), what went well and what to work on. Each observation is its headline in semibold over one paragraph in grey, the
 /// check's `summary` (its assessment alone in a file from before summaries), apart from the next by the room between them and by no bullet, icon or rule. Nothing else is shown of an observation: the assessment,
 /// example, why it matters, notes and confidence are the evidence under it, left to the note. Neither group is padded to match the other.
-/// Above them, over a rule, the week's habits (`WeekHabits`): a fact of the week, where the trend over the weeks is Habit Consistency's.
 struct HomeWeeklyReviewSection: View {
     let dashboard: GoalsDashboard
 
     var body: some View {
         let period = dashboard.reviewPeriod
-        HomeSection(title: "Last Week’s Review", detail: GoalsDates.range(period.start, period.end)) {
-            VStack(alignment: .leading, spacing: 20) {
-                let habits = dashboard.latestHabits
-                if !habits.isEmpty {
-                    WeekHabits(habits: habits, daysRecorded: dashboard.daysRecorded)
-                    SectionCard.Rule()
-                }
-                if let review = dashboard.weeklyReview {
-                    group("What went well", symbol: "arrow.up.right", review.strengths ?? [], empty: "Nothing noted as going well.")
-                    SectionCard.Rule()
-                    group("What to work on", symbol: "lightbulb", review.improvements ?? [], empty: "Nothing noted to work on.")
-                } else {
-                    HomeEmptyText("No review of last week yet.")
-                }
+        VStack(alignment: .leading, spacing: 16) {
+            HomeHeading(title: "Last Week", detail: GoalsDates.range(period.start, period.end))
+            let habits = dashboard.latestHabits
+            if !habits.isEmpty { WeekHabits(habits: habits, daysRecorded: dashboard.daysRecorded).sectionCard(.panel) }
+            if let review = dashboard.weeklyReview {
+                group("What went well", symbol: "arrow.up.right", review.strengths ?? [], empty: "Nothing noted as going well.").sectionCard(.panel)
+                group("What to work on", symbol: "bolt", review.improvements ?? [], empty: "Nothing noted to work on.").sectionCard(.panel)
+            } else {
+                HomeEmptyText("No review of last week yet.")
             }
         }
     }
@@ -132,7 +130,7 @@ struct HomeWeeklyReviewSection: View {
                 if observation.headline != nil || observation.paragraph != nil {
                     VStack(alignment: .leading, spacing: 4) {      // the room between observations tells them apart: no bullet, rule or card
                         if let headline = observation.headline { Text(headline).noteText().fontWeight(.semibold) }
-                        if let paragraph = observation.paragraph { Text(paragraph).noteText().foregroundStyle(.secondary) }
+                        if let paragraph = observation.paragraph { Text(paragraph).noteText(.subtext).foregroundStyle(.secondary) }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -143,18 +141,22 @@ struct HomeWeeklyReviewSection: View {
 
 // MARK: Pieces
 
-/// A section of Home under the opening card, in the grey panel: its title, with a detail in grey at the right where it has one (`HomeTitleRow`), and what it holds.
-struct HomeSection<Content: View>: View {
+/// The heading that opens a part of Home with no card round it (Last Week, My Life Areas, Habit Consistency): its title as a small label, a line across the rest of the row, as Tasks' headings have, and, where there is
+/// one, its detail (the dates it is for) in grey at the far right, a heading's gap (`HeadingGap`) from the line, as a chevron is in Tasks.
+struct HomeHeading: View {
     let title: String
     var detail: String?
-    @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HomeTitleRow(detail: detail) { Text(title).noteText(.heading(3)).accessibilityAddTraits(.isHeader) }
-            content
+        HStack(spacing: 0) {
+            Text(title).homeEyebrow().lineLimit(1).fixedSize().layoutPriority(1)
+            HeadingGap()
+            Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
+            if let detail {
+                HeadingGap()
+                HomeDetailText(detail).lineLimit(1).fixedSize()
+            }
         }
-        .sectionCard(.panel)
     }
 }
 
@@ -196,8 +198,18 @@ struct HomeEmptyText: View {
 }
 
 extension View {
-    /// The title of a part of a section (My focus this week, What went well, an area): the body's size, semibold.
+    /// A card of Home that fills the height of its row (the cards of a row line up), what it holds at the top, in `look`.
+    func homeCard(_ look: SectionCard.Look) -> some View {
+        frame(maxHeight: .infinity, alignment: .topLeading).sectionCard(look)
+    }
+
+    /// The title of a part of a section (Focus this week, What went well, an area): the body's size, semibold.
     func homeCardTitle() -> some View { noteText().fontWeight(.semibold).accessibilityAddTraits(.isHeader) }
+
+    /// The small label of a section's heading (`HomeHeading`): small, semibold, in capitals, in grey.
+    func homeEyebrow() -> some View {
+        font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase).kerning(0.6).accessibilityAddTraits(.isHeader)
+    }
 }
 
 /// Views in rows of columns of one width: as many columns as fit at `minColumnWidth`, up to `maxColumns`, and one where the width allows no more (a phone, a narrow window). Each row is as
@@ -235,5 +247,43 @@ struct ColumnGrid: Layout {
         return stride(from: 0, to: subviews.count, by: columns).map { start in
             subviews[start..<min(start + columns, subviews.count)].map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }.max() ?? 0
         }
+    }
+}
+
+/// Two views side by side, the first `leadingShare` of the width and the second the rest, as tall as the taller, both level at the top; one under the other, each across the width, where the
+/// width is under `stacksBelow` (a phone, a small window). One view alone takes the whole width.
+struct ProportionalPair: Layout {
+    var leadingShare: CGFloat
+    var spacing: CGFloat = SectionCard.cardGap
+    var stacksBelow: CGFloat = 560
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? stacksBelow * 1.5
+        let widths = columnWidths(width, count: subviews.count)
+        let heights = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
+        return CGSize(width: width, height: isStacked(width, subviews.count) ? heights.reduce(0, +) + CGFloat(max(heights.count - 1, 0)) * spacing : heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = columnWidths(bounds.width, count: subviews.count)
+        let heights = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
+        var x = bounds.minX, y = bounds.minY
+        for (index, subview) in subviews.enumerated() {
+            if isStacked(bounds.width, subviews.count) {
+                subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: widths[index], height: heights[index]))
+                y += heights[index] + spacing
+            } else {
+                subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: widths[index], height: heights.max()))
+                x += widths[index] + spacing
+            }
+        }
+    }
+
+    private func isStacked(_ width: CGFloat, _ count: Int) -> Bool { count > 1 && width < stacksBelow }
+
+    private func columnWidths(_ width: CGFloat, count: Int) -> [CGFloat] {
+        guard count > 1, !isStacked(width, count) else { return Array(repeating: width, count: count) }
+        let room = width - spacing
+        return [room * leadingShare, room * (1 - leadingShare)]
     }
 }

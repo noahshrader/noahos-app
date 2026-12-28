@@ -25,6 +25,20 @@ import CoreGraphics
         }
     }
 
+    @Test func theSubtextIsTheNextSizeDownFromTheBody() {
+        for base in [11.0, 15, 20] {
+            let t = Typography(base: CGFloat(base))
+            #expect(t.size(.subtext) < t.size(.body) && t.size(.subtext) > t.size(.listDetail) && t.weight(.subtext) == .regular)
+        }
+    }
+
+    @Test func thePageTitleIsTheNextSizeUpFromTheBiggestHeading() {
+        for base in [11.0, 15, 20] {
+            let t = Typography(base: CGFloat(base))
+            #expect(t.size(.pageTitle) > t.size(.heading(1)) && t.weight(.pageTitle) == .bold)
+        }
+    }
+
     @Test func aHeadingHasRoomAboveAndALittleBelowThatGrowWithTheTypeAndStayInOrder() {
         for base in [11.0, 15, 17, 24] {
             let t = Typography(base: CGFloat(base))

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The app's pill: a box rounded as a card is (`Radius.panel`), in the system's tertiary fill, a shade lighter than a card's grey, so that it stands off whatever it sits on,
 /// with the same room inside it on both platforms. The Tasks view's suggestions sit in one (an accordion: its heading alone while they are rolled up), and a button that opens
-/// something is one (`PillButtonStyle`: Home's Open today's note).
+/// something is one (`PillButtonStyle`: Home's Today's note).
 enum Pill {
     /// The words of a pill (a button's, an accordion's heading): the system's default text size, a weight up from regular.
     static let font = Font.body.weight(.medium)
@@ -43,7 +43,7 @@ struct PillLabelStyle: LabelStyle {
     }
 }
 
-/// The heading of a pill that opens and rolls up (an accordion: the Tasks view's suggestions), set as a pill button's label is (`PillButtonStyle`, Home's Open today's note): its
+/// The heading of a pill that opens and rolls up (an accordion: the Tasks view's suggestions), set as a pill button's label is (`PillButtonStyle`, Home's Today's note): its
 /// icon in the accent colour, its name in the pill's font, how many it holds in grey, and at the far right a chevron, right while it is rolled up and down while it is open.
 /// It takes the pill's width; the room around it is the pill's (`pill()`, or, on the phone, where the pill is a list's card, the row's).
 struct PillAccordionHeading: View {

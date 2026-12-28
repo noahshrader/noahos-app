@@ -32,19 +32,25 @@ struct SidebarHeading: View {
     /// The title and its date, then a line across the rest of the row, centred on the text, a title-and-date's own gap from the text and from the
     /// chevron at the end (or from the edge, where there is none).
     private func line(_ fold: Fold?) -> some View {
-        let gap = Text("  ").font(typography.font(.taskDate))      // the room between the title and its date
         return HStack(spacing: 0) {
             Text("\(Text(title).font(typography.font(.heading(5))).foregroundStyle(color))\(Text(detail.map { "  \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
                 .lineLimit(1).fixedSize().layoutPriority(1)   // the line takes what is left, not the title's room
-            gap
+            HeadingGap()
             Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
             if let fold {
-                gap
+                HeadingGap()
                 FoldChevron(isFolded: fold.isCollapsed).foregroundStyle(.secondary)
             }
         }
         .contentShape(Rectangle())
     }
+}
+
+/// The room between a heading's title and the line after it, and between the line and what ends the row (a date, a chevron): two spaces in the date's size.
+struct HeadingGap: View {
+    @Environment(\.typography) private var typography
+
+    var body: some View { Text("  ").font(typography.font(.taskDate)) }
 }
 
 /// What a sidebar view says when it has nothing to show yet.

@@ -10,7 +10,7 @@ import Foundation
       "developmentPlan": {"year": 2026, "title": "Sample Plan"},
       "thisWeeksFocusHeadline": "Protect your evenings",
       "thisWeeksFocusSummary": "Protect your evenings and write a little each day.",
-      "thisWeeksFocus": ["Sleep slipped: stop work at nine.", "Write daily."],
+      "thisWeeksFocus": [{"headline": "Stop work at nine", "summary": "Sleep slipped."}, "Write daily."],
       "yearRead": {"headline": "Writing moves, sleep doesn't", "shortSummary": "Reading is steady; sleep is the gap.", "summary": "On the whole aligned.", "signals": ["Aligned: reading"]},
       "weeklyReview": {"periodStart": "2026-12-07", "periodEnd": "2026-12-13",
         "strengths": [{"headline": "Asked early", "summary": "You asked for input before deciding, which kept the work from being redone.", "assessment": "You asked for input first.", "example": "In the review.", "whyItMatters": "The plan asks for it.", "sourcePaths": ["Meetings/A.md"], "confidence": "high"}],
@@ -58,15 +58,15 @@ import Foundation
         #expect(GoalsProgressNote.read(#"{"periodStart": "2026-12-07"}"#) == .unreadable("The note has no “periodEnd”."))
     }
 
-    @Test func theYearsHeadlineAndShortSummaryAreReadBesideItsSummary() throws {
+    @Test func theYearsShortSummaryIsWhatHomeSaysAndTheSummaryIsWhatABeforeItDid() throws {
         let read = try #require(try dashboard(json).yearRead)
-        #expect(read.headline == "Writing moves, sleep doesn't" && read.shortSummary == "Reading is steady; sleep is the gap." && read.summary == "On the whole aligned.")
-        #expect(try bare(#""yearRead": {"summary": "Old."}"#).yearRead?.headline == nil)   // a check before them
+        #expect(read.shortSummary == "Reading is steady; sleep is the gap." && read.summary == "On the whole aligned." && read.text == read.shortSummary)
+        #expect(try bare(#""yearRead": {"summary": "Old."}"#).yearRead?.text == "Old.")   // a check before it
     }
 
     @Test func theWeeksFocusIsReadAsPlainSentences() throws {
         let d = try dashboard(json)
-        #expect(d.thisWeeksFocus == ["Sleep slipped: stop work at nine.", "Write daily."])
+        #expect(d.thisWeeksFocus == [.init(headline: "Stop work at nine", summary: "Sleep slipped."), .init(summary: "Write daily.")])   // a priority is a headline and a summary, or, before headlines, one string
         #expect(d.thisWeeksFocusHeadline == "Protect your evenings" && d.thisWeeksFocusSummary == "Protect your evenings and write a little each day.")
         #expect(try bare().thisWeeksFocus == nil && bare().thisWeeksFocusHeadline == nil && bare().thisWeeksFocusSummary == nil)
     }
@@ -121,6 +121,9 @@ import Foundation
         #expect(cards.map { $0.goalsChange?.title } == ["Improved", nil, "Unchanged", nil])      // no new evidence: the status says so
         #expect(cards[0].nextConsideration == "Decide first." && cards[0].sourcePaths == ["a.md"] && cards[0].evidence == ["one"] && cards[1].nextConsideration == nil)
         #expect(d.cards(inOrderOf: []).count == 4)      // no plan ranks them: as the check wrote them
+        let split = d.priorityCards(inOrderOf: ranked)      // the first three areas: Physical Power is one, with no card, and Family Life (fourth) is not promoted to its place
+        #expect(split.priority.map(\.title) == ["Extraordinary Mental Power", "Extraordinary Product Design"] && split.others.map(\.title) == ["Extraordinary Family Life", "Side Quest"])
+        #expect(d.priorityCards(inOrderOf: []).priority.isEmpty && d.priorityCards(inOrderOf: []).others.count == 4)
     }
 
     @Test func statusesAreGoodNewsAConcernOrNeither() {

@@ -28,14 +28,18 @@ extension PageSectionStyle {
 }
 
 enum SectionCard {
-    /// How a section's card is drawn: an outline and no fill, or a panel tinted with the accent colour, or the grey panel (a card inside a card).
-    enum Look { case outlined, tinted, panel }
-    /// The tinted panel's fill: the accent colour (the blue) faintly, on both platforms: 10% of it in the light appearance, and 18% in the
-    /// dark, where the same 10% is washed out against the near-black page.
+    /// How a section's card is drawn: an outline and no fill, the grey panel (a card inside a card), or a faint wash of the accent colour with no outline (`wash`).
+    enum Look { case outlined, panel, tinted }
+    /// A fill of the accent colour (the blue) faintly, on both platforms: `light` of it in the light appearance, and `dark` in the dark, where the same share is washed out against the near-black page.
     struct Tint: ShapeStyle {
-        func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? 0.18 : 0.10) }
+        var light: Double
+        var dark: Double
+        func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? dark : light) }
     }
-    static let tint = Tint()
+    /// The tint (the phone's Tasks' card of pinned notes): 10% of the accent, and 18% in the dark.
+    static let tint = Tint(light: 0.10, dark: 0.18)
+    /// The wash of a card (Home's Big Picture): lighter than the tint, 7% of the accent, and 14% in the dark.
+    static let wash = Tint(light: 0.07, dark: 0.14)
     /// The grey panel: the system's own for a panel on a plain background, which Home's cards are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)
@@ -65,8 +69,8 @@ extension View {
         let card = padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
         switch look {
         case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
-        case .tinted: card.background(shape.fill(SectionCard.tint))
         case .panel: card.background(shape.fill(SectionCard.panel))
+        case .tinted: card.background(shape.fill(SectionCard.wash))
         }
     }
 }

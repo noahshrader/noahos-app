@@ -33,6 +33,8 @@ nonisolated struct Typography: Equatable, Sendable {
         case listTitle              // a note's name in the note list
         case listDetail             // the date and folder under it
         case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
+        case subtext                // a line under a title that says more (Home's priorities): the next size down from the body
+        case pageTitle              // the title of a page that is not a note (Home's greeting): the next size up from `heading(1)`
         case taskTitle              // a reminder's title in the Tasks view
         case taskDetail             // the time and the repeat mark beside it, and a task's notes
         case taskDate               // the date beside a day's heading in the Tasks view
@@ -59,9 +61,9 @@ nonisolated struct Typography: Equatable, Sendable {
 
     func weight(_ role: Role) -> Weight {
         switch role {
-        case .heading, .noteTitle: .bold
+        case .heading, .noteTitle, .pageTitle: .bold
         case .listTitle: .semibold
-        case .body, .code, .codeBlock, .frontmatter, .property, .listDetail, .taskTitle, .taskDetail, .taskDate: .regular
+        case .body, .code, .codeBlock, .frontmatter, .property, .listDetail, .subtext, .taskTitle, .taskDetail, .taskDate: .regular
         }
     }
 
@@ -130,7 +132,8 @@ nonisolated struct Typography: Equatable, Sendable {
         case .listTitle: 0.87
         case .listDetail: 0.8
         case .noteTitle: ratio(.heading(1))
-        case .taskTitle: 0.93
+        case .pageTitle: 1.6      // the step from level 2 to 1 is 0.14; one more than that
+        case .taskTitle, .subtext: 0.93
         case .taskDetail: 0.8
         case .taskDate: 0.87
         }
@@ -141,8 +144,8 @@ nonisolated struct Typography: Equatable, Sendable {
         case .body, .code, .codeBlock, .frontmatter, .property: 1.28
         case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
         case .listTitle, .listDetail: 1.25
-        case .noteTitle: leading(.heading(1))
-        case .taskTitle, .taskDetail, .taskDate: 1.3
+        case .noteTitle, .pageTitle: leading(.heading(1))
+        case .taskTitle, .taskDetail, .taskDate, .subtext: 1.3
         }
     }
 

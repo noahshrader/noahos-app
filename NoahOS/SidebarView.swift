@@ -44,7 +44,7 @@ struct SidebarView: View {
                 }
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
-            .padding(.top, 14).padding(.bottom, 10)
+            .padding(.top, WindowLayout.sidebarHeaderTop).padding(.bottom, 10)
             // Home, the inbox and the planner stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
             // selection, the same size) and are chosen like the rows below. Not dragged, and nothing is dropped on them.
             List(selection: topSelection(sections)) {

@@ -22,10 +22,10 @@ struct HomeScreen: View {
     private var page: some View {
         ScrollView {
             VStack(spacing: 0) {
-                GreetingBanner(openTodaysNote: openTodaysNote)
+                GreetingBanner(openTodaysNote: openTodaysNote, topInset: 32, bottomInset: 40, isCentered: true)
                 HomeDashboard(content: vault.goalsContent, progressNote: vault.state.goals.progressNote)
-                    .padding(.horizontal, SectionCard.inset)
             }
+            .padding(.horizontal, SectionCard.inset)
             .padding(.bottom, HomeLayout.sectionGap)
         }
         #if DEBUG

@@ -57,7 +57,7 @@ private struct TaskList: View {
                     PillAccordionHeading(title: "Suggestions", systemImage: "lightbulb", count: suggestions.count, isCollapsed: suggestionsCollapsed) { withAnimation { suggestionsCollapsed.toggle() } }
                         .moveDisabled(true)
                         .suggestionsPill(cards[line.id])
-                        .listRowInsets(EdgeInsets(top: Pill.verticalInset, leading: EdgeInsets.listRowSides.leading, bottom: Pill.verticalInset, trailing: EdgeInsets.listRowSides.trailing))      // as tall as Home's Open today's note
+                        .listRowInsets(EdgeInsets(top: Pill.verticalInset, leading: EdgeInsets.listRowSides.leading, bottom: Pill.verticalInset, trailing: EdgeInsets.listRowSides.trailing))      // as tall as Home's Today's note
                 case .suggestion(let suggestion):
                     SuggestionRow(suggestion: suggestion)
                         .swipeActions(edge: .leading) {

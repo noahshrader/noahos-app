@@ -1,22 +1,28 @@
 import SwiftUI
 
-/// The life areas, in the grey panel: how the plan ranks them (`LifeAreaPriorityChart`, its weights, as rows) over how each is going (`LifeAreaAssessmentCard`, the check's card for it), two across where there is room,
-/// in the plan's order. The chart is the plan's priorities, never progress; the cards are the check's assessment.
+/// The life areas, under a heading (`HomeHeading`) and in no card of their own: how the plan ranks them (`LifeAreaPriorityChart`, its weights, as rows) over how each is going (`LifeAreaAssessmentCard`, the check's card for it),
+/// in the plan's order: the plan's first three areas (`GoalsDashboard.priorityCount`) in outlined cards, each across the whole width, then the others in grey cards, two across where there is room. The chart is the plan's priorities, never progress; the cards are the check's assessment.
 struct HomeLifeAreasSection: View {
     let dashboard: GoalsDashboard
     /// The plan's areas, the first priority first.
     let areas: [GoalsDashboard.Area]
 
     var body: some View {
-        let cards = dashboard.cards(inOrderOf: areas)
-        HomeSection(title: "My Life Areas") {
+        let cards = dashboard.priorityCards(inOrderOf: areas)
+        VStack(alignment: .leading, spacing: 16) {
+            HomeHeading(title: "My Life Areas")
             VStack(alignment: .leading, spacing: 24) {      // the chart stands off the cards
                 if !areas.isEmpty { LifeAreaPriorityChart(areas: areas) }
-                if cards.isEmpty {
+                if cards.priority.isEmpty && cards.others.isEmpty {
                     HomeEmptyText("No assessment of the areas yet.")
                 } else {
-                    ColumnGrid(maxColumns: 2, minColumnWidth: 300) {
-                        ForEach(cards) { LifeAreaAssessmentCard(card: $0) }
+                    VStack(alignment: .leading, spacing: SectionCard.cardGap) {
+                        ForEach(cards.priority) { LifeAreaAssessmentCard(card: $0, isPriority: true) }      // the plan's focus, each across the whole width
+                        if !cards.others.isEmpty {
+                            ColumnGrid(maxColumns: 2, minColumnWidth: 300) {
+                                ForEach(cards.others) { LifeAreaAssessmentCard(card: $0) }
+                            }
+                        }
                     }
                 }
             }
@@ -24,7 +30,7 @@ struct HomeLifeAreasSection: View {
     }
 }
 
-/// Where the plan puts its weight (a priority, never progress), on the section's own background with no card or title: a row for each area, in the plan's order: its symbol, its name and a bar across as long as its weight is of the largest, in one colour, stronger as the weight is.
+/// Where the plan puts its weight (a priority, never progress), on the page with no card or title of its own: a row for each area, in the plan's order: its symbol, its name and a bar across as long as its weight is of the largest, in one colour, stronger as the weight is.
 struct LifeAreaPriorityChart: View {
     let areas: [GoalsDashboard.Area]
 
@@ -61,7 +67,8 @@ struct LifeAreaSymbol: View {
     var body: some View {
         Image(systemName: Planner.areaSymbol(for: area))
             .font(.system(size: side * 0.5, weight: .regular))
-            .homeMarker(side: side, fill: Color.primary.opacity(Palette.Fill.soft))
+            .frame(width: side, height: side)
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Color.primary.opacity(Palette.Fill.soft)))
             .accessibilityHidden(true)
     }
 }
@@ -70,6 +77,8 @@ struct LifeAreaSymbol: View {
 /// before, the check's paragraph on it, and, under a rule, what to consider next where the check wrote something.
 struct LifeAreaAssessmentCard: View {
     let card: GoalsDashboard.Card
+    /// The area is one of the plan's focus: its card is outlined, not grey.
+    var isPriority = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -89,7 +98,7 @@ struct LifeAreaAssessmentCard: View {
                 }
             }
         }
-        .areaCard()
+        .homeCard(isPriority ? .outlined : .panel)
         .accessibilityElement(children: .combine)
     }
 
@@ -110,13 +119,5 @@ struct LifeAreaAssessmentCard: View {
         case .concern: .orange
         case .neutral: .secondary
         }
-    }
-}
-
-private extension View {
-    /// An area's card inside the section's grey panel: a faint wash over the panel, with room inside, as wide as its column and as tall as its row (the cards of a row line up), what it holds at the top.
-    func areaCard() -> some View {
-        frame(maxHeight: .infinity, alignment: .topLeading).padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(radius: Radius.panel).fill(Color.primary.opacity(Palette.Fill.soft)))
     }
 }

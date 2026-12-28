@@ -17,6 +17,9 @@ enum Greeting {
         return "Good \(part), \(name)"
     }
 
+    /// The system's own symbol for a calendar page showing the day of the month ("28.calendar" on the 28th), for the button that opens the day's note.
+    static func calendarSymbol(at date: Date, calendar: Calendar = .current) -> String { "\(calendar.component(.day, from: date)).calendar" }
+
     /// The day under the greeting, with the weekday and the month in full ("Sunday, December 27"), in the person's language and order.
     static func dateText(at date: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
         var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)

@@ -79,12 +79,14 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var areasOfImprovement: [Area]?
     }
 
-    /// The year's read: a judgment in a few words (`headline`) and a sentence or two under it (`shortSummary`), which Home opens with; the long `summary` is what a check before
-    /// them wrote, which Home shows in their place.
+    /// The year's read: a sentence or two (`shortSummary`), which Home opens with; the long `summary` is what a check before it wrote, which Home shows in its place.
+    /// A `headline` in a file from before Home dropped it is not read.
     struct Read: Decodable, Equatable, Sendable {
-        var headline: String?
         var shortSummary: String?
         var summary: String?
+
+        /// What Home says of the year.
+        var text: String? { shortSummary ?? summary }
     }
 
     /// Last week's developmental review: what was done well and what could be better, each an observation of the check's.
@@ -93,6 +95,29 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var periodEnd: String?
         var strengths: [Observation]?
         var improvements: [Observation]?
+    }
+
+    /// One priority of the week: a short `headline` and, under it, a `summary` that says more where the headline needs it. A check before headlines wrote a priority as one plain string, which is
+    /// read as a summary with no headline.
+    struct FocusItem: Decodable, Equatable, Sendable {
+        var headline: String?
+        var summary: String?
+
+        init(headline: String? = nil, summary: String? = nil) {
+            self.headline = headline
+            self.summary = summary
+        }
+
+        init(from decoder: Decoder) throws {
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                self.init(summary: text)
+            } else {
+                let values = try decoder.container(keyedBy: CodingKeys.self)
+                self.init(headline: try values.decodeIfPresent(String.self, forKey: .headline), summary: try values.decodeIfPresent(String.self, forKey: .summary))
+            }
+        }
+
+        private enum CodingKeys: String, CodingKey { case headline, summary }
     }
 
     /// One observation of the review: a short headline and the paragraph under it (`summary`, which Home shows), then the evidence: the assessment (shown where there is no summary, in an older file), an example
@@ -138,13 +163,24 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         return ranked + cards.filter { card in !areas.contains { $0.area == card.title } }
     }
 
+    /// How many of the plan's areas are its focus: the first three, which Home sets apart.
+    static let priorityCount = 3
+
+    /// `cards(inOrderOf:)` in two: the cards of the plan's first `priorityCount` areas, and the rest in their order. An area of the first that the check wrote no card for has none, and the
+    /// next area does not take its place.
+    func priorityCards(inOrderOf areas: [Area]) -> (priority: [Card], others: [Card]) {
+        let titles = Set(areas.prefix(Self.priorityCount).map(\.area))
+        let all = cards(inOrderOf: areas)
+        return (all.filter { titles.contains($0.title) }, all.filter { !titles.contains($0.title) })
+    }
+
     /// When the check was made (ISO 8601), and the days it covers (`2026-12-07`).
     let generatedAt: String?
     let periodStart: String
     let periodEnd: String
     var developmentPlan: DevelopmentPlan?
-    /// What the week's check says to do: one to three plain sentences, each the context and the move together, under a headline and a summary of them.
-    var thisWeeksFocus: [String]?
+    /// What the week's check says to do: one to three priorities, each a short headline and, where it needs more, a sentence or two under it.
+    var thisWeeksFocus: [FocusItem]?
     /// Small, concrete tasks the check found in the week (a follow-up promised in a meeting, a step an observation points to), for the Tasks view to suggest (`TaskSuggestion`).
     var suggestedTasks: [TaskSuggestion]?
     var thisWeeksFocusHeadline: String?
