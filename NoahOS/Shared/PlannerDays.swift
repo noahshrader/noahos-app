@@ -18,6 +18,8 @@ struct PlannerDays: View {
     var chooseMissing: ((CalendarDay) -> Void)?
     /// The room at the sides of the days, and further in, the month's at the left and Today's at the right: where the list's own rows line up.
     var insets = Insets(edge: 0)
+    /// The colour the days that are not selected are filled with, nil for none: the column's background, where what scrolls under the days must not show through a box (the Mac).
+    var boxFill: Color?
     /// Whether Today, besides bringing today back, chooses it as a tap on its square does (the Mac); otherwise it only brings it back to the middle (the phone).
     var todayChoosesIt = true
 
@@ -74,7 +76,7 @@ struct PlannerDays: View {
                 LazyHStack(spacing: Self.spacing) {
                     ForEach(-Self.span...Self.span, id: \.self) { offset in
                         let day = self.day(at: offset)
-                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), action: action(for: day, hasNote: noted.contains(day)))
+                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), fill: boxFill, action: action(for: day, hasNote: noted.contains(day)))
                             .containerRelativeFrame(.horizontal, count: Self.shown, spacing: Self.spacing)
                     }
                 }
@@ -120,8 +122,8 @@ struct PlannerDays: View {
     }
 }
 
-/// A day: its weekday over its date. The selected one is filled with the accent and its words are white; today has the accent's tint behind it, with no outline, and its words in the accent (selected, it is the
-/// selected one); any other, with a note, has an outline and the text's colour, and without, is grey. A day with no action is not a button.
+/// A day: its weekday over its date. The selected one is filled with the accent and its words are white; any other may be filled (`PlannerDays.boxFill`): today has the accent's
+/// tint over that, with no outline, and its words in the accent; another, with a note, has an outline and the text's colour, and without, is grey. A day with no action is not a button.
 private struct DayButton: View {
     let day: CalendarDay
     /// The day's start, as a date, to show it by.
@@ -129,6 +131,8 @@ private struct DayButton: View {
     let isSelected: Bool
     let isToday: Bool
     let hasNote: Bool
+    /// What a day that is not selected is filled with (`PlannerDays.boxFill`).
+    let fill: Color?
     let action: (() -> Void)?
     @Environment(\.typography) private var typography
 
@@ -146,8 +150,11 @@ private struct DayButton: View {
             .background {
                 let shape = RoundedRectangle(radius: Radius.row)
                 if isSelected { shape.fill(Color.accentColor) }
-                else if isToday { shape.fill(SectionCard.tint) }
-                else if hasNote { shape.strokeBorder(SectionCard.outline) }
+                else {
+                    if let fill { shape.fill(fill) }
+                    if isToday { shape.fill(SectionCard.tint) }
+                    else if hasNote { shape.strokeBorder(SectionCard.outline) }
+                }
             }
             .contentShape(Rectangle())
         }

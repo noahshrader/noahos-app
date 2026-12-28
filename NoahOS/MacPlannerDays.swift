@@ -14,7 +14,8 @@ struct MacPlannerDays: View {
                     open: { id in NoteKeyboard.leave(); store.open(noteID: id, inPlace: true) },      // in the note view, the folder open staying
                     chooseMissing: { day in NoteKeyboard.leave(); dayToMake = day },
                     insets: .init(edge: ListHeader.leadingEdgeInset, month: ListHeader.nameLeading - ListHeader.leadingEdgeInset,
-                                  today: ListHeader.glyphTrailing - ListHeader.leadingEdgeInset))
+                                  today: ListHeader.glyphTrailing - ListHeader.leadingEdgeInset),
+                    boxFill: Surface.panel)      // the list's background: the notes scroll under the days, and do not show through a box
             .alert(dayToMake.map { "Create a Note for \(date(of: $0).formatted(.dateTime.weekday(.wide).month(.wide).day().year()))?" } ?? "",
                    isPresented: .isPresent($dayToMake), presenting: dayToMake) { day in
                 Button("Create") { store.openDailyNote(on: date(of: day), inPlace: true) }
