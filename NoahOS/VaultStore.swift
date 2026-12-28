@@ -230,6 +230,9 @@ enum PanelPage { case timeline, home }
     var isPlannerOpen: Bool { state.isPlanner(sidebarSelection) }
     /// Whether the open folder is the planner folder or one inside it, whose lists have the planner's days (`PlannerDays`).
     var isInPlanner: Bool { state.isInPlanner(sidebarSelection) }
+    /// Whether the open folder is one inside the planner folder (a year): which the sidebar, where the planner is one row that does not open out, shows by the planner's row in the grey
+    /// of a selection that is not the list's own (`FolderItem`).
+    var isInsidePlanner: Bool { isInPlanner && !isPlannerOpen }
 
     /// What the Timeline is made of, once there is a vault and a planner folder.
     var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }

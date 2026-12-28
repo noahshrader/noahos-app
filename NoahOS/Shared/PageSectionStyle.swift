@@ -46,6 +46,8 @@ enum SectionCard {
     #endif
     /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
     static var outline: Color { Color(Palette.separator) }
+    /// The next line up from `outline`, a step darker (the tertiary label): what sets one thing apart among those that have the outline (today, among the planner's days).
+    static var strongOutline: Color { Color(Palette.tertiaryLabel) }
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,

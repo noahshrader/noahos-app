@@ -58,7 +58,7 @@ struct PlannerDays: View {
                 LazyHStack(spacing: Self.spacing) {
                     ForEach(-Self.span...Self.span, id: \.self) { offset in
                         let day = self.day(at: offset)
-                        DayButton(day: day, date: date(of: day), isSelected: day == selected, hasNote: noted.contains(day)) { choose(day) }
+                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day)) { choose(day) }
                             .containerRelativeFrame(.horizontal, count: Self.shown, spacing: Self.spacing)
                     }
                 }
@@ -109,11 +109,13 @@ struct PlannerDays: View {
 }
 
 /// A day: its weekday over its date. The selected one has the accent's tint behind it and its words in the accent; one with a note, an outline and the text's colour; otherwise grey.
+/// Today has a darker outline (`SectionCard.strongOutline`), whether it has a note or not, which is the accent's when it is the selected one.
 private struct DayButton: View {
     let day: CalendarDay
     /// The day's start, as a date, to show it by.
     let date: Date
     let isSelected: Bool
+    let isToday: Bool
     let hasNote: Bool
     let action: () -> Void
     @Environment(\.typography) private var typography
@@ -131,7 +133,9 @@ private struct DayButton: View {
             .padding(.vertical, 6)
             .background {
                 let shape = RoundedRectangle(radius: Radius.row)
-                if isSelected { shape.fill(SectionCard.tint) } else if hasNote { shape.strokeBorder(SectionCard.outline) }
+                if isSelected { shape.fill(SectionCard.tint) }
+                if isToday { shape.strokeBorder(isSelected ? Color.accentColor : SectionCard.strongOutline) }
+                else if hasNote && !isSelected { shape.strokeBorder(SectionCard.outline) }
             }
             .contentShape(Rectangle())
         }

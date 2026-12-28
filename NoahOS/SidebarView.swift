@@ -166,28 +166,47 @@ private struct FolderItem<Tag: Hashable>: View {
     @State private var isTargeted = false
     @Environment(VaultStore.self) private var store
 
+    /// The planner's row while a folder inside it is open: it is not selected, as its folders are not in the sidebar, but it is where the open folder is.
+    private var isOnTrail: Bool { store.isInsidePlanner && store.state.isPlanner(.folder(folder.id)) }
+
     var body: some View {
         if folder.children != nil || store.newFolderParent == folder.id {      // a folder that does not open out does while a folder is named in it
             DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: folder.children ?? [], parent: folder.id, tag: tag) } label: { FolderRow(folder: folder, systemImage: systemImage, isPinned: isPinned, isTargeted: $isTargeted).tag(tag(folder.id)) }
-                .dropHighlight(isTargeted)
+                .rowBackground(isTargeted: isTargeted, isOnTrail: isOnTrail)
         } else {
             FolderRow(folder: folder, systemImage: systemImage, isPinned: isPinned, isTargeted: $isTargeted).tag(tag(folder.id))
-                .dropHighlight(isTargeted)
+                .rowBackground(isTargeted: isTargeted, isOnTrail: isOnTrail)
         }
     }
 }
 
 private extension View {
-    /// A folder row under a dragged folder: its own background, drawn by the list, in place of none.
-    func dropHighlight(_ isTargeted: Bool) -> some View { listRowBackground(isTargeted ? DropHighlight() : nil) }
+    /// A folder row's own background, drawn by the list, in place of none: under a dragged folder, or, on the trail to the open folder, the grey of a selection that is not the list's own.
+    @ViewBuilder func rowBackground(isTargeted: Bool, isOnTrail: Bool) -> some View {
+        if isTargeted { listRowBackground(DropHighlight()) }
+        else if isOnTrail { listRowBackground(TrailHighlight()) }
+        else { listRowBackground(nil as Color?) }
+    }
 }
+
+/// The sidebar's selection highlight is inset this far from the edges.
+private let highlightInset: CGFloat = 10
 
 private struct DropHighlight: View {
     var body: some View {
         RoundedRectangle(radius: Radius.row)
             .fill(Color.accentColor.opacity(0.25))
             .overlay(RoundedRectangle(radius: Radius.row).strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5))
-            .padding(.horizontal, 10)         // the sidebar's selection highlight is inset this far from the edges
+            .padding(.horizontal, highlightInset)
+    }
+}
+
+/// A row that is not chosen but has what is chosen inside it: the selection's shape, in the grey the notes list gives its selection while the note's text has the keyboard.
+private struct TrailHighlight: View {
+    var body: some View {
+        RoundedRectangle(radius: Radius.row)
+            .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+            .padding(.horizontal, highlightInset)
     }
 }
 
