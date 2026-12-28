@@ -224,14 +224,17 @@ import Observation
     // MARK: Opening notes
 
     /// Opens a note: in More if it is the Scratchpad (which shows it, `ScratchpadScreen`), in the tab of a folder's own it is in (the inbox's, `isInInbox`, in More, or the
-    /// planner's, `isInPlanner`), showing the folder it is in, else in the Notes tab, showing its folder in the list beside it. (`PhoneNavigation.show` shows the tab.)
-    override func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
+    /// planner's, `isInPlanner`), showing the folder it is in, else in the Notes tab, showing its folder in the list beside it; `inPlace`, over the folder open there, which stays.
+    /// (`PhoneNavigation.show` shows the tab.)
+    override func open(noteID id: String, heading: String? = nil, focus: Bool = false, inPlace: Bool = false) {
         guard let note = index.notesByID[id] else { return }
         endSearch()
         if focus { noteToFocus = id }
         guard !isScratchpad(id) else { return }      // its screen shows it
         if let tab = folderTabs.first(where: { $0.holds(id) }) {
-            self[keyPath: tab.place] = TabPlace(folder: SidebarItem(containing: note), note: id)
+            if inPlace { self[keyPath: tab.place].note = id } else { self[keyPath: tab.place] = TabPlace(folder: SidebarItem(containing: note), note: id) }
+        } else if inPlace {
+            noteSelection = id
         } else {
             sidebarSelection = SidebarItem(containing: note)
             noteSelection = id

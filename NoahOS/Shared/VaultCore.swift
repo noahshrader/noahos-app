@@ -107,8 +107,9 @@ import Observation
     /// The scan is shown. `attachmentsChanged`: the vault's files other than notes are not as they were, which an open note's embedded files may show.
     func scanShown(attachmentsChanged: Bool) {}
 
-    /// Shows the note: in the place that lists it, selected, and at `heading` and with the caret in it if asked. The shell's way of showing a note.
-    func open(noteID id: String, heading: String? = nil, focus: Bool = false) {}
+    /// Shows the note: in the place that lists it, selected, and at `heading` and with the caret in it if asked. The shell's way of showing a note. `inPlace`: the place open stays
+    /// as it is, whether or not it lists the note (the planner's days, whose notes are in the year folders, open them from the planner folder's list without leaving it).
+    func open(noteID id: String, heading: String? = nil, focus: Bool = false, inPlace: Bool = false) {}
 
     /// The sessions of the notes open on `id`, in every screen or window that has it open. The shell's.
     func openSessions(of id: String) -> [NoteFileSession] { [] }

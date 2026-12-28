@@ -289,10 +289,10 @@ enum PanelPage { case timeline, home }
 
     // MARK: The shell's part of what the core does
 
-    override func open(noteID id: String, heading: String? = nil, focus: Bool = false) {
+    override func open(noteID id: String, heading: String? = nil, focus: Bool = false, inPlace: Bool = false) {
         guard let note = index.notesByID[id] else { return }
         dismissSearch()
-        if !noteGroups.contains(where: { $0.notes.contains { $0.id == id } }) {
+        if !inPlace, !noteGroups.contains(where: { $0.notes.contains { $0.id == id } }) {
             sidebarSelection = SidebarItem(containing: note)
         }
         if noteSelection == id {

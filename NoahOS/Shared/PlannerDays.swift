@@ -1,33 +1,47 @@
 import SwiftUI
 
-/// The planner's days, at the top of the list of the planner folder and every folder in it (`NoteListView`), staying where it is as the notes scroll under it: the month of the day
-/// in the middle, at the left, and at the right, while today is out of view, Today, which brings it back; under them the days in a row that scrolls sideways, a day at a time, five in view. The open day's note's day (today, until one
-/// is open) is in the accent's tint, and is brought to the middle when its note is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour;
-/// one that has none is neither, and grey. Choosing a day opens its note, or, where it has none, asks whether to make it (`VaultStore.openDailyNote`: from the day template, in the
-/// year's folder, made too where it is not there yet).
+/// The planner's days, at the top of the list of the planner folder and every folder in it (the Mac's `NoteListView`, the phone's `NoteListScreen`), staying where it is as the
+/// notes scroll under it: the month of the day in the middle, at the left, and at the right, while today is out of view, Today, which brings it back (and, on the Mac, chooses it); under them the days in a row
+/// that scrolls sideways, a day at a time, five in view. The open day's note's day (today, until one is open) is in the accent's tint, and is brought to the middle when its note
+/// is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour; one that has none is neither, and grey. Choosing a day opens its note;
+/// one that has none does what `chooseMissing` does (the Mac asks whether to make it), and nothing where there is none (the phone, which makes no daily note).
 struct PlannerDays: View {
-    @Environment(VaultStore.self) private var store
     @Environment(\.typography) private var typography
+    let index: VaultIndex
+    /// The planner folder as the settings name it (`GoalsSettings.plannerFolder`).
+    let planner: String
+    /// The note open, whose day (if it is a day's note) is the one in the tint.
+    let openNoteID: String?
+    /// Opens a day's note: where the days are, the folder open staying (`VaultCore.open`'s `inPlace`).
+    let open: (_ noteID: String) -> Void
+    /// What choosing a day with no note does; nil where nothing is done.
+    var chooseMissing: ((CalendarDay) -> Void)?
+    /// The room at the sides of the days, and further in, the month's at the left and Today's at the right: where the list's own rows line up.
+    var insets = Insets(edge: 0)
+    /// Whether Today, besides bringing today back, chooses it as a tap on its square does (the Mac); otherwise it only brings it back to the middle (the phone).
+    var todayChoosesIt = true
+
+    struct Insets {
+        var edge: CGFloat
+        var month: CGFloat = 0
+        var today: CGFloat = 0
+    }
+
     /// The day the row counts from, its days being so many days before or after it: today, when the row was first shown.
     @State private var origin = DailyNote.day(for: Date())
     /// The day of the last day's note opened, which is in the tint (`selected`).
     @State private var opened: CalendarDay?
     /// The first day in view, as a count of days from `origin`; whole days, since the row stops on one.
     @State private var leading: Int?
-    /// The day without a note that was chosen: the question whether to make it is up.
-    @State private var dayToMake: CalendarDay?
 
     /// How many days are in view, the middle one being the one the row is brought to.
     private static let shown = 5
     /// How far the row runs either side of `origin`, in days: ten years.
     private static let span = 3653
     private static let spacing: CGFloat = 6
-    /// The room at the sides of the days: the header's own edge (`ListHeader`), which its other insets are measured from.
-    private static let inset = ListHeader.leadingEdgeInset
     /// The calendar the days are counted and shown in, the one their notes are named in.
     private static var calendar: Calendar { DailyNote.calendar() }
 
-    private var planner: String { store.state.goals.plannerFolder }
     private var middle: CalendarDay { day(at: (leading ?? 0) + Self.shown / 2) }
     private var today: CalendarDay { DailyNote.day(for: Date()) }
     /// The day in the tint: that of the last day's note opened, and today until one is.
@@ -39,26 +53,29 @@ struct PlannerDays: View {
     }
 
     var body: some View {
-        let noted = DailyNote.days(withNotesIn: store.index, planner: planner)
+        let noted = DailyNote.days(withNotesIn: index, planner: planner)
         VStack(spacing: 8) {
-            HStack {      // the month where the folder's name starts, Today where the header's last icon ends
+            HStack {
                 Text(date(of: middle).formatted(.dateTime.month(.wide).year()))
                 Spacer(minLength: 0)
                 if !isTodayInView {
-                    Button("Today") { center(on: today, animated: true) }
+                    Button("Today") {      // back to today, and, where it chooses it, chosen as its square is: its note opened (or, with none, what is done then)
+                        center(on: today, animated: true)
+                        if todayChoosesIt { action(for: today, hasNote: noted.contains(today))?() }
+                    }
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.accentColor)
                         .transition(.opacity)
                 }
             }
             .font(typography.font(.listDetail))
-            .padding(.leading, ListHeader.nameLeading - Self.inset).padding(.trailing, ListHeader.glyphTrailing - Self.inset)
+            .padding(.leading, insets.month).padding(.trailing, insets.today)
             .animation(.default, value: isTodayInView)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: Self.spacing) {
                     ForEach(-Self.span...Self.span, id: \.self) { offset in
                         let day = self.day(at: offset)
-                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day)) { choose(day) }
+                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), action: action(for: day, hasNote: noted.contains(day)))
                             .containerRelativeFrame(.horizontal, count: Self.shown, spacing: Self.spacing)
                     }
                 }
@@ -68,23 +85,13 @@ struct PlannerDays: View {
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $leading, anchor: .leading)
-            SectionCard.Rule()
         }
-        .padding(.horizontal, Self.inset)
+        .padding(.horizontal, insets.edge)
         .onAppear { center(on: selected, animated: false) }
-        .onChange(of: store.noteSelection, initial: true) { _, id in
+        .onChange(of: openNoteID, initial: true) { _, id in
             guard let id, let day = DailyNote.day(ofNote: id, planner: planner) else { return }
             opened = day
             center(on: day, animated: leading != nil)
-        }
-        .alert(dayToMake.map { "Create a Note for \(date(of: $0).formatted(.dateTime.weekday(.wide).month(.wide).day().year()))?" } ?? "",
-               isPresented: .isPresent($dayToMake), presenting: dayToMake) { day in
-            Button("Create") { store.openDailyNote(on: date(of: day)) }
-            Button("Cancel", role: .cancel) {}
-        } message: { day in
-            Text(store.state.dailyNote.template == nil
-                 ? "“\(day.key)” will be made in \(DailyNote.yearFolder(for: day, planner: planner)), empty: no day template is chosen in Settings."
-                 : "“\(day.key)” will be made in \(DailyNote.yearFolder(for: day, planner: planner)) from the day template.")
         }
     }
 
@@ -102,14 +109,22 @@ struct PlannerDays: View {
         if animated { withAnimation { leading = first } } else { leading = first }
     }
 
-    private func choose(_ day: CalendarDay) {
-        NoteKeyboard.leave()
-        if let note = DailyNote.note(on: day, planner: planner, in: store.index) { store.open(noteID: note.id) } else { dayToMake = day }
+    /// What choosing `day` does: open its note, or what is done for a day with none; nil (the day not a button) where nothing is.
+    /// A note opened rolls the row to its day first, animated, as Today does: left to the note's opening (`openNoteID`), the row would jump, the change coming with no animation.
+    private func action(for day: CalendarDay, hasNote: Bool) -> (() -> Void)? {
+        if hasNote {
+            return {
+                guard let note = DailyNote.note(on: day, planner: planner, in: index) else { return }
+                center(on: day, animated: true)
+                open(note.id)
+            }
+        }
+        return chooseMissing.map { choose in { choose(day) } }
     }
 }
 
 /// A day: its weekday over its date. The selected one has the accent's tint behind it and its words in the accent; one with a note, an outline and the text's colour; otherwise grey.
-/// Today has a darker outline (`SectionCard.strongOutline`), whether it has a note or not, which is the accent's when it is the selected one.
+/// Today has a darker outline (`SectionCard.strongOutline`), whether it has a note or not, which is the accent's when it is the selected one. A day with no action is not a button.
 private struct DayButton: View {
     let day: CalendarDay
     /// The day's start, as a date, to show it by.
@@ -117,13 +132,13 @@ private struct DayButton: View {
     let isSelected: Bool
     let isToday: Bool
     let hasNote: Bool
-    let action: () -> Void
+    let action: (() -> Void)?
     @Environment(\.typography) private var typography
 
     private var color: Color { isSelected ? .accentColor : hasNote ? .primary : .secondary }
 
     var body: some View {
-        Button(action: action) {
+        Button { action?() } label: {
             VStack(spacing: 0) {
                 Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased()).font(typography.font(.dayLabel))
                 Text(day.day.formatted()).font(typography.font(.heading(4)))
@@ -140,6 +155,7 @@ private struct DayButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(action == nil)
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
         .accessibilityValue(hasNote ? "Has a note" : "No note")
         .accessibilityAddTraits(isSelected ? .isSelected : [])

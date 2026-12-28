@@ -68,10 +68,10 @@ struct NoteListView: View {
             if let id = store.noteSelection { openInWindow(id) }
         })
         .background(ScrollsToTop(place: store.sidebarSelection))
-        .safeAreaPadding(.top, WindowLayout.topStripHeight + (store.isInPlanner ? daysHeight : 0) + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header (and, in the planner, its days); the notes scroll up behind it
+        .safeAreaPadding(.top, WindowLayout.topStripHeight + (store.isInPlanner ? daysHeight + SectionBadge.belowDays : 0) + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header (and, in the planner, its days); the notes scroll up behind it
         .overlay(alignment: .top) {
             if store.isInPlanner {
-                PlannerDays()
+                MacPlannerDays()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
                     .padding(.top, WindowLayout.topStripHeight)
                     .background(Surface.panel)      // over the strip too: the notes scroll away under the days, not on up under the header
@@ -303,10 +303,16 @@ private struct SectionBadge: View {
     /// The room between a title and the first note under it. The first title has it from the list's own room above its first row (the
     /// title, pinned at the very top, is drawn that far above its row), so the others are given as much, to be as far from their notes.
     private static let noteGap: CGFloat = 10
+    /// How much closer than that every title is to its notes: a little, so that a title reads as the heading of what is under it.
+    private static let tighter: CGFloat = 2
 
     /// How far under the header the first title is put, over what the shorter row leaves: the first title is a little closer to the
     /// header than the others are to the notes above them.
     static let firstDrop: CGFloat = 3
+
+    /// The extra room between the planner's days and the first title under them: half of what is between one section and the next, since the days are a section's worth of
+    /// content above it (the title is already `firstDrop` and the list's own room below the days).
+    static let belowDays: CGFloat = 4
 
     var body: some View {
         HStack(spacing: 4) {
@@ -324,7 +330,7 @@ private struct SectionBadge: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
             .padding(.vertical, -Self.listPadding)
-            .padding(.bottom, isFirst ? 0 : Self.noteGap)
+            .padding(.bottom, (isFirst ? 0 : Self.noteGap) - Self.tighter)
     }
 }
 

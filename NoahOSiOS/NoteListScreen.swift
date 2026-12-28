@@ -1,6 +1,7 @@
 import SwiftUI
+import UIKit
 
-/// The notes of a place (the one the Notes tab's sidebar shows, or a folder opened from its list), in its sort order with the pinned notes first.
+/// The notes of a place (the one the Notes tab's sidebar shows, or a folder opened from its list), in its sort order with the pinned notes first; in the planner, under its days (`PlannerDays`).
 struct NoteListScreen: View {
     @Environment(PhoneVault.self) private var vault
     let place: SidebarItem?
@@ -17,6 +18,10 @@ struct NoteListScreen: View {
     @State private var folderToRename: String?
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
+    /// The planner's days' height, which the list leaves above its notes for them (`plannerDays`).
+    @State private var daysHeight: CGFloat = 0
+    /// Where the top of the list's content is, in the list's frame (its offset and insets, `ScrollGeometry`), which the planner's days follow.
+    @State private var contentTop = ScrollTop()
 
     var body: some View {
         // Choosing a row opens its note (`selection`, which the split view shows), and leaves no row chosen, as in Search: a chosen row hides the rules above and
@@ -44,6 +49,17 @@ struct NoteListScreen: View {
         }
         .listStyle(.plain)
         .contentMargins(.bottom, PhoneLayout.sectionGap, for: .scrollContent)      // the last row does not butt up against the tab bar
+        .safeAreaPadding(.top, isInPlanner ? daysHeight : 0)      // the room the planner's days are in, above the notes, which the headings stick under
+        .onScrollGeometryChange(for: ScrollTop.Reading.self) { .init(offset: $0.contentOffset.y, inset: $0.contentInsets.top) } action: { contentTop.update($1) }
+        .overlay(alignment: .top) { if isInPlanner { plannerDays } }      // in the list's frame (`ScrollTop` is), not under its safe area
+        #if DEBUG
+        .task {      // `-devListScroll <points>`: the list scrolled that far from its top once it is up (negative: pulled down), for a screenshot of the planner's days (Debug builds only)
+            guard let points = LaunchArguments.value(after: "-devListScroll").flatMap(Double.init) else { return }
+            try? await Task.sleep(for: .seconds(2))
+            let lists = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap { $0.allSubviews.compactMap { $0 as? UICollectionView } }
+            for list in lists where list.window != nil { list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top + points), animated: false) }
+        }
+        #endif
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
         .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.trash($0.id) }
@@ -81,6 +97,20 @@ struct NoteListScreen: View {
 
     private var foldersSection: some View {
         ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
+    }
+
+    private var isInPlanner: Bool { vault.state.isInPlanner(place) }
+
+    /// The planner's days, over the planner's lists (the Planner tab's), in the room the list leaves above its notes: they go with the notes (down, as the list is pulled, and
+    /// back), and stay at the top, under the bar, once the notes are scrolled up past them, as a list's section heading does. Drawn over the list, not in it, so that they are
+    /// one view whose row of days keeps where it is scrolled to; the list's top margin is their height, so its headings stick under them.
+    private var plannerDays: some View {
+        PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) },
+                    insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false)      // in line with the rows; Today only brings today back; the phone makes no daily note, so a day with none is not a button
+            .background(Color(.systemBackground), ignoresSafeAreaEdges: [])      // the notes go under them once they stay; not up into the bars, over the title
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
+            .offset(y: contentTop.top(ofRoom: daysHeight))
+            .ignoresSafeArea(edges: .top)
     }
 
     /// The group's notes as rows.
@@ -154,3 +184,36 @@ struct PhoneNoteRow: View, Equatable {
         }
     }
 }
+
+/// Where a view kept in the room at the top of a list (its top safe area, past the bars) goes, from the list's scroll geometry: with the content, as it is pulled down and
+/// as it scrolls up under a large title that is folding away (while the list's top inset is still the large title's, which it keeps until the title has folded), and
+/// under the bar once the title has folded (the inset is then less than the most it has been), where it stays as the content scrolls on.
+private struct ScrollTop: Equatable {
+    /// The list's offset and top inset, as its scroll geometry has them.
+    struct Reading: Equatable {
+        let offset: CGFloat
+        let inset: CGFloat
+    }
+
+    /// The reading now, and the most the inset has been (the large title's, open).
+    private var now = Reading(offset: 0, inset: 0)
+    private var openInset: CGFloat = 0
+
+    mutating func update(_ reading: Reading) {
+        now = reading
+        openInset = max(openInset, reading.inset)
+    }
+
+    /// The top, in the list's frame, of what is kept in that room, which is `height` tall.
+    func top(ofRoom height: CGFloat) -> CGFloat {
+        let withContent = -now.offset - height      // the content's top, less the room
+        let isFolded = now.inset < openInset
+        return isFolded ? max(withContent, now.inset - height) : withContent
+    }
+}
+
+#if DEBUG
+private extension UIView {
+    var allSubviews: [UIView] { subviews + subviews.flatMap(\.allSubviews) }
+}
+#endif

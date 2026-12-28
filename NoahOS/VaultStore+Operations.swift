@@ -79,8 +79,8 @@ extension VaultStore {
     /// Whether a folder may be added at the top of the vault, where the New Folder buttons add one.
     var canAddFolder: Bool { state.inbox.allowsAdding(to: "") }
 
-    func openDailyNote(on date: Date = Date()) {
-        Task { if let note = await ensureDailyNote(for: date) { open(noteID: note.path, focus: note.isNew) } }
+    func openDailyNote(on date: Date = Date(), inPlace: Bool = false) {
+        Task { if let note = await ensureDailyNote(for: date) { open(noteID: note.path, focus: note.isNew, inPlace: inPlace) } }
     }
 
     /// What a new daily note starts with: the text of the template note, or nothing where there is none, it is missing or it leads out of the vault.
