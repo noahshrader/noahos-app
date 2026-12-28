@@ -108,7 +108,6 @@ struct NoteListScreen: View {
     private var plannerDays: some View {
         PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) },
                     insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false)      // in line with the rows; Today only brings today back; the phone makes no daily note, so a day with none is not a button
-            .background(Color(.systemBackground), ignoresSafeAreaEdges: [])      // the notes go under them once they stay; not up into the bars, over the title
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
             .offset(y: contentTop.top(ofRoom: daysHeight))
             .ignoresSafeArea(edges: .top)
