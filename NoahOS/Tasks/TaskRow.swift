@@ -109,18 +109,14 @@ struct TaskRow: View {
         }
         .overlay(alignment: .topTrailing) {      // on the first line, as the handle is, however many lines the title wraps to
             if isHovered || showsDetails {
-                RowActions(edit: { showsDetails = true }, delete: { tasks.delete(reminder.id) })
+                RowActions(actions: [RowAction(label: "Edit task details", symbol: "gearshape") { showsDetails = true },
+                                     RowAction(label: "Delete task", symbol: "trash") { tasks.delete(reminder.id) }])
                     .frame(height: firstLineHeight)
             }
         }
         .padding(.leading, Self.handleWidth)   // the row's own room for its handle, so that the pointer stays over the row on its way there
         .overlay(alignment: .topLeading) {      // beside the first line, with the checkbox, however many lines the title wraps to
-            Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 11)).foregroundStyle(.secondary)
-                .frame(width: Self.handleWidth, height: firstLineHeight)
-                .contentShape(Rectangle())
-                .draggable(reminder.id)
-                .help("Drag to another day")
-                .opacity(isHovered && !isSaving ? 1 : 0)
+            TaskDragHandle(payload: reminder.id, height: firstLineHeight).opacity(isHovered && !isSaving ? 1 : 0)
         }
         .onHover { isHovered = $0 }
         .overlay(alignment: .top) {
@@ -154,15 +150,34 @@ struct TaskRow: View {
     }
 }
 
-/// The two buttons that show over a row under the pointer.
-private struct RowActions: View {
-    let edit: () -> Void
-    let delete: () -> Void
+/// The handle at a row's left (a reminder's, a suggestion's) that drags it to a day, as `payload`, beside the row's first line (`height`).
+struct TaskDragHandle: View {
+    let payload: String
+    let height: CGFloat
+
+    var body: some View {
+        Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 11)).foregroundStyle(.secondary)
+            .frame(width: TaskRow.handleWidth, height: height)
+            .contentShape(Rectangle())
+            .draggable(payload)
+            .help("Drag to a day")
+    }
+}
+
+/// A button of a row's hover actions.
+struct RowAction {
+    let label: String
+    let symbol: String
+    let action: () -> Void
+}
+
+/// The buttons that show over a row under the pointer: a reminder's details and delete, a suggestion's add and dismiss.
+struct RowActions: View {
+    let actions: [RowAction]
 
     var body: some View {
         HStack(spacing: 2) {
-            button("Edit task details", "gearshape", edit)
-            button("Delete task", "trash", delete)
+            ForEach(actions, id: \.label) { button($0.label, $0.symbol, $0.action) }
         }
         .padding(2)
         .background(Capsule().fill(.regularMaterial))

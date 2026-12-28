@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The person's Apple Reminders by day (`TasksModel`, the Mac's own model): check one off, change its title, date, repeat or notes,
 /// add one (by tapping the day's heading), swipe one to the right (all the way: done; or to its details) or to the left (delete it), or hold one and drag it
-/// to another place or day. Days with nothing due are left out, except today.
+/// to another place or day. Above the days, the goals check's suggested tasks (`SuggestionRow`).
 struct TasksScreen: View {
     @Environment(TasksModel.self) private var tasks
 
@@ -30,6 +30,7 @@ private struct TaskList: View {
     @State private var inline: InlineEdit?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load()
+    @AppStorage(TasksModel.suggestionsCollapsedKey) private var suggestionsCollapsed = false
 
     var body: some View {
         List {
@@ -46,10 +47,25 @@ private struct TaskList: View {
             // reminder held down lifts) can take a reminder from one day to another: sections each have their own, and a list takes no drop
             // from a drag that started in it. Headings can be moved too (`moveDisabled` would stop a row being let go where one is, which is the only
             // place under a day with nothing in it, and the end of every day); one that is moved goes back (`move`), as does a day's room.
-            let lines = TaskLine.lines(of: tasks.sections, draft: tasks.draft, collapsed: collapsed)
+            let suggestions = tasks.shownSuggestions
+            let lines = TaskLine.lines(of: tasks.sections, suggestions: suggestions, suggestionsCollapsed: suggestionsCollapsed, draft: tasks.draft, collapsed: collapsed)
             let cards = TaskLine.cardPlaces(in: lines)
             ForEach(lines) { line in
                 switch line {
+                case .suggestionsHeading:
+                    SuggestionsHeader(count: suggestions.count, isCollapsed: suggestionsCollapsed) { withAnimation { suggestionsCollapsed.toggle() } }
+                        .listRowInsets(.listRowSides)
+                        .listRowSeparator(.hidden)
+                        .moveDisabled(true)
+                case .suggestion(let suggestion):
+                    SuggestionRow(suggestion: suggestion)
+                        .swipeActions(edge: .leading) {
+                            Button("Today", systemImage: "plus") { tasks.add(suggestion, on: tasks.today) }.tint(.accentColor)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
+                        }
+                        .suggestionsCard(cards[line.id])
                 case .heading(let section):
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
                                   toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
@@ -131,10 +147,13 @@ private struct TaskList: View {
     /// before the reminder that follows there, or at the end of that day. A day that takes no drop (Past Due), and a heading moved, are left
     /// where they were.
     private func move(_ from: IndexSet, to destination: Int, in lines: [TaskLine]) {
-        guard let index = from.first, case .reminder(let moving) = lines[index],
-              let heading = lines[..<destination].last(where: \.isHeading), case .heading(let section) = heading else { return }
+        guard let index = from.first, let heading = lines[..<destination].last(where: \.isHeading), case .heading(let section) = heading else { return }
         let before = lines[destination...].prefix { !$0.isHeading }.lazy.compactMap(\.reminderID).first
-        tasks.drop(moving.id, in: section.id, before: before)
+        switch lines[index] {
+        case .reminder(let moving): tasks.drop(moving.id, in: section.id, before: before)
+        case .suggestion(let suggestion): tasks.drop(suggestion.dragID, in: section.id)      // added to that day
+        default: break
+        }
     }
 }
 
@@ -149,10 +168,17 @@ private extension View {
     func todayCard(_ place: TaskLine.CardPlace?) -> some View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: SectionCard.tint)
     }
+
+    /// The row as part of the suggestions' card, in the grey of a card (the pinned notes').
+    func suggestionsCard(_ place: TaskLine.CardPlace?) -> some View {
+        cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil)
+    }
 }
 
-/// A line of the list: a day's heading, a reminder, the new one being typed, or the room that ends a day.
+/// A line of the list: the suggestions' heading or a suggestion, a day's heading, a reminder, the new one being typed, or the room that ends a day.
 private enum TaskLine: Identifiable {
+    case suggestionsHeading
+    case suggestion(TaskSuggestion)
     case heading(ReminderSection)
     case reminder(Reminder)
     case draft(TasksModel.Draft)
@@ -160,6 +186,8 @@ private enum TaskLine: Identifiable {
 
     var id: String {
         switch self {
+        case .suggestionsHeading: "suggestions"
+        case .suggestion(let suggestion): suggestion.dragID
         case .heading(let section): "heading:" + section.id
         case .reminder(let reminder): reminder.id
         case .draft(let draft): draft.id.uuidString
@@ -170,10 +198,10 @@ private enum TaskLine: Identifiable {
     var isHeading: Bool { if case .heading = self { true } else { false } }
     var reminderID: String? { if case .reminder(let reminder) = self { reminder.id } else { nil } }
 
-    /// Each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in that day, after the reminder it goes under
-    /// (at the end if that one is not there), and last the day's room.
-    static func lines(of sections: [ReminderSection], draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
-        var lines: [TaskLine] = []
+    /// The suggestions under their heading, where there are any (the heading alone while they are rolled up); then each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in
+    /// that day, after the reminder it goes under (at the end if that one is not there), and last the day's room.
+    static func lines(of sections: [ReminderSection], suggestions: [TaskSuggestion], suggestionsCollapsed: Bool, draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
+        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.suggestionsHeading] + (suggestionsCollapsed ? [] : suggestions.map(TaskLine.suggestion))
         for section in sections {
             lines.append(.heading(section))
             if !collapsed.isCollapsed(section) {
@@ -194,7 +222,7 @@ private enum TaskLine: Identifiable {
         let index: Int, count: Int
     }
 
-    /// Where each line of Today's reminders (and the draft among them) is in the one card they are drawn as; the other days' lines are not in the result.
+    /// Where each line of Today's reminders (and the draft among them), and each suggestion, is in the one card each group is drawn as; the other days' lines are not in the result.
     static func cardPlaces(in lines: [TaskLine]) -> [String: CardPlace] {
         var places: [String: CardPlace] = [:]
         var run: [String] = []
@@ -205,6 +233,8 @@ private enum TaskLine: Identifiable {
         }
         for line in lines {
             switch line {
+            case .suggestionsHeading: close()
+            case .suggestion: run.append(line.id)
             case .heading(let section): close(); inToday = section.kind == .today
             case .reminder, .draft: if inToday { run.append(line.id) }
             case .room: close(); inToday = false
@@ -232,6 +262,48 @@ private struct SectionHeader: View {
         .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
         .contentShape(Rectangle())
         .onTapGesture(perform: addReminder)      // the room round the heading; the heading's own buttons take the taps on them
+    }
+}
+
+/// The suggestions' heading, with how many there are, which rolls them up and opens them (kept on the device), with the room a day's heading has (`HeadingRowRoom`).
+private struct SuggestionsHeader: View {
+    let count: Int
+    let isCollapsed: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        FoldableHeader(name: "Suggestions", isCollapsed: isCollapsed, tap: toggle, fold: toggle) {
+            Image(systemName: "lightbulb").foregroundStyle(Color.accentColor)
+            Text("Suggestions").font(.sidebarHeading).foregroundStyle(Color.primary)
+            Text("\(count)").font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
+    }
+}
+
+/// A suggested task: its title and its notes. A tap offers the days to add it to, and Dismiss; a swipe to the right adds it to today and one to the left dismisses
+/// it; held down, it can be dragged into a day, as a reminder is.
+private struct SuggestionRow: View {
+    let suggestion: TaskSuggestion
+    @Environment(TasksModel.self) private var tasks
+
+    var body: some View {
+        Menu {
+            Section("Add to") {
+                ForEach(tasks.suggestionDays) { section in
+                    Button(section.title) { tasks.add(suggestion, to: section) }
+                }
+            }
+            Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(suggestion.title).foregroundStyle(Color(.label))      // the label's own colours, not the menu's tint
+                if !suggestion.notes.isEmpty { Text(suggestion.notes).font(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(3) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
     }
 }
 

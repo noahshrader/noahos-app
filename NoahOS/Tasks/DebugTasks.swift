@@ -4,7 +4,7 @@ import AppKit
 extension TasksModel {
     /// Debug builds only. `-devTasks` runs the Tasks model against in-memory reminders (the same seed `-devReminders` shows)
     /// through what the view does to it: syncing, the move of late reminders to today, completing, renaming, moving, deleting,
-    /// adding, a change the store refuses, a change made behind its back, and the three states of access. It prints PASS/FAIL
+    /// adding, the goals check's suggestions (shown unless like a reminder, added to a day, dropped, dismissed), a change the store refuses, a change made behind its back, and the three states of access. It prints PASS/FAIL
     /// lines to stderr and exits.
     static func makeScenarioModel() -> TasksModel {
         let fake = FakeReminders()
@@ -152,6 +152,24 @@ extension TasksModel {
         finishDraft()
         check("…and an empty line is dropped", draft == nil)
         check("the ones kept are created once", await s.wait(3) { fake.items.filter { $0.title == "Walk the dog" || $0.title == "Fetch the post" }.count == 2 && !savingIDs.contains { $0.hasPrefix("new-") } })
+
+        var used: [String] = []
+        suggestionUsed = { used.append($0) }
+        suggestions = [TaskSuggestion(title: "Send Brit the mockup", notes: "Promised on Monday."), TaskSuggestion(title: "Book a table"),
+                       TaskSuggestion(title: "Walk the dog"), TaskSuggestion(title: "Water the garden")]
+        check("a suggestion like a reminder is not shown", shownSuggestions.map(\.title) == ["Send Brit the mockup", "Book a table", "Water the garden"])
+        add(shownSuggestions[0], on: today)
+        check("a suggestion added is a reminder that day, with its notes", await s.wait(3) { fake.items.contains { $0.title == "Send Brit the mockup" && $0.notes == "Promised on Monday." && $0.day == today } })
+        check("…and is used", used == [TaskSuggestion(title: "Send Brit the mockup").id])
+        let tomorrow = sections.first { $0.kind == .tomorrow }!
+        drop(TaskSuggestion(title: "Book a table").dragID, in: tomorrow.id)
+        check("a suggestion dropped on a day is added to it", await s.wait(3) { fake.items.contains { $0.title == "Book a table" && $0.day == tomorrow.defaultDay } } && used.count == 2)
+        drop(TaskSuggestion(title: "Water the garden").dragID, in: "past-due")
+        check("nothing is added to Past Due", !fake.items.contains { $0.title == "Water the garden" } && used.count == 2)
+        dismiss(shownSuggestions.last!)
+        check("a suggestion dismissed is used and nothing is made", used.count == 3 && !fake.items.contains { $0.title == "Water the garden" })
+        suggestions = []
+        suggestionUsed = { _ in }
 
         fake.failNext = true
         toggle("5")

@@ -145,6 +145,8 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
     var developmentPlan: DevelopmentPlan?
     /// What the week's check says to do: one to three plain sentences, each the context and the move together, under a headline and a summary of them.
     var thisWeeksFocus: [String]?
+    /// Small, concrete tasks the check found in the week (a follow-up promised in a meeting, a step an observation points to), for the Tasks view to suggest (`TaskSuggestion`).
+    var suggestedTasks: [TaskSuggestion]?
     var thisWeeksFocusHeadline: String?
     var thisWeeksFocusSummary: String?
     var yearRead: Read?

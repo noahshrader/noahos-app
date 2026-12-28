@@ -50,6 +50,7 @@ import SwiftUI
                 .environment(store)
                 .environment(tasks)
                 .environment(granola)
+                .background { TaskSuggestionsFeed(vault: store, tasks: tasks) }
                 .task { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened(); cloud.vaultOpened() }
                 .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened(); cloud.vaultOpened() }
                 .onChange(of: store.state.mcp) { mcp.settingsChanged(); cloud.settingsChanged() }

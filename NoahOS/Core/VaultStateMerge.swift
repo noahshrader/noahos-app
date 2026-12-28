@@ -6,7 +6,7 @@ import Foundation
 extension VaultState {
     /// The settings in the file now (`remote`) with the changes `local` made since `base`, the file as this device last read or wrote it.
     /// Pure: it reads and writes nothing. Field by field:
-    /// - Lists and sets (the pins, the opened folders): what `local` added and took away, on top of `remote`. An added pin goes after
+    /// - Lists and sets (the pins, the opened folders, the suggestions used): what `local` added and took away, on top of `remote`. An added pin goes after
     ///   the pin that was before it on this device (or first, if none), so the order the person made is kept.
     /// - Entries by key (a folder's sort, a folder's order, a note's folds): each entry `local` changed or removed is `local`'s, the
     ///   others are `remote`'s. Both changing the same entry is settled for the one writing now, who has just made the change.
@@ -20,6 +20,7 @@ extension VaultState {
         result.pins = mergedPins(base: base.pins, local: local.pins, remote: remote.pins)
         result.expandedFolders = Set(remote.expandedFolders).union(added(base.expandedFolders, local.expandedFolders))
             .subtracting(removed(base.expandedFolders, local.expandedFolders)).sorted()
+        result.usedSuggestions = Set(remote.usedSuggestions).union(added(base.usedSuggestions, local.usedSuggestions)).sorted()      // only ever added to
         result.sortByFolder = mergedEntries(base: base.sortByFolder, local: local.sortByFolder, remote: remote.sortByFolder)
         result.folderOrder = mergedEntries(base: base.folderOrder, local: local.folderOrder, remote: remote.folderOrder)
         result.folds = mergedEntries(base: base.folds, local: local.folds, remote: remote.folds)

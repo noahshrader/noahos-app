@@ -16,6 +16,13 @@ import Foundation
         #expect(merged(base, local: changed, remote: changed) == changed)
     }
 
+    @Test func suggestionsUsedOnTwoDevicesAreBothKept() {
+        let base = state { $0.usedSuggestions = ["call sam"] }
+        let local = state { $0.usedSuggestions = ["call sam", "send brit the mockup"] }
+        let remote = state { $0.usedSuggestions = ["call sam", "update jira"] }
+        #expect(merged(base, local: local, remote: remote).usedSuggestions == ["call sam", "send brit the mockup", "update jira"])
+    }
+
     @Test func pinsAddedOnTwoDevicesAreBothKept() {
         let base = state { $0.pins = ["a.md", "b.md"] }
         let local = state { $0.pins = ["a.md", "b.md", "mine.md"] }

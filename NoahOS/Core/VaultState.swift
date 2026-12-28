@@ -52,6 +52,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     /// The folders opened in the sidebar of the Mac, by path: they stay open the next time, and on another Mac the vault syncs to. The iPhone keeps its own,
     /// on the device (`PhoneVault.savedSidebarExpansion`; `AUDIT-PLAN.md` I2).
     var expandedFolders: [String] = []
+    /// The goals check's suggested tasks the person has added to a day or dismissed (`TaskSuggestion.id`), on every device: one the check suggests again stays gone.
+    var usedSuggestions: [String] = []
     var dailyNote = DailyNoteSettings()
     var timeline = TimelineSettings()
     var granola = GranolaSettings()
@@ -73,6 +75,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         folderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .folderOrder) ?? folderOrder
         folds = try c.decodeIfPresent([String: [String]].self, forKey: .folds) ?? folds
         expandedFolders = try c.decodeIfPresent([String].self, forKey: .expandedFolders) ?? expandedFolders
+        usedSuggestions = try c.decodeIfPresent([String].self, forKey: .usedSuggestions) ?? usedSuggestions
         dailyNote = try c.decodeIfPresent(DailyNoteSettings.self, forKey: .dailyNote) ?? dailyNote
         timeline = (try? c.decodeIfPresent(TimelineSettings.self, forKey: .timeline)) ?? timeline
         granola = (try? c.decodeIfPresent(GranolaSettings.self, forKey: .granola)) ?? granola

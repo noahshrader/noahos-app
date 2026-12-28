@@ -25,6 +25,7 @@ import SwiftUI
                 .environment(vault)
                 .environment(tasks)
                 .environment(\.typography, .phone)
+                .background { TaskSuggestionsFeed(vault: vault, tasks: tasks) }
                 #if DEBUG
                 .runsDebugScenarios(vault: vault, tasks: tasks)
                 #endif

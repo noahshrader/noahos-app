@@ -34,6 +34,15 @@ import Observation
     var draft: Draft?
     /// What went wrong with the last change or sync, until the next one succeeds or the person dismisses it.
     var message: String?
+    /// The tasks the goals check suggests, not yet used (`VaultCore.taskSuggestions`), and what is told when one is added or dismissed (`VaultCore.useSuggestion`): both
+    /// set by `TaskSuggestionsFeed`.
+    var suggestions: [TaskSuggestion] = []
+    var suggestionUsed: (String) -> Void = { _ in }
+    /// Where the device keeps whether the suggestions are rolled up under their heading.
+    static let suggestionsCollapsedKey = "tasksSuggestionsCollapsed"
+
+    /// The suggestions to show, at the top of the view: those not like a reminder there is (`TaskSuggestion.isLike`).
+    var shownSuggestions: [TaskSuggestion] { TaskSuggestion.shown(suggestions, reminders: reminders.map(\.title)) }
 
     /// What is still to do today: the open reminders under Today (late ones that do not repeat are moved there on every sync). The Tasks tab's badge.
     var remainingToday: Int { sections.first { $0.kind == .today }?.reminders.filter { !$0.isCompleted }.count ?? 0 }
@@ -202,8 +211,12 @@ import Observation
     }
 
     /// Drops a reminder in a section, before another of its reminders (`before`), or at the end. From another day it also moves
-    /// to that day.
+    /// to that day. A suggestion dropped (`TaskSuggestion.dragID`) is added to the section's day.
     func drop(_ id: String, in sectionID: String, before targetID: String? = nil) {
+        if let suggestion = shownSuggestions.first(where: { $0.dragID == id }) {
+            if let section = sections.first(where: { $0.id == sectionID }) { add(suggestion, to: section) }
+            return
+        }
         guard id != targetID, let moving = reminder(id), let section = sections.first(where: { $0.id == sectionID }) else { return }
         let isIn = section.reminders.contains { $0.id == id }
         guard isIn || section.acceptsDrops else { return }
@@ -212,6 +225,26 @@ import Observation
         manualOrder[sectionID] = ids
         if !isIn, let day = section.defaultDay, moving.day != day { move(id, to: day) } else { rebuild() }
     }
+
+    // MARK: Suggestions
+
+    /// Adds a suggestion to a day, as a reminder with its title and notes, and it is no longer suggested.
+    func add(_ suggestion: TaskSuggestion, on day: CalendarDay) {
+        create(NewReminder(title: suggestion.title, notes: suggestion.notes, due: ReminderDue(day: day, time: nil)))
+        suggestionUsed(suggestion.id)
+    }
+
+    /// The days a suggestion can be added to by name (a menu's Add to): those that take a drop.
+    var suggestionDays: [ReminderSection] { sections.filter(\.acceptsDrops) }
+
+    /// Adds a suggestion to a section's day; nothing for one that takes no drop (Past Due, Later).
+    func add(_ suggestion: TaskSuggestion, to section: ReminderSection) {
+        guard section.acceptsDrops, let day = section.defaultDay else { return }
+        add(suggestion, on: day)
+    }
+
+    /// Dismisses a suggestion: it is not suggested again.
+    func dismiss(_ suggestion: TaskSuggestion) { suggestionUsed(suggestion.id) }
 
     func delete(_ id: String) {
         guard let before = reminder(id), begin(id) else { return }

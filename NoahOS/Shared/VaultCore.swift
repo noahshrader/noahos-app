@@ -382,6 +382,18 @@ import Observation
     /// What the Goals and the Feed show of this vault: read from its notes. The progress note is read once for each text it has, not each time Progress or its row is drawn.
     var goalsContent: GoalsContent { GoalsContent.make(index: index, state: state, isScanning: isIndexing, read: readProgress) }
     var feedTopics: [FeedTopic] { Feed.topics(in: index, state: state) }
+
+    /// The tasks the goals check suggests that have not been added to a day or dismissed here or on another device (`TasksModel.suggestions`, which also leaves out
+    /// those like a reminder).
+    var taskSuggestions: [TaskSuggestion] {
+        guard case .ready(let dashboard, _) = goalsContent else { return [] }
+        return TaskSuggestion.shown(dashboard.suggestedTasks ?? [], used: Set(state.usedSuggestions))
+    }
+
+    /// A suggested task was added to a day or dismissed: it is not suggested again, on any device.
+    func useSuggestion(_ id: String) {
+        updateState { state in if !state.usedSuggestions.contains(id) { state.usedSuggestions.append(id) } }
+    }
     @ObservationIgnored private var progressReading: (text: String, reading: GoalsProgressNote.Reading)?
 
     private func readProgress(_ text: String) -> GoalsProgressNote.Reading {

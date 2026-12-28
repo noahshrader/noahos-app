@@ -103,6 +103,8 @@ private struct TaskList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
+                let suggestions = tasks.shownSuggestions
+                if !suggestions.isEmpty { SuggestionsBox(suggestions: suggestions) }
                 ForEach(tasks.sections) { section in
                     TaskSectionView(section: section, isCollapsed: collapsed.isCollapsed(section),
                                     toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
