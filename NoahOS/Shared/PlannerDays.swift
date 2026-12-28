@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The planner's days, at the top of the list of the planner folder and every folder in it (the Mac's `NoteListView`, the phone's `NoteListScreen`), staying where it is as the
 /// notes scroll under it: the month of the day in the middle, at the left, and at the right, while today is out of view, Today, which brings it back (and, on the Mac, chooses it); under them the days in a row
-/// that scrolls sideways, a day at a time, five in view. The open day's note's day (today, until one is open) is in the accent's tint, and is brought to the middle when its note
-/// is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour; one that has none is neither, and grey. Choosing a day opens its note;
+/// that scrolls sideways, a day at a time, five in view. The open note's day, while the open note is a day's note, is in the accent's tint (no day is otherwise), and is brought to the
+/// middle when its note is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour; one that has none is neither, and grey. Choosing a day opens its note;
 /// one that has none does what `chooseMissing` does (the Mac asks whether to make it), and nothing where there is none (the phone, which makes no daily note).
 struct PlannerDays: View {
     @Environment(\.typography) private var typography
@@ -29,8 +29,6 @@ struct PlannerDays: View {
 
     /// The day the row counts from, its days being so many days before or after it: today, when the row was first shown.
     @State private var origin = DailyNote.day(for: Date())
-    /// The day of the last day's note opened, which is in the tint (`selected`).
-    @State private var opened: CalendarDay?
     /// The first day in view, as a count of days from `origin`; whole days, since the row stops on one.
     @State private var leading: Int?
 
@@ -44,8 +42,8 @@ struct PlannerDays: View {
 
     private var middle: CalendarDay { day(at: (leading ?? 0) + Self.shown / 2) }
     private var today: CalendarDay { DailyNote.day(for: Date()) }
-    /// The day in the tint: that of the last day's note opened, and today until one is.
-    private var selected: CalendarDay { opened ?? today }
+    /// The day in the tint: the open note's, while it is a day's note; none while another note, or none, is open.
+    private var selected: CalendarDay? { openNoteID.flatMap { DailyNote.day(ofNote: $0, planner: planner) } }
     /// Whether today is among the days in view.
     private var isTodayInView: Bool {
         let first = leading ?? 0
@@ -54,6 +52,7 @@ struct PlannerDays: View {
 
     var body: some View {
         let noted = DailyNote.days(withNotesIn: index, planner: planner)
+        let selected = selected      // once for the row, not for each day
         VStack(spacing: 8) {
             HStack {
                 Text(date(of: middle).formatted(.dateTime.month(.wide).year()))
@@ -87,11 +86,9 @@ struct PlannerDays: View {
             .scrollPosition(id: $leading, anchor: .leading)
         }
         .padding(.horizontal, insets.edge)
-        .onAppear { center(on: selected, animated: false) }
-        .onChange(of: openNoteID, initial: true) { _, id in
-            guard let id, let day = DailyNote.day(ofNote: id, planner: planner) else { return }
-            opened = day
-            center(on: day, animated: leading != nil)
+        .onAppear { center(on: selected ?? today, animated: false) }
+        .onChange(of: selected) { _, day in      // a day's note opened from elsewhere: its day is brought to the middle
+            if let day { center(on: day, animated: true) }
         }
     }
 
