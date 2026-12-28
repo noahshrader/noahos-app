@@ -123,7 +123,7 @@ nonisolated struct Typography: Equatable, Sendable {
 
     private static func ratio(_ role: Role) -> CGFloat {
         switch role {
-        case .body: 1
+        case .body, .taskTitle: 1      // a task's title is set as the body is
         // The note's title is the biggest; the levels step down evenly from it to the body's size at level 5.
         case .heading(let level): [1.47, 1.33, 1.2, 1.09, 1, 0.93][index(of: level)]
         case .code: 0.93
@@ -133,7 +133,7 @@ nonisolated struct Typography: Equatable, Sendable {
         case .listDetail: 0.8
         case .noteTitle: ratio(.heading(1))
         case .pageTitle: 1.6      // the step from level 2 to 1 is 0.14; one more than that
-        case .taskTitle, .subtext: 0.93
+        case .subtext: 0.93
         case .taskDetail: 0.8
         case .taskDate: 0.87
         }
