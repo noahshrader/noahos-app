@@ -57,6 +57,8 @@ private nonisolated struct Entry: Hashable, Sendable {
     let hasChildren: Bool
     /// A folder's symbol.
     var symbol = "folder"
+    /// A group's heading (`FolderNode.isGroup`), which has a plus that names a new folder in it.
+    var isGroup = false
 
     /// What stays the same when the numbers change, so that a folder is as open as it was.
     var id: String { "\(kind):\(value)" }
@@ -111,13 +113,19 @@ final class SidebarController: UICollectionViewController {
             }
             return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         }
-        let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { cell, _, entry in
+        let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { [weak self] cell, _, entry in
             var content: UIListContentConfiguration
             switch entry.kind {
             case .heading:
                 content = .prominentInsetGroupedHeader()
                 content.text = entry.title
                 cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
+                if entry.isGroup {      // a plus left of the chevron: a new folder in the group
+                    let add = UIButton(configuration: .plain(), primaryAction: UIAction(image: UIImage(systemName: "plus")) { _ in self?.folderActions.newFolder(entry.value) })
+                    add.tintColor = .secondaryLabel
+                    add.accessibilityLabel = "New Folder in \(entry.title)"
+                    cell.accessories.insert(.customView(configuration: .init(customView: add, placement: .trailing())), at: 0)
+                }
             case .folder, .tag:
                 content = .cell()
                 content.text = entry.title
@@ -161,7 +169,8 @@ final class SidebarController: UICollectionViewController {
         setGroupSections(groups.map(\.id))
         var groupLines: [(Section, NSDiffableDataSourceSectionSnapshot<Entry>)] = []
         for group in groups {
-            let heading = Entry(kind: .heading, value: group.id, title: group.name, count: 0, hasChildren: true)
+            var heading = Entry(kind: .heading, value: group.id, title: group.name, count: 0, hasChildren: true)
+            heading.isGroup = true
             openFirstTime(heading)
             var lines = NSDiffableDataSourceSectionSnapshot<Entry>()
             lines.append([heading])

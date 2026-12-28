@@ -9,6 +9,12 @@ import Testing
         return Greeting.text(at: parts.calendar!.date(from: parts)!, calendar: parts.calendar!)
     }
 
+    @Test func theDateIsTheWeekdayAndTheMonthInFull() {
+        var parts = DateComponents(year: 2026, month: 12, day: 27, hour: 15)
+        parts.calendar = Calendar(identifier: .gregorian)
+        #expect(Greeting.dateText(at: parts.calendar!.date(from: parts)!, calendar: parts.calendar!, locale: Locale(identifier: "en_US")) == "Sunday, December 27")
+    }
+
     @Test func theGreetingFollowsTheTimeOfDay() {
         #expect(text(atHour: 5) == "Good morning, \(Greeting.name)" && text(atHour: 11) == "Good morning, \(Greeting.name)")
         #expect(text(atHour: 12) == "Good afternoon, \(Greeting.name)" && text(atHour: 17) == "Good afternoon, \(Greeting.name)")

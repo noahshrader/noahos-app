@@ -134,9 +134,8 @@ private struct FolderSidebar: View {
         #endif
         .toolbar {
             SearchToolbarItem()
-            ToolbarItemGroup(placement: .topBarTrailing) {      // right of search, in a bubble of their own
+            ToolbarItem(placement: .topBarTrailing) {      // right of search, in a bubble of its own
                 Button(RightSidebarTab.feed.title, systemImage: RightSidebarTab.feed.symbol) { showsFeed = true }
-                Button("New Folder", systemImage: VaultMenuAction.newFolder.symbol ?? "folder.badge.plus") { newFolderParent = "" }      // at the top of the vault
             }
         }
     }

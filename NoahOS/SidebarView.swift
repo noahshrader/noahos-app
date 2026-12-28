@@ -40,7 +40,6 @@ struct SidebarView: View {
                 HStack(spacing: HeaderIcon.spacing) {
                     HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
                         .disabled(Scratchpad.note(in: store.index) == nil)      // the vault makes it when it is opened (`ensureScratchpad`)
-                    HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }
                 }
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
@@ -67,14 +66,14 @@ struct SidebarView: View {
                 }
 
                 if !store.index.tags.isEmpty {
-                    Section {
-                        DisclosureGroup("Tags", isExpanded: $tagsExpanded) {
-                            ForEach(store.index.tags) { tag in
-                                Label { Text(tag.name) } icon: { SidebarIcon(systemImage: "number") }
-                                    .badge(tag.count)
-                                    .tag(SidebarItem.tag(tag.name))
-                            }
+                    Section(isExpanded: $tagsExpanded) {      // a heading that opens and closes, as a group's is
+                        ForEach(store.index.tags) { tag in
+                            Label { Text(tag.name) } icon: { SidebarIcon(systemImage: "number") }
+                                .badge(tag.count)
+                                .tag(SidebarItem.tag(tag.name))
                         }
+                    } header: {
+                        Text("Tags").sidebarHeadingColor()
                     }
                 }
             }
@@ -90,7 +89,7 @@ struct SidebarView: View {
 }
 
 /// A folder at the top of the vault that only holds folders: a heading with a chevron, the system's section header of a sidebar, that opens and closes over the folders in it
-/// (which the vault remembers, as it does for a folder's row). It is not a place to choose, so no note is made in it from the sidebar.
+/// (which the vault remembers, as it does for a folder's row). It is not a place to choose, so no note is made in it from the sidebar; a folder is, from the plus in its heading.
 private struct FolderGroup: View {
     @Environment(VaultStore.self) private var store
     let folder: FolderNode
@@ -99,10 +98,35 @@ private struct FolderGroup: View {
         Section(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) {
             FolderRows(folders: folder.children ?? [], parent: folder.id, tag: SidebarItem.folder)
         } header: {
-            Text(folder.name)
-                .contextMenu { Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) } }
+            FolderGroupHeader(folder: folder)
         }
     }
+}
+
+/// A group's heading: its name, and, while the pointer is over it, a plus left of the chevron that names a new folder in it, in a row at the top of its folders (`beginNewFolder`).
+private struct FolderGroupHeader: View {
+    @Environment(VaultStore.self) private var store
+    let folder: FolderNode
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack {
+            Text(folder.name).sidebarHeadingColor()
+            Spacer(minLength: 0)
+            Button { store.beginNewFolder(in: folder.id) } label: { Image(systemName: "plus") }
+                .buttonStyle(.plain)
+                .opacity(isHovering ? 1 : 0)
+                .help("New Folder in \(folder.name)")
+                .accessibilityLabel("New Folder in \(folder.name)")
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+    }
+}
+
+private extension View {
+    /// The colour of a sidebar section's heading (a group's, Tags): the secondary text colour, a shade darker than the faint one the system gives a heading in a sidebar.
+    func sidebarHeadingColor() -> some View { foregroundStyle(.secondary) }
 }
 
 /// A folder being dragged: its path in the vault.
