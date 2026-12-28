@@ -50,6 +50,7 @@ struct NoteListScreen: View {
         .listStyle(.plain)
         .contentMargins(.bottom, PhoneLayout.sectionGap, for: .scrollContent)      // the last row does not butt up against the tab bar
         .safeAreaPadding(.top, isInPlanner ? daysHeight : 0)      // the room the planner's days are in, above the notes, which the headings stick under
+        .contentMargins(.top, isInPlanner ? HeadingRowRoom.afterSection : 0, for: .scrollContent)      // and under the days, the room between one section and the next, which scrolls away
         .onScrollGeometryChange(for: ScrollTop.Reading.self) { .init(offset: $0.contentOffset.y, inset: $0.contentInsets.top) } action: { contentTop.update($1) }
         .overlay(alignment: .top) { if isInPlanner { plannerDays } }      // in the list's frame (`ScrollTop` is), not under its safe area
         #if DEBUG

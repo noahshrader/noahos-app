@@ -13,6 +13,9 @@ struct NoteListView: View {
     @State private var selectionIsAccented = true
     /// How tall the planner's days are (`PlannerDays`), which the first note starts below.
     @State private var daysHeight: CGFloat = 0
+    /// How far the list is scrolled from its top, up to the planner's first title's room above it (`SectionBadge.daysRoom`), which that much of is taken up: the title goes up
+    /// with the notes until it is where every pinned title is.
+    @State private var scrolledIntoDaysRoom: CGFloat = 0
 
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
@@ -30,9 +33,12 @@ struct NoteListView: View {
         if !childFolders.isEmpty {
             Section {
                 if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-            } header: { SectionBadge(title: ChildFolders.heading, isFirst: noteGroups.isEmpty, isCollapsed: foldersCollapsed) }
+            } header: { SectionBadge(title: ChildFolders.heading, isFirst: noteGroups.isEmpty, roomAbove: noteGroups.isEmpty ? daysRoom : 0, lift: scrolledIntoDaysRoom, isCollapsed: foldersCollapsed) }
         }
     }
+
+    /// The room above the planner's first title (`SectionBadge.daysRoom`); none outside the planner.
+    private var daysRoom: CGFloat { store.isInPlanner ? SectionBadge.daysRoom : 0 }
 
     /// What the list selects: the open note.
     private var selectedID: String? { store.noteSelection }
@@ -51,7 +57,7 @@ struct NoteListView: View {
                     if group.title.isEmpty {
                         rows(of: group)
                     } else {
-                        Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0) }
+                        Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0, roomAbove: index == 0 ? daysRoom : 0, lift: scrolledIntoDaysRoom) }
                     }
                 }
                 foldersSection      // every folder's list has its folders after its notes
@@ -68,13 +74,15 @@ struct NoteListView: View {
             if let id = store.noteSelection { openInWindow(id) }
         })
         .background(ScrollsToTop(place: store.sidebarSelection))
+        .onScrollGeometryChange(for: CGFloat.self) { store.isInPlanner ? min(max($0.contentOffset.y + $0.contentInsets.top, 0), SectionBadge.daysRoom) : 0 } action: { scrolledIntoDaysRoom = $1 }      // only the planner's first title follows it
         .safeAreaPadding(.top, WindowLayout.topStripHeight + (store.isInPlanner ? daysHeight + SectionBadge.belowDays : 0) + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header (and, in the planner, its days); the notes scroll up behind it
         .overlay(alignment: .top) {
             if store.isInPlanner {
                 MacPlannerDays()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
                     .padding(.top, WindowLayout.topStripHeight)
-                    .background(Surface.panel)      // over the strip too: the notes scroll away under the days, not on up under the header
+                    .padding(.bottom, SectionBadge.belowDays + SectionBadge.firstDrop)      // down to where the notes start
+                    .background { TopStripFade(height: nil) }      // the strip's fade, as tall as the strip, the days and the room under them, as the right sidebar's heading has: what scrolls up passes under the days, blurred and faded more the higher it goes
             }
         }
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
@@ -290,6 +298,10 @@ struct ListHeader: View {
 private struct SectionBadge: View {
     let title: String
     var isFirst = false
+    /// Room above the bubble, inside the title's row: the planner's first title's, under the days (`NoteListView.daysRoom`), the bubble being drawn up into it as the list scrolls
+    /// (`lift`, up to all of it), so that it goes up with the notes and then stays, pinned, where every pinned title is. The row keeps its height, so the notes scroll as they would.
+    var roomAbove: CGFloat = 0
+    var lift: CGFloat = 0
     /// For a title that rolls its section up: whether it is rolled up, which a click on the title flips, and which its chevron shows.
     var isCollapsed: Binding<Bool>?
     @Environment(\.typography) private var typography
@@ -303,16 +315,20 @@ private struct SectionBadge: View {
     /// The room between a title and the first note under it. The first title has it from the list's own room above its first row (the
     /// title, pinned at the very top, is drawn that far above its row), so the others are given as much, to be as far from their notes.
     private static let noteGap: CGFloat = 10
-    /// How much closer than that every title is to its notes: a little, so that a title reads as the heading of what is under it.
+    /// How much closer than that the titles after the first are to their notes: a little, so that a title reads as the heading of what is under it.
     private static let tighter: CGFloat = 2
 
     /// How far under the header the first title is put, over what the shorter row leaves: the first title is a little closer to the
     /// header than the others are to the notes above them.
     static let firstDrop: CGFloat = 3
 
-    /// The extra room between the planner's days and the first title under them: half of what is between one section and the next, since the days are a section's worth of
-    /// content above it (the title is already `firstDrop` and the list's own room below the days).
+    /// The room between the planner's days and a title pinned under them, besides `firstDrop`: where the list's top is, under the days. (At rest the first title is further
+    /// down, by `daysRoom`.)
     static let belowDays: CGFloat = 4
+
+    /// The room the planner's first title has above it at rest, under the days, more than a pinned title's: so that it is as far under the days as a title is under the
+    /// section before it. It is scrolled away before the title pins.
+    static let daysRoom: CGFloat = 25
 
     var body: some View {
         HStack(spacing: 4) {
@@ -330,7 +346,9 @@ private struct SectionBadge: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
             .padding(.vertical, -Self.listPadding)
-            .padding(.bottom, (isFirst ? 0 : Self.noteGap) - Self.tighter)
+            .padding(.top, roomAbove)
+            .offset(y: -min(lift, roomAbove))
+            .padding(.bottom, isFirst ? 0 : Self.noteGap - Self.tighter)      // never below nothing: the row is as tall as the bubble, and a negative padding would cut its bottom off
     }
 }
 
