@@ -184,8 +184,7 @@ import Foundation
         s.dailyNote.enabled = true
         s.pinDay("2026-12-16", note: "Planner/2026/2026-12-16.md")
         s.renamed("Planner/2026/2026-12-16.md", to: "Planner/2026/2026-12-16 🎄.md")
-        let index = VaultIndexer.listing(of: ["Planner/2026/2026-12-16 🎄.md"].map(NoteRecord.stub))
-        #expect(s.pinnedDaysNote(in: index)?.id == "Planner/2026/2026-12-16 🎄.md")
+        #expect(s.pins == ["Planner/2026/2026-12-16 🎄.md"])      // still pinned, under its new name
         s.pinDay("2026-12-17", note: "Planner/2026/2026-12-17.md")
         #expect(s.pins == ["Planner/2026/2026-12-17.md"])
     }
@@ -205,21 +204,16 @@ import Foundation
         #expect(planGroups.flatMap(\.notes).map(\.id).contains("Journal/Development Plan.md"))      // the plan is a note of the list like the others
     }
 
-    @Test func theLatestDaysNoteIsPinnedInThePlannerFoldersListWhileDailiesAreKept() {
+    @Test func theLatestDaysNoteIsPinnedInItsYearsFolderAndNotListedInThePlannerFolder() {
         var s = VaultState()
         s.goals.plannerFolder = "Journal"
         s.dailyNote.enabled = true
         let today = s.dailyNotePath()
         let index = VaultIndexer.listing(of: [today, "Journal/Loose.md", "Journal/2020/2020-01-01.md"].map(NoteRecord.stub))
         s.pinDay(NotePath.title(of: today), note: today)
-        let groups = NoteListing.groups(in: index, place: .folder("Journal"), state: s)
-        #expect(groups.map(\.title) == [NoteListing.pinnedTitle, NoteListing.notesTitle] && groups[0].notes.map(\.id) == [today] && groups[1].notes.map(\.id) == ["Journal/Loose.md"])
-        #expect(Set(NoteListing.groups(in: index, place: .folder("Journal/\(Calendar.current.component(.year, from: Date()))"), state: s).flatMap(\.notes).map(\.id)) == [today])      // and still in its own folder
-        var unpinned = s
-        unpinned.pins.removeAll()      // the person unpinned it
-        #expect(NoteListing.groups(in: index, place: .folder("Journal"), state: unpinned).flatMap(\.notes).map(\.id) == ["Journal/Loose.md"])
-        s.dailyNote.enabled = false      // the planner is off: the folder is an ordinary one
-        #expect(NoteListing.groups(in: index, place: .folder("Journal"), state: s).flatMap(\.notes).map(\.id) == ["Journal/Loose.md"])
+        #expect(NoteListing.groups(in: index, place: .folder("Journal"), state: s).flatMap(\.notes).map(\.id) == ["Journal/Loose.md"])      // the planner folder: its own notes only
+        let year = NoteListing.groups(in: index, place: .folder("Journal/\(Calendar.current.component(.year, from: Date()))"), state: s)
+        #expect(year.map(\.title) == [NoteListing.pinnedTitle] && year[0].notes.map(\.id) == [today])      // pinned in its own year's folder
     }
 
     @Test func theDevelopmentPlanIsTheYearsNoteInThePlannerFolderAndIsListedLikeAnyOther() {

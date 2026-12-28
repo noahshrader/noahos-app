@@ -146,9 +146,7 @@ nonisolated enum NoteListing {
         init(index: VaultIndex, place: SidebarItem?, state: VaultState, now: Date = Date()) {
             let item = place ?? .allNotes
             self.place = item
-            var listed = index.notes(in: item)
-            if state.isPlanner(item), let latest = state.pinnedDaysNote(in: index) { listed.append(latest) }      // the planner folder lists the latest day's note, pinned, from the year's folder
-            notes = listed
+            notes = index.notes(in: item)      // a folder's own notes: the day's note is pinned in its year's folder, not listed in the planner folder too
             sort = state.sort(for: item)
             pinned = Set(state.pins)      // which are pinned, not the order they were pinned in
             day = Calendar.current.startOfDay(for: now)
