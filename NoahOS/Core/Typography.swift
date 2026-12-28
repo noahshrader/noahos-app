@@ -34,7 +34,7 @@ nonisolated struct Typography: Equatable, Sendable {
         case listDetail             // the date and folder under it
         case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
         case subtext                // a line under a title that says more (Home's priorities): the next size down from the body
-        case pageTitle              // the title of a page that is not a note (Home's greeting): the next size up from `heading(1)`
+        case pageTitle              // the title of a page that is not a note (the printed page's): the next size up from `heading(1)`
         case taskTitle              // a reminder's title in the Tasks view
         case taskDetail             // the time and the repeat mark beside it, and a task's notes
         case taskDate               // the date beside a day's heading in the Tasks view

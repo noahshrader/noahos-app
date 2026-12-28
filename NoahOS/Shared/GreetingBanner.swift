@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The top of Home on both platforms: the greeting (`Greeting`) in the page title's size (`Typography.Role.pageTitle`, one up from an H1), the day under it in the body's size in grey, and, where
+/// The top of Home on both platforms: the greeting (`Greeting`) as an H1, the day under it in the body's size in grey, and, where
 /// there is one to open, a pill button for today's note (`openTodaysNote`): its calendar page shows the day of the month, and a grey chevron ends it. On the Mac the greeting is at the left and the button
 /// at the far right, on a line `lineHeight` tall (the sidebar header's, so the two stand level), and a window too narrow for both puts the button under the day; on the phone (`isCentered`) all three are one
 /// centered column. `topInset` and `bottomInset` are the room above it and before the briefing. It follows the clock, so a page left open through noon says "afternoon", and through midnight shows the new day.
@@ -57,7 +57,7 @@ struct GreetingBanner: View {
 
     private func title(at date: Date) -> some View {
         Text(Greeting.text(at: date))
-            .font(typography.font(.pageTitle))
+            .font(typography.font(.heading(1)))
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityAddTraits(.isHeader)
     }
