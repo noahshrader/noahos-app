@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The person's Apple Reminders by day (`TasksModel`, the Mac's own model): check one off, change its title, date, repeat or notes,
 /// add one (by tapping the day's heading), swipe one to the right (all the way: done; or to its details) or to the left (delete it), or hold one and drag it
-/// to another place or day. Above the days, the goals check's suggested tasks (`SuggestionRow`).
+/// to another place or day. Above the days, a section of the goals check's suggested tasks (`TaskHeading`, `SuggestionRow`), laid out as a day is.
 struct TasksScreen: View {
     @Environment(TasksModel.self) private var tasks
 
@@ -30,7 +30,7 @@ private struct TaskList: View {
     @State private var inline: InlineEdit?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load()
-    /// Whether the suggestions are rolled up under their heading, as they start.
+    /// Whether the suggestions are rolled up under their heading, as they start (not kept, as a day's are).
     @State private var suggestionsCollapsed = true
 
     var body: some View {
@@ -54,10 +54,11 @@ private struct TaskList: View {
             ForEach(lines) { line in
                 switch line {
                 case .suggestionsHeading:
-                    PillAccordionHeading(title: "Suggestions", systemImage: "lightbulb", count: suggestions.count, isCollapsed: suggestionsCollapsed) { withAnimation { suggestionsCollapsed.toggle() } }
-                        .moveDisabled(true)
-                        .suggestionsPill(cards[line.id])
-                        .listRowInsets(EdgeInsets(top: Pill.verticalInset, leading: EdgeInsets.listRowSides.leading, bottom: Pill.verticalInset, trailing: EdgeInsets.listRowSides.trailing))      // as tall as Home's Today's note
+                    let toggle = { withAnimation { suggestionsCollapsed.toggle() } }
+                    TaskHeading(title: "Suggestions", detail: "\(suggestions.count)", color: .secondary, isCollapsed: suggestionsCollapsed,
+                                hint: suggestionsCollapsed ? "Shows the suggested tasks" : "Hides the suggested tasks", tap: toggle, fold: toggle)
+                        .listRowInsets(.listRowSides)
+                        .listRowSeparator(.hidden)
                 case .suggestion(let suggestion):
                     SuggestionRow(suggestion: suggestion)
                         .swipeActions(edge: .leading) {
@@ -66,7 +67,6 @@ private struct TaskList: View {
                         .swipeActions(edge: .trailing) {
                             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
                         }
-                        .suggestionsPill(cards[line.id])
                 case .gap(_, let height):
                     Color.clear.frame(height: height)
                         .listRowInsets(.listRowSides)
@@ -74,9 +74,10 @@ private struct TaskList: View {
                         .moveDisabled(true)
                         .accessibilityHidden(true)
                 case .heading(let section):
-                    SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
-                                  toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
-                                  addReminder: { startDraft(in: section) })
+                    TaskHeading(title: section.title, detail: section.dateLabel, color: section.kind == .pastDue ? .red : .primary,
+                                isCollapsed: collapsed.isCollapsed(section), canFold: !section.reminders.isEmpty,      // there is nothing to roll up in an empty day
+                                hint: "Adds a reminder to this day", tap: { startDraft(in: section) },
+                                fold: { withAnimation { collapsed.toggle(section, among: tasks.sections) } })
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 case .reminder(let reminder):
@@ -176,21 +177,13 @@ private extension View {
     func todayCard(_ place: TaskLine.CardPlace?) -> some View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: SectionCard.tint)
     }
-
-    /// The row as part of the suggestions' pill (`Pill`, as the Mac's): the heading a pill of its own, and the suggestions, while open, a card in the same fill under it, with no
-    /// rules between them. Apart, so that the heading keeps its shape and the suggestions slide in and out as a day's reminders do.
-    func suggestionsPill(_ place: TaskLine.CardPlace?) -> some View {
-        cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: Pill.fill)
-            .listRowSeparator(.hidden)
-    }
 }
 
-/// A line of the list: the suggestions' heading or a suggestion, the room above and below their pill, a day's heading, a reminder, the new one being typed, or the room that ends a day.
+/// A line of the list: the suggestions' heading or a suggestion, the room under them, a day's heading, a reminder, the new one being typed, or the room that ends a day.
 private enum TaskLine: Identifiable {
     case suggestionsHeading
     case suggestion(TaskSuggestion)
-    /// Room of `height`, named by `id`: above the suggestions' pill, the room every list of the phone leaves above its first heading (`PhoneLayout.sectionGap`, as the
-    /// Notes tab's); between it and their card (`pillToCard`); and under them, the room a day leaves after it.
+    /// Room of `height`, named by `id`: under the suggestions, the room a day leaves after it.
     case gap(id: String, height: CGFloat)
     case heading(ReminderSection)
     case reminder(Reminder)
@@ -212,15 +205,11 @@ private enum TaskLine: Identifiable {
     var isHeading: Bool { if case .heading = self { true } else { false } }
     var reminderID: String? { if case .reminder(let reminder) = self { reminder.id } else { nil } }
 
-    /// The room between the suggestions' pill and the card of them under it, while they are open.
-    static let pillToCard: CGFloat = 8
-
-    /// The suggestions under their heading, where there are any (the heading alone while they are rolled up); then each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in
+    /// The suggestions under their heading, where there are any (the heading alone while they are rolled up), as a day's reminders are, with the room a day ends with; then each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in
     /// that day, after the reminder it goes under (at the end if that one is not there), and last the day's room.
     static func lines(of sections: [ReminderSection], suggestions: [TaskSuggestion], suggestionsCollapsed: Bool, draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
-        let open: [TaskLine] = suggestionsCollapsed ? [] : [.gap(id: "suggestions-between", height: Self.pillToCard)] + suggestions.map(TaskLine.suggestion)
-        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.gap(id: "suggestions-above", height: PhoneLayout.sectionGap), .suggestionsHeading]
-            + open + [.gap(id: "suggestions-below", height: HeadingRowRoom.afterSection)]
+        let open: [TaskLine] = suggestionsCollapsed ? [] : suggestions.map(TaskLine.suggestion)
+        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.suggestionsHeading] + open + [.gap(id: "suggestions-below", height: HeadingRowRoom.afterSection)]
         for section in sections {
             lines.append(.heading(section))
             if !collapsed.isCollapsed(section) {
@@ -241,8 +230,7 @@ private enum TaskLine: Identifiable {
         let index: Int, count: Int
     }
 
-    /// Where each line of Today's reminders (and the draft among them), and each suggestion, is in the one card each group is drawn as, and the suggestions' heading in its own; the
-    /// other days' lines are not in the result.
+    /// Where each line of Today's reminders (and the draft among them) is in the card they are drawn as; the other days' lines, and the suggestions, are not in the result.
     static func cardPlaces(in lines: [TaskLine]) -> [String: CardPlace] {
         var places: [String: CardPlace] = [:]
         var run: [String] = []
@@ -253,9 +241,7 @@ private enum TaskLine: Identifiable {
         }
         for line in lines {
             switch line {
-            case .suggestionsHeading: close(); run.append(line.id); close()      // a pill of its own, whose shape never changes as the suggestions open and close
-            case .suggestion: run.append(line.id)
-            case .gap: close()
+            case .suggestionsHeading, .suggestion, .gap: close()
             case .heading(let section): close(); inToday = section.kind == .today
             case .reminder, .draft: if inToday { run.append(line.id) }
             case .room: close(); inToday = false
@@ -266,31 +252,36 @@ private enum TaskLine: Identifiable {
     }
 }
 
-/// A day's (or month's) heading (`FoldableHeader`), its date a little way after it, with the room a list's header has above and below it
-/// (`HeadingRowRoom`). Tapping the heading, or that room, starts a new reminder in that day; the chevron rolls the day up.
-private struct SectionHeader: View {
-    let section: ReminderSection
+/// A heading of the list, a day's (or month's) or the suggestions' (`FoldableHeader`): its title in `color` and, a little way after it, a note in a step lighter (a day's date, how many suggestions
+/// there are), with the room a list's header has above and below it (`HeadingRowRoom`). Tapping the heading, or that room, does `tap` (a day's starts a new reminder, the suggestions' rolls
+/// them up); the chevron rolls what is under it up (`fold`), when there is anything (`canFold`).
+private struct TaskHeading: View {
+    let title: String
+    let detail: String?
+    let color: Color
     let isCollapsed: Bool
-    let toggle: () -> Void
-    let addReminder: () -> Void
+    var canFold = true
+    let hint: String
+    let tap: () -> Void
+    let fold: () -> Void
 
     var body: some View {
-        FoldableHeader(name: section.title, isCollapsed: isCollapsed, canFold: !section.reminders.isEmpty,      // there is nothing to roll up in an empty day
-                       hasRule: true, hint: "Adds a reminder to this day", tap: addReminder, fold: toggle) {
-            Text(section.title).font(.sidebarHeading).foregroundStyle(section.kind == .pastDue ? Color.red : Color.primary)
-            if let date = section.dateLabel { Text(date).font(.subheadline).foregroundStyle(.secondary) }      // a step lighter than the heading (Past Due, which is red, has no date)
+        FoldableHeader(name: title, isCollapsed: isCollapsed, canFold: canFold, hasRule: true, hint: hint, tap: tap, fold: fold) {
+            Text(title).font(.sidebarHeading).foregroundStyle(color)
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
         }
         .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
         .contentShape(Rectangle())
-        .onTapGesture(perform: addReminder)      // the room round the heading; the heading's own buttons take the taps on them
+        .onTapGesture(perform: tap)      // the room round the heading; the heading's own buttons take the taps on them
     }
 }
 
-/// A suggested task: its title and its notes. A tap offers the days to add it to, and Dismiss; a swipe to the right adds it to today and one to the left dismisses
+/// A suggested task, laid out as a reminder is: a circle, its title and, under it, its notes. A tap offers the days to add it to, and Dismiss; a swipe to the right adds it to today and one to the left dismisses
 /// it; held down, it can be dragged into a day, as a reminder is.
 private struct SuggestionRow: View {
     let suggestion: TaskSuggestion
     @Environment(TasksModel.self) private var tasks
+    @Environment(\.typography) private var typography
 
     var body: some View {
         Menu {
@@ -301,9 +292,13 @@ private struct SuggestionRow: View {
             }
             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(suggestion.title).foregroundStyle(Color(.label))      // the label's own colours, not the menu's tint
-                if !suggestion.notes.isEmpty { Text(suggestion.notes).font(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(3) }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(Color(.secondaryLabel))      // the label's own colours, not the menu's tint
+                VStack(alignment: .leading) {
+                    Text(suggestion.title).foregroundStyle(Color(.label))
+                    if !suggestion.notes.isEmpty { Text(suggestion.notes).font(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(1) }
+                }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }      // the row's rule starts where the title does, as a reminder's
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// One line of the Tasks view: a checkbox, the title (written in place), and at the right the time and a repeat mark. The
-/// same layout holds a reminder and the one being typed, so a new reminder appears where it will stay.
-private struct TaskLine<Title: View, Trailing: View>: View {
+/// same layout holds a reminder, the one being typed and a suggestion, so a new reminder appears where it will stay.
+struct TaskLine<Title: View, Trailing: View>: View {
     var isCompleted = false
     var toggle: (() -> Void)?
     @ViewBuilder let title: Title
@@ -12,18 +12,25 @@ private struct TaskLine<Title: View, Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Button { toggle?() } label: {
-                Image(nsImage: typography.checkboxImage(checked: isCompleted) ?? NSImage())
-                    .frame(width: typography.checkboxSide, height: typography.lineHeight(.taskTitle))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(toggle == nil)
-            .accessibilityLabel(isCompleted ? "Mark as not done" : "Mark as done")
+            checkbox
             title.frame(maxWidth: .infinity, alignment: .leading)
             trailing.frame(height: typography.lineHeight(.taskTitle))
         }
         .padding(.vertical, typography.taskRowPadding)
+    }
+
+    /// The checkbox: a button when the line has something to do with it (`toggle`); otherwise (the reminder being typed, a suggestion) only drawn, not a disabled button, which a
+    /// screen reader would still offer and which is drawn dimmed.
+    @ViewBuilder private var checkbox: some View {
+        let image = Image(nsImage: typography.checkboxImage(checked: isCompleted) ?? NSImage())
+            .frame(width: typography.checkboxSide, height: typography.lineHeight(.taskTitle))
+        if let toggle {
+            Button(action: toggle) { image.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isCompleted ? "Mark as not done" : "Mark as done")
+        } else {
+            image.accessibilityHidden(true)
+        }
     }
 }
 
@@ -88,11 +95,10 @@ struct TaskRow: View {
     }
 
     static let handleWidth: CGFloat = 16
+    /// The room between a section's heading and its first row.
+    static let headingGap: CGFloat = 2
 
     private var isSaving: Bool { tasks.savingIDs.contains(reminder.id) }
-    /// The row's first line with its padding, which the handle and the buttons at the row's sides are centred on.
-    private var firstLineHeight: CGFloat { typography.lineHeight(.taskTitle) + 2 * typography.taskRowPadding }
-
     var body: some View {
         TaskLine(isCompleted: reminder.isCompleted, toggle: { tasks.toggle(reminder.id) }) {
             TaskTitleField(placeholder: "Title", text: $title, isCompleted: reminder.isCompleted, focus: $isEditing, onSubmit: submit)
@@ -107,18 +113,9 @@ struct TaskRow: View {
             .foregroundStyle(.secondary)
             .fixedSize()
         }
-        .overlay(alignment: .topTrailing) {      // on the first line, as the handle is, however many lines the title wraps to
-            if isHovered || showsDetails {
-                RowActions(actions: [RowAction(label: "Edit task details", symbol: "gearshape") { showsDetails = true },
-                                     RowAction(label: "Delete task", symbol: "trash") { tasks.delete(reminder.id) }])
-                    .frame(height: firstLineHeight)
-            }
-        }
-        .padding(.leading, Self.handleWidth)   // the row's own room for its handle, so that the pointer stays over the row on its way there
-        .overlay(alignment: .topLeading) {      // beside the first line, with the checkbox, however many lines the title wraps to
-            TaskDragHandle(payload: reminder.id, height: firstLineHeight).opacity(isHovered && !isSaving ? 1 : 0)
-        }
-        .onHover { isHovered = $0 }
+        .handleAndActions(payload: reminder.id, isHovered: $isHovered, showsHandle: !isSaving, showsActions: showsDetails,
+                          actions: [RowAction(label: "Edit task details", symbol: "gearshape") { showsDetails = true },
+                                    RowAction(label: "Delete task", symbol: "trash") { tasks.delete(reminder.id) }])
         .overlay(alignment: .top) {
             if isDropTarget { TaskDropLine().padding(.leading, Self.handleWidth) }   // the row is wider than the column by its handle's room
         }
@@ -135,7 +132,7 @@ struct TaskRow: View {
             DeleteButton { tasks.delete(reminder.id) }
         }
         .opacity(isSaving ? 0.6 : 1)
-        .padding(.leading, -Self.handleWidth)   // the handle's room is the gutter at the left of the column's text
+        .padding(.leading, -Self.handleWidth)   // the handle's room is the gutter at the left of the column's text (`handleAndActions`)
     }
 
     private func commitTitle() {
@@ -147,6 +144,40 @@ struct TaskRow: View {
         commitTitle()
         isEditing = false
         tasks.beginDraft(in: section, after: reminder.id)
+    }
+}
+
+extension View {
+    /// What a row of the Tasks view (a reminder, a suggestion) has at its sides: a handle at the left that drags it, as `payload`, to a day, and, at the right, its buttons (`actions`).
+    /// Both show under the pointer (`isHovered`, which this keeps); the handle where `showsHandle`, the buttons also while `showsActions`. On the row's first line, however many lines
+    /// its title wraps to. The row is given the room for its handle, so that the pointer stays over it on its way there: the caller ends with `.padding(.leading, -TaskRow.handleWidth)`,
+    /// as that room is the gutter at the left of the column's text, after what else it puts on the row (a drop target, a menu) that is to take in the handle's room.
+    func handleAndActions(payload: String, isHovered: Binding<Bool>, showsHandle: Bool = true, showsActions: Bool = false, actions: [RowAction]) -> some View {
+        modifier(RowHandleAndActions(payload: payload, isHovered: isHovered, showsHandle: showsHandle, showsActions: showsActions, actions: actions))
+    }
+}
+
+private struct RowHandleAndActions: ViewModifier {
+    let payload: String
+    @Binding var isHovered: Bool
+    let showsHandle: Bool
+    let showsActions: Bool
+    let actions: [RowAction]
+    @Environment(\.typography) private var typography
+
+    /// The row's first line with its padding, which the handle and the buttons are centred on.
+    private var firstLineHeight: CGFloat { typography.lineHeight(.taskTitle) + 2 * typography.taskRowPadding }
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                if isHovered || showsActions { RowActions(actions: actions).frame(height: firstLineHeight) }
+            }
+            .padding(.leading, TaskRow.handleWidth)
+            .overlay(alignment: .topLeading) {
+                TaskDragHandle(payload: payload, height: firstLineHeight).opacity(isHovered && showsHandle ? 1 : 0)
+            }
+            .onHover { isHovered = $0 }
     }
 }
 

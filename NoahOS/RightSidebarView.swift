@@ -104,7 +104,7 @@ private struct TaskList: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
                 let suggestions = tasks.shownSuggestions
-                if !suggestions.isEmpty { SuggestionsBox(suggestions: suggestions) }
+                if !suggestions.isEmpty { SuggestionsSection(suggestions: suggestions) }
                 ForEach(tasks.sections) { section in
                     TaskSectionView(section: section, isCollapsed: collapsed.isCollapsed(section),
                                     toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
@@ -142,7 +142,7 @@ private struct TaskSectionView: View {
         VStack(alignment: .leading, spacing: 0) {
             SidebarHeading(title: section.title, detail: section.dateLabel, color: isPastDue ? .red : .primary,
                            fold: section.reminders.isEmpty ? nil : .init(isCollapsed: isCollapsed, toggle: toggle))      // there is nothing to roll up in an empty day
-                .padding(.bottom, 2)
+                .padding(.bottom, TaskRow.headingGap)
                 .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets, expand: expand))
 
             let draft = tasks.draft?.sectionID == section.id ? tasks.draft : nil
