@@ -7,6 +7,8 @@ struct HomeScreen: View {
     @Environment(PhoneNavigation.self) private var navigation
     @State private var showsTimeline = false
     @State private var showsFeed = false
+    /// Today's note, pushed over Home from the greeting's button, with Back to Home: it opens where it was asked for, not in Notes.
+    @State private var todaysNoteID: String?
     #if DEBUG
     @State private var debugPosition = ScrollPosition()
     #endif
@@ -20,7 +22,7 @@ struct HomeScreen: View {
     private var page: some View {
         ScrollView {
             VStack(spacing: 0) {
-                GreetingBanner()
+                GreetingBanner(openTodaysNote: openTodaysNote)
                 HomeDashboard(content: vault.goalsContent, progressNote: vault.state.goals.progressNote)
                     .padding(.horizontal, SectionCard.inset)
             }
@@ -52,11 +54,21 @@ struct HomeScreen: View {
             }
         }
         .navigationDestination(isPresented: $showsFeed) { FeedScreen() }
+        .navigationDestination(item: $todaysNoteID) { id in
+            if let note = vault.index.notesByID[id] { NoteEditorScreen(note: note) }      // the note as the index has it now, renamed or edited
+        }
         #if DEBUG
-        .task {      // the Feed or the Timeline, pushed, for a screenshot
+        .task {      // the Feed, the Timeline or today's note (once the vault is read), pushed, for a screenshot
             if CommandLine.arguments.contains("-devFeed") { showsFeed = true }
             if CommandLine.arguments.contains("-devTimeline") { showsTimeline = true }
+            if CommandLine.arguments.contains("-devTodaysNote") { try? await Task.sleep(for: .seconds(2)); openTodaysNote?() }
         }
         #endif
+    }
+
+    /// Pushes today's note over Home, once the Mac has made it (the phone never makes a daily note: two devices making one through iCloud would be two notes).
+    private var openTodaysNote: (() -> Void)? {
+        guard let note = vault.state.daysNote(in: vault.index) else { return nil }
+        return { todaysNoteID = note.id }
     }
 }

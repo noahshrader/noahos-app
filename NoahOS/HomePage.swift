@@ -8,7 +8,7 @@ struct HomePage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                GreetingBanner()
+                GreetingBanner { store.openDailyNote() }      // made from the template if it is not there yet, as ⌘D does
                 HomeDashboard(content: store.goalsContent, progressNote: store.state.goals.progressNote)
             }
             .frame(maxWidth: HomeLayout.maxWidth)

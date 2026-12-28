@@ -1,34 +1,19 @@
 import SwiftUI
 
-/// The goals check's suggested tasks, at the top of the Tasks view, in a grey a shade lighter than a card's (the system's tertiary fill, which stands off the sidebar's surface),
-/// its light bulb in the accent colour, as wide as the column's text (from the title's left to its sync icon's right): each one's title and, under it, its notes. Its handle drags
-/// it to a day; under the pointer, a plus adds it to today and a cross dismisses it, and the context menu adds it to any day of the view. Added or dismissed, it leaves the box for good.
-/// The heading, with how many there are, rolls them up and opens them, which the Mac keeps.
+/// The goals check's suggested tasks, at the top of the Tasks view, in a pill (`Pill`: an accordion) as wide as the column's text (from the title's left to its sync icon's right),
+/// its light bulb in the accent colour: each one's title and, under it, its notes. Its handle drags it to a day; under the pointer, a plus adds it to today and a cross dismisses
+/// it, and the context menu adds it to any day of the view. Added or dismissed, it leaves the box for good. The heading, with how many there are, opens them; they start rolled up.
 struct SuggestionsBox: View {
     let suggestions: [TaskSuggestion]
     @Environment(\.typography) private var typography
-    @AppStorage(TasksModel.suggestionsCollapsedKey) private var isCollapsed = false
+    @State private var isCollapsed = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { withAnimation { isCollapsed.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "lightbulb").foregroundStyle(Color.accentColor)
-                    Text("Suggestions").font(typography.font(.heading(5)))
-                    Text("\(suggestions.count)").font(typography.font(.taskDate)).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    FoldChevron(isFolded: isCollapsed).foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Suggestions, \(suggestions.count)")
-            .accessibilityHint(isCollapsed ? "Show" : "Hide")
-            .accessibilityAddTraits(.isHeader)
+            PillAccordionHeading(title: "Suggestions", systemImage: "lightbulb", count: suggestions.count, isCollapsed: isCollapsed) { withAnimation { isCollapsed.toggle() } }
             if !isCollapsed { ForEach(suggestions) { SuggestionRow(suggestion: $0) } }
         }
-        .padding(.vertical, 10).padding(.horizontal, TaskRow.handleWidth)      // the same room at both sides; the rows' handles sit in the one at the left
-        .background(RoundedRectangle(radius: Radius.panel).fill(Color(nsColor: .tertiarySystemFill)))
+        .pill()      // the rows' handles sit in the room at its left, which is as wide as a handle (`TaskRow.handleWidth`)
         .padding(.bottom, typography.taskSectionSpacing)
     }
 }

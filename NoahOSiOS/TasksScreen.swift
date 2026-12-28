@@ -30,7 +30,8 @@ private struct TaskList: View {
     @State private var inline: InlineEdit?
     /// The headings rolled up, which stay so the next time (`CollapsedSections`).
     @State private var collapsed = CollapsedSections.load()
-    @AppStorage(TasksModel.suggestionsCollapsedKey) private var suggestionsCollapsed = false
+    /// Whether the suggestions are rolled up under their heading, as they start.
+    @State private var suggestionsCollapsed = true
 
     var body: some View {
         List {
@@ -53,10 +54,10 @@ private struct TaskList: View {
             ForEach(lines) { line in
                 switch line {
                 case .suggestionsHeading:
-                    SuggestionsHeader(count: suggestions.count, isCollapsed: suggestionsCollapsed) { withAnimation { suggestionsCollapsed.toggle() } }
-                        .listRowInsets(.listRowSides)
-                        .listRowSeparator(.hidden)
+                    PillAccordionHeading(title: "Suggestions", systemImage: "lightbulb", count: suggestions.count, isCollapsed: suggestionsCollapsed) { withAnimation { suggestionsCollapsed.toggle() } }
                         .moveDisabled(true)
+                        .suggestionsPill(cards[line.id])
+                        .listRowInsets(EdgeInsets(top: Pill.verticalInset, leading: EdgeInsets.listRowSides.leading, bottom: Pill.verticalInset, trailing: EdgeInsets.listRowSides.trailing))      // as tall as Home's Open today's note
                 case .suggestion(let suggestion):
                     SuggestionRow(suggestion: suggestion)
                         .swipeActions(edge: .leading) {
@@ -65,7 +66,13 @@ private struct TaskList: View {
                         .swipeActions(edge: .trailing) {
                             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
                         }
-                        .suggestionsCard(cards[line.id])
+                        .suggestionsPill(cards[line.id])
+                case .suggestionsEnd:
+                    Color.clear.frame(height: HeadingRowRoom.afterSection)      // the room a day leaves after it, before the first day's heading
+                        .listRowInsets(.listRowSides)
+                        .listRowSeparator(.hidden)
+                        .moveDisabled(true)
+                        .accessibilityHidden(true)
                 case .heading(let section):
                     SectionHeader(section: section, isCollapsed: collapsed.isCollapsed(section),
                                   toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
@@ -169,16 +176,18 @@ private extension View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: SectionCard.tint)
     }
 
-    /// The row as part of the suggestions' card, in the grey of a card (the pinned notes').
-    func suggestionsCard(_ place: TaskLine.CardPlace?) -> some View {
-        cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil)
+    /// The row as part of the suggestions' pill (`Pill`, as the Mac's): its heading and its suggestions as one card in the pill's fill, with no rules between them.
+    func suggestionsPill(_ place: TaskLine.CardPlace?) -> some View {
+        cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, fill: Pill.fill)
+            .listRowSeparator(.hidden)
     }
 }
 
-/// A line of the list: the suggestions' heading or a suggestion, a day's heading, a reminder, the new one being typed, or the room that ends a day.
+/// A line of the list: the suggestions' heading, a suggestion or the room after them, a day's heading, a reminder, the new one being typed, or the room that ends a day.
 private enum TaskLine: Identifiable {
     case suggestionsHeading
     case suggestion(TaskSuggestion)
+    case suggestionsEnd
     case heading(ReminderSection)
     case reminder(Reminder)
     case draft(TasksModel.Draft)
@@ -188,6 +197,7 @@ private enum TaskLine: Identifiable {
         switch self {
         case .suggestionsHeading: "suggestions"
         case .suggestion(let suggestion): suggestion.dragID
+        case .suggestionsEnd: "suggestions-end"
         case .heading(let section): "heading:" + section.id
         case .reminder(let reminder): reminder.id
         case .draft(let draft): draft.id.uuidString
@@ -201,7 +211,7 @@ private enum TaskLine: Identifiable {
     /// The suggestions under their heading, where there are any (the heading alone while they are rolled up); then each day's heading, then, unless it is rolled up, its reminders, with the draft, if it is in
     /// that day, after the reminder it goes under (at the end if that one is not there), and last the day's room.
     static func lines(of sections: [ReminderSection], suggestions: [TaskSuggestion], suggestionsCollapsed: Bool, draft: TasksModel.Draft?, collapsed: CollapsedSections) -> [TaskLine] {
-        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.suggestionsHeading] + (suggestionsCollapsed ? [] : suggestions.map(TaskLine.suggestion))
+        var lines: [TaskLine] = suggestions.isEmpty ? [] : [.suggestionsHeading] + (suggestionsCollapsed ? [] : suggestions.map(TaskLine.suggestion)) + [.suggestionsEnd]
         for section in sections {
             lines.append(.heading(section))
             if !collapsed.isCollapsed(section) {
@@ -222,7 +232,8 @@ private enum TaskLine: Identifiable {
         let index: Int, count: Int
     }
 
-    /// Where each line of Today's reminders (and the draft among them), and each suggestion, is in the one card each group is drawn as; the other days' lines are not in the result.
+    /// Where each line of Today's reminders (and the draft among them), and the suggestions' heading and each suggestion, is in the one card each group is drawn as; the other
+    /// days' lines are not in the result.
     static func cardPlaces(in lines: [TaskLine]) -> [String: CardPlace] {
         var places: [String: CardPlace] = [:]
         var run: [String] = []
@@ -233,8 +244,8 @@ private enum TaskLine: Identifiable {
         }
         for line in lines {
             switch line {
-            case .suggestionsHeading: close()
-            case .suggestion: run.append(line.id)
+            case .suggestionsHeading, .suggestion: run.append(line.id)
+            case .suggestionsEnd: close()
             case .heading(let section): close(); inToday = section.kind == .today
             case .reminder, .draft: if inToday { run.append(line.id) }
             case .room: close(); inToday = false
@@ -262,22 +273,6 @@ private struct SectionHeader: View {
         .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
         .contentShape(Rectangle())
         .onTapGesture(perform: addReminder)      // the room round the heading; the heading's own buttons take the taps on them
-    }
-}
-
-/// The suggestions' heading, with how many there are, which rolls them up and opens them (kept on the device), with the room a day's heading has (`HeadingRowRoom`).
-private struct SuggestionsHeader: View {
-    let count: Int
-    let isCollapsed: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        FoldableHeader(name: "Suggestions", isCollapsed: isCollapsed, tap: toggle, fold: toggle) {
-            Image(systemName: "lightbulb").foregroundStyle(Color.accentColor)
-            Text("Suggestions").font(.sidebarHeading).foregroundStyle(Color.primary)
-            Text("\(count)").font(.subheadline).foregroundStyle(.secondary)
-        }
-        .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
     }
 }
 

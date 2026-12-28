@@ -38,8 +38,6 @@ import Observation
     /// set by `TaskSuggestionsFeed`.
     var suggestions: [TaskSuggestion] = []
     var suggestionUsed: (String) -> Void = { _ in }
-    /// Where the device keeps whether the suggestions are rolled up under their heading.
-    static let suggestionsCollapsedKey = "tasksSuggestionsCollapsed"
 
     /// The suggestions to show, at the top of the view: those not like a reminder there is (`TaskSuggestion.isLike`).
     var shownSuggestions: [TaskSuggestion] { TaskSuggestion.shown(suggestions, reminders: reminders.map(\.title)) }
