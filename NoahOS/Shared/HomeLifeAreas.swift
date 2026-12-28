@@ -9,7 +9,7 @@ struct HomeLifeAreasSection: View {
 
     var body: some View {
         let cards = dashboard.cards(inOrderOf: areas)
-        HomeSection(title: "Your Life Areas") {
+        HomeSection(title: "My Life Areas") {
             VStack(alignment: .leading, spacing: 24) {      // the chart stands off the cards
                 if !areas.isEmpty { LifeAreaPriorityChart(areas: areas) }
                 if cards.isEmpty {

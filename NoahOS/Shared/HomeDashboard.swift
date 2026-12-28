@@ -67,7 +67,7 @@ struct HomeOpeningSection: View {
 
     private func assessment(_ read: GoalsDashboard.Read) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Your Current Picture").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase).kerning(0.6)
+            Text("Where I Stand").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase).kerning(0.6)
             if let headline = read.headline { Text(headline).noteText(.heading(1)).accessibilityAddTraits(.isHeader) }
             if let supporting = read.headline == nil && read.shortSummary == nil ? read.summary : read.shortSummary {
                 Text(supporting).noteText().foregroundStyle(.secondary).frame(maxWidth: HomeLayout.measure, alignment: .leading)
@@ -77,7 +77,7 @@ struct HomeOpeningSection: View {
 
     private var focus: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HomeTitleRow(detail: dashboard.focusPeriod.map { GoalsDates.range($0.start, $0.end) }) { Text("Your focus this week").homeCardTitle() }
+            HomeTitleRow(detail: dashboard.focusPeriod.map { GoalsDates.range($0.start, $0.end) }) { Text("My focus this week").homeCardTitle() }
             let priorities = Array((dashboard.thisWeeksFocus ?? []).prefix(3))
             if priorities.isEmpty { HomeEmptyText("No priorities for this week yet.") }
             ForEach(Array(priorities.enumerated()), id: \.offset) { index, priority in
@@ -196,7 +196,7 @@ struct HomeEmptyText: View {
 }
 
 extension View {
-    /// The title of a part of a section (Your focus this week, What went well, an area): the body's size, semibold.
+    /// The title of a part of a section (My focus this week, What went well, an area): the body's size, semibold.
     func homeCardTitle() -> some View { noteText().fontWeight(.semibold).accessibilityAddTraits(.isHeader) }
 }
 
