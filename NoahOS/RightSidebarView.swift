@@ -28,7 +28,7 @@ struct RightSidebarView: View {
     }
 }
 
-/// The name of what a tab shows, at the top of it: set as a note's level 4 heading is, with its room above it (the same on every tab) and none
+/// The name of what a tab shows, at the top of it: in a note's level 4 heading's type, with the sidebar's own room above it (`sidebarTitleSpace`, the same on every tab) and none
 /// below, which is the content's to leave (`contentGap`). The icon of what the tab can do (`accessory`: Tasks' sync) is at the
 /// far right of it, its glyph as far from the edge as the text is from the left; it takes no room of the title's.
 struct RightSidebarTitle<Accessory: View>: View {
@@ -40,9 +40,9 @@ struct RightSidebarTitle<Accessory: View>: View {
         Text(title)
             .font(typography.font(.heading(4)))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, typography.spaceBefore(heading: 4))
+            .padding(.top, typography.sidebarTitleSpace)
             .accessibilityAddTraits(.isHeader)
-            .overlay(alignment: .trailing) { accessory.offset(x: (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2, y: typography.spaceBefore(heading: 4) / 2) }
+            .overlay(alignment: .trailing) { accessory.offset(x: (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2, y: typography.sidebarTitleSpace / 2) }
     }
 }
 

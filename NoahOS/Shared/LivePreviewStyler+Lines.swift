@@ -122,12 +122,13 @@ extension LivePreviewStyler {
     /// under it, through the line break's style, and the empty line that ends a note stood that room lower than where it belongs until something was typed.
     func setSpacing(below index: Int, in storage: NSTextStorage) {
         let line = model.lines[index]
-        var spacing: CGFloat = 0
-        if case .heading(let level) = line.kind { spacing += typography.spaceAfter(heading: level) }
+        var above: Int?, below: Int?
+        if case .heading(let level) = line.kind { above = level }
         if index + 1 < model.lines.count, case .heading(let next) = model.lines[index + 1].kind,
            !(model.properties.map { index + 1 == $0.lines.upperBound + 1 } ?? false) {
-            spacing += typography.spaceBefore(heading: next)
+            below = next
         }
+        let spacing = typography.headingRoom(above: above, below: below)
         let whole = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
         guard whole.length > 0 else { return }
         var changes: [(NSRange, NSParagraphStyle)] = []

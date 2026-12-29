@@ -53,11 +53,20 @@ nonisolated struct Typography: Equatable, Sendable {
     func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }
 
     /// The room above a heading: enough to set it apart from what came before, and more than is below it, so that it belongs to what
-    /// follows. The editor and the Feed take their headings' room from here and `spaceAfter`.
-    func spaceBefore(heading level: Int) -> CGFloat { (base * [1.05, 0.9, 0.7, 0.55, 0.55, 0.55][Self.index(of: level)]).rounded() }
+    /// follows. It is a share of the heading's own size, so it grows with it (a larger heading is set further from what is above it, and the
+    /// room does not stop growing at the smaller levels). Notes' headings take their room through `headingRoom`. A heading with no line above it (the
+    /// first line of the note) has none: the room is carried by the line above (`LivePreviewStyler.setSpacing`).
+    func spaceBefore(heading level: Int) -> CGFloat { (size(.heading(level)) * 0.8).rounded() }
 
-    /// The room below a heading, a little, so that the text under it is not set hard against it.
-    func spaceAfter(heading level: Int) -> CGFloat { (base * [0.3, 0.25, 0.2, 0.2, 0.2, 0.2][Self.index(of: level)]).rounded() }
+    /// The room below a heading, a little, so that the text under it is not set hard against it; also a share of its own size.
+    func spaceAfter(heading level: Int) -> CGFloat { (size(.heading(level)) * 0.28).rounded() }
+
+    /// The room between two lines where either is a heading (`above`, `below`: the heading's level, nil where that line is not one): the heading's own room, and between two
+    /// headings the larger of the two rather than both, as margins meet on a page, so a heading under a heading is not set further off than one under text. The one rule
+    /// both the editor's lines (`LivePreviewStyler.setSpacing`) and the blocks of the Feed and the printed note (`gap`) take their room from.
+    func headingRoom(above: Int?, below: Int?) -> CGFloat {
+        max(above.map { spaceAfter(heading: $0) } ?? 0, below.map { spaceBefore(heading: $0) } ?? 0)
+    }
 
     enum Weight: Sendable { case light, regular, semibold, bold }
 
@@ -106,6 +115,8 @@ nonisolated struct Typography: Equatable, Sendable {
     /// The Tasks view: the room above and below a reminder's line, and between one day and the next.
     var taskRowPadding: CGFloat { (base * 0.17 * 2).rounded() / 2 }
     var taskSectionSpacing: CGFloat { (base * 0.9).rounded() }
+    /// The room above a right sidebar tab's title (`RightSidebarTitle`): the window's own, not a note heading's, so tuning the notes' headings does not move it.
+    var sidebarTitleSpace: CGFloat { (base * 0.55).rounded() }
     /// A file embedded in a note: the tallest a picture is shown, the height of a file's card, and the room under either.
     var embedMaxHeight: CGFloat { (base * 30).rounded() }
     var embedCardHeight: CGFloat { (base * 3).rounded() }
@@ -165,18 +176,18 @@ nonisolated enum FlowKind: Equatable, Sendable {
     case text
     /// Anything else on the page: a chart, a bar, a card.
     case other
+
+    /// The level, where it is a heading.
+    var headingLevel: Int? { if case .heading(let level) = self { level } else { nil } }
 }
 
 extension Typography {
     /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and below it
-    /// (`spaceBefore`, `spaceAfter`; both between two headings), and half a line (a blank line's worth) between the rest. The editor's own
-    /// headings take the same two numbers (`LivePreviewStyler`).
+    /// (`headingRoom`: the larger of the two between two headings, as the editor's lines have it), and half a line (a blank line's worth) between the rest.
     func gap(from previous: FlowKind, to next: FlowKind) -> CGFloat {
         switch (previous, next) {
         case (.item, .item): 0
-        case (.heading(let above), .heading(let below)): spaceAfter(heading: above) + spaceBefore(heading: below)
-        case (_, .heading(let level)): spaceBefore(heading: level)
-        case (.heading(let level), _): spaceAfter(heading: level)
+        case (.heading, _), (_, .heading): headingRoom(above: previous.headingLevel, below: next.headingLevel)
         default: lineHeight(.body) / 2
         }
     }

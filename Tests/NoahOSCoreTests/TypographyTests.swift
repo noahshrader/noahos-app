@@ -60,7 +60,8 @@ import CoreGraphics
             #expect(t.gap(from: .item, to: .heading(5)) == t.spaceBefore(heading: 5))
             #expect(t.gap(from: .heading(4), to: .item) == t.spaceAfter(heading: 4))
             #expect(t.gap(from: .heading(4), to: .other) == t.spaceAfter(heading: 4))
-            #expect(t.gap(from: .heading(3), to: .heading(4)) == t.spaceAfter(heading: 3) + t.spaceBefore(heading: 4))
+            #expect(t.gap(from: .heading(3), to: .heading(4)) == max(t.spaceAfter(heading: 3), t.spaceBefore(heading: 4)))      // margins meet: the larger, not both
+            #expect(t.headingRoom(above: 3, below: 4) == t.gap(from: .heading(3), to: .heading(4)) && t.headingRoom(above: nil, below: nil) == 0)
             #expect(t.gap(from: .text, to: .item) == t.lineHeight(.body) / 2)      // a blank line's worth
             #expect(t.gap(from: .other, to: .text) == t.lineHeight(.body) / 2)
         }
