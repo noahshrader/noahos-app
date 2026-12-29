@@ -120,11 +120,12 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         private enum CodingKeys: String, CodingKey { case headline, summary }
     }
 
-    /// One observation of the review: a short headline and the paragraph under it (`summary`, which Home shows), then the evidence: the assessment (shown where there is no summary, in an older file), an example
+    /// One observation of the review: a short headline and what is under it (`bullets`, or the paragraph, `summary`, which Home shows where there are none), then the evidence: the assessment (shown where there is no summary, in an older file), an example
     /// from the week, why it matters to the plan, the notes it rests on, and how sure the check is.
     struct Observation: Decodable, Equatable, Sendable {
         var headline: String?
         var summary: String?
+        var bullets: [String]?
         var assessment: String?
         var example: String?
         var whyItMatters: String?
@@ -133,6 +134,8 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
 
         /// The paragraph Home shows under the headline: the `summary`, or, in a file from before there were summaries, the `assessment` alone (never the evidence joined to it).
         var paragraph: String? { summary ?? assessment }
+        /// The points Home shows under the headline instead of the paragraph, where the check wrote any: the `bullets`, less any that are blank.
+        var points: [String] { GoalsDashboard.written(bullets) }
     }
 
     /// One area of improvement, as the week's check found it: how it stands against the area's goals (`signal`), how it moved, the evidence and its notes, and what to consider next, if anything.
@@ -144,12 +147,21 @@ nonisolated struct GoalsDashboard: Decodable, Equatable, Sendable {
         var evidence: [String]?
         var sourcePaths: [String]?
         var nextConsideration: String?
+        var considerations: [String]?
         var id: String { title }
         /// What Home calls it: `GoalsDashboard.label(of:)`.
         var label: String { GoalsDashboard.label(of: title) }
         var goalsStatus: GoalsStatus? { status.flatMap(GoalsStatus.init(rawValue:)) }
         var goalsChange: GoalsChange? { change.flatMap(GoalsChange.init(rawValue:)) }
+        /// What Home lists under the card's rule: the `considerations`, or, in a file from before there were several, the `nextConsideration` alone.
+        var consideringNext: [String] {
+            let listed = GoalsDashboard.written(considerations)
+            return listed.isEmpty ? GoalsDashboard.written(nextConsideration.map { [$0] }) : listed
+        }
     }
+
+    /// The lines of a list the check wrote, less any that are blank.
+    private static func written(_ lines: [String]?) -> [String] { (lines ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
 
     /// What Home calls an area: its title less the plan's "Extraordinary" ("Extraordinary Mental Power" is Mental Power). The title itself is the plan's, and is not changed.
     static func label(of title: String) -> String { title.hasPrefix(labelPrefix) ? String(title.dropFirst(labelPrefix.count)) : title }

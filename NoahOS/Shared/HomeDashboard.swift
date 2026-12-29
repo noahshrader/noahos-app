@@ -131,10 +131,14 @@ struct HomeWeeklyReviewSection: View {
             HomeCardLabel(title, symbol: symbol)
             if observations.isEmpty { HomeEmptyText(empty) }
             ForEach(Array(observations.enumerated()), id: \.offset) { _, observation in
-                if observation.headline != nil || observation.paragraph != nil {
+                if observation.headline != nil || observation.paragraph != nil || !observation.points.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {      // the room between observations tells them apart: no bullet, rule or card
                         if let headline = observation.headline { Text(headline).homeHeadline() }
-                        if let paragraph = observation.paragraph { Text(paragraph).noteText(.subtext).foregroundStyle(.secondary) }
+                        if !observation.points.isEmpty {
+                            HomeBulletList(items: observation.points)
+                        } else if let paragraph = observation.paragraph {
+                            Text(paragraph).noteText(.subtext).foregroundStyle(.secondary)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -144,6 +148,24 @@ struct HomeWeeklyReviewSection: View {
 }
 
 // MARK: Pieces
+
+/// Concise supporting points beneath an observation or life-area assessment.
+struct HomeBulletList: View {
+    let items: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("•").accessibilityHidden(true)
+                    Text(item).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .noteText(.subtext)
+        .foregroundStyle(.secondary)
+    }
+}
 
 /// A card's title with its icon in the accent colour: the icon centred in a column of its own (`iconColumn`), the title a gap (`gap`) after it, so what is under the title can line up
 /// with both (the focus card's numbers under the icon, their text under the title). The font is set on the row, so the icon takes the title's size as the title's size changes.

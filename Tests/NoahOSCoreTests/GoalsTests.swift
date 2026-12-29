@@ -91,6 +91,20 @@ import Foundation
         #expect(older?.last?.paragraph == nil)
     }
 
+    @Test func reviewBulletsAndLifeAreaConsiderationsAreReadAlongsideLegacyFields() throws {
+        let d = try bare(#"""
+        "weeklyReview": {"strengths": [{"headline": "Asked early", "bullets": ["Invited input.", "  ", "Avoided rework."], "summary": "Older display."}, {"headline": "Older", "summary": "Just a paragraph."}]},
+        "categoryAlignmentCards": [{"title": "Family", "considerations": ["Make time together."], "nextConsideration": "Older display."}, {"title": "Health", "nextConsideration": "Walk daily."}, {"title": "Work", "considerations": [""]}]
+        """#)
+        let strengths = try #require(d.weeklyReview?.strengths), cards = try #require(d.categoryAlignmentCards)
+        #expect(strengths[0].points == ["Invited input.", "Avoided rework."])      // blank points are dropped
+        #expect(strengths[0].paragraph == "Older display.")      // the older field is still read
+        #expect(strengths[1].points.isEmpty)      // no points: Home shows the paragraph
+        #expect(cards[0].consideringNext == ["Make time together."])      // the list wins over the older single one
+        #expect(cards[1].consideringNext == ["Walk daily."])      // a file from before there were several
+        #expect(cards[2].consideringNext.isEmpty)
+    }
+
     @Test func theDaysRecordedAreTheChecksCoverageOfTheWeek() throws {
         #expect(try dashboard(json).daysRecorded == 6)
         #expect(try bare().daysRecorded == nil)      // not said: no count is made up

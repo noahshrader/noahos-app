@@ -90,11 +90,11 @@ struct LifeAreaAssessmentCard: View {
                 }
             }
             if let signal = card.signal { Text(signal).noteText() } else { HomeEmptyText("No assessment this week.") }
-            if let next = card.nextConsideration {
+            if !card.consideringNext.isEmpty {
                 SectionCard.Rule()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Next consideration").noteText(.listDetail).fontWeight(.semibold).foregroundStyle(.secondary)
-                    Text(next).noteText().foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Considerations").noteText(.listDetail).fontWeight(.semibold).foregroundStyle(.secondary)
+                    HomeBulletList(items: card.consideringNext)
                 }
             }
         }
