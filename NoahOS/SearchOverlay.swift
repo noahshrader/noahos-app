@@ -87,7 +87,7 @@ private struct ResultRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "doc.text").foregroundStyle(.secondary)
+            Image(systemName: Notes.symbol).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.title).lineLimit(1)
                 if let snippet { Text(snippet).font(.caption).lineLimit(1).foregroundStyle(.secondary) }

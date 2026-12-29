@@ -6,8 +6,8 @@ nonisolated enum Planner {
     /// and used as it is where it is. The name of one that is made; one that is there is called what it is called.
     static let developmentPlanName = "Development Plan"
 
-    /// The planner folder's icon in the lists of folders: an open book, since it is a folder the app sets apart.
-    static let folderSymbol = "book"
+    /// The planner folder's icon in the lists of folders and the phone's tab: a notebook, since it is a folder the app sets apart.
+    static let folderSymbol = "text.book.closed"
 
     /// The symbol of an area of improvement by what it is called (the plan's seven, and what is like them), all outlines of one weight so that they sit together; a circle of dots for one it does not know.
     static func areaSymbol(for area: String) -> String {

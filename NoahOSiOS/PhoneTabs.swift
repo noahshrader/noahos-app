@@ -27,7 +27,7 @@ import UIKit
             switch self {
             case .home: "house"
             case .planner: Planner.folderSymbol
-            case .notes: "text.book.closed"      // a notebook
+            case .notes: Notes.symbol
             case .more: "ellipsis"
             case .tasks: RightSidebarTab.tasks.symbol
             }

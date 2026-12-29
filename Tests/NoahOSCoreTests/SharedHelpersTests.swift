@@ -46,7 +46,7 @@ import Testing
         #expect(sections.inbox?.id == "Inbox" && sections.planner?.id == "Planner" && sections.planner?.children?.map(\.id) == ["Planner/2026"])
         #expect(sections.others.map(\.id) == ["Notes"])
         // each a row that does not open out, with its own symbol
-        #expect(sections.plannerRow?.folder.id == "Planner" && sections.plannerRow?.symbol == "book" && sections.inboxRow?.folder.id == "Inbox" && sections.inboxRow?.symbol == "tray")
+        #expect(sections.plannerRow?.folder.id == "Planner" && sections.plannerRow?.symbol == "text.book.closed" && sections.inboxRow?.folder.id == "Inbox" && sections.inboxRow?.symbol == "tray")
         #expect(sections.plannerRow?.folder.children == nil && sections.inboxRow?.folder.children == nil)
         state.inbox.enabled = false
         #expect(state.sidebarSections(of: tree).inboxRow == nil && state.sidebarSections(of: tree).plannerRow?.folder.id == "Planner")
