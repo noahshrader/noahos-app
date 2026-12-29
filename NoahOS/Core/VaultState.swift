@@ -61,6 +61,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     var feed = FeedSettings()
     var inbox = InboxSettings()
     var mcp = MCPSettings()
+    /// How the app is dressed (`Theme`), on every device.
+    var theme = Theme.standard
 
     init() {}
 
@@ -83,6 +85,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed
         inbox = (try? c.decodeIfPresent(InboxSettings.self, forKey: .inbox)) ?? inbox
         mcp = (try? c.decodeIfPresent(MCPSettings.self, forKey: .mcp)) ?? mcp
+        theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? theme      // a theme this version does not know is the default
     }
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }

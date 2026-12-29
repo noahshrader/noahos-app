@@ -9,12 +9,14 @@ import Foundation
 nonisolated struct SystemSettings: Equatable, Sendable {
     /// The keys of the page's specifiers, as `Root.plist` has them.
     enum Key: String, CaseIterable {
+        case theme
         case sortField = "defaultSortField", sortDirection = "defaultSortDirection"
         case inboxEnabled, inboxFolder
         case plannerEnabled, template = "plannerTemplate", plannerFolder
         case birthday = "timelineBirthday", endingAge = "timelineEndingAge"
     }
 
+    var theme: Theme
     var sortField: NoteSortField
     var sortDirection: NoteSortDirection
     var inboxEnabled: Bool
@@ -28,6 +30,7 @@ nonisolated struct SystemSettings: Equatable, Sendable {
     var endingAge: Int
 
     init(_ state: VaultState) {
+        theme = state.theme
         sortField = state.defaultSort.field
         sortDirection = state.defaultSort.direction
         inboxEnabled = state.inbox.enabled
@@ -41,7 +44,7 @@ nonisolated struct SystemSettings: Equatable, Sendable {
 
     /// What the page holds, as it holds it: text for what is typed, and the names of the choices.
     var values: [String: Any] {
-        [Key.sortField.rawValue: sortField.systemValue, Key.sortDirection.rawValue: sortDirection.systemValue,
+        [Key.theme.rawValue: theme.rawValue, Key.sortField.rawValue: sortField.systemValue, Key.sortDirection.rawValue: sortDirection.systemValue,
          Key.inboxEnabled.rawValue: inboxEnabled, Key.inboxFolder.rawValue: inboxFolder,
          Key.plannerEnabled.rawValue: plannerEnabled, Key.template.rawValue: template, Key.plannerFolder.rawValue: plannerFolder,
          Key.birthday.rawValue: birthday, Key.endingAge.rawValue: String(endingAge)]
@@ -51,6 +54,7 @@ nonisolated struct SystemSettings: Equatable, Sendable {
     init(values: [String: Any], fallback: SystemSettings) {
         self = fallback
         func value<T>(_ key: Key) -> T? { values[key.rawValue] as? T }
+        if let name: String = value(.theme), let theme = Theme(rawValue: name) { self.theme = theme }
         if let name: String = value(.sortField), let field = NoteSortField(systemValue: name) { sortField = field }
         if let name: String = value(.sortDirection), let direction = NoteSortDirection(systemValue: name) { sortDirection = direction }
         if let on: Bool = value(.inboxEnabled) { inboxEnabled = on }
@@ -73,6 +77,7 @@ nonisolated struct SystemSettings: Equatable, Sendable {
             let mine = self[keyPath: key]
             if mine != base[keyPath: key], mine != current[keyPath: key] { make(&state, mine) }
         }
+        take(\.theme) { $0.theme = $1 }
         take(\.sortField) { $0.defaultSort = NoteSort($1, $0.defaultSort.direction) }
         take(\.sortDirection) { $0.defaultSort = NoteSort($0.defaultSort.field, $1) }
         take(\.inboxEnabled) { $0.inbox.enabled = $1 }

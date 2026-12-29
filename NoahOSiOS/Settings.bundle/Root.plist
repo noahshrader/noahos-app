@@ -22,11 +22,31 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>How notes are listed in every folder, except those you sorted yourself with Sort By in the list's header.</string>
+			<string>The typefaces the app is set in, on every device. How notes are listed in every folder, except those you sorted yourself with Sort By in the list's header.</string>
 			<key>Title</key>
 			<string>General</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>standard</string>
+			<key>Key</key>
+			<string>theme</string>
+			<key>Title</key>
+			<string>Theme</string>
+			<key>Titles</key>
+			<array>
+				<string>Default</string>
+				<string>Noah Shrader</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>standard</string>
+				<string>noahshrader</string>
+			</array>
 		</dict>
 		<dict>
 			<key>DefaultValue</key>

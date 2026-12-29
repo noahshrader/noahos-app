@@ -16,6 +16,15 @@ import Foundation
         #expect(merged(base, local: changed, remote: changed) == changed)
     }
 
+    @Test func aThemeChosenOnOneDeviceIsKeptOverAnotherDevicesOtherChange() {
+        let base = state()
+        let local = state { $0.theme = .noahShrader }
+        let remote = state { $0.pins = ["a.md"] }
+        let result = merged(base, local: local, remote: remote)
+        #expect(result.theme == .noahShrader && result.pins == ["a.md"])
+        #expect(merged(base, local: base, remote: local).theme == .noahShrader)
+    }
+
     @Test func suggestionsUsedOnTwoDevicesAreBothKept() {
         let base = state { $0.usedSuggestions = ["call sam"] }
         let local = state { $0.usedSuggestions = ["call sam", "send brit the mockup"] }

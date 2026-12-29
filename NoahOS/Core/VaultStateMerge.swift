@@ -31,6 +31,7 @@ extension VaultState {
         result.feed = chosen(base.feed, local.feed, remote.feed)
         result.inbox = chosen(base.inbox, local.inbox, remote.inbox)
         result.mcp = chosen(base.mcp, local.mcp, remote.mcp)
+        result.theme = chosen(base.theme, local.theme, remote.theme)
         return result
     }
 

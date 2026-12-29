@@ -27,6 +27,21 @@ import Testing
         #expect(SystemSettings(values: settings.values, fallback: SystemSettings(VaultState())) == settings)      // what the page holds reads back as it was
     }
 
+    @Test func theThemeIsTheVaultsAndAThemeThatIsUnknownIsIgnored() throws {
+        var themed = state
+        themed.theme = .noahShrader
+        #expect(SystemSettings(themed).theme == .noahShrader && SystemSettings(themed).values["theme"] as? String == "noahshrader")
+        #expect(SystemSettings(values: ["theme": "nonsense"], fallback: SystemSettings(themed)).theme == .noahShrader)
+        var changed = state
+        changed = SystemSettings(values: ["theme": "noahshrader"], fallback: SystemSettings(state)).applied(to: changed, changedFrom: SystemSettings(state))
+        #expect(changed.theme == .noahShrader)
+        // the vault's file carries it, and a file from a version that does not know the theme, or an app that knows one this does not, keeps the default
+        let decoded = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(themed))
+        #expect(decoded.theme == .noahShrader)
+        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"theme":"midnight"}"#.utf8)).theme == .standard)
+        #expect(try JSONDecoder().decode(VaultState.self, from: Data("{}".utf8)).theme == .standard)
+    }
+
     @Test func whatIsTypedThatIsNoUseIsIgnored() {
         let base = SystemSettings(state)
         let typed: [String: Any] = ["timelineBirthday": "2026-02-30", "timelineEndingAge": "200", "defaultSortField": "size", "inboxFolder": " ../Notes//Inbox/ ", "plannerTemplate": "  "]
@@ -81,6 +96,7 @@ import Testing
         let keys = specifiers.compactMap { $0["Key"] as? String }
         #expect(Set(SystemSettings.Key.allCases.map(\.rawValue)).isSubset(of: keys) && keys.count == Set(keys).count)
         func values(_ key: SystemSettings.Key) -> [String] { specifiers.first { $0["Key"] as? String == key.rawValue }?["Values"] as? [String] ?? [] }
+        #expect(values(.theme) == Theme.allCases.map(\.rawValue))
         #expect(values(.sortField) == NoteSortField.allCases.map(\.systemValue))
         #expect(values(.sortDirection) == NoteSortDirection.allCases.map(\.systemValue))
         // what the page shows before the vault has been mirrored there is what a vault with no settings has

@@ -9,8 +9,13 @@ struct GeneralSettingsSection: View {
 
     private var sort: Binding<NoteSort> { Binding(get: { vault.state.defaultSort }, set: { sort in vault.updateState { $0.defaultSort = sort } }) }
 
+    private var theme: Binding<Theme> { Binding(get: { vault.state.theme }, set: { theme in vault.updateState { $0.theme = theme } }) }
+
     var body: some View {
         Section {
+            Picker("Theme", selection: theme) {
+                ForEach(Theme.allCases) { Text($0.label).tag($0) }
+            }
             Picker("Default sort", selection: sort.field) {
                 ForEach(NoteSortField.allCases) { Text($0.label).tag($0) }
             }
@@ -20,7 +25,7 @@ struct GeneralSettingsSection: View {
         } header: {
             Text("General")
         } footer: {
-            Text("How notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header. Sorting All Notes or a tag changes this too.")
+            Text("The theme sets the typefaces the app is dressed in, on the Mac and the phone. The sort is how notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header. Sorting All Notes or a tag changes this too.")
         }
         .disabled(vault.vaultURL == nil)
     }
