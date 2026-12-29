@@ -278,7 +278,8 @@ struct TaskDragHandle: View {
         Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 11)).foregroundStyle(.secondary)
             .frame(width: TaskRow.handleWidth, height: height)
             .contentShape(Rectangle())
-            .draggable(payload)
+            .pointerStyle(.grabIdle)
+            .draggable(payload) { Color.clear.frame(width: 1, height: 1) }      // nothing is carried under the pointer: the line where it will land shows the drop
             .help("Drag to a day")
     }
 }
