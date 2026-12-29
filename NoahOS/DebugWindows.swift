@@ -37,7 +37,15 @@ extension VaultStore {
             s.check("…with its editor loaded", await s.wait(5) { windowEditors[a]?.status == .ready })
             s.check("a window whose note is gone, or that was not kept, is not given one", !restoreWindow(gone) && !restoreWindow(UUID()) && windowEditors.count == 1)
             s.check("a token is given its note once", windowsToRestore.isEmpty)
-            closeWindow(a)
+
+            // two windows for one token (one macOS brought back and one the app opened): the first shows the note, the second is refused, and its closing leaves the first's note open
+            let first = UUID(), second = UUID()
+            s.check("the first window for a token has it", claimWindow(a, as: first) && claimWindow(a, as: first))
+            s.check("a second window for it does not", !claimWindow(a, as: second))
+            releaseWindow(a, as: second)
+            s.check("…and its closing leaves the note open", windowEditors[a] != nil)
+            releaseWindow(a, as: first)
+            s.check("the window that has the token lets go of the note when it closes", windowEditors[a] == nil && windowOwners[a] == nil)
             s.finish()
         }
     }

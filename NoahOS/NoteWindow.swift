@@ -3,7 +3,7 @@ import SwiftUI
 /// A note in a window of its own: the note's column of the main window and nothing else, with the formatting controls in the top
 /// strip, beside the traffic lights. Its editor is the store's (`VaultStore+Windows`), found by the window's token; the window
 /// closes when its note is trashed or the vault changes, and goes on showing it when it is renamed or moved. A window left open when the app quit comes back with it
-/// (`VaultStore.reopenWindows`; one macOS brings back itself keeps its token, and `restoreWindow` gives it its note again).
+/// (`VaultStore.reopenWindows`; one macOS brings back itself keeps its token, and `restoreWindow` gives it its note again; a second window for a token closes, `claimWindow`).
 struct NoteWindow: View {
     static let id = "note"
     /// The narrowest the window goes, and the width a new one opens at.
@@ -13,9 +13,12 @@ struct NoteWindow: View {
 
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    /// This window, as the store tells it from another showing the same token (`claimWindow`); it shows the note once it has the token.
+    @State private var window = UUID()
+    @State private var hasToken = false
 
     var body: some View {
-        let editor = store.windowEditors[token]
+        let editor = hasToken ? store.windowEditors[token] : nil
         Group {
             if let editor {
                 NoteEditorPane(editor: editor)
@@ -41,8 +44,11 @@ struct NoteWindow: View {
         .focusedSceneValue(\.noteEditor, editor)
         .showsVaultMessages(of: store)
         .usesAppearanceSetting()
-        .task { if !store.restoreWindow(token) { dismiss() } }
+        .task {
+            hasToken = store.claimWindow(token, as: window) && store.restoreWindow(token)
+            if !hasToken { dismiss() }      // another window has the note, or there is none to show
+        }
         .onChange(of: editor == nil) { _, gone in if gone { dismiss() } }
-        .onDisappear { store.closeWindow(token) }
+        .onDisappear { store.releaseWindow(token, as: window) }
     }
 }

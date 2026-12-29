@@ -44,7 +44,23 @@ extension VaultStore {
         if let note = Scratchpad.note(in: index) { self.openWindow(for: note.id, using: openWindow) }
     }
 
-    /// The window was closed: its note is saved and let go of.
+    /// Whether the window `window` may show the note of `token`: the first window to ask may, and any other for the same token may not. A window macOS brings back with the app and one
+    /// `reopenWindows` opens can be two for one token (macOS brings its windows back after the app's own task has run, and then `openWindow` has none to bring forward), and the
+    /// later one closes instead of showing the note twice.
+    func claimWindow(_ token: UUID, as window: UUID) -> Bool {
+        if let owner = windowOwners[token], owner != window { return false }
+        windowOwners[token] = window
+        return true
+    }
+
+    /// The window `window` is closed: if it showed the note of `token` (a window that was refused it did not), the note is saved and let go of.
+    func releaseWindow(_ token: UUID, as window: UUID) {
+        guard windowOwners[token] == window else { return }
+        windowOwners[token] = nil
+        closeWindow(token)
+    }
+
+    /// The note of `token` is saved and let go of.
     func closeWindow(_ token: UUID) {
         windowEditors.removeValue(forKey: token)?.close()
     }

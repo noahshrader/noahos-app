@@ -18,6 +18,8 @@ import Observation
     var windowEditors: [UUID: NoteEditor] = [:] { didSet { rememberPlace() } }
     /// The notes that were open in windows when the person last left this vault, by token, until each is given back its window (`reopenWindows`) or the window macOS brought back for it asks for it (`restoreWindow`).
     @ObservationIgnored var windowsToRestore: [UUID: String] = [:]
+    /// The window (an id made for each, not its token) that shows each token's note, so that two windows are never open for one (`claimWindow`).
+    @ObservationIgnored var windowOwners: [UUID: UUID] = [:]
     /// Something to ask the person (a name, or a yes/no); see `VaultStore+Operations`.
     var prompt: Prompt?
     var promptText = ""
