@@ -1,9 +1,6 @@
 import SwiftUI
 import Observation
 
-/// The pages that can take the note's place: the planner's Timeline, and Home, which takes the note list's place as well (one page where the two columns are).
-enum PanelPage { case timeline, home }
-
 /// The Mac's vault: `VaultCore` with the main window's editor and the windows of notes, the planner's views, the questions the sidebar and the list ask, and where the person
 /// was when they left.
 @MainActor @Observable final class VaultStore: VaultCore {
@@ -12,10 +9,8 @@ enum PanelPage { case timeline, home }
     /// Debug builds: every value `noteSelection` is given while this is not nil, in order (the sequence scenarios ask what it passed through).
     @ObservationIgnored var debugSelectionTrail: [String?]?
     #endif
-    /// A page shown in the note's place (`toggleTimeline`, `showHome`): no note is selected while it is, and choosing a note or a folder ends it.
-    private(set) var page: PanelPage?
-    var isTimelineShown: Bool { page == .timeline }
-    var isHomeShown: Bool { page == .home }
+    /// Whether Home is shown (`showHome`), in the place of the note list and the note (one page where the two columns are): no note is selected while it is, and choosing a note or a folder ends it.
+    private(set) var isHomeShown = false
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `VaultStore+Windows`, which is in another file.
@@ -120,7 +115,7 @@ enum PanelPage { case timeline, home }
             else if moved { openFirstNote() }
         }
         if firstShown {
-            if !askedForNote { page = .home }      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
+            if !askedForNote { isHomeShown = true }      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
             restoredPlace = nil; rememberPlace()
         }
     }
@@ -146,7 +141,7 @@ enum PanelPage { case timeline, home }
 
     override func sidebarSelectionChanged() {
         if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
-        page = nil
+        isHomeShown = false
         folderTrail.placeChanged(to: sidebarSelection)
         Signposts.measure("folder.switch") { refreshList() }
         rememberPlace()
@@ -158,7 +153,7 @@ enum PanelPage { case timeline, home }
         #endif
         if noteSelection != old { openEditor() }
         if let old, old != noteSelection { discardIfBlank(old) }
-        if noteSelection != nil { page = nil }      // a note chosen is read in place of it
+        if noteSelection != nil { isHomeShown = false }      // a note chosen is read in place of it
         rememberPlace()
     }
 
@@ -227,7 +222,7 @@ enum PanelPage { case timeline, home }
 
     /// The folders directly in the open folder: none for All Notes or a tag.
     var childFolders: [FolderNode] { folderTree.children(of: sidebarSelection) }
-    /// Whether the open folder is the planner folder: its list has the cards above it, and its header the Timeline of its pictures.
+    /// Whether the open folder is the planner folder: its list has the cards above it.
     var isPlannerOpen: Bool { state.isPlanner(sidebarSelection) }
     /// Whether the open folder is the planner folder or one inside it, whose lists have the planner's days (`PlannerDays`).
     var isInPlanner: Bool { state.isInPlanner(sidebarSelection) }
@@ -235,26 +230,10 @@ enum PanelPage { case timeline, home }
     /// of a selection that is not the list's own (`FolderItem`).
     var isInsidePlanner: Bool { isInPlanner && !isPlannerOpen }
 
-    /// What the Timeline is made of, once there is a vault and a planner folder.
-    var timelineSource: TimelineSource? { TimelineSource(root: vaultURL, index: index, state: state) }
-
-    /// Shows the Timeline in the note's place, or goes back to the folder's first note. The list selects nothing while it is shown, so that a click on the
-    /// note it had selected is a choice again.
-    func toggleTimeline() {
-        if isTimelineShown {
-            page = nil
-            openFirstNote()
-        } else {
-            show(.timeline)
-        }
-    }
-
     /// Home was chosen in the sidebar: its page takes the place of the note list and the note, and nothing of the sidebar's folders is selected.
-    func showHome() { show(.home) }
-
-    private func show(_ view: PanelPage) {
+    func showHome() {
         noteSelection = nil
-        page = view
+        isHomeShown = true
     }
 
 

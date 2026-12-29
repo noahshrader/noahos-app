@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The top of Home on both platforms: the greeting (`Greeting`) as an H1, and the day under it in the body's size in grey. On the Mac they are at the left, the greeting on a line `lineHeight` tall
+/// The top of Home on both platforms: the greeting (`Greeting`) as an H1, and the day under it in the body's size in grey, and under that, where `timeline` is given, the Timeline's dots (`TimelineDots`). On the Mac they are at the left, the greeting on a line `lineHeight` tall
 /// (the sidebar header's, so the two stand level); on the phone (`isCentered`) they are one centered column. `topInset` and `bottomInset` are the room above it and before the briefing. It follows
 /// the clock, so a page left open through noon says "afternoon", and through midnight shows the new day.
 struct GreetingBanner: View {
@@ -11,6 +11,8 @@ struct GreetingBanner: View {
     var lineHeight: CGFloat?
     /// The greeting and the day in one centered column, rather than at the left.
     var isCentered = false
+    /// What the Timeline's dots are made of; nil: there are none under the day.
+    var timeline: TimelineSettings?
 
     @Environment(\.typography) private var typography
 
@@ -19,6 +21,7 @@ struct GreetingBanner: View {
             VStack(alignment: isCentered ? .center : .leading, spacing: isCentered ? 6 : 4) {
                 title(at: context.date).frame(height: lineHeight)
                 day(at: context.date)
+                dots(at: context.date)
             }
             .multilineTextAlignment(isCentered ? .center : .leading)
             .padding(.top, topInset)
@@ -35,5 +38,11 @@ struct GreetingBanner: View {
 
     private func day(at date: Date) -> some View {
         Text(Greeting.dateText(at: date)).font(typography.font(.body)).foregroundStyle(.secondary)
+    }
+
+    /// The Timeline's dots, with the room above them only where there are any (none until a birthday is set).
+    @ViewBuilder private func dots(at date: Date) -> some View {
+        let markers = timeline?.markers(on: CalendarDay(date)) ?? []
+        if !markers.isEmpty { TimelineDots(markers: markers).padding(.top, isCentered ? 10 : 8) }
     }
 }

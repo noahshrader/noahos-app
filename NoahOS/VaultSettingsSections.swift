@@ -82,8 +82,7 @@ struct PlannerSettingsSection: View {
     }
 }
 
-/// Timeline: what the dots down its right edge are made of, when the person was born and how old they mean to get (`TimelineSettings`). The Timeline
-/// itself is opened from the planner folder's list, on the phone as well.
+/// Timeline: what the dots under the date on Home are made of, when the person was born and how old they mean to get (`TimelineSettings`).
 struct TimelineSettingsSection: View {
     let vault: VaultCore
 
@@ -105,7 +104,7 @@ struct TimelineSettingsSection: View {
         } header: {
             Text("Timeline")
         } footer: {
-            Text("The Timeline, opened from the planner folder, goes through the pictures in the daily notes. The dots at its edge show how far through your life the day you are looking at is, in stretches of about five years.")
+            Text("The dots under the date on Home show how far through your life today is, in stretches of about five years.")
         }
         .disabled(vault.vaultURL == nil)
     }

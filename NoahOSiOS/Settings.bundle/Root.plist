@@ -156,7 +156,7 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>The dots at the Timeline's edge show how far through your life the day you are looking at is. Type the birthday as 2026-12-16 and the age you mean to get to, from 1 to 120.</string>
+			<string>The dots under the date on Home show how far through your life today is. Type the birthday as 2026-12-16 and the age you mean to get to, from 1 to 120.</string>
 			<key>Title</key>
 			<string>Timeline</string>
 			<key>Type</key>

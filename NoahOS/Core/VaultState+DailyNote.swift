@@ -7,7 +7,7 @@ nonisolated extension VaultState {
         DailyNote.path(for: date, planner: goals.plannerFolder, calendar: calendar)
     }
 
-    /// Whether `place` is the planner folder, while dailies are kept: its list has the cards above it, its folders after its notes, and the Timeline.
+    /// Whether `place` is the planner folder, while dailies are kept: its list has the cards above it, and its folders after its notes.
     func isPlanner(_ place: SidebarItem?) -> Bool { plannerFolder.map { place == .folder($0) } ?? false }
 
     /// Whether `place` is the planner folder or a folder inside it (a year), while dailies are kept: its list has the planner's days at the top (`PlannerDays`).

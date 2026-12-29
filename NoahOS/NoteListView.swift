@@ -236,7 +236,7 @@ private struct NoteRow: View, Equatable {
 }
 
 /// What the list shows: the folder's name, and at the far right two menus, as the phone's bar has: More (how the notes are sorted)
-/// and New (a note, a folder), with the planner folder's Timeline, a button, between them.
+/// and New (a note, a folder).
 struct ListHeader: View {
     /// Whether the window's sidebar is shown. When it is not, its button and the traffic lights are in this header's corner, and
     /// the folder's name keeps to their right.
@@ -273,9 +273,6 @@ struct ListHeader: View {
                     if !store.childFolders.isEmpty {
                         Button(ChildFolders.toggleTitle(hidden: store.childFoldersHidden), systemImage: ChildFolders.toggleSymbol(hidden: store.childFoldersHidden)) { store.toggleChildFolders() }
                     }
-                }
-                if store.isPlannerOpen {      // the planner folder's: on while it is shown
-                    HeaderIconButton(title: "Timeline", systemImage: TimelinePage.symbol, isOn: store.isTimelineShown) { store.toggleTimeline() }
                 }
                 HeaderIconMenu(title: "New", systemImage: "plus") {
                     Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)

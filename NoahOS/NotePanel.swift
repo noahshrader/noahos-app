@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The note list, the open note (or, for the planner's Timeline, a view in its place; for Home, one page in place of both) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
+/// The note list and the open note (or, for Home, one page in place of both) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
 /// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
 /// the window, behind the headers.
 struct NotePanel: View {
@@ -31,13 +31,8 @@ struct NotePanel: View {
                     .frame(width: listColumnWidth)
                 Rectangle().fill(.separator).frame(width: EdgeLine.width)
                     .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
-                Group {
-                    switch store.page {
-                    case .timeline: TimelinePage(source: store.timelineSource, isCompact: false, background: Surface.panel) { store.open(noteID: $0) }
-                    case .home, nil: NoteDetailView()   // runs up behind the header too, and starts below it
-                    }
-                }
-                .frame(maxWidth: .infinity)
+                NoteDetailView()   // runs up behind the header too, and starts below it
+                    .frame(maxWidth: .infinity)
             }
             if rightSidebarVisible {
                 HStack(spacing: 0) {
@@ -75,7 +70,7 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            if store.page == nil {
+            if !store.isHomeShown {
                 DetailToolbar(editor: store.editor)
                     .padding(.leading, listColumnWidth + 1)
                     .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only

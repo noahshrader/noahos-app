@@ -23,7 +23,6 @@ extension VaultStore {
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 choose(.folder(folder))
-                if args.contains("-devTimeline") { toggleTimeline() }      // the planner's Timeline, over the folder
                 if args.contains("-devHome") { showHome() }      // Home, in the place of the list and the note
             }
         }

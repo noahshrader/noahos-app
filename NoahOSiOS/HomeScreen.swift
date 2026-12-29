@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Home: the greeting, and under it the goals check's briefing (`HomeDashboard`, the Mac's Home too), one column that scrolls, with the margins the Notes list gives its cards. Nothing
+/// Home: the greeting with the day and the Timeline's dots under it, and under them the goals check's briefing (`HomeDashboard`, the Mac's Home too), one column that scrolls, with the margins the Notes list gives its cards. Nothing
 /// is written. Right of search, in a bubble of its own, is today's note (once the Mac has made it), the calendar page of the day of the month, pushed over Home with the way back.
 struct HomeScreen: View {
     @Environment(PhoneVault.self) private var vault
@@ -20,7 +20,7 @@ struct HomeScreen: View {
     private var page: some View {
         ScrollView {
             VStack(spacing: 0) {
-                GreetingBanner(topInset: 32, bottomInset: 40, isCentered: true)
+                GreetingBanner(topInset: 32, bottomInset: 40, isCentered: true, timeline: vault.state.timeline)
                 HomeDashboard(content: vault.goalsContent, progressNote: vault.state.goals.progressNote)
             }
             .padding(.horizontal, SectionCard.inset)

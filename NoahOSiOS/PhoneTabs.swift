@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-/// Where the person is among the app's top-level screens: Home, the planner (while it is on), the notes, Tasks and More, which holds the Timeline (with the planner on), the Feed,
+/// Where the person is among the app's top-level screens: Home, the planner (while it is on), the notes, Tasks and More, which holds the Feed,
 /// the Scratchpad and the inbox (while it is on) (the Mac keeps Tasks in its right sidebar, the planner and the inbox above its folders). The tab bar (`PhoneTabs`) changes it,
 /// and so does a note opened from elsewhere (`show`).
 @MainActor @Observable final class PhoneNavigation {
@@ -44,11 +44,10 @@ import UIKit
 
     /// What More shows: the screen chosen in its menu (`MoreMenu`), which stays until another is.
     enum MoreItem: Hashable, CaseIterable {
-        case inbox, scratchpad, feed, timeline      // in the order of More's menu
+        case inbox, scratchpad, feed      // in the order of More's menu
 
         var title: String {
             switch self {
-            case .timeline: "Timeline"
             case .feed: RightSidebarTab.feed.title
             case .scratchpad: Scratchpad.name
             case .inbox: "Inbox"
@@ -57,18 +56,16 @@ import UIKit
 
         var symbol: String {
             switch self {
-            case .timeline: TimelinePage.symbol
             case .feed: RightSidebarTab.feed.symbol
             case .scratchpad: Scratchpad.symbol
             case .inbox: InboxSettings.symbol
             }
         }
 
-        /// Whether the menu offers it: the inbox while it is on in Settings, the Timeline while dailies are kept (it is made of their pictures).
+        /// Whether the menu offers it: the inbox while it is on in Settings.
         func isShown(in state: VaultState) -> Bool {
             switch self {
             case .inbox: state.inbox.enabled
-            case .timeline: state.plannerFolder != nil
             case .scratchpad, .feed: true
             }
         }
@@ -94,7 +91,7 @@ import UIKit
 
     #if DEBUG
     init() {
-        // Debug builds: `-devTab home|planner|tasks|notes|timeline|feed|inbox|scratchpad` starts on that tab (the last four in More), for the simulator; a launch on a vault of its own (`-devVault`, the scenarios')
+        // Debug builds: `-devTab home|planner|tasks|notes|feed|inbox|scratchpad` starts on that tab (the last three in More), for the simulator; a launch on a vault of its own (`-devVault`, the scenarios')
         // starts on Notes, where they drive the lists and the notes.
         if LaunchArguments.value(after: "-devVault") != nil { place = .notes }
         if let name = LaunchArguments.value(after: "-devTab") {
@@ -103,7 +100,6 @@ import UIKit
             case "planner": place = .planner
             case "notes": place = .notes
             case "tasks": place = .tasks
-            case "timeline": place = .more; moreItem = .timeline
             case "feed": place = .more; moreItem = .feed
             case "inbox": place = .more; moreItem = .inbox
             case "scratchpad": place = .more; moreItem = .scratchpad

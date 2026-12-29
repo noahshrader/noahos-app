@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Home on the Mac, in the place of the note list and the note (`VaultStore.showHome`): the greeting, and under it the goals check's briefing (`HomeDashboard`), in one column that scrolls,
+/// Home on the Mac, in the place of the note list and the note (`VaultStore.showHome`): the greeting with the day and the Timeline's dots under it, and under them the goals check's briefing (`HomeDashboard`), in one column that scrolls,
 /// centered at `HomeLayout.maxWidth` in the room it has.
 struct HomePage: View {
     @Environment(VaultStore.self) private var store
@@ -11,7 +11,7 @@ struct HomePage: View {
         ScrollView {
             VStack(spacing: 0) {
                 // The greeting's line is the sidebar header's (its title and buttons), so the two stand level across the window.
-                GreetingBanner(topInset: WindowLayout.sidebarHeaderTop, lineHeight: HeaderIcon.boxSide)
+                GreetingBanner(topInset: WindowLayout.sidebarHeaderTop, lineHeight: HeaderIcon.boxSide, timeline: store.state.timeline)
                 HomeDashboard(content: store.goalsContent, progressNote: store.state.goals.progressNote)
             }
             .frame(maxWidth: HomeLayout.maxWidth)

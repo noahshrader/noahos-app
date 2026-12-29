@@ -64,15 +64,6 @@ struct MoreScreen: View {
         case .scratchpad?: ScratchpadScreen()
         case .feed?:
             NavigationStack { if vault.vaultURL == nil { NeedsVault() } else { FeedScreen() } }
-        case .timeline?:
-            NavigationStack {
-                if vault.vaultURL == nil { NeedsVault() } else {
-                    TimelineScreen { id in
-                        vault.open(noteID: id)      // in the Planner, as a search's result is
-                        navigation.show(id, in: vault)
-                    }
-                }
-            }
         }
     }
 }
