@@ -293,7 +293,7 @@ private struct SuggestionRow: View {
             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(Color(.secondaryLabel))      // the label's own colours, not the menu's tint
+                Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(Color(.secondaryLabel)).centredOnTitleLine()      // the label's own colours, not the menu's tint
                 VStack(alignment: .leading) {
                     Text(suggestion.title).foregroundStyle(Color(.label))
                     if !suggestion.notes.isEmpty { Text(suggestion.notes).font(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(1) }
@@ -341,6 +341,7 @@ private struct TaskRow: View {
                     .foregroundStyle(reminder.isCompleted ? Color.accentColor : Color.secondary)
             }
             .buttonStyle(.plain)
+            .centredOnTitleLine()
             .accessibilityLabel(reminder.isCompleted ? "Mark as not done" : "Mark as done")
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading) {
@@ -376,7 +377,7 @@ private struct DraftRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(.secondary)
+            Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(.secondary).centredOnTitleLine()
             ReminderTitleField(text: tasks.titleBinding(for: draft), placeholder: "New reminder", end: { tasks.commitDraft(draft.id) })
         }
     }

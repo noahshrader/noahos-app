@@ -30,6 +30,17 @@ extension UIFont {
     static var reminderTitle: UIFont { .preferredFont(forTextStyle: .body) }
 }
 
+extension View {
+    /// Sets a row's circle on its title's first line (`ReminderTitleField`, which gives the row its baseline): its centre on the centre of the line's text, the middle of the font's ascent
+    /// and descent above the baseline, and not its bottom on the baseline, which leaves the text low.
+    func centredOnTitleLine() -> some View {
+        alignmentGuide(.firstTextBaseline) { dimensions in
+            let font = UIFont.reminderTitle
+            return dimensions[VerticalAlignment.center] + (font.ascender + font.descender) / 2
+        }
+    }
+}
+
 private struct TitleTextView: UIViewRepresentable {
     @Binding var text: String
     let isEditing: Bool
