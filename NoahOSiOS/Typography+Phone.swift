@@ -6,19 +6,21 @@ extension Typography {
     static func phone(theme: Theme = .standard) -> Typography { Typography(base: UIFontMetrics.default.scaledValue(for: 17), theme: theme) }
 }
 
-/// The type scale for the phone's screens: set again when the person changes the text size (which the scale is worked out from), or the theme.
-private struct PhoneTypographySetting: ViewModifier {
+/// How the phone's screens are dressed: the type scale, set again when the person changes the text size (which the scale is worked out from) or the theme, and whether links are chips.
+private struct PhoneAppearanceSetting: ViewModifier {
     let vault: PhoneVault
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
         _ = textSize      // read, so that the scale follows it
-        return content.environment(\.typography, .phone(theme: vault.state.theme))
+        return content
+            .environment(\.typography, .phone(theme: vault.state.theme))
+            .environment(\.showsLinkChips, vault.state.linkChips)
     }
 }
 
 extension View {
-    func usesPhoneTypography(of vault: PhoneVault) -> some View { modifier(PhoneTypographySetting(vault: vault)) }
+    func usesPhoneAppearance(of vault: PhoneVault) -> some View { modifier(PhoneAppearanceSetting(vault: vault)) }
 }
 
 extension Font {

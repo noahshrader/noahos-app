@@ -10,7 +10,7 @@ private extension NSRange {
 }
 
 extension PreviewInline {
-    func shifted(by delta: Int) -> PreviewInline { PreviewInline(kind: kind, range: range.shifted(by: delta), content: content.shifted(by: delta)) }
+    func shifted(by delta: Int) -> PreviewInline { PreviewInline(kind: kind, range: range.shifted(by: delta), content: content.shifted(by: delta), elision: elision?.shifted(by: delta)) }
 }
 
 extension PreviewLine {

@@ -54,7 +54,7 @@ struct NoteTextView: UIViewRepresentable {
         titleView.font = title.isNote ? typography.platformFont(.noteTitle) : NoteUITextView.screenTitleFont
         if !titleView.isFirstResponder, titleView.text != title.text { titleView.text = title.text }   // renamed elsewhere
         let coordinator = context.coordinator
-        coordinator.use(typography, in: view)      // before the note is shown, so that it is styled once
+        coordinator.use(typography, linkChips: context.environment.showsLinkChips, in: view)      // before the note is shown, so that it is styled once
         coordinator.openLink = openLink
         view.pictureMenu.connect(to: coordinator, askToDelete: askToDeletePicture, notice: notice)
         coordinator.rename = rename
@@ -122,10 +122,11 @@ struct NoteTextView: UIViewRepresentable {
             formatting.pendingChanged = { [weak self] _ in self?.showFormat() }
         }
 
-        /// Restyles the note in another type scale, when the text size or the theme is changed.
-        func use(_ typography: Typography, in view: NoteUITextView) {
-            guard styler.typography != typography else { return }
+        /// Restyles the note in another type scale, when the text size or the theme is changed, or when links become chips or stop being.
+        func use(_ typography: Typography, linkChips: Bool, in view: NoteUITextView) {
+            guard styler.typography != typography || styler.showsLinkChips != linkChips else { return }
             styler.typography = typography
+            setLinkChips(linkChips)
             view.cells.typography = typography
             guard let storage = view.styledStorage else { return }
             styler.restyleAll(storage, selection: view.selection, folded: nil)
@@ -342,7 +343,7 @@ struct NoteTextView: UIViewRepresentable {
             case .format(let action): action.perform(in: formatting)
             case .heading(let level): formatting.toggle(level.map { .heading($0) } ?? .body)
             case .indent(let direction): indent(direction)
-            case .link: insertLink()
+            case .link: editLink()
             case .table: insertTable()
             }
             showFormat()
@@ -359,24 +360,35 @@ struct NoteTextView: UIViewRepresentable {
             view.apply(edit, selection: nil)
         }
 
-        /// Asks for a link's text and address, and puts the link where the selection was (or the caret is). A selected web address is
-        /// offered as the address.
-        private func insertLink() {
-            guard let view, session.status == .ready, let presenter = view.window?.rootViewController?.topPresented else { return }
+        /// The link sheet for the selection, in the text being edited (a table's cell, or the note).
+        private func linkSheet() -> (sheet: Formatting.LinkSheet, target: any UITextView & EditableText)? {
+            guard let view else { return nil }
             let target: any UITextView & EditableText = view.cells.editingView ?? view      // in a table's cell, the link goes in the cell
-            let range = target.selectedRange
-            let selected = (target.text as NSString).substring(with: range)
-            let fields = Formatting.linkFields(forSelection: selected)
-            let alert = UIAlertController(title: "Insert Link", message: nil, preferredStyle: .alert)
-            alert.addTextField { $0.placeholder = "Text"; $0.text = fields.text; $0.autocapitalizationType = .none }
-            alert.addTextField { $0.placeholder = "Address"; $0.text = fields.address; $0.keyboardType = .URL; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+            return (Formatting.LinkSheet(text: target.text, selection: target.selectedRange, inCell: view.cells.editingView != nil), target)
+        }
+
+        /// The link sheet (`Formatting.LinkSheet`), as an alert: Edit Link for the link the selection is in, which changes where it goes and what it is called or takes it away; else
+        /// Insert Link, for a new link in place of the selection.
+        private func editLink() {
+            guard let view, session.status == .ready, let presenter = view.window?.rootViewController?.topPresented, let (sheet, target) = linkSheet() else { return }
+            let alert = UIAlertController(title: sheet.isEditing ? "Edit Link" : "Insert Link", message: nil, preferredStyle: .alert)
+            alert.addTextField { $0.placeholder = "Link To"; $0.text = sheet.address; $0.keyboardType = .URL; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+            alert.addTextField { $0.placeholder = "Name"; $0.text = sheet.name; $0.autocapitalizationType = .none }
+            func apply(_ edit: TextEdit?) {
+                guard let edit, NSMaxRange(edit.range) <= (target.text as NSString).length else { return }
+                target.apply(edit, selection: nil)
+            }
+            if sheet.isEditing { alert.addAction(UIAlertAction(title: "Remove", style: .destructive) { _ in apply(sheet.removing) }) }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Insert", style: .default) { [weak target] _ in
-                guard let target, NSMaxRange(range) <= (target.text as NSString).length,
-                      let address = Formatting.linkAddress(alert.textFields?[1].text ?? "") else { return }
-                target.apply(Formatting.link(text: alert.textFields?[0].text ?? "", address: address, replacing: range), selection: nil)
-            })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in apply(sheet.saving(name: alert.textFields?[1].text ?? "", typed: alert.textFields?[0].text ?? "")) })
             presenter.present(alert, animated: true)
+        }
+
+        /// The edit menu of a selection in a link has Edit Link first.
+        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard session.status == .ready, linkSheet()?.sheet.isEditing == true else { return nil }
+            let edit = UIAction(title: "Edit Link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.editLink() }
+            return UIMenu(children: [edit] + suggestedActions)
         }
 
         // MARK: Taps

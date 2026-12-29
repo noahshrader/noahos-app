@@ -11,6 +11,7 @@ struct EditorTextView: NSViewRepresentable {
     let editor: NoteEditor
     let header: AnyView   // above the first line, and scrolls with it
     @Environment(\.typography) private var typography
+    @Environment(\.showsLinkChips) private var showsLinkChips
 
     func makeNSView(context: Context) -> NSScrollView {
         let tv = Self.makeTextView()
@@ -26,7 +27,8 @@ struct EditorTextView: NSViewRepresentable {
             guard let tv, let coordinator else { return }
             coordinator.attach(files, at: index, in: tv, scratch: scratch)
         }
-        tv.onInsertLink = { [weak coordinator = context.coordinator] in coordinator?.editor.insertLink() }
+        tv.onEditLink = { [weak coordinator = context.coordinator] location in coordinator?.editor.editLink(at: location) }
+        tv.onRemoveLink = { [weak coordinator = context.coordinator] location in coordinator?.editor.removeLink(at: location) }
         tv.onCleanUpFormatting = { [weak coordinator = context.coordinator] in coordinator?.editor.cleanUpFormatting() }
         tv.onExportPDF = { [weak coordinator = context.coordinator] in coordinator?.editor.exportPDF() }
         tv.onClickBelowText = { [weak coordinator = context.coordinator, weak tv] in if let tv { coordinator?.clickedBelowText(in: tv) } }
@@ -76,7 +78,7 @@ struct EditorTextView: NSViewRepresentable {
         let c = context.coordinator
         if c.editor !== editor { c.editor = editor; c.appliedLoad = -1; editor.textView = tv }
         c.useEmbeds(of: editor, in: tv)
-        c.use(typography, in: tv)
+        c.use(typography, linkChips: showsLinkChips, in: tv)
         (tv as? EditorNSTextView)?.header = header
         if c.appliedLoad != editor.loadCount { c.show(in: scroll, keepingPosition: editor.keepsPositionOnLoad); c.appliedLoad = editor.loadCount }
         tv.isEditable = editor.status == .ready
@@ -167,11 +169,12 @@ struct EditorTextView: NSViewRepresentable {
             editor.attach(files, at: modelIsStale ? index : styler.model.placeOutsideObject(index), scratch: scratch)
         }
 
-        /// Restyles the note in a new type scale (the reading size was changed).
-        func use(_ typography: Typography, in tv: NSTextView) {
+        /// Restyles the note in a new type scale (the reading size or the theme was changed), or when links become chips or stop being.
+        func use(_ typography: Typography, linkChips: Bool, in tv: NSTextView) {
             defer { (tv as? EditorNSTextView)?.inlineCodeCaret.look = styler.inlineCode }   // also the first time, when the scale is the styler's own
-            guard styler.typography != typography else { return }
+            guard styler.typography != typography || styler.showsLinkChips != linkChips else { return }
             styler.typography = typography
+            setLinkChips(linkChips)
             (tv as? EditorNSTextView)?.cells.typography = typography
             (tv as? EditorNSTextView)?.properties.typography = typography
             guard let storage = tv.textStorage else { return }

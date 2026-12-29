@@ -50,7 +50,9 @@ final class EditorNSTextView: MarkdownSourceTextView {
     var onAttach: ((_ files: [URL], _ index: Int, _ scratch: URL) -> Void)?
     /// A click in the empty space below the last line, which wants a blank line to write on.
     var onClickBelowText: (() -> Void)?
-    var onInsertLink: (() -> Void)?
+    /// A link's sheet, for the link at an offset or, with none, for the selection (`NoteEditor.editLink(at:)`), and a link taken away.
+    var onEditLink: ((Int?) -> Void)?
+    var onRemoveLink: ((Int) -> Void)?
     var onCleanUpFormatting: (() -> Void)?
     var onExportPDF: (() -> Void)?
     /// A click on a picture or card, once the click has selected it.
@@ -184,7 +186,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
         return convert(event.locationInWindow, from: nil).y > bottom + textContainerOrigin.y
     }
 
-    /// The text's menu, with Insert Link, Clean Up Formatting and what is the properties': on a name, to remove the property; in the box, to add one; and
+    /// The text's menu, with Insert Link (Edit Link and Remove Link on a link), Clean Up Formatting and what is the properties': on a name, to remove the property; in the box, to add one; and
     /// anywhere, to enable the note's properties or disable them, and to export the note as a PDF.
     override func menu(for event: NSEvent) -> NSMenu? {
         let hit = propertiesHit(at: event)
@@ -194,7 +196,13 @@ final class EditorNSTextView: MarkdownSourceTextView {
         if hit != nil, selectedRange() != selection { setSelectedRange(selection) }
         var items: [NSMenuItem] = []
         if hit == nil, isEditable {
-            items.append(menuItem("Insert Link…") { [weak self] in self?.onInsertLink?() })
+            let place = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            if Formatting.linkParts(in: string, selection: NSRange(location: place, length: 0)) != nil {
+                items.append(menuItem("Edit Link…") { [weak self] in self?.onEditLink?(place) })
+                items.append(menuItem("Remove Link") { [weak self] in self?.onRemoveLink?(place) })
+            } else {
+                items.append(menuItem("Insert Link…") { [weak self] in self?.onEditLink?(nil) })
+            }
             items.append(menuItem("Clean Up Formatting") { [weak self] in self?.onCleanUpFormatting?() })
         }
         let change = properties.change
@@ -426,6 +434,7 @@ extension EditorNSTextView: StyledTextView {
     var styledStorage: NSTextStorage? { textStorage }
     func replaceAllText(with text: String) { string = text }
     func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+    var linkAppearance: [NSAttributedString.Key: Any] { get { linkTextAttributes ?? [:] } set { linkTextAttributes = newValue } }
     /// Draws the fragment again: TextKit 2 draws each in a view of its own under the text view, which the fragment's frame is in.
     func redraw(_ fragment: NSTextLayoutFragment) {
         let frame = fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)

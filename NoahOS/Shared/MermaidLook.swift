@@ -25,7 +25,7 @@ final class MermaidLook {
 
     /// Draws the diagram with the top left of its room at `origin`, in a context whose y axis points down (a text view's).
     func draw(at origin: CGPoint, in context: CGContext) {
-        guard let page = diagram.page(dark: Self.isDarkAppearance) else { return }
+        guard let page = diagram.page(dark: Palette.isDarkAppearance) else { return }
         let box = page.getBoxRect(.mediaBox)
         guard box.width > 0, box.height > 0 else { return }
         context.saveGState()
@@ -35,14 +35,5 @@ final class MermaidLook {
         context.scaleBy(x: drawn.width / box.width, y: -drawn.height / box.height)
         context.translateBy(x: -box.minX, y: -box.minY)
         context.drawPDFPage(page)
-    }
-
-    /// Whether what is being drawn is in a dark appearance.
-    private static var isDarkAppearance: Bool {
-        #if canImport(AppKit)
-        NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        #else
-        UITraitCollection.current.userInterfaceStyle == .dark
-        #endif
     }
 }

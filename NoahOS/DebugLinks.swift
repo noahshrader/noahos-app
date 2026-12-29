@@ -4,7 +4,8 @@ import AppKit
 extension VaultStore {
     /// Debug builds only. `-devLinks` (with `-devVault` on a disposable vault holding `Notes/A.md`, `# A` and a line `see text now`,
     /// and `-devNote Notes/A.md`) checks the links: the sheet Insert Link opens, filled in with the selection, which makes the link
-    /// from what is typed in it; the item in the text's menu that opens it; and an address at the end of a line, which Return makes a link.
+    /// from what is typed in it; the same command with the caret in the link opens Edit Link, which changes it or takes it away; and an
+    /// address at the end of a line, which Return makes a link.
     func runLinkScenario() {
         Task { @MainActor in
             let s = Scenario()
@@ -26,15 +27,35 @@ extension VaultStore {
 
             let word = (tv.string as NSString).range(of: "text")
             tv.setSelectedRange(word)
-            editor.insertLink()
+            editor.editLink()
             s.check("Insert Link opens a sheet", await s.wait(5) { window.attachedSheet != nil })
-            guard let sheet = window.attachedSheet, let boxes = Optional(fields(in: sheet)), boxes.count == 2 else { s.check("the sheet has a text and a link field", false); s.finish() }
-            s.check("…with the selection as the text and no link yet", boxes[0].stringValue == "text" && boxes[1].stringValue.isEmpty)
-            s.check("…which cannot be inserted without a link", button("Insert", in: sheet)?.isEnabled == false)
-            type("x.y/a", into: boxes[1])
-            s.check("…and can once there is one", button("Insert", in: sheet)?.isEnabled == true)
-            button("Insert", in: sheet)?.performClick(nil)
-            s.check("Insert puts the link where the selection was", await s.wait(5) { tv.string.contains("see [text](https://x.y/a) now") })
+            guard let sheet = window.attachedSheet, let boxes = Optional(fields(in: sheet)), boxes.count == 2 else { s.check("the sheet has a link and a name field", false); s.finish() }
+            s.check("…with the selection as the name and no link yet", boxes[1].stringValue == "text" && boxes[0].stringValue.isEmpty)
+            s.check("…which cannot be accepted without a link", button("OK", in: sheet)?.isEnabled == false)
+            type("x.y/a", into: boxes[0])
+            s.check("…and can once there is one", button("OK", in: sheet)?.isEnabled == true)
+            s.check("…and has no Remove for a link that is not there yet", button("Remove", in: sheet)?.isHidden == true)
+            button("OK", in: sheet)?.performClick(nil)
+            s.check("OK puts the link where the selection was", await s.wait(5) { tv.string.contains("see [text](https://x.y/a) now") })
+
+            // the same command, with the caret in the link, is Edit Link
+            tv.setSelectedRange(NSRange(location: (tv.string as NSString).range(of: "text").location + 2, length: 0))
+            s.check("the caret in a link is in the format", await s.wait(5) { editor.format.link })
+            editor.editLink()
+            s.check("Edit Link opens a sheet", await s.wait(5) { window.attachedSheet != nil })
+            guard let edit = window.attachedSheet, case let editBoxes = fields(in: edit), editBoxes.count == 2 else { s.check("the edit sheet has two fields", false); s.finish() }
+            s.check("…with the link's address and name", editBoxes[0].stringValue == "https://x.y/a" && editBoxes[1].stringValue == "text")
+            s.check("…and a Remove", button("Remove", in: edit)?.isHidden == false)
+            type("z.w", into: editBoxes[0])
+            type("renamed", into: editBoxes[1])
+            button("OK", in: edit)?.performClick(nil)
+            s.check("OK changes the link", await s.wait(5) { tv.string.contains("see [renamed](https://z.w) now") })
+
+            tv.setSelectedRange(NSRange(location: (tv.string as NSString).range(of: "renamed").location + 2, length: 0))
+            editor.editLink()
+            s.check("Edit Link opens again", await s.wait(5) { window.attachedSheet != nil })
+            button("Remove", in: window.attachedSheet ?? window)?.performClick(nil)
+            s.check("Remove leaves the name as plain text", await s.wait(5) { tv.string.contains("see renamed now") && !tv.string.contains("z.w") })
 
             tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
             tv.insertText("\nhttps://a.b", replacementRange: tv.selectedRange())

@@ -261,16 +261,20 @@ import AppKit
         (tv as? EditorNSTextView)?.editCell(.init(row: 0, column: 0), ofTableContaining: edit.selection.location)
     }
 
-    /// Asks for a link's text and address in a sheet, and puts the link where the selection was (or the caret is). A selected web
-    /// address is offered as the address.
-    func insertLink() {
-        guard let tv = cell ?? textView, let window = tv.window else { return }
-        let range = tv.selectedRange()
-        let selected = (tv.string as NSString).substring(with: range)
-        let fields = Formatting.linkFields(forSelection: selected)
-        LinkPrompt.present(text: fields.text, address: fields.address, in: window) { [weak self, weak tv] text, address in
-            guard let self, let tv, NSMaxRange(range) <= (tv.string as NSString).length, let address = Formatting.linkAddress(address) else { return }
-            tv.apply(Formatting.link(text: text, address: address, replacing: range), selection: nil)
+    /// Takes the link at `location` away, leaving its name.
+    func removeLink(at location: Int) {
+        guard let tv = textView, let edit = Formatting.LinkSheet(text: tv.string, selection: NSRange(location: location, length: 0)).removing else { return }
+        tv.apply(edit, selection: nil)
+    }
+
+    /// The link sheet (`LinkPrompt`): Edit Link for the link the selection is in, or the one at `location` in the note's text, which a click on it gives; else Insert Link, for a new link
+    /// in place of the selection.
+    func editLink(at location: Int? = nil) {
+        guard let tv = location == nil ? cell ?? textView : textView, let window = tv.window else { return }
+        let sheet = Formatting.LinkSheet(text: tv.string, selection: location.map { NSRange(location: $0, length: 0) } ?? tv.selectedRange(), inCell: tv === cell)
+        LinkPrompt.present(sheet, in: window) { [weak tv] edit in
+            guard let tv, NSMaxRange(edit.range) <= (tv.string as NSString).length else { return }
+            tv.apply(edit, selection: nil)
         }
     }
 

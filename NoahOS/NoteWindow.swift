@@ -40,7 +40,7 @@ struct NoteWindow: View {
         .navigationTitle(editor?.title ?? "")
         .focusedSceneValue(\.noteEditor, editor)
         .showsVaultMessages(of: store)
-        .usesTypographySetting()
+        .usesAppearanceSetting()
         .task { if !store.restoreWindow(token) { dismiss() } }
         .onChange(of: editor == nil) { _, gone in if gone { dismiss() } }
         .onDisappear { store.closeWindow(token) }

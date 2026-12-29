@@ -7,9 +7,9 @@ import SwiftUI
 struct GeneralSettingsSection: View {
     let vault: VaultCore
 
-    private var sort: Binding<NoteSort> { Binding(get: { vault.state.defaultSort }, set: { sort in vault.updateState { $0.defaultSort = sort } }) }
-
     private var theme: Binding<Theme> { Binding(get: { vault.state.theme }, set: { theme in vault.updateState { $0.theme = theme } }) }
+    private var sort: Binding<NoteSort> { Binding(get: { vault.state.defaultSort }, set: { sort in vault.updateState { $0.defaultSort = sort } }) }
+    private var linkChips: Binding<Bool> { Binding(get: { vault.state.linkChips }, set: { on in vault.updateState { $0.linkChips = on } }) }
 
     var body: some View {
         Section {
@@ -22,10 +22,11 @@ struct GeneralSettingsSection: View {
             Picker("Default order", selection: sort.direction) {
                 ForEach(NoteSortDirection.allCases) { Text($0.label).tag($0) }
             }
+            Toggle("Link chips", isOn: linkChips)
         } header: {
             Text("General")
         } footer: {
-            Text("The theme sets the typefaces the app is dressed in, on the Mac and the phone. The sort is how notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header. Sorting All Notes or a tag changes this too.")
+            Text("The theme sets the typefaces the app is dressed in, on the Mac and the phone. The sort is how notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header; sorting All Notes or a tag changes this too. Link chips show a note’s links as small rounded chips with their site’s icon, which is asked of the site itself, once, when its link is first in view; a long name is cut short.")
         }
         .disabled(vault.vaultURL == nil)
     }

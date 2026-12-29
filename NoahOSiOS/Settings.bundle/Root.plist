@@ -22,7 +22,7 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>The typefaces the app is set in, on every device. How notes are listed in every folder, except those you sorted yourself with Sort By in the list's header.</string>
+			<string>The typefaces the app is set in, how notes are listed in every folder (except those you sorted yourself with Sort By in the list's header), and whether links in a note are shown as chips with their site's icon, on every device.</string>
 			<key>Title</key>
 			<string>General</string>
 			<key>Type</key>
@@ -89,6 +89,16 @@
 				<string>ascending</string>
 				<string>descending</string>
 			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>linkChips</string>
+			<key>Title</key>
+			<string>Link Chips</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
 		</dict>
 		<dict>
 			<key>FooterText</key>

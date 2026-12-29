@@ -63,6 +63,8 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
     var mcp = MCPSettings()
     /// How the app is dressed (`Theme`), on every device.
     var theme = Theme.standard
+    /// Whether a note's links are drawn as chips (`LinkChipLook`), on every device.
+    var linkChips = false
 
     init() {}
 
@@ -85,6 +87,7 @@ nonisolated struct VaultState: Codable, Equatable, Sendable {
         feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed
         inbox = (try? c.decodeIfPresent(InboxSettings.self, forKey: .inbox)) ?? inbox
         mcp = (try? c.decodeIfPresent(MCPSettings.self, forKey: .mcp)) ?? mcp
+        linkChips = (try? c.decodeIfPresent(Bool.self, forKey: .linkChips)) ?? linkChips
         theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? theme      // a theme this version does not know is the default
     }
 

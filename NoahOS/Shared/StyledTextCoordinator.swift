@@ -18,6 +18,8 @@ import UIKit
     func useTypingAttributes(_ attributes: [NSAttributedString.Key: Any])
     /// Draws the fragment again, as it is laid out.
     func redraw(_ fragment: NSTextLayoutFragment)
+    /// How text with a link in it is drawn (the view's `linkTextAttributes`).
+    var linkAppearance: [NSAttributedString.Key: Any] { get set }
 }
 
 /// What the Mac's and the phone's text-view coordinators do the same way: they own the `LivePreviewStyler` and keep it in step with
@@ -41,6 +43,9 @@ import UIKit
     var modelIsStale: Bool { pending != .none }
     private var changeVersion = 0, handledVersion = 0
     private var editObserver: NSObjectProtocol?
+    private var iconObserver: NSObjectProtocol?
+    /// How the view drew links before they were chips, kept to give back.
+    private var systemLinkAppearance: [NSAttributedString.Key: Any]?
     private var restylesObjects = false
     /// The button that says the code was copied goes back to the copy symbol after `copiedDuration`.
     private var copiedReset: Task<Void, Never>?
@@ -55,7 +60,10 @@ import UIKit
         styler = LivePreviewStyler(typography: typography)
         super.init()
     }
-    deinit { if let editObserver { NotificationCenter.default.removeObserver(editObserver) } }
+    deinit {
+        if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
+        if let iconObserver { NotificationCenter.default.removeObserver(iconObserver) }
+    }
 
     /// Makes this the delegate of the view's text layout and follows every change to its characters. AppKit and UIKit send no "text
     /// changed" to the text view's delegate when the undo manager undoes or redoes an edit, but every change to the characters passes
@@ -64,6 +72,10 @@ import UIKit
         self.view = view
         view.textLayoutManager?.delegate = self
         (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = self
+        iconObserver.map(NotificationCenter.default.removeObserver)
+        iconObserver = NotificationCenter.default.addObserver(forName: LinkIconStore.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.redrawLinkChips() }
+        }
         guard let storage = view.styledStorage else { return }
         editObserver.map(NotificationCenter.default.removeObserver)
         editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: .main) { [weak self, weak storage] _ in
@@ -178,6 +190,33 @@ import UIKit
         guard let view, !view.isComposing, let storage = view.styledStorage else { return }
         styler.selectionChanged(storage, to: selection)
         refreshTypingAttributes()
+    }
+
+    // MARK: Link chips
+
+    /// Sets whether links are chips: the styler makes them, and the view draws a link's text as a chip's (in the accent colour, with no underline) or as it did. The note is to be styled
+    /// again after a change.
+    final func setLinkChips(_ on: Bool) {
+        guard on != styler.showsLinkChips else { return }
+        styler.showsLinkChips = on
+        guard let view else { return }
+        let system = systemLinkAppearance ?? view.linkAppearance
+        systemLinkAppearance = system
+        view.linkAppearance = on ? LinkChipLook.linkAppearance(over: system) : system
+    }
+
+    /// A site's icon has arrived: the lines that have a chip are drawn again.
+    private func redrawLinkChips() {
+        guard styler.showsLinkChips, let view, let layout = view.textLayoutManager else { return }
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { fragment in
+            guard let text = (fragment.textElement as? NSTextParagraph)?.attributedString, text.length > 0 else { return true }
+            var hasChip = false
+            text.enumerateAttribute(LinkChipLook.key, in: NSRange(location: 0, length: text.length)) { value, _, stop in
+                if value != nil { hasChip = true; stop.pointee = true }
+            }
+            if hasChip { view.redraw(fragment) }
+            return true
+        }
     }
 
     // MARK: Loading

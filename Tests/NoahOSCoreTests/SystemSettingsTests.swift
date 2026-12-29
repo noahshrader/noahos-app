@@ -27,6 +27,17 @@ import Testing
         #expect(SystemSettings(values: settings.values, fallback: SystemSettings(VaultState())) == settings)      // what the page holds reads back as it was
     }
 
+    @Test func linkChipsAreOffUntilTurnedOnAndAreTheVaultsOnEveryDevice() throws {
+        #expect(VaultState().linkChips == false && SystemSettings(VaultState()).linkChips == false)
+        var on = VaultState(); on.linkChips = true
+        #expect(SystemSettings(on).linkChips && SystemSettings(values: ["linkChips": true], fallback: SystemSettings(VaultState())).linkChips)
+        #expect(SystemSettings(values: ["linkChips": true], fallback: SystemSettings(VaultState())).applied(to: VaultState(), changedFrom: SystemSettings(VaultState())).linkChips)
+        #expect(try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(on)).linkChips)
+        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"linkChips":"yes"}"#.utf8)).linkChips == false)
+        let merged = VaultState.merged(base: VaultState(), local: on, remote: { var s = VaultState(); s.pins = ["a.md"]; return s }())
+        #expect(merged.linkChips && merged.pins == ["a.md"])
+    }
+
     @Test func theThemeIsTheVaultsAndAThemeThatIsUnknownIsIgnored() throws {
         var themed = state
         themed.theme = .noahShrader
@@ -97,6 +108,7 @@ import Testing
         #expect(Set(SystemSettings.Key.allCases.map(\.rawValue)).isSubset(of: keys) && keys.count == Set(keys).count)
         func values(_ key: SystemSettings.Key) -> [String] { specifiers.first { $0["Key"] as? String == key.rawValue }?["Values"] as? [String] ?? [] }
         #expect(values(.theme) == Theme.allCases.map(\.rawValue))
+        #expect(specifiers.first { $0["Key"] as? String == "linkChips" }?["Type"] as? String == "PSToggleSwitchSpecifier")
         #expect(values(.sortField) == NoteSortField.allCases.map(\.systemValue))
         #expect(values(.sortDirection) == NoteSortDirection.allCases.map(\.systemValue))
         // what the page shows before the vault has been mirrored there is what a vault with no settings has

@@ -16,22 +16,39 @@ nonisolated struct PreviewInline: Equatable, Sendable {
         case tag
     }
 
-    /// How an element's markers show. Formatting never shows its Markdown; a link's address is the one exception,
-    /// because it can only be edited as text.
+    /// How an element's markers show. Formatting and links never show their Markdown, wherever the caret is (a link is edited in a sheet:
+    /// `Formatting.LinkSheet`).
     enum MarkerDisplay: Sendable {
-        case hidden                      // emphasis, strike, highlight, code
-        case revealedByCaret             // links: shown while the caret is in or against the link
+        case hidden                      // emphasis, strike, highlight, code, links
         case shown                       // embeds and tags
     }
 
     let kind: Kind
     let range: NSRange                   // the whole element, markers included
     let content: NSRange                 // the part that stays visible when the markers are hidden
+    /// The end of a link's name that a chip does not show, which ends in an ellipsis instead: what follows the first `chipLimit - 1` characters, of a name longer than `chipLimit`. Nil for
+    /// anything else, and for a name that fits.
+    var elision: NSRange? = nil
+
+    /// The most characters a link chip shows of its name (an ellipsis is one of them), as the old plugin's chips did (34).
+    static let chipLimit = 34
+
+    /// The part of `content` after its first `chipLimit - 1` characters (a character is a whole emoji or accented letter), when it has more than `chipLimit`.
+    static func elision(of content: NSRange, in text: NSString) -> NSRange? {
+        guard content.length > chipLimit else { return nil }
+        let end = NSMaxRange(content)
+        var index = content.location, count = 0, cut = content.location
+        while index < end {
+            if count == chipLimit - 1 { cut = index }
+            index = NSMaxRange(text.rangeOfComposedCharacterSequence(at: index))
+            count += 1
+        }
+        return count > chipLimit ? NSRange(location: cut, length: end - cut) : nil
+    }
 
     var markers: MarkerDisplay {
         switch kind {
-        case .bold, .italic, .boldItalic, .strike, .highlight, .code: .hidden
-        case .wikiLink, .link: .revealedByCaret
+        case .bold, .italic, .boldItalic, .strike, .highlight, .code, .wikiLink, .link: .hidden
         case .embed, .tag: .shown
         }
     }
@@ -39,7 +56,7 @@ nonisolated struct PreviewInline: Equatable, Sendable {
     /// The same element, `delta` characters further on in the text.
     func matches(_ later: PreviewInline, shiftedBy delta: Int) -> Bool {
         kind == later.kind && range.length == later.range.length && range.location + delta == later.range.location
-            && content.length == later.content.length && content.location + delta == later.content.location
+            && content.length == later.content.length && content.location + delta == later.content.location && elision?.length == later.elision?.length
     }
 
     var leadingMarker: NSRange { NSRange(location: range.location, length: content.location - range.location) }
@@ -113,6 +130,8 @@ nonisolated struct CaretFormat: Equatable, Sendable {
     var heading: Int?
     var bullet = false, ordered = false, task = false, quote = false, codeBlock = false
     var bold = false, italic = false, strike = false, code = false
+    /// The caret is in a link (which is edited in a sheet).
+    var link = false
 
     /// An ordinary paragraph: none of the block styles.
     var isBody: Bool { heading == nil && !bullet && !ordered && !task && !quote && !codeBlock }
@@ -192,6 +211,14 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     /// vault, not the text). An object is selected and deleted whole, and no text is typed into it. The tables' lines are here
     /// from the start; the editor adds the files after parsing.
     var objectLines: Set<Int>
+    /// Whether the links' names are cut where `PreviewInline.elision` says (they are, while links are chips): what is cut shows no more, as a closing marker does.
+    var elidesLinks = false
+
+    /// What of `inline` shows no more after its name: its closing marker, and the end of a name that is cut.
+    func trailingHidden(of inline: PreviewInline) -> NSRange {
+        guard elidesLinks, let cut = inline.elision else { return inline.trailingMarker }
+        return NSRange(location: cut.location, length: NSMaxRange(inline.range) - cut.location)
+    }
 
     init(lines: [PreviewLine], headings: [FoldableHeading], tables: [TableBlock] = [], properties: PropertiesBlock? = nil) {
         self.lines = lines; self.headings = headings; self.tables = tables; self.properties = properties
@@ -304,6 +331,7 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
             case .boldItalic: f.bold = true; f.italic = true
             case .strike: f.strike = true
             case .code: f.code = true
+            case .link, .wikiLink: f.link = true
             default: break
             }
         }
@@ -344,7 +372,7 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         for _ in 0..<4 {   // nested elements can put one marker right against another
             var settled = true
             for inline in line.hiddenMarkerInlines {
-                let leading = inline.leadingMarker, trailing = inline.trailingMarker
+                let leading = inline.leadingMarker, trailing = trailingHidden(of: inline)
                 if caret > leading.location && caret <= NSMaxRange(leading) {
                     caret = step && right ? NSMaxRange(leading) + 1 : leading.location
                     settled = false; break
@@ -554,7 +582,7 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         var victim = index, redirected = false
         for inline in line.hiddenMarkerInlines {
             if NSLocationInRange(victim, inline.leadingMarker) { victim = inline.content.location; redirected = true }
-            else if NSLocationInRange(victim, inline.trailingMarker) { victim = NSMaxRange(inline.content) - 1; redirected = true }
+            else if NSLocationInRange(victim, trailingHidden(of: inline)) { victim = trailingHidden(of: inline).location - 1; redirected = true }
         }
         let character = (text as NSString).rangeOfComposedCharacterSequence(at: victim)
         if let only = line.hiddenMarkerInlines.first(where: { $0.content == character }) {
@@ -580,7 +608,8 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         return width.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    private static let markdownLink = try! NSRegularExpression(pattern: #"(?<![!\\])\[([^\]\n]+)\]\(([^)\n]*)\)"#)
+    /// `[text](address)`; an address may have one level of parentheses in it, as a Wikipedia article's does (`…/Swift_(programming_language)`).
+    private static let markdownLink = try! NSRegularExpression(pattern: #"(?<![!\\])\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))*)\)"#)
 
     static func parse(_ text: String) -> LivePreviewModel { parse(text, inCell: false) }
 
@@ -617,7 +646,12 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         // Inline elements are found in the whole text at once, then handed to the line they sit in. A candidate is
         // dropped if it only partly overlaps one already accepted (priority order), or sits in code or in a link's markers.
         var byLine: [Int: [PreviewInline]] = [:]
-        func offer(_ inline: PreviewInline, allowInFrontmatter: Bool = false) {
+        func offer(_ shown: PreviewInline, allowInFrontmatter: Bool = false) {
+            var inline = shown
+            switch inline.kind {
+            case .link, .wikiLink: inline.elision = PreviewInline.elision(of: inline.content, in: ns)
+            default: break
+            }
             let i = lineIndex(at: inline.range.location, in: lines)
             let line = lines[i]
             guard (line.isProse && inline.range.location >= line.textStart) || (allowInFrontmatter && line.kind == .frontmatter),

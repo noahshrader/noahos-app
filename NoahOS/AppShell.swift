@@ -33,7 +33,7 @@ struct AppShell: View {
         .overlay(alignment: .topLeading) { SidebarToggle(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
         .overlay { if store.isSearchPresented { SearchOverlay() } }
         .focusedSceneValue(\.noteEditor, store.editor)
-        .usesTypographySetting()
+        .usesAppearanceSetting()
     }
 }
 
@@ -211,16 +211,18 @@ extension FocusedValues {
     @Entry var noteEditor: NoteEditor?
 }
 
-/// The type scale the person chose (its size is this Mac's own, its typefaces the vault's theme), for a window to lay itself out with.
-private struct TypographySetting: ViewModifier {
+/// How the person has the app dressed, for a window to lay itself out with: the type scale (its size is this Mac's own, its typefaces the vault's theme) and whether links are chips.
+private struct AppearanceSetting: ViewModifier {
     @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
     @Environment(VaultStore.self) private var store
 
     func body(content: Content) -> some View {
-        content.environment(\.typography, Typography(base: CGFloat(baseSize), theme: store.state.theme))
+        content
+            .environment(\.typography, Typography(base: CGFloat(baseSize), theme: store.state.theme))
+            .environment(\.showsLinkChips, store.state.linkChips)
     }
 }
 
 extension View {
-    func usesTypographySetting() -> some View { modifier(TypographySetting()) }
+    func usesAppearanceSetting() -> some View { modifier(AppearanceSetting()) }
 }

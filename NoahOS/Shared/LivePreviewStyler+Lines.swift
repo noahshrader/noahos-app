@@ -152,6 +152,7 @@ extension LivePreviewStyler {
     }
 
     private func style(_ inline: PreviewInline, of line: PreviewLine, in storage: NSTextStorage) {
+        var chip: LinkChipLook?      // the look of the link, when it is drawn as a chip
         func traits(bold: Bool = false, italic: Bool = false) {
             var runs: [(NSRange, PlatformFont)] = []
             storage.enumerateAttribute(.font, in: inline.content) { value, run, _ in runs.append((run, (value as? PlatformFont) ?? body)) }
@@ -165,9 +166,12 @@ extension LivePreviewStyler {
         case .highlight: storage.addAttribute(.backgroundColor, value: Palette.highlight, range: inline.content)
         case .code: storage.addAttributes([.font: typography.platformFont(.code), InlineCodeLook.key: inlineCode], range: inline.content)
         case .wikiLink(let target, let heading):
-            if let url = WikiLinkURL.make(target: target, heading: heading) { storage.addAttribute(.link, value: url, range: inline.content) }
+            if let url = WikiLinkURL.make(target: target, heading: heading) { storage.addAttribute(.link, value: url, range: inline.content); chip = chipLook(.note, for: inline, in: storage) }
         case .link(let href):
-            if let url = Self.url(forHref: href) { storage.addAttribute(.link, value: url, range: inline.content) }
+            if let url = Self.url(forHref: href) {
+                storage.addAttribute(.link, value: url, range: inline.content)
+                chip = chipLook(WikiLinkURL.parse(url) == nil ? .site(url) : .note, for: inline, in: storage)
+            }
         case .tag:
             // Typing a tag only makes it one when it is ended: with a space, or by moving on. Until then it is plain text.
             let isBeingTyped = selection.length == 0 && selection.location == NSMaxRange(inline.range) && NSMaxRange(inline.range) == NSMaxRange(line.range)
@@ -187,10 +191,7 @@ extension LivePreviewStyler {
                     storage.addAttribute(.font, value: inlineCode.roomFont, range: NSRange(location: marker.location, length: 1))
                 }
             }
-        case .revealedByCaret:
-            // a link's address can only be edited as text, so it shows while the caret is in the link
-            if inline.isTouched(by: selection) { parts.forEach { storage.addAttribute(.foregroundColor, value: Palette.tertiaryLabel, range: $0) } }
-            else { parts.forEach { hide($0, in: storage) } }
+            if let chip { makeRoom(for: chip, round: inline, in: storage) }
         case .shown: break
         }
     }
@@ -273,6 +274,25 @@ extension LivePreviewStyler {
         }
         shape.holdsCopy = block.holdsCopy(atLine: index)
         return shape
+    }
+
+    /// The look of `inline` as a chip, which its text is given: nil where links are not chips.
+    private func chipLook(_ destination: LinkChipLook.Destination, for inline: PreviewInline, in storage: NSTextStorage) -> LinkChipLook? {
+        guard showsLinkChips, inline.content.length > 0, inline.content.location < storage.length else { return nil }
+        let font = storage.attribute(.font, at: inline.content.location, effectiveRange: nil) as? PlatformFont ?? body
+        let look = LinkChipLook(destination, metrics: linkChipMetrics(for: font), isCut: inline.elision != nil)
+        storage.addAttribute(LinkChipLook.key, value: look, range: inline.content)      // the text's colour is the view's for links (`LinkChipLook.linkAppearance`)
+        return look
+    }
+
+    /// The room a chip has at each side of its text: the first character of each hidden marker is as wide as the room (a gap in the text, as kerning, is dropped at the end of a line and not placed alike by TextKit).
+    private func makeRoom(for chip: LinkChipLook, round inline: PreviewInline, in storage: NSTextStorage) {
+        if inline.leadingMarker.length > 0 { storage.addAttribute(.font, value: chip.metrics.leadingRoomFont, range: NSRange(location: inline.leadingMarker.location, length: 1)) }
+        // a name that is cut shows no more after its first characters, and the room after them has the ellipsis's room in it too
+        if let cut = inline.elision { hide(cut, in: storage) }
+        if inline.trailingMarker.length > 0 {
+            storage.addAttribute(.font, value: chip.isCut ? chip.metrics.cutTrailingRoomFont : chip.metrics.trailingRoomFont, range: NSRange(location: inline.trailingMarker.location, length: 1))
+        }
     }
 
     private func hide(_ range: NSRange?, in storage: NSTextStorage) {

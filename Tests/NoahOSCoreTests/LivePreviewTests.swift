@@ -151,6 +151,13 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(got[1].0 == .embed(EmbedRef(raw: "pic.png", kind: .markdown), width: nil))
     }
 
+    @Test func anAddressMayHaveParenthesesInIt() {
+        let text = "[Swift](https://en.wikipedia.org/wiki/Swift_(programming_language)) and [b](http://x/y) after (not a link)"
+        let got = inlines(text)
+        #expect(got.map(\.0) == [.link(href: "https://en.wikipedia.org/wiki/Swift_(programming_language)"), .link(href: "http://x/y")])
+        #expect(got.map(\.1) == ["Swift", "b"])
+    }
+
     @Test func underscoresInsideAUrlAreNotItalic() {
         #expect(inlines("[t](http://x/_a_/b)").map(\.0) == [.link(href: "http://x/_a_/b")])
     }
@@ -163,10 +170,10 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
 }
 
 @Suite struct PreviewCaretTests {
-    @Test func onlyLinksShowTheirMarkers() {
-        let text = "a **bold** [l](u) ![[img.png]]"
+    @Test func onlyEmbedsAndTagsShowTheirMarkers() {
+        let text = "a **bold** [l](u) [[note]] ![[img.png]]"
         let inlines = LivePreviewModel.parse(text).lines[0].inlines
-        #expect(inlines.map(\.markers) == [.hidden, .revealedByCaret, .shown])
+        #expect(inlines.map(\.markers) == [.hidden, .hidden, .hidden, .shown])      // a link's too: it is edited in a sheet
         let link = inlines[1]
         #expect(!link.isTouched(by: NSRange(location: 0, length: 0)))
         #expect(link.isTouched(by: NSRange(location: link.range.location, length: 0)))        // against the opening marker
@@ -231,8 +238,9 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         // a one-character span, one-character markers
         let single = LivePreviewModel.parse("*b*")
         #expect(single.restingCaret(1, from: 0) == 3 && single.restingCaret(2, from: 3) == 0)
-        // links keep their markers (and the caret) because they show when the caret is there
-        #expect(LivePreviewModel.parse("[a](u)").restingCaret(1, from: 0) == 1)
+        // links hide theirs as emphasis does: `[a](u)` has `[` before and `](u)` after "a", so the caret goes across the one letter
+        let link = LivePreviewModel.parse("[a](u)")
+        #expect(link.restingCaret(1, from: 0) == 6 && link.restingCaret(5, from: 6) == 0)
     }
 }
 
@@ -346,9 +354,13 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
     }
 
     @Test func theLinkPromptStartsWithTheSelectionAndItsAddressIfItIsOne() {
-        #expect(Formatting.linkFields(forSelection: "a word") == (text: "a word", address: ""))
-        #expect(Formatting.linkFields(forSelection: "https://x.y/a") == (text: "https://x.y/a", address: "https://x.y/a"))
-        #expect(Formatting.linkFields(forSelection: "") == (text: "", address: ""))
+        func fields(_ text: String) -> (String, String) {
+            let sheet = Formatting.LinkSheet(text: text, selection: NSRange(location: 0, length: (text as NSString).length))
+            return (sheet.name, sheet.address)
+        }
+        #expect(fields("a word") == ("a word", ""))
+        #expect(fields("https://x.y/a") == ("https://x.y/a", "https://x.y/a"))
+        #expect(fields("") == ("", ""))
     }
 
     @Test func backspaceAtTheStartOfTheTextTakesAnEmptyFirstLineAwayBeforeGoingUpToTheTitle() {
@@ -687,5 +699,123 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         let text = "---\ntags: [front]\n---\n#one text #Two `#code` [[#Link]] [x](#anchor)\n- #three\n```\n#four\n```\n"
         let drawn = Set(tags(text).map { String($0.dropFirst()).lowercased() })
         #expect(drawn == Set(TagParser.tags(in: text)).subtracting(["front"]))
+    }
+}
+
+@Suite struct LinkEditingTests {
+    private func parts(_ text: String, at location: Int, length: Int = 0) -> Formatting.LinkParts? {
+        Formatting.linkParts(in: text, selection: NSRange(location: location, length: length))
+    }
+    private func sheet(_ text: String, at location: Int) -> Formatting.LinkSheet { Formatting.LinkSheet(text: text, selection: NSRange(location: location, length: 0)) }
+
+    @Test func aLinkIsFoundWhereTheSelectionIsInItsName() {
+        let text = "see [the site](https://a.b/c) now"
+        #expect(parts(text, at: 8) == Formatting.LinkParts(range: NSRange(location: 4, length: 25), kind: .web, address: "https://a.b/c", name: "the site"))
+        #expect(parts(text, at: 5)?.name == "the site")          // at either end of the name
+        #expect(parts(text, at: 13)?.name == "the site")
+        #expect(parts(text, at: 5, length: 3)?.name == "the site")
+        #expect(parts(text, at: 5, length: 27) == nil)          // a selection that goes on out of the link
+        #expect(parts(text, at: 0) == nil)
+        #expect(parts(text, at: 30) == nil)
+        #expect(parts("a **b** c", at: 4) == nil)
+    }
+
+    @Test func aNoteLinkHasItsNoteAndItsAlias() {
+        #expect(parts("[[Folder/Note#Head|shown]]", at: 20) == Formatting.LinkParts(range: NSRange(location: 0, length: 26), kind: .note, address: "Folder/Note#Head", name: "shown"))
+        #expect(parts("[[Note]]", at: 4) == Formatting.LinkParts(range: NSRange(location: 0, length: 8), kind: .note, address: "Note", name: ""))
+    }
+
+    @Test func theCaretInALinkIsInTheFormat() {
+        let model = LivePreviewModel.parse("a [b](c) d")
+        #expect(model.format(at: NSRange(location: 3, length: 0)).link)
+        #expect(!model.format(at: NSRange(location: 0, length: 0)).link)
+    }
+
+    @Test func theSheetIsForTheLinkTheCaretIsInElseForANewOne() {
+        let text = "see [old](https://a.b) now"
+        let edit = sheet(text, at: 6)
+        #expect(edit.isEditing && edit.name == "old" && edit.address == "https://a.b" && edit.range == NSRange(location: 4, length: 18))
+        let insert = sheet(text, at: 1)
+        #expect(!insert.isEditing && insert.range == NSRange(location: 1, length: 0) && insert.removing == nil)
+        #expect(insert.saving(name: "x", typed: "c.d")?.applied(to: text) == "s[x](https://c.d)ee [old](https://a.b) now")
+    }
+
+    @Test func savingAWebLinkRewritesIt() throws {
+        let text = "see [old](https://a.b) now"
+        let link = sheet(text, at: 6)
+        #expect(link.address(typed: "c.d/e") == "https://c.d/e")
+        let edit = try #require(link.saving(name: "new", typed: "c.d/e"))
+        #expect(edit.applied(to: text) == "see [new](https://c.d/e) now")
+        #expect(edit.selection == NSRange(location: 4 + 20, length: 0))
+        #expect(link.address(typed: "https://a.b") == "https://a.b")
+        #expect(link.address(typed: "two words") == nil && link.saving(name: "x", typed: "two words") == nil)
+        #expect(link.address(typed: "  ") == nil)
+    }
+
+    @Test func aWebLinkToAPathInTheVaultKeepsItsAddress() {
+        #expect(sheet("[f](Folder/file.pdf)", at: 1).address(typed: "Folder/file.pdf") == "Folder/file.pdf")
+    }
+
+    @Test func savingANoteLinkRewritesItAndKeepsItsKind() {
+        let text = "a [[Old|x]] b"
+        let link = sheet(text, at: 8)
+        #expect(link.address(typed: "Folder/New#H") == "Folder/New#H")
+        #expect(link.address(typed: "a|b") == nil && link.address(typed: "") == nil)
+        #expect(link.saving(name: "y [z]|", typed: "New")?.applied(to: text) == "a [[New|y (z)/]] b")
+        #expect(link.saving(name: "  ", typed: "New")?.applied(to: text) == "a [[New]] b")
+    }
+
+    @Test func removingALinkLeavesItsName() {
+        #expect(sheet("a [name](https://a.b) b", at: 4).removing?.applied(to: "a [name](https://a.b) b") == "a name b")
+        #expect(sheet("a [[Note]] b", at: 5).removing?.applied(to: "a [[Note]] b") == "a Note b")
+    }
+}
+
+@Suite struct LinkElisionTests {
+    private let long = String(repeating: "abcdefghij", count: 5)      // 50 characters
+
+    @Test func aNameOverTheLimitIsCutAfterItsFirstCharacters() throws {
+        let text = "[\(long)](https://a.b) and [[\(long)]] and [short](https://a.b)"
+        let inlines = LivePreviewModel.parse(text).lines[0].inlines
+        #expect(inlines.count == 3)
+        let web = try #require(inlines[0].elision)
+        #expect(web.location == 1 + PreviewInline.chipLimit - 1 && NSMaxRange(web) == NSMaxRange(inlines[0].content))
+        let note = try #require(inlines[1].elision)
+        #expect(note.location == inlines[1].content.location + PreviewInline.chipLimit - 1)
+        #expect(inlines[2].elision == nil)
+    }
+
+    @Test func aNameOfTheLimitIsNotCut() {
+        let text = "[\(String(repeating: "x", count: PreviewInline.chipLimit))](u) [\(String(repeating: "x", count: PreviewInline.chipLimit + 1))](u)"
+        let inlines = LivePreviewModel.parse(text).lines[0].inlines
+        #expect(inlines[0].elision == nil && inlines[1].elision != nil)
+    }
+
+    @Test func aCharacterIsNotSplit() throws {
+        let name = String(repeating: "a", count: PreviewInline.chipLimit - 2) + "👨‍👩‍👧" + "tail"
+        let text = "[\(name)](u)"
+        let inline = LivePreviewModel.parse(text).lines[0].inlines[0]
+        let cut = try #require(inline.elision)
+        #expect((text as NSString).rangeOfComposedCharacterSequence(at: cut.location).location == cut.location)
+    }
+
+    @Test func theCaretSkipsWhatIsCutOnlyWhileLinksAreCut() throws {
+        let text = "[\(long)](u) x"
+        var model = LivePreviewModel.parse(text)
+        let inline = model.lines[0].inlines[0]
+        let cut = try #require(inline.elision)
+        #expect(model.restingCaret(cut.location + 3, from: 0) == cut.location + 3)             // not cut: the caret rests in the name
+        model.elidesLinks = true
+        #expect(model.restingCaret(cut.location + 3, from: 0) == NSMaxRange(inline.range))      // cut: out of what shows no more
+        #expect(model.restingCaret(cut.location + 3, from: cut.location + 4) == cut.location - 1)
+    }
+
+    @Test func deletingAfterACutNameTakesTheLastCharacterShown() throws {
+        let text = "[\(long)](u)"
+        var model = LivePreviewModel.parse(text)
+        model.elidesLinks = true
+        let cut = try #require(model.lines[0].inlines[0].elision)
+        let edit = try #require(model.backspace(at: NSMaxRange(model.lines[0].inlines[0].range), in: text))
+        #expect(edit.range == NSRange(location: cut.location - 1, length: 1))
     }
 }

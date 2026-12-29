@@ -253,34 +253,54 @@ final class PreviewFragment: NSTextLayoutFragment {
         return objectRect.map(bounds.union) ?? bounds
     }
 
-    /// The boxes of the inline code in this paragraph, one for each line a span is on, under the text. Where the text is, and so the
-    /// box, is read from the layout (the text segments the caret and the selection are made from), not worked out from the glyphs.
-    private func drawInlineCode(at point: CGPoint, in context: CGContext) {
+    /// The text segments of the spans of this paragraph that carry `key` (inline code, a link chip), one for each line a span is on, in the drawing context's own coordinates: the
+    /// span's look, its left and right ends (with `room` at the ends the span itself starts or ends at: the room is a gap in the hidden markers beside it, so what is drawn reaches into it only
+    /// there), the baseline, and whether it is the span's first, and whether its last. Where the text is is read from the layout (the text segments the caret and the selection are made from), not worked out
+    /// from the glyphs.
+    private func inlineSegments<Look: AnyObject>(of key: NSAttributedString.Key, as _: Look.Type, at point: CGPoint, in context: CGContext, room: (Look) -> (leading: CGFloat, trailing: CGFloat),
+                                                 _ body: (_ look: Look, _ font: PlatformFont, _ left: CGFloat, _ right: CGFloat, _ baseline: CGFloat, _ isFirst: Bool, _ isLast: Bool) -> Void) {
         guard let element = textElement as? NSTextParagraph, let layout = textLayoutManager, let elementStart = element.elementRange?.location, element.attributedString.length > 0 else { return }
         let text = element.attributedString
-        var spans: [(range: NSRange, look: InlineCodeLook)] = []
-        text.enumerateAttribute(InlineCodeLook.key, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            if let look = value as? InlineCodeLook { spans.append((range, look)) }
+        var spans: [(range: NSRange, look: Look, font: PlatformFont)] = []
+        text.enumerateAttribute(key, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let look = value as? Look { spans.append((range, look, text.attribute(.font, at: range.location, effectiveRange: nil) as? PlatformFont ?? .systemFont(ofSize: 15))) }
         }
         guard !spans.isEmpty else { return }
         let origin = layoutFragmentFrame.origin
-        withDrawingContext(context) { for (span, look) in spans {
+        withDrawingContext(context) { for (span, look, font) in spans {
             guard let start = layout.location(elementStart, offsetBy: span.location),
                   let end = layout.location(start, offsetBy: span.length), let range = NSTextRange(location: start, end: end) else { continue }
+            let room = room(look)
             layout.enumerateTextSegments(in: range, type: .standard, options: []) { segment, frame, baselineOffset, _ in
-                // the room at the span's ends is a gap in the hidden markers beside it, so the box reaches into it only there
                 let startsSpan = segment.map { $0.location.compare(start) == .orderedSame } ?? true
                 let endsSpan = segment.map { $0.endLocation.compare(end) == .orderedSame } ?? true
-                let left = frame.minX - (startsSpan ? look.padding : 0), right = frame.maxX + (endsSpan ? look.padding : 0)
-                let baseline = point.y + frame.minY - origin.y + baselineOffset
-                look.fill(look.box(from: point.x + left - origin.x, to: point.x + right - origin.x, baseline: baseline))
+                let left = frame.minX - (startsSpan ? room.leading : 0), right = frame.maxX + (endsSpan ? room.trailing : 0)
+                body(look, font, point.x + left - origin.x, point.x + right - origin.x, point.y + frame.minY - origin.y + baselineOffset, startsSpan, endsSpan)
                 return true
             }
         } }
     }
 
+    /// The boxes of the inline code in this paragraph, under the text.
+    private func drawInlineCode(at point: CGPoint, in context: CGContext) {
+        inlineSegments(of: InlineCodeLook.key, as: InlineCodeLook.self, at: point, in: context, room: { ($0.padding, $0.padding) }) { look, _, left, right, baseline, _, _ in
+            look.fill(look.box(from: left, to: right, baseline: baseline))
+        }
+    }
+
+    /// The capsules of the link chips in this paragraph, under the text, the icon in the room at the start of each, and the ellipsis at the end of one that is cut.
+    private func drawLinkChips(at point: CGPoint, in context: CGContext) {
+        inlineSegments(of: LinkChipLook.key, as: LinkChipLook.self, at: point, in: context, room: { ($0.metrics.leadingRoom, $0.trailingRoom) }) { look, font, left, right, baseline, isFirst, isLast in
+            let capsule = look.capsule(from: left, to: right, baseline: baseline, font: font)
+            look.fill(capsule)
+            if isFirst { look.drawIcon(in: capsule) }
+            if isLast, look.isCut { look.drawEllipsis(in: capsule, baseline: baseline, font: font) }
+        }
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
         drawInlineCode(at: point, in: context)
+        drawLinkChips(at: point, in: context)
         guard let decoration else { super.draw(at: point, in: context); return }
         let (padding, width) = container
         let line = firstLine

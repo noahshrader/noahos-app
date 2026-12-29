@@ -56,6 +56,14 @@ enum Palette {
     static var quaternaryLabel: PlatformColor { .quaternaryLabel }
     #endif
     static var highlight: PlatformColor { PlatformColor.systemYellow.withAlphaComponent(0.35) }
+    /// Whether what is being drawn is in a dark appearance.
+    static var isDarkAppearance: Bool {
+        #if canImport(AppKit)
+        NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        #else
+        UITraitCollection.current.userInterfaceStyle == .dark
+        #endif
+    }
 }
 
 extension PlatformColor {

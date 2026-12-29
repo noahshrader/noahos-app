@@ -1,69 +1,91 @@
 import AppKit
 
-/// The sheet that asks for a link's text and where it goes. `text` is filled in with what was selected, and `address` with the
-/// selection too when that is an address; Insert waits for an address.
+/// The sheet that makes a link or changes one (`Formatting.LinkSheet`): where it goes ("Link To") and what it is called ("Name"), with Remove for a link that is there.
+/// OK waits for an address the link may have.
 @MainActor enum LinkPrompt {
-    static func present(text: String, address: String, in window: NSWindow, completion: @escaping (_ text: String, _ address: String) -> Void) {
-        let sheet = Sheet(text: text, address: address)
+    /// Shows the sheet for `link` and gives `apply` the edit its OK or Remove makes; Cancel makes none.
+    static func present(_ link: Formatting.LinkSheet, in window: NSWindow, apply: @escaping (TextEdit) -> Void) {
+        let sheet = Sheet(name: link.name, address: link.address, editing: link.isEditing, accepts: { link.address(typed: $0) != nil })
         window.beginSheet(sheet.window) { response in
-            if response == .OK { completion(sheet.text.stringValue, sheet.address.stringValue) }
+            switch response {
+            case .OK: link.saving(name: sheet.name.stringValue, typed: sheet.address.stringValue).map(apply)
+            case .abort: link.removing.map(apply)
+            default: break
+            }
         }
     }
 
     private final class Sheet: NSObject, NSTextFieldDelegate {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
-        let text = NSTextField(string: ""), address = NSTextField(string: "")
-        private let insert = NSButton(title: "Insert", target: nil, action: nil)
+        let name = NSTextField(string: ""), address = NSTextField(string: "")
+        private let ok = NSButton(title: "OK", target: nil, action: nil)
+        private let remove = NSButton(title: "Remove", target: nil, action: nil)
+        private let accepts: (String) -> Bool
 
-        init(text initial: String, address initialAddress: String) {
+        init(name initialName: String, address initialAddress: String, editing: Bool, accepts: @escaping (String) -> Bool) {
+            self.accepts = accepts
             super.init()
-            text.stringValue = initial
+            name.stringValue = initialName
             address.stringValue = initialAddress
             address.placeholderString = "Paste a link"
-            text.delegate = self
-            address.delegate = self
+            name.placeholderString = "Same as the link"
+            for field in [name, address] { field.delegate = self; field.lineBreakMode = .byTruncatingTail; field.usesSingleLineMode = true }
 
-            let title = NSTextField(labelWithString: "Insert Link")
-            title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-            let grid = NSGridView(views: [[NSTextField(labelWithString: "Text"), text], [NSTextField(labelWithString: "Link"), address]])
-            grid.rowSpacing = 8
-            grid.columnSpacing = 8
-            grid.column(at: 0).xPlacement = .trailing
-            grid.rowAlignment = .firstBaseline
-            text.widthAnchor.constraint(equalToConstant: 270).isActive = true
-            address.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
+            let title = NSTextField(labelWithString: editing ? "Edit Link" : "Insert Link")
+            title.font = .boldSystemFont(ofSize: NSFont.systemFontSize + 1)
+            title.alignment = .center
 
+            let fields = NSStackView(views: [Self.label("Link To"), address, Self.label("Name"), name])
+            fields.orientation = .vertical
+            fields.alignment = .leading
+            fields.spacing = 6
+            fields.setCustomSpacing(14, after: address)
+            for field in [address, name] { field.widthAnchor.constraint(equalToConstant: 320).isActive = true }
+
+            remove.target = self
+            remove.action = #selector(finish(_:))
             let cancel = NSButton(title: "Cancel", target: self, action: #selector(finish(_:)))
             cancel.keyEquivalent = "\u{1b}"
-            insert.target = self
-            insert.action = #selector(finish(_:))
-            insert.keyEquivalent = "\r"
-            for button in [cancel, insert] { button.widthAnchor.constraint(equalToConstant: 84).isActive = true }
-            let buttons = NSStackView(views: [NSView(), cancel, insert])   // the empty view takes the room, so the buttons sit at the right
+            ok.target = self
+            ok.action = #selector(finish(_:))
+            ok.keyEquivalent = "\r"
+            for button in [remove, cancel, ok] { button.widthAnchor.constraint(equalToConstant: 84).isActive = true }
+            remove.isHidden = !editing
+            let spacer = NSView()   // takes the room, so Cancel and OK sit at the right and Remove at the left
+            let buttons = NSStackView(views: [remove, spacer, cancel, ok])
             buttons.spacing = 12
 
-            let stack = NSStackView(views: [title, grid, buttons])
+            let stack = NSStackView(views: [title, fields, buttons])
             stack.orientation = .vertical
             stack.alignment = .leading
             stack.spacing = 14
-            stack.setCustomSpacing(18, after: grid)
+            stack.setCustomSpacing(18, after: fields)
             stack.translatesAutoresizingMaskIntoConstraints = false
             let content = NSView()
             content.addSubview(stack)
             NSLayoutConstraint.activate([
                 stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
                 stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
-                buttons.widthAnchor.constraint(equalTo: grid.widthAnchor),
+                title.widthAnchor.constraint(equalTo: fields.widthAnchor), buttons.widthAnchor.constraint(equalTo: fields.widthAnchor),
             ])
             window.contentView = content
-            window.initialFirstResponder = initial.isEmpty ? text : address
+            window.initialFirstResponder = address.stringValue.isEmpty ? address : name
             changed()
             window.setContentSize(content.fittingSize)
         }
 
-        @objc private func finish(_ sender: NSButton) { window.sheetParent?.endSheet(window, returnCode: sender === insert ? .OK : .cancel) }
+        private static func label(_ text: String) -> NSTextField {
+            let label = NSTextField(labelWithString: text)
+            label.textColor = .secondaryLabelColor
+            return label
+        }
+
+        @objc private func finish(_ sender: NSButton) {
+            let code: NSApplication.ModalResponse = sender === ok ? .OK : sender === remove ? .abort : .cancel
+            window.sheetParent?.endSheet(window, returnCode: code)
+        }
 
         func controlTextDidChange(_ notification: Notification) { changed() }
-        private func changed() { insert.isEnabled = Formatting.linkAddress(address.stringValue) != nil }
+        private func changed() { ok.isEnabled = accepts(address.stringValue) }
     }
 }

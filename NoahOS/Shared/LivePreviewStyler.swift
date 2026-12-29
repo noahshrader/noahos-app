@@ -5,8 +5,7 @@ import UIKit
 #endif
 
 /// Turns `LivePreviewModel` into what the text view shows. Everything is attributes on the unchanged source text:
-/// Markdown markers get a zero-size font and a clear color (the one exception is a link's address, which shows while the
-/// caret is in the link, since it can only be edited as text), and block structure (indents, bullets,
+/// Markdown markers get a zero-size font and a clear color (a link's too: it is edited in a sheet, `Formatting.LinkSheet`), and block structure (indents, bullets,
 /// checkboxes, quote bars, code backgrounds) comes from paragraph styles plus `PreviewDecoration`, which
 /// `PreviewFragment` draws. The characters themselves are never touched, so copy, find, undo and saving all see the
 /// exact Markdown.
@@ -21,10 +20,21 @@ import UIKit
     var foldsDidChange: ((Set<String>) -> Void)?
 
     /// The type scale the note is styled in. Setting a new one changes the fonts, but not the text: style the note again after.
-    var typography: Typography { didSet { if typography != oldValue { body = typography.platformFont(.body); inlineCode = InlineCodeLook(typography) } } }
+    var typography: Typography { didSet { if typography != oldValue { body = typography.platformFont(.body); inlineCode = InlineCodeLook(typography); chipMetrics = [:] } } }
     private(set) var body: PlatformFont
     /// How inline code looks in this type scale.
     private(set) var inlineCode: InlineCodeLook
+    /// Whether links are drawn as chips (`LinkChipLook`). Setting it changes the fonts and what is drawn, but not the text: style the note again after.
+    var showsLinkChips = false { didSet { model.elidesLinks = showsLinkChips } }
+    private var chipMetrics: [CGFloat: LinkChipLook.Metrics] = [:]
+
+    /// The measures of a chip whose text is set in `font`, made once for each size.
+    func linkChipMetrics(for font: PlatformFont) -> LinkChipLook.Metrics {
+        if let known = chipMetrics[font.pointSize] { return known }
+        let made = LinkChipLook.Metrics(font: font)
+        chipMetrics[font.pointSize] = made
+        return made
+    }
     let hiddenFont = PlatformFont.systemFont(ofSize: 0.01)
 
     /// Whether the text is a table's cell: only its inline elements are Markdown (see `LivePreviewModel.parse(cell:)`).
@@ -256,6 +266,7 @@ import UIKit
             #endif
         } else { model = LivePreviewModel.parse(text) }
         model.objectLines = objectLines(of: model)
+        model.elidesLinks = showsLinkChips
         return model
     }
 
@@ -267,7 +278,7 @@ import UIKit
         return lines
     }
 
-    /// The caret moved: a link it left hides its address and a link it reached shows it.
+    /// The caret moved: what is drawn for the caret's place is drawn again (an object it is in, a tag it is ending).
     func selectionChanged(_ storage: NSTextStorage, to new: NSRange) {
         let old = selection
         selection = new
@@ -275,13 +286,13 @@ import UIKit
     }
 
     /// The lines of `range` whose look depends on where the caret is: those of an object (selected while the caret is in it and the text has the focus, `objectLines`),
-    /// a link (its address shows), a tag (one being typed at the end of its line is plain) and a diagram (shown as its code). Only they are styled again when the caret
+    /// a tag (one being typed at the end of its line is plain) and a diagram (shown as its code). Only they are styled again when the caret
     /// moves: a line styled again is measured again, and TextKit 2, which only estimates the height of the text it has not laid out, then moves what is shown, under
     /// the finger that is putting the caret.
     private func caretDependentLines(_ range: ClosedRange<Int>) -> [Int] {
         range.filter { i in
             i < model.lines.count && (model.objectLines.contains(i) || model.mermaid(containingLine: i) != nil
-                                      || model.lines[i].inlines.contains { $0.markers == .revealedByCaret || $0.kind == .tag })
+                                      || model.lines[i].inlines.contains { $0.kind == .tag })
         }
     }
 
@@ -354,7 +365,7 @@ import UIKit
             return shown ? a : nil
         }
         var a = attrs(at: caret) ?? attrs(at: caret - 1) ?? plain
-        a[.link] = nil; a[.backgroundColor] = nil; a[.kern] = nil; a[PreviewDecoration.key] = nil; a[InlineCodeLook.key] = nil
+        a[.link] = nil; a[.backgroundColor] = nil; a[.kern] = nil; a[PreviewDecoration.key] = nil; a[InlineCodeLook.key] = nil; a[LinkChipLook.key] = nil
         return a
     }
 }

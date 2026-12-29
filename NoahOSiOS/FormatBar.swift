@@ -35,7 +35,7 @@ final class FormatBar: UIView {
                                                   button("Outdent", "decrease.indent") { [weak self] in self?.perform(.indent(.shallower)) },
                                                   button("Indent", "increase.indent") { [weak self] in self?.perform(.indent(.deeper)) },
                                                   toggle(.checklist), toggle(.bullet), toggle(.numbered), toggle(.quote),
-                                                  button("Insert Link", "link") { [weak self] in self?.perform(.link) },
+                                                  makeLinkButton(),
                                                   toggle(.code), toggle(.codeBlock),
                                                   makeTableButton()])
         row.axis = .horizontal
@@ -80,6 +80,8 @@ final class FormatBar: UIView {
         self.format = format
         for (action, button) in toggles { button.isSelected = action.isOn(format) }
         headingsButton?.isSelected = format.heading != nil
+        linkButton?.isSelected = format.link
+        linkButton?.accessibilityLabel = format.link ? "Edit Link" : "Insert Link"
         for control in controls { control.isEnabled = canEdit }
     }
 
@@ -124,6 +126,14 @@ final class FormatBar: UIView {
             UIAction(title: HeadingLevels.name(of: level), state: format.heading == level ? .on : .off) { [weak self] _ in self?.perform(.heading(level)) }
         }
         return [body] + levels
+    }
+
+    /// The link button makes a link, or, while the caret is in one, opens it to change.
+    private var linkButton: UIButton?
+    private func makeLinkButton() -> UIButton {
+        let button = button("Insert Link", "link") { [weak self] in self?.perform(.link) }
+        linkButton = button
+        return button
     }
 
     /// A control of the bar, which is off while the note cannot be changed.

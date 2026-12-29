@@ -399,12 +399,6 @@ nonisolated enum Formatting {
         return withScheme.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
     }
 
-    /// What the link prompt starts with for a selection: its text is the selection, and so is its address when that is a web address.
-    static func linkFields(forSelection selected: String) -> (text: String, address: String) {
-        let isAddress = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
-        return (selected, isAddress ? selected : "")
-    }
-
     /// `[text](address)` in place of `range` (the selection, or the caret), with the caret after it. Without text the address is the
     /// text. A link's text is one line with no brackets in it, so line breaks become spaces and brackets become parentheses.
     static func link(text: String, address: String, replacing range: NSRange) -> TextEdit {
@@ -412,6 +406,93 @@ nonisolated enum Formatting {
             .replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
         let link = "[\(flat.isEmpty ? address : flat)](\(address))"
         return TextEdit(range: range, replacement: link, selection: NSRange(location: range.location + (link as NSString).length, length: 0))
+    }
+
+    // MARK: Editing a link
+
+    /// A link in the text as the sheet that edits it shows it: where it goes and what it is called, as written.
+    struct LinkParts: Equatable, Sendable {
+        enum Kind: Sendable { case web, note }
+        /// The whole link, markers included.
+        let range: NSRange
+        let kind: Kind
+        /// Where it goes: a web address (or a path in the vault) for `[name](address)`, the note for `[[note#Heading|name]]`.
+        let address: String
+        /// What it shows. A link to a note that has no name of its own (`[[note]]`) has none here, and shows its note's.
+        let name: String
+    }
+
+    /// The link `selection` is in: it starts in the part of the link that shows (or at its end), as for `CaretFormat.link`, and ends in the link. Nil where there is none.
+    static func linkParts(in text: String, selection: NSRange, inCell: Bool = false) -> LinkParts? {
+        let ns = text as NSString
+        guard selection.location >= 0, NSMaxRange(selection) <= ns.length else { return nil }
+        let model = inCell ? LivePreviewModel.parse(cell: text) : LivePreviewModel.parse(text)
+        for inline in model.lines[model.lineIndex(at: selection.location)].inlines
+        where selection.location >= inline.content.location && selection.location <= NSMaxRange(inline.content) && NSMaxRange(selection) <= NSMaxRange(inline.range) {
+            switch inline.kind {
+            case .link(let href):
+                return LinkParts(range: inline.range, kind: .web, address: href, name: ns.substring(with: inline.content))
+            case .wikiLink:
+                let inner = ns.substring(with: NSRange(location: inline.range.location + 2, length: inline.range.length - 4))
+                let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                return LinkParts(range: inline.range, kind: .note, address: parts[0], name: parts.count > 1 ? parts[1] : "")
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// The Mac's and the phone's link sheet (Link To, Name; Remove, Cancel, OK), as far as the text goes: for the link the selection is in (Edit Link), which it changes or takes
+    /// away, else for a new link in place of the selection (Insert Link).
+    struct LinkSheet: Sendable {
+        /// The link being changed; nil for a new one.
+        let link: LinkParts?
+        /// What OK replaces: the link, or the selection.
+        let range: NSRange
+        /// What the sheet starts with: the link's own, or, for a new link, the selection (as its address too when it is a web address).
+        let name: String, address: String
+
+        init(text: String, selection: NSRange, inCell: Bool = false) {
+            link = Formatting.linkParts(in: text, selection: selection, inCell: inCell)
+            if let link {
+                range = link.range; name = link.name; address = link.address
+            } else {
+                range = selection
+                let selected = NSMaxRange(selection) <= (text as NSString).length ? (text as NSString).substring(with: selection) : ""
+                name = selected
+                address = selected.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil ? selected : ""
+            }
+        }
+
+        var isEditing: Bool { link != nil }
+
+        /// The address what is typed in Link To makes, as it is written: for a web link, the one it has if that is what was typed (a path in the vault is not a web address), else a web
+        /// address (`linkAddress`); for a link to a note, the note, with nothing in it that would end the link. Nil where it is no use, and OK waits for one.
+        func address(typed: String) -> String? {
+            let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch link?.kind {
+            case .web?: return typed == link?.address ? typed : linkAddress(typed)
+            case .note?: return typed.isEmpty || typed.contains(where: { "[]|\n".contains($0) }) ? nil : typed
+            case nil: return linkAddress(typed)
+            }
+        }
+
+        /// What OK does: the link, as it is written, made to go where `typed` says and called `name`, with the caret after it. Nil where `typed` is no address.
+        func saving(name: String, typed: String) -> TextEdit? {
+            guard let address = address(typed: typed) else { return nil }
+            guard link?.kind == .note else { return Formatting.link(text: name, address: address, replacing: range) }
+            let alias = name.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")").replacingOccurrences(of: "|", with: "/")
+            let text = alias.isEmpty ? "[[\(address)]]" : "[[\(address)|\(alias)]]"
+            return TextEdit(range: range, replacement: text, selection: NSRange(location: range.location + (text as NSString).length, length: 0))
+        }
+
+        /// What Remove does: the link taken away, its name left as plain text (its address where it has no name). Nil for a new link.
+        var removing: TextEdit? {
+            guard let link else { return nil }
+            let text = link.name.isEmpty ? link.address : link.name
+            return TextEdit(range: link.range, replacement: text, selection: NSRange(location: link.range.location + (text as NSString).length, length: 0))
+        }
     }
 
     /// Tab and Shift-Tab on list items: one more (or one less) level of indentation on each list line in the selection.
