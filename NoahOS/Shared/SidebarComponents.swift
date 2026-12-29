@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pieces Tasks, Goals and the Feed are made of on every screen they are shown on, so that they look alike and look like notes.
 
-/// A section's heading in the right sidebar: its title, a note beside it, a line across the rest of the row and, when there is something under it, a chevron at the far right that rolls it up.
+/// A section's heading in the right sidebar: its title, a note beside it, a dotted line across the rest of the row and, when there is something under it, a chevron at the far right that rolls it up.
 struct SidebarHeading: View {
     let title: String
     var detail: String?
@@ -36,13 +36,37 @@ struct SidebarHeading: View {
             Text("\(Text(title).font(typography.font(.heading(5))).foregroundStyle(color))\(Text(detail.map { "  \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
                 .lineLimit(1).fixedSize().layoutPriority(1)   // the line takes what is left, not the title's room
             HeadingGap()
-            Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
+            HeadingRule()
             if let fold {
                 HeadingGap()
                 FoldChevron(isFolded: fold.isCollapsed).foregroundStyle(.secondary)
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// The line across the rest of a section heading's row (Tasks' `SidebarHeading` and the phone's `FoldableHeader`, Home's `HomeHeading`): dotted, in the tertiary grey (a step darker than the separator's). It takes the room it is given
+/// along the row and is as tall as a dot.
+struct HeadingRule: View {
+    private static let dot: CGFloat = 1.5
+    /// From the middle of one dot to the next.
+    private static let period: CGFloat = 4
+
+    var body: some View {
+        RuleLine()
+            .stroke(.tertiary, style: StrokeStyle(lineWidth: Self.dot, lineCap: .round, dash: [0, Self.period]))      // a dash of no length, rounded, is a dot
+            .frame(height: Self.dot)
+    }
+
+    /// A horizontal line through the middle, inset by a dot's radius at each end so that the first and last dots are not cut off.
+    private struct RuleLine: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                path.move(to: CGPoint(x: rect.minX + HeadingRule.dot / 2, y: rect.midY))
+                path.addLine(to: CGPoint(x: rect.maxX - HeadingRule.dot / 2, y: rect.midY))
+            }
+        }
     }
 }
 

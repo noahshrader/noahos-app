@@ -19,13 +19,12 @@ struct FoldableHeader<Label: View>: View {
     let isCollapsed: Bool
     /// Whether there is anything under the heading to roll up (a day with nothing in it has not).
     var canFold = true
-    /// A line across the room between the heading and the chevron (or the edge), centred on the heading's text, a heading's own width from each.
+    /// A dotted line (`HeadingRule`) across the room between the heading and the chevron (or the edge), centred on the heading's text, a heading's own width from each.
     var hasRule = false
     var hint = ""
     let tap: () -> Void
     let fold: () -> Void
     @ViewBuilder let label: Label
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
@@ -33,7 +32,7 @@ struct FoldableHeader<Label: View>: View {
                 HStack(alignment: .center, spacing: Metrics.gap) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) { label }.layoutPriority(1)
                     if hasRule {
-                        Rectangle().fill(.separator).frame(height: 1 / displayScale)
+                        HeadingRule()
                             .padding(.trailing, canFold ? Metrics.gap + Metrics.chevronWidth - Metrics.chevronArea : 0)      // on into the chevron's touch area, which is wider than the chevron
                     } else {
                         Spacer(minLength: 8)

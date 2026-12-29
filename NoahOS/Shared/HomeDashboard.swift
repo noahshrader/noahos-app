@@ -169,7 +169,7 @@ struct HomeCardLabel: View {
     }
 }
 
-/// The heading that opens a part of Home with no card round it (Last Week, My Life Areas, Habit Consistency): its title as a small label, a line across the rest of the row, as Tasks' headings have, and, where there is
+/// The heading that opens a part of Home with no card round it (Last Week, My Life Areas, Habit Consistency): its title as a small label, a dotted line (`HeadingRule`) across the rest of the row, as Tasks' headings have, and, where there is
 /// one, its detail (the dates it is for) in grey at the far right, a heading's gap (`HeadingGap`) from the line, as a chevron is in Tasks.
 struct HomeHeading: View {
     let title: String
@@ -179,7 +179,7 @@ struct HomeHeading: View {
         HStack(spacing: 0) {
             Text(title).homeEyebrow().lineLimit(1).fixedSize().layoutPriority(1)
             HeadingGap()
-            Rectangle().fill(.separator).frame(maxWidth: .infinity).frame(height: 1)
+            HeadingRule()
             if let detail {
                 HeadingGap()
                 HomeDetailText(detail).lineLimit(1).fixedSize()
