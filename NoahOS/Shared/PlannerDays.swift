@@ -22,6 +22,8 @@ struct PlannerDays: View {
     var boxFill: Color?
     /// Whether Today, besides bringing today back, chooses it as a tap on its square does (the Mac); otherwise it only brings it back to the middle (the phone).
     var todayChoosesIt = true
+    /// The room above and below a day's words inside its box, which they are centred in: more makes the boxes taller.
+    var boxPadding: CGFloat = 6
 
     struct Insets {
         var edge: CGFloat
@@ -76,7 +78,7 @@ struct PlannerDays: View {
                 LazyHStack(spacing: Self.spacing) {
                     ForEach(-Self.span...Self.span, id: \.self) { offset in
                         let day = self.day(at: offset)
-                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), fill: boxFill, action: action(for: day, hasNote: noted.contains(day)))
+                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), fill: boxFill, padding: boxPadding, action: action(for: day, hasNote: noted.contains(day)))
                             .containerRelativeFrame(.horizontal, count: Self.shown, spacing: Self.spacing)
                     }
                 }
@@ -133,6 +135,8 @@ private struct DayButton: View {
     let hasNote: Bool
     /// What a day that is not selected is filled with (`PlannerDays.boxFill`).
     let fill: Color?
+    /// The room above and below the words (`PlannerDays.boxPadding`).
+    let padding: CGFloat
     let action: (() -> Void)?
     @Environment(\.typography) private var typography
 
@@ -146,7 +150,7 @@ private struct DayButton: View {
             }
             .foregroundStyle(color)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, padding)
             .background {
                 let shape = RoundedRectangle(radius: Radius.row)
                 if isSelected { shape.fill(Color.accentColor) }

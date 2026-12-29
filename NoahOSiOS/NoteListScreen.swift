@@ -107,7 +107,7 @@ struct NoteListScreen: View {
     /// one view whose row of days keeps where it is scrolled to; the list's top margin is their height, so its headings stick under them.
     private var plannerDays: some View {
         PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) },
-                    insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false)      // in line with the rows; Today only brings today back; the phone makes no daily note, so a day with none is not a button
+                    insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false, boxPadding: 10)      // in line with the rows; Today only brings today back; the phone makes no daily note, so a day with none is not a button
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
             .offset(y: contentTop.top(ofRoom: daysHeight))
             .ignoresSafeArea(edges: .top)
