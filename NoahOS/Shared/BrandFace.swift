@@ -4,7 +4,8 @@ import CoreText
 /// The typefaces of the Noah Shrader theme, the files in `Fonts`: bundled, so a device needs nothing installed, and registered with the process the first time one is used.
 /// Both are variable fonts, so a weight or a lightness is a setting of the face, not another file.
 enum BrandFace {
-    /// Headings: a serif of one weight, upright and italic, whose `EXPO` axis is how light the letters are (the site's own settings: crisp, a little lighter for the italic, which is drawn heavier).
+    /// Headings: a serif of one weight, upright and italic, whose `EXPO` axis (-40 to 60) is how light the letters are: the lower, the heavier (and the wider). The site sets 10 and 20 (crisp; the italic is drawn heavier, so it is given
+    /// more); the app's headings are a step bolder than the site's (`headingBoldness`).
     case exposure
     /// Text: a sans of weights 400 to 700, upright only (its italic is the upright slanted, as a browser does for a face with none).
     case instrumentSans
@@ -18,6 +19,9 @@ enum BrandFace {
             if let url = Bundle.main.url(forResource: file, withExtension: "ttf") { CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) }
         }
     }()
+
+    /// How much heavier than the site's own settings the app's headings are, in steps down the `EXPO` axis: a medium weight.
+    private static let headingBoldness: CGFloat = 20
 
     /// Slant of the synthesized italic, as a share of the height: the system's own for a face with no italic.
     private static let slant: CGFloat = 0.2126
@@ -38,7 +42,7 @@ enum BrandFace {
         _ = Self.registration
         let name: String, axis: String, value: CGFloat
         switch self {
-        case .exposure: (name, axis, value) = (italic ? "Exposure-Italic" : "Exposure-Regular", "EXPO", italic ? 20 : 10)
+        case .exposure: (name, axis, value) = (italic ? "Exposure-Italic" : "Exposure-Regular", "EXPO", (italic ? 20 : 10) - Self.headingBoldness)
         case .instrumentSans: (name, axis, value) = ("InstrumentSans-Regular", "wght", weight.variableValue)
         }
         // The axis is named by its four-letter tag, as a number.

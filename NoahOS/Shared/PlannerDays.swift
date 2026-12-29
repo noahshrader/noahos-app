@@ -146,7 +146,7 @@ private struct DayButton: View {
         Button { action?() } label: {
             VStack(spacing: 0) {
                 Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased()).font(typography.font(.dayLabel))
-                Text(day.day.formatted()).font(typography.font(.heading(5)))
+                Text(day.day.formatted()).font(typography.font(.dayNumber))
             }
             .foregroundStyle(color)
             .frame(maxWidth: .infinity)

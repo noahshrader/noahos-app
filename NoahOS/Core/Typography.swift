@@ -33,6 +33,7 @@ nonisolated struct Typography: Equatable, Sendable {
         case listTitle              // a note's name in the note list
         case listDetail             // the date and folder under it
         case dayLabel               // the weekday over a day's number in the planner's days: two steps down from `listDetail`
+        case dayNumber              // a day's number in the planner's days: a heading's size and weight (level 5), but a figure, so in the text's typeface
         case noteTitle              // the title above the open note: the biggest heading, the same as `heading(1)`
         case subtext                // a line under a title that says more (Home's priorities): the next size down from the body
         case cardTitle              // the title of a card on Home (Focus this week, an area), with its icon: semibold, the next size down from `subtext`
@@ -46,7 +47,7 @@ nonisolated struct Typography: Equatable, Sendable {
     enum Voice: Sendable { case heading, body, code }
 
     let base: CGFloat
-    /// What the text is dressed in: the sizes do not change with it, the typefaces do.
+    /// What the text is dressed in: the typefaces change with it, and the headings' and the planner's day numbers' sizes (`Theme.headingScale`, `dayNumberScale`); the other sizes do not.
     let theme: Theme
 
     init(base: CGFloat = Typography.defaultBase, theme: Theme = .standard) {
@@ -58,12 +59,20 @@ nonisolated struct Typography: Equatable, Sendable {
         switch role {
         case .heading, .noteTitle, .pageTitle: .heading
         case .code, .codeBlock, .frontmatter: .code
-        case .body, .property, .listTitle, .listDetail, .dayLabel, .subtext, .cardTitle, .taskTitle, .taskDetail, .taskDate: .body
+        case .body, .property, .listTitle, .listDetail, .dayLabel, .dayNumber, .subtext, .cardTitle, .taskTitle, .taskDetail, .taskDate: .body
         }
     }
 
-    /// The size, to the nearest half point.
-    func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * 2).rounded() / 2 }
+    /// The size, to the nearest half point; a heading's and a day number's are the theme's to scale (`Theme.headingScale`, `dayNumberScale`), and with them their line height
+    /// and, for a heading, the room round it.
+    func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * themeScale(role) * 2).rounded() / 2 }
+
+    private func themeScale(_ role: Role) -> CGFloat {
+        switch role {
+        case .dayNumber: theme.dayNumberScale
+        default: voice(role) == .heading ? theme.headingScale : 1
+        }
+    }
 
     /// The height of a line of `role`, whole points so lines sit on the pixel grid.
     func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }
@@ -97,7 +106,7 @@ nonisolated struct Typography: Equatable, Sendable {
 
     func weight(_ role: Role) -> Weight {
         switch role {
-        case .heading, .noteTitle, .pageTitle: .bold
+        case .heading, .noteTitle, .pageTitle, .dayNumber: .bold
         case .listTitle, .cardTitle: .semibold
         case .body, .code, .codeBlock, .frontmatter, .property, .listDetail, .dayLabel, .subtext, .taskTitle, .taskDetail, .taskDate: .regular
         }
@@ -160,7 +169,7 @@ nonisolated struct Typography: Equatable, Sendable {
 
     private static func ratio(_ role: Role) -> CGFloat {
         switch role {
-        case .body, .taskTitle: 1      // a task's title is set as the body is
+        case .body, .taskTitle, .dayNumber: 1      // a task's title is set as the body is; a day's number as a level 5 heading, which is the body's size
         // The note's title is the biggest; the levels step down evenly from it to the body's size at level 5.
         case .heading(let level): [1.47, 1.33, 1.2, 1.09, 1, 0.93][index(of: level)]
         case .code: 0.93
@@ -182,7 +191,7 @@ nonisolated struct Typography: Equatable, Sendable {
         switch role {
         case .body, .code, .codeBlock, .frontmatter, .property: 1.28
         case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
-        case .listTitle, .listDetail, .dayLabel: 1.25
+        case .listTitle, .listDetail, .dayLabel, .dayNumber: 1.25
         case .noteTitle, .pageTitle: leading(.heading(1))
         case .taskTitle, .taskDetail, .taskDate, .subtext, .cardTitle: 1.3
         }

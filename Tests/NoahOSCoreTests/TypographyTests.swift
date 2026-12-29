@@ -92,12 +92,21 @@ import CoreGraphics
         #expect(t.weight(.listTitle) == .semibold && t.weight(.listDetail) == .regular)
     }
 
-    @Test func aThemeChangesTheTypefacesAndNotTheSizes() {
+    @Test func aThemeChangesTheTypefacesAndOnlyTheHeadingsSizes() {
         let standard = Typography(base: 17), themed = Typography(base: 17, theme: .noahShrader)
-        for role in [Typography.Role.body, .heading(1), .heading(5), .code, .listTitle, .listDetail, .noteTitle, .taskTitle, .pageTitle] {
+        for role in [Typography.Role.body, .code, .listTitle, .listDetail, .taskTitle] {
             #expect(standard.size(role) == themed.size(role) && standard.lineHeight(role) == themed.lineHeight(role))
         }
+        for role in [Typography.Role.heading(1), .heading(3), .heading(5), .heading(6), .noteTitle, .pageTitle] {
+            #expect(themed.size(role) > standard.size(role) && themed.lineHeight(role) > standard.lineHeight(role))      // slightly: under a fifth bigger
+            #expect(themed.size(role) < standard.size(role) * 1.2)
+        }
+        #expect(themed.size(.noteTitle) == themed.size(.heading(1)))
+        for level in 1..<6 { #expect(themed.size(.heading(level)) > themed.size(.heading(level + 1)) || level == 5) }      // the levels stay in order
         #expect(themed.voice(.heading(3)) == .heading && themed.voice(.noteTitle) == .heading && themed.voice(.pageTitle) == .heading)
+        #expect(themed.voice(.dayNumber) == .body)      // the planner's day numbers are figures in the text's typeface, a little bigger in the theme
+        #expect(themed.size(.dayNumber) > standard.size(.dayNumber) && themed.size(.dayNumber) < standard.size(.dayNumber) * 1.3)
+        #expect(standard.size(.dayNumber) == standard.size(.heading(5)) && standard.weight(.dayNumber) == standard.weight(.heading(5)))
         #expect(themed.voice(.body) == .body && themed.voice(.listTitle) == .body && themed.voice(.taskTitle) == .body && themed.voice(.codeBlock) == .code)
         #expect(Typography() != Typography(theme: .noahShrader))      // a window is laid out again when the theme changes
     }
