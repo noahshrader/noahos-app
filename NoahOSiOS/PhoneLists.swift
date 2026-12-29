@@ -69,7 +69,7 @@ extension PageSectionStyle {
     static func foldableCards(isFolded: @escaping (String) -> Bool, toggle: @escaping (String) -> Void) -> PageSectionStyle {
         foldingCards(insets: .sectionHeading, isFolded: isFolded, toggle: toggle) { title, accessory, isFolded, toggle in
             FoldableHeader(name: title, isCollapsed: isFolded, tap: toggle, fold: toggle) {
-                Text(title).font(.sidebarHeading)
+                Text(title).sidebarHeadingFont()
                 accessory
             }
         }

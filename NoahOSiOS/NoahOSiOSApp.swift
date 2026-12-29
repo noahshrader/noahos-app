@@ -9,7 +9,7 @@ import SwiftUI
     private let cloud: PhoneCloud?
 
     init() {
-        PhoneTabs.styleBadges()
+        PhoneChrome.apply(.phone())      // the badges; the theme's bars once the vault has said which
         let vault = PhoneVault()
         _vault = State(initialValue: vault)
         #if DEBUG

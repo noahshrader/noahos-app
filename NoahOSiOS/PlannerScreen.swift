@@ -8,7 +8,7 @@ struct PlannerScreen: View {
     var body: some View {
         @Bindable var vault = vault
         FolderTabScreen(folder: vault.plannerFolderNode, place: $vault.plannerTab) {
-            ContentUnavailableView("No Planner Yet", systemImage: Planner.folderSymbol, description: Text("NoahOS on the Mac makes it with the first daily note."))
+            EmptyState("No Planner Yet", systemImage: Planner.folderSymbol) { Text("NoahOS on the Mac makes it with the first daily note.") }
         }
     }
 }

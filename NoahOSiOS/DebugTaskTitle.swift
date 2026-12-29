@@ -28,7 +28,7 @@ enum TaskTitleScenario {
         s.check("writing a title of one line changes no row's height or place (\(shiftedAgain))", shiftedAgain.isEmpty)
         var baseline: CGFloat = -1
         first.textLayoutManager?.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { f in baseline = f.layoutFragmentFrame.minY + (f.textLineFragments.first?.glyphOrigin.y ?? -1); return false }
-        let ascender = UIFont.reminderTitle.ascender
+        let ascender = Typography.phone().reminderTitleFont.ascender
         s.check("the title's first line sits on the baseline the row aligns it by (\(baseline) for \(ascender))", abs(baseline - ascender) < 0.5)
         first.selectedRange = NSRange(location: first.text.count, length: 0)
         first.insertText("!"); await settle(100)

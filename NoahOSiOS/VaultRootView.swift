@@ -7,9 +7,7 @@ struct VaultRootView: View {
     var body: some View {
         Group {
             if vault.vaultURL == nil {
-                ContentUnavailableView {
-                    Label("Choose Your Vault", systemImage: "folder")
-                } description: {
+                EmptyState(title: "Choose Your Vault", systemImage: "folder") {
                     Text("Pick the folder in iCloud Drive that holds your notes. NoahOS remembers it.")
                 } actions: {
                     Button("Choose Folder") { vault.isChoosingFolder = true }.buttonStyle(.borderedProminent)
@@ -24,6 +22,6 @@ struct VaultRootView: View {
 /// What Home and the Feed say until the vault has been chosen (in Notes).
 struct NeedsVault: View {
     var body: some View {
-        ContentUnavailableView("Choose Your Vault", systemImage: "folder", description: Text("Pick the folder that holds your notes in Notes first."))
+        EmptyState("Choose Your Vault", systemImage: "folder") { Text("Pick the folder that holds your notes in Notes first.") }
     }
 }

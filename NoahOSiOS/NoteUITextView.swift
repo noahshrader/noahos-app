@@ -14,8 +14,7 @@ final class NoteUITextView: UITextView, EditableText, UIGestureRecognizerDelegat
     private var columnWidth: CGFloat = 0
     /// The room above the text, once the title and its spacing are over.
     private static let textTop: CGFloat = 8
-    /// The look of a large title, as the other screens have, and how far below the bar the system puts one.
-    static let screenTitleFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .largeTitle).pointSize, weight: .bold)
+    /// How far below the bar the system puts a large title.
     private static let screenTitleTop: CGFloat = 2
     /// Whether an edit of the formatting controls is being made, which is not the person's typing.
     private(set) var isApplying = false

@@ -27,6 +27,7 @@ struct SidebarList: UIViewControllerRepresentable {
         controller.bottomInset = bottomInset
         controller.onExpansionChange = expansionChanged
         controller.folderActions = folderActions
+        controller.typography = context.environment.typography
         controller.show(folders: folders, tags: tags)
     }
 }
@@ -70,6 +71,8 @@ final class SidebarController: UICollectionViewController {
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onExpansionChange: (Set<String>) -> Void = { _ in }
     var folderActions = FolderActions(inbox: InboxSettings(), newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
+    /// The type of the rows and headings, in the theme's typefaces; set again (the rows redrawn) when the theme or the text size changes.
+    var typography = Typography.phone() { didSet { if isViewLoaded, typography != oldValue { collectionView.reloadData() } } }
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
@@ -111,20 +114,22 @@ final class SidebarController: UICollectionViewController {
             }
             return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         }
-        let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { cell, _, entry in
+        let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Entry> { [unowned self] cell, _, entry in
             var content: UIListContentConfiguration
             switch entry.kind {
             case .heading:
                 content = .prominentInsetGroupedHeader()
                 content.text = entry.title
+                content.textProperties.font = self.typography.sidebarHeadingUIFont
                 cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
             case .folder, .tag:
                 content = .cell()
                 content.text = entry.title
+                content.textProperties.font = self.typography.phoneUIFont(.body)
                 content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
                 content.imageProperties.tintColor = .label      // as the name is, not the accent
                 var accessories: [UICellAccessory] = []
-                if entry.count > 0 { accessories.append(.label(text: entry.count.formatted())) }
+                if entry.count > 0 { accessories.append(.label(text: entry.count.formatted(), options: .init(font: self.typography.phoneUIFont(.body)))) }
                 accessories.append(entry.hasChildren ? .outlineDisclosure() : .disclosureIndicator())
                 cell.accessories = accessories
                 // A folder in a folder is indented by its level: the list puts a row at its indentation or its margin, whichever is the

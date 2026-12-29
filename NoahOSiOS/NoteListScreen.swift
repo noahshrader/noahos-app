@@ -38,7 +38,7 @@ struct NoteListScreen: View {
                             if !isCollapsed(group) { rows(of: group) }
                         } header: {
                             FoldableHeader(name: group.title, isCollapsed: isCollapsed(group), tap: { toggle(group) }, fold: { toggle(group) }) {
-                                Text(group.title).font(.sidebarHeading).foregroundStyle(Color.primary)
+                                Text(group.title).sidebarHeadingFont().foregroundStyle(Color.primary)
                             }
                         }
                     }
@@ -165,7 +165,7 @@ struct PhoneNoteRow: View, Equatable {
         HStack(alignment: .center) {
             VStack(alignment: .leading) {
                 HStack {
-                    Text(note.title).font(.headline).lineLimit(1)
+                    Text(note.title).phoneFont(.headline).lineLimit(1)
                     if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
                 }

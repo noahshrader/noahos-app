@@ -34,13 +34,13 @@ struct MoreMenu: View {
     }
 }
 
-/// A number in the accent colour with white text, as the tab bar draws its badges (`PhoneTabs.styleBadges`).
+/// A number in the accent colour with white text, as the tab bar draws its badges (`PhoneChrome`).
 private struct CountBadge: View {
     let count: Int
 
     var body: some View {
         Text(count.formatted())
-            .font(.footnote.weight(.semibold))
+            .phoneFont(.footnote, weight: .semibold)
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .frame(minWidth: 22, minHeight: 22)

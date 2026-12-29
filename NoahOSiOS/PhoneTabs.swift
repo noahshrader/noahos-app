@@ -121,18 +121,6 @@ struct PhoneTabs: View {
     /// Where More's icon is in the window while its menu is open (`TabBarChrome.frame(ofTab:)`), which the menu points at; nil while it is closed.
     @State private var moreMenuAnchor: CGRect?
 
-    /// The tabs' badges (the day's open tasks) are the accent colour with white text, not the system's red. Set once, before the bar is made.
-    static func styleBadges() {
-        let appearance = UITabBarAppearance()
-        appearance.configureWithDefaultBackground()
-        for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
-            layout.normal.badgeBackgroundColor = Palette.accent
-            layout.normal.badgeTextAttributes = [.foregroundColor: UIColor.white]
-        }
-        UITabBar.appearance().standardAppearance = appearance
-        UITabBar.appearance().scrollEdgeAppearance = appearance
-    }
-
     var body: some View {
         @Bindable var vault = vault
         TabView(selection: shownPlace) {

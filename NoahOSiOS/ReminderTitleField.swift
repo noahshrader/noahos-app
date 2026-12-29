@@ -7,6 +7,7 @@ import UIKit
 /// it. A title is one line: Return, or a line break pasted in, ends it, and so does the keyboard going away (swiped down) or another text taking it, as a tap on another
 /// reminder's title does. `end` may be called more than once.
 struct ReminderTitleField: View {
+    @Environment(\.typography) private var typography
     @Binding var text: String
     var placeholder = ""
     /// Whether the title is being written; a new reminder's always is.
@@ -20,23 +21,28 @@ struct ReminderTitleField: View {
             .overlay(alignment: .topLeading) {
                 if text.isEmpty, isEditing { Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false) }
             }
-            .alignmentGuide(.firstTextBaseline) { _ in UIFont.reminderTitle.ascender }      // the row's circle sits on its first line
+            .alignmentGuide(.firstTextBaseline) { [font = typography.reminderTitleFont] _ in font.ascender }      // the row's circle sits on its first line
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }      // the row's rule starts where the title does, as it did when the title was a `Text` (a list takes it from one)
     }
 }
 
-extension UIFont {
+extension Typography {
     /// A reminder's title: the body font, the row's own text, which the row is laid out by (its baseline) as well as the text view drawn in.
-    static var reminderTitle: UIFont { .preferredFont(forTextStyle: .body) }
+    var reminderTitleFont: UIFont { phoneUIFont(.body) }
 }
 
 extension View {
     /// Sets a row's circle on its title's first line (`ReminderTitleField`, which gives the row its baseline): its centre on the centre of the line's text, the middle of the font's ascent
     /// and descent above the baseline, and not its bottom on the baseline, which leaves the text low.
-    func centredOnTitleLine() -> some View {
-        alignmentGuide(.firstTextBaseline) { dimensions in
-            let font = UIFont.reminderTitle
-            return dimensions[VerticalAlignment.center] + (font.ascender + font.descender) / 2
+    func centredOnTitleLine() -> some View { modifier(CentredOnTitleLine()) }
+}
+
+private struct CentredOnTitleLine: ViewModifier {
+    @Environment(\.typography) private var typography
+
+    func body(content: Content) -> some View {
+        content.alignmentGuide(.firstTextBaseline) { [font = typography.reminderTitleFont] dimensions in
+            dimensions[VerticalAlignment.center] + (font.ascender + font.descender) / 2
         }
     }
 }
@@ -51,8 +57,6 @@ private struct TitleTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
-        view.font = .reminderTitle
-        view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.isScrollEnabled = false
         view.textContainerInset = .zero
@@ -66,6 +70,8 @@ private struct TitleTextView: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.field = self
+        let font = context.environment.typography.reminderTitleFont
+        if view.font != font { view.font = font }
         if view.text != text { view.text = text }
         coordinator.show(in: view, isEditing: isEditing, isCompleted: isCompleted)
     }

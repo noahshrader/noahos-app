@@ -45,7 +45,7 @@ struct ChildFolderSection: View {
             }
         } header: {
             FoldableHeader(name: ChildFolders.heading, isCollapsed: isCollapsed, tap: toggle, fold: toggle) {
-                Text(ChildFolders.heading).font(.sidebarHeading).foregroundStyle(Color.primary)
+                Text(ChildFolders.heading).sidebarHeadingFont().foregroundStyle(Color.primary)
             }
         }
     }

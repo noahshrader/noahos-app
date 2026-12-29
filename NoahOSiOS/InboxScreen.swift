@@ -8,7 +8,7 @@ struct InboxScreen: View {
     var body: some View {
         @Bindable var vault = vault
         FolderTabScreen(folder: vault.inboxFolderNode, place: $vault.inboxTab) {
-            ContentUnavailableView("No Inbox Folder", systemImage: InboxSettings.symbol, description: Text("Choose one in NoahOS’s Settings, under Inbox."))
+            EmptyState("No Inbox Folder", systemImage: InboxSettings.symbol) { Text("Choose one in NoahOS’s Settings, under Inbox.") }
         }
     }
 }

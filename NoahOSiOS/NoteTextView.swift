@@ -51,7 +51,7 @@ struct NoteTextView: UIViewRepresentable {
         titleView.isEditable = title.isNote
         titleView.isUserInteractionEnabled = title.isNote
         let typography = context.environment.typography
-        titleView.font = title.isNote ? typography.platformFont(.noteTitle) : NoteUITextView.screenTitleFont
+        titleView.font = title.isNote ? typography.platformFont(.noteTitle) : typography.screenTitleFont
         if !titleView.isFirstResponder, titleView.text != title.text { titleView.text = title.text }   // renamed elsewhere
         let coordinator = context.coordinator
         coordinator.use(typography, linkChips: context.environment.showsLinkChips, in: view)      // before the note is shown, so that it is styled once

@@ -79,7 +79,7 @@ private struct SheetTitleBar: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title).font(.headline).lineLimit(1).opacity(titleScrolledAway ? 1 : 0)
+                    Text(title).phoneFont(.headline, voice: .heading).lineLimit(1).opacity(titleScrolledAway ? 1 : 0)
                         .animation(.easeOut(duration: 0.15), value: titleScrolledAway)
                         .accessibilityHidden(true)
                 }
