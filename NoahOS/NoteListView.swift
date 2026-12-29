@@ -213,8 +213,7 @@ private struct NoteRow: View, Equatable {
                         Text(model.date, format: Date.FormatStyle.noteDay)
                         if model.showsFolder { Text(note.folder).lineLimit(1) }
                     }
-                    .font(typography.font(.listDetail))
-                    .foregroundStyle(colors.detail)
+                    .rowDetailStyle(typography, colors: colors)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

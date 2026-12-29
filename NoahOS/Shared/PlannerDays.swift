@@ -71,7 +71,7 @@ struct PlannerDays: View {
                         .transition(.opacity)
                 }
             }
-            .font(typography.font(.listDetail))
+            .rowDetailStyle(typography)      // the month is set as the date under a note's title is; Today's own colour is the accent's
             .padding(.leading, insets.month).padding(.trailing, insets.today)
             .animation(.default, value: isTodayInView)
             ScrollView(.horizontal) {

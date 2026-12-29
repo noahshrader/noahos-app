@@ -152,6 +152,7 @@ struct PhoneNoteRowModel: Equatable {
 
 struct PhoneNoteRow: View, Equatable {
     @Environment(PhoneVault.self) private var vault
+    @Environment(\.typography) private var typography
     let model: PhoneNoteRowModel
     let requestDelete: () -> Void
     private var note: NoteRecord { model.content.note }
@@ -168,7 +169,7 @@ struct PhoneNoteRow: View, Equatable {
                     if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
                 }
-                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                if !detail.isEmpty { Text(detail).rowDetailStyle(typography).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let thumbnail = model.content.thumbnail { NoteThumbnail(url: thumbnail) }
