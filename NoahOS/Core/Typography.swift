@@ -47,7 +47,7 @@ nonisolated struct Typography: Equatable, Sendable {
     enum Voice: Sendable { case heading, body, code }
 
     let base: CGFloat
-    /// What the text is dressed in: the typefaces change with it, and the headings' and the planner's day numbers' sizes (`Theme.headingScale`, `dayNumberScale`); the other sizes do not.
+    /// What the text is dressed in: the typefaces change with it, and the headings' sizes (`Theme.headingScale`); the other sizes do not.
     let theme: Theme
 
     init(base: CGFloat = Typography.defaultBase, theme: Theme = .standard) {
@@ -63,16 +63,8 @@ nonisolated struct Typography: Equatable, Sendable {
         }
     }
 
-    /// The size, to the nearest half point; a heading's and a day number's are the theme's to scale (`Theme.headingScale`, `dayNumberScale`), and with them their line height
-    /// and, for a heading, the room round it.
-    func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * themeScale(role) * 2).rounded() / 2 }
-
-    private func themeScale(_ role: Role) -> CGFloat {
-        switch role {
-        case .dayNumber: theme.dayNumberScale
-        default: voice(role) == .heading ? theme.headingScale : 1
-        }
-    }
+    /// The size, to the nearest half point; a heading's is the theme's to scale (`Theme.headingScale`), and with it its line height and the room round it.
+    func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * (voice(role) == .heading ? theme.headingScale : 1) * 2).rounded() / 2 }
 
     /// The height of a line of `role`, whole points so lines sit on the pixel grid.
     func lineHeight(_ role: Role) -> CGFloat { (size(role) * Self.leading(role)).rounded() }

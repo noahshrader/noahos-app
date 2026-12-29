@@ -104,8 +104,7 @@ import CoreGraphics
         #expect(themed.size(.noteTitle) == themed.size(.heading(1)))
         for level in 1..<6 { #expect(themed.size(.heading(level)) > themed.size(.heading(level + 1)) || level == 5) }      // the levels stay in order
         #expect(themed.voice(.heading(3)) == .heading && themed.voice(.noteTitle) == .heading && themed.voice(.pageTitle) == .heading)
-        #expect(themed.voice(.dayNumber) == .body)      // the planner's day numbers are figures in the text's typeface, a little bigger in the theme
-        #expect(themed.size(.dayNumber) > standard.size(.dayNumber) && themed.size(.dayNumber) < standard.size(.dayNumber) * 1.3)
+        #expect(themed.voice(.dayNumber) == .body && themed.size(.dayNumber) == standard.size(.dayNumber))      // the planner's day numbers are figures in the text's typeface, at the scale's size
         #expect(standard.size(.dayNumber) == standard.size(.heading(5)) && standard.weight(.dayNumber) == standard.weight(.heading(5)))
         #expect(themed.voice(.body) == .body && themed.voice(.listTitle) == .body && themed.voice(.taskTitle) == .body && themed.voice(.codeBlock) == .code)
         #expect(Typography() != Typography(theme: .noahShrader))      // a window is laid out again when the theme changes

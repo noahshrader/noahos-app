@@ -18,14 +18,6 @@ nonisolated enum Theme: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// How much bigger than the scale's own size the planner's day numbers are set.
-    var dayNumberScale: CGFloat {
-        switch self {
-        case .standard: 1
-        case .noahShrader: 1.25
-        }
-    }
-
     var label: String {
         switch self {
         case .standard: "Default"
