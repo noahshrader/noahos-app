@@ -14,6 +14,12 @@ extension Typography {
         max(lineHeight(role), (font.ascender - font.descender + font.leading).rounded(.up))
     }
 
+    /// How far text in a line set to `fixedLineHeight` is raised to be centred in it: a line taller than the font's own is given the difference above the text, which leaves it low beside
+    /// what is centred in the line (a checkbox).
+    func lineCentering(_ role: Role, font: PlatformFont) -> CGFloat {
+        (fixedLineHeight(role, font: font) - (font.ascender - font.descender + font.leading)) / 2
+    }
+
     /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
     func checkboxImage(checked: Bool) -> PlatformImage? {
         PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide, weight: checkboxWeight,

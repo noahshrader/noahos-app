@@ -73,10 +73,11 @@ private struct TaskTitleField: NSViewRepresentable {
         let lines = NSMutableParagraphStyle()      // each line the task title's height, as the checkbox beside the first is (`TaskLine`) and as the editor sets its lines
         lines.minimumLineHeight = typography.fixedLineHeight(.taskTitle, font: font)
         lines.maximumLineHeight = lines.minimumLineHeight
+        let layout: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: lines, .baselineOffset: typography.lineCentering(.taskTitle, font: font)]      // centred in the line, as the checkbox is
         view.isEditable = isEnabled
         view.isSelectable = isEnabled
-        view.placeholder = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor, .paragraphStyle: lines])
-        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: isCompleted ? NSColor.secondaryLabelColor : NSColor.labelColor, .paragraphStyle: lines]
+        view.placeholder = NSAttributedString(string: placeholder, attributes: layout.merging([.foregroundColor: NSColor.placeholderTextColor]) { $1 })
+        var attributes = layout.merging([.foregroundColor: isCompleted ? NSColor.secondaryLabelColor : NSColor.labelColor]) { $1 }
         view.typingAttributes = attributes
         if !editing {
             if isCompleted { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
