@@ -24,7 +24,7 @@ struct SidebarTabs<ID: Hashable>: View {
                         let isSelected = item.id == selection
                         Button { selection = item.id } label: {
                             Text(item.title)
-                                .font(typography.font(.listDetail).weight(.semibold))
+                                .font(typography.font(.listDetail, weight: .semibold))
                                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                                 .lineLimit(1)
                                 .padding(.horizontal, 7).padding(.vertical, 5)

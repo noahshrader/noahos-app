@@ -2,8 +2,23 @@ import SwiftUI
 import UIKit
 
 extension Typography {
-    /// The type scale on the phone: the system's body size, as the person's text size setting makes it (as at the time it is read).
-    static var phone: Typography { Typography(base: UIFontMetrics.default.scaledValue(for: 17)) }
+    /// The type scale on the phone: the system's body size, as the person's text size setting makes it (as at the time it is read), in the vault's theme.
+    static func phone(theme: Theme = .standard) -> Typography { Typography(base: UIFontMetrics.default.scaledValue(for: 17), theme: theme) }
+}
+
+/// The type scale for the phone's screens: set again when the person changes the text size (which the scale is worked out from), or the theme.
+private struct PhoneTypographySetting: ViewModifier {
+    let vault: PhoneVault
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        _ = textSize      // read, so that the scale follows it
+        return content.environment(\.typography, .phone(theme: vault.state.theme))
+    }
+}
+
+extension View {
+    func usesPhoneTypography(of vault: PhoneVault) -> some View { modifier(PhoneTypographySetting(vault: vault)) }
 }
 
 extension Font {

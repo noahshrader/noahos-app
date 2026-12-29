@@ -211,12 +211,13 @@ extension FocusedValues {
     @Entry var noteEditor: NoteEditor?
 }
 
-/// The type scale the person chose, for a window to lay itself out with.
+/// The type scale the person chose (its size is this Mac's own, its typefaces the vault's theme), for a window to lay itself out with.
 private struct TypographySetting: ViewModifier {
     @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
+    @Environment(VaultStore.self) private var store
 
     func body(content: Content) -> some View {
-        content.environment(\.typography, Typography(base: CGFloat(baseSize)))
+        content.environment(\.typography, Typography(base: CGFloat(baseSize), theme: store.state.theme))
     }
 }
 

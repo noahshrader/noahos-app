@@ -2,11 +2,11 @@ import SwiftUI
 
 /// `Typography` as fonts, for the text view (AppKit or UIKit) and for SwiftUI.
 extension Typography {
-    func platformFont(_ role: Role) -> PlatformFont {
-        switch role {
-        case .code, .codeBlock, .frontmatter: .monospacedSystemFont(ofSize: size(role), weight: .regular)
-        default: .systemFont(ofSize: size(role), weight: weight(role).platformWeight)
-        }
+    func platformFont(_ role: Role, weight: Weight? = nil) -> PlatformFont {
+        let voice = voice(role), weight = weight ?? self.weight(role)
+        if voice == .code { return .monospacedSystemFont(ofSize: size(role), weight: .regular) }
+        if let face = theme.face(for: voice) { return face.font(size: size(role), weight: weight) }
+        return .systemFont(ofSize: size(role), weight: weight.platformWeight)
     }
 
     /// The height a line of `font` in `role` is set to in a text view: the role's line height, or the font's own where that is taller (a heading's emoji).
@@ -26,11 +26,11 @@ extension Typography {
                              colors: checked ? [.white, Palette.accent] : [Palette.secondaryLabel], description: checked ? "Checked" : "Unchecked")
     }
 
-    func font(_ role: Role) -> Font {
-        switch role {
-        case .code, .codeBlock, .frontmatter: .system(size: size(role), design: .monospaced)
-        default: .system(size: size(role), weight: weight(role).swiftUIWeight)
-        }
+    func font(_ role: Role, weight: Weight? = nil) -> Font {
+        let voice = voice(role)
+        if voice == .code { return .system(size: size(role), design: .monospaced) }
+        if theme.face(for: voice) != nil { return Font(platformFont(role, weight: weight) as CTFont) }
+        return .system(size: size(role), weight: (weight ?? self.weight(role)).swiftUIWeight)
     }
 }
 

@@ -333,7 +333,7 @@ private struct SectionBadge: View {
                 FoldChevron(isFolded: isCollapsed.wrappedValue, size: 9, weight: .bold)
             }
         }
-            .font(typography.font(.listDetail).weight(.semibold))
+            .font(typography.font(.listDetail, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, Self.bubblePadding).padding(.vertical, 4)
             .background(.thinMaterial, in: Capsule())

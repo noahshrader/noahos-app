@@ -92,6 +92,16 @@ import CoreGraphics
         #expect(t.weight(.listTitle) == .semibold && t.weight(.listDetail) == .regular)
     }
 
+    @Test func aThemeChangesTheTypefacesAndNotTheSizes() {
+        let standard = Typography(base: 17), themed = Typography(base: 17, theme: .noahShrader)
+        for role in [Typography.Role.body, .heading(1), .heading(5), .code, .listTitle, .listDetail, .noteTitle, .taskTitle, .pageTitle] {
+            #expect(standard.size(role) == themed.size(role) && standard.lineHeight(role) == themed.lineHeight(role))
+        }
+        #expect(themed.voice(.heading(3)) == .heading && themed.voice(.noteTitle) == .heading && themed.voice(.pageTitle) == .heading)
+        #expect(themed.voice(.body) == .body && themed.voice(.listTitle) == .body && themed.voice(.taskTitle) == .body && themed.voice(.codeBlock) == .code)
+        #expect(Typography() != Typography(theme: .noahShrader))      // a window is laid out again when the theme changes
+    }
+
     @Test func everythingScalesWithTheBase() {
         let small = Typography(base: 12), big = Typography(base: 24)
         for role in [Typography.Role.body, .heading(1), .heading(4), .code, .listTitle, .listDetail, .noteTitle] {

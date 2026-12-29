@@ -42,9 +42,25 @@ nonisolated struct Typography: Equatable, Sendable {
         case taskDate               // the date beside a day's heading in the Tasks view
     }
 
-    let base: CGFloat
+    /// Which of the theme's typefaces a role is set in.
+    enum Voice: Sendable { case heading, body, code }
 
-    init(base: CGFloat = Typography.defaultBase) { self.base = min(max(base, Self.baseRange.lowerBound), Self.baseRange.upperBound) }
+    let base: CGFloat
+    /// What the text is dressed in: the sizes do not change with it, the typefaces do.
+    let theme: Theme
+
+    init(base: CGFloat = Typography.defaultBase, theme: Theme = .standard) {
+        self.base = min(max(base, Self.baseRange.lowerBound), Self.baseRange.upperBound)
+        self.theme = theme
+    }
+
+    func voice(_ role: Role) -> Voice {
+        switch role {
+        case .heading, .noteTitle, .pageTitle: .heading
+        case .code, .codeBlock, .frontmatter: .code
+        case .body, .property, .listTitle, .listDetail, .dayLabel, .subtext, .cardTitle, .taskTitle, .taskDetail, .taskDate: .body
+        }
+    }
 
     /// The size, to the nearest half point.
     func size(_ role: Role) -> CGFloat { (base * Self.ratio(role) * 2).rounded() / 2 }

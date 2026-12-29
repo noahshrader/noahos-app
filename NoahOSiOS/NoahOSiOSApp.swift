@@ -24,7 +24,7 @@ import SwiftUI
             PhoneTabs()
                 .environment(vault)
                 .environment(tasks)
-                .environment(\.typography, .phone)
+                .usesPhoneTypography(of: vault)
                 .background { TaskSuggestionsFeed(vault: vault, tasks: tasks) }
                 #if DEBUG
                 .runsDebugScenarios(vault: vault, tasks: tasks)

@@ -50,9 +50,11 @@ struct NoteTextView: UIViewRepresentable {
         view.titleIsScreenTitle = !title.isNote
         titleView.isEditable = title.isNote
         titleView.isUserInteractionEnabled = title.isNote
-        titleView.font = title.isNote ? context.coordinator.typography.platformFont(.noteTitle) : NoteUITextView.screenTitleFont
+        let typography = context.environment.typography
+        titleView.font = title.isNote ? typography.platformFont(.noteTitle) : NoteUITextView.screenTitleFont
         if !titleView.isFirstResponder, titleView.text != title.text { titleView.text = title.text }   // renamed elsewhere
         let coordinator = context.coordinator
+        coordinator.use(typography, in: view)      // before the note is shown, so that it is styled once
         coordinator.openLink = openLink
         view.pictureMenu.connect(to: coordinator, askToDelete: askToDeletePicture, notice: notice)
         coordinator.rename = rename
@@ -94,7 +96,7 @@ struct NoteTextView: UIViewRepresentable {
         init(session: NoteFileSession, formatting: FormattingSession) {
             self.session = session
             self.formatting = formatting
-            super.init(typography: .phone)
+            super.init(typography: .phone())
             reportFolds = { [weak self] folds in
                 self?.personHasFolded = true
                 self?.foldsChanged(folds)
@@ -118,6 +120,16 @@ struct NoteTextView: UIViewRepresentable {
             formatting.canEdit = { [weak self] in self?.session.status == .ready }
             formatting.taskToggled = { [weak self] in Task { await self?.session.save() } }
             formatting.pendingChanged = { [weak self] _ in self?.showFormat() }
+        }
+
+        /// Restyles the note in another type scale, when the text size or the theme is changed.
+        func use(_ typography: Typography, in view: NoteUITextView) {
+            guard styler.typography != typography else { return }
+            styler.typography = typography
+            view.cells.typography = typography
+            guard let storage = view.styledStorage else { return }
+            styler.restyleAll(storage, selection: view.selection, folded: nil)
+            noteWasStyled()
         }
 
         /// What the editing of a table's cells needs of the note: its tables, a way to change its text, and the cell it is editing to be marked and to

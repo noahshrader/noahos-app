@@ -72,6 +72,7 @@ extension PlatformColor {
 extension PlatformFont {
     /// This font made bold and/or italic, in the same family and size.
     func with(bold: Bool = false, italic: Bool = false) -> PlatformFont {
+        if let face = BrandFace.of(self) { return face.restyled(self, bold: bold, italic: italic) }      // a theme's face has its own bold and italic
         #if canImport(AppKit)
         var font = self
         if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
