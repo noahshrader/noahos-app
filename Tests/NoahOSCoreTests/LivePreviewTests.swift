@@ -414,6 +414,14 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(back("## Title", 5) == nil)              // inside the title: ordinary
     }
 
+    @Test func aLineEndsOrStartsAHeadingOrATableForTheRoomAroundIt() {
+        let model = LivePreviewModel.parse("a\n### H\n| x | y |\n| --- | --- |\n| 1 | 2 |\nb")
+        #expect(model.spacedBlock(startingAt: 1) == .heading(3) && model.spacedBlock(endingAt: 1) == .heading(3))
+        #expect(model.spacedBlock(startingAt: 2) == .table && model.spacedBlock(endingAt: 2) == nil)      // the table's first row starts it
+        #expect(model.spacedBlock(endingAt: 4) == .table && model.spacedBlock(startingAt: 4) == nil)      // and its last row ends it
+        #expect(model.spacedBlock(startingAt: 0) == nil && model.spacedBlock(endingAt: 5) == nil)      // text is neither
+    }
+
     @Test func backspaceAtTheStartOfAHeadingUnderAnEmptyLineTakesThatLineAwayAndKeepsTheLevel() {
         let text = "a\n\n## Title\n\nb"
         let edit = LivePreviewModel.parse(text).backspace(at: 6, in: text)

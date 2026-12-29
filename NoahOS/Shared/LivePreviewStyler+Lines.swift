@@ -117,18 +117,14 @@ extension LivePreviewStyler {
         for inline in line.inlines { style(inline, of: line, in: storage) }
     }
 
-    /// The room between a line and the next, always carried by the line above (`Typography.gap`): a heading's own below it, and the room above a heading on the
-    /// line before it, none under the properties' box, whose own gap is all there is. Carried by the heading itself, the room above it was passed on to what is typed
+    /// The room between a line and the next, always carried by the line above (`Typography.room(between:and:)`): a heading's or a table's own below it, and the room
+    /// above a heading or a table on the line before it (`LivePreviewModel.spacedBlock`), none under the properties' box, whose own gap is all there is. Carried by the heading itself, the room above it was passed on to what is typed
     /// under it, through the line break's style, and the empty line that ends a note stood that room lower than where it belongs until something was typed.
     func setSpacing(below index: Int, in storage: NSTextStorage) {
         let line = model.lines[index]
-        var above: Int?, below: Int?
-        if case .heading(let level) = line.kind { above = level }
-        if index + 1 < model.lines.count, case .heading(let next) = model.lines[index + 1].kind,
-           !(model.properties.map { index + 1 == $0.lines.upperBound + 1 } ?? false) {
-            below = next
-        }
-        let spacing = typography.headingRoom(above: above, below: below)
+        let underProperties = model.properties.map { index + 1 == $0.lines.upperBound + 1 } ?? false      // the properties' box has its own gap, which is all there is
+        let lower = index + 1 < model.lines.count && !underProperties ? model.spacedBlock(startingAt: index + 1) : nil
+        let spacing = typography.room(between: model.spacedBlock(endingAt: index), and: lower)
         let whole = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
         guard whole.length > 0 else { return }
         var changes: [(NSRange, NSParagraphStyle)] = []
@@ -211,15 +207,14 @@ extension LivePreviewStyler {
         collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.embed(look, isSelected: selected), typography: typography), in: storage)
     }
 
-    /// A table's line is as tall as the table's row it stands for (the last has the gap below the table as well) and draws that row's part of the
+    /// A table's line is as tall as the table's row it stands for (the room above and below the table is the lines' own, `setSpacing`) and draws that row's part of the
     /// table; the delimiter line has no row and no height. The table is selected, with a ring round it, while the text view has the focus and the caret or a selection is in it.
     private func styleTable(_ table: TableBlock, line index: Int, whole: NSRange, selected: Bool, in storage: NSTextStorage) {
         let line = index - table.lines.lowerBound
         let (look, editing) = tableLook(of: table)
         let row = line == 0 ? 0 : line - 1      // the line after the header is the delimiter's
         guard line != 1, look.rowHeights.indices.contains(row) else { collapse(whole, toHeight: 0.01, in: storage); return }
-        let gap = row == look.rowHeights.count - 1 ? typography.tableGap : 0
-        collapse(whole, toHeight: look.rowHeights[row] + gap, decoration: PreviewDecoration(.table(look, row: row, isSelected: selected && editing == nil), typography: typography), in: storage)
+        collapse(whole, toHeight: look.rowHeights[row], decoration: PreviewDecoration(.table(look, row: row, isSelected: selected && editing == nil), typography: typography), in: storage)
     }
 
     /// The table laid out, made once for all its lines while they are styled together (`apply`), and the cell that is being edited in it.

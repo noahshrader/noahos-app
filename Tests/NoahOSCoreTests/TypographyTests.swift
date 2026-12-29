@@ -61,7 +61,9 @@ import CoreGraphics
             #expect(t.gap(from: .heading(4), to: .item) == t.spaceAfter(heading: 4))
             #expect(t.gap(from: .heading(4), to: .other) == t.spaceAfter(heading: 4))
             #expect(t.gap(from: .heading(3), to: .heading(4)) == max(t.spaceAfter(heading: 3), t.spaceBefore(heading: 4)))      // margins meet: the larger, not both
-            #expect(t.headingRoom(above: 3, below: 4) == t.gap(from: .heading(3), to: .heading(4)) && t.headingRoom(above: nil, below: nil) == 0)
+            #expect(t.room(between: .heading(3), and: .heading(4)) == t.gap(from: .heading(3), to: .heading(4)) && t.room(between: nil, and: nil) == 0)
+            #expect(t.room(between: nil, and: .table) == t.tableRoom && t.room(between: .table, and: nil) == t.tableRoom)      // a table's own room above and below
+            #expect(t.room(between: .heading(3), and: .table) == max(t.spaceAfter(heading: 3), t.tableRoom))      // margins meet over a table too
             #expect(t.gap(from: .text, to: .item) == t.lineHeight(.body) / 2)      // a blank line's worth
             #expect(t.gap(from: .other, to: .text) == t.lineHeight(.body) / 2)
         }

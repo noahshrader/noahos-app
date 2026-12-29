@@ -208,6 +208,18 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     /// The table that has line `index` among its lines.
     func table(containingLine index: Int) -> TableBlock? { tables.first { $0.lines.contains(index) } }
 
+    /// The block with room of its own below it (`Typography.room(between:and:)`) that line `index` ends: a heading, or a table's last row; nil for any other line.
+    func spacedBlock(endingAt index: Int) -> Typography.SpacedBlock? {
+        if case .heading(let level) = lines[index].kind { return .heading(level) }
+        return table(containingLine: index)?.lines.upperBound == index ? .table : nil
+    }
+
+    /// The block with room of its own above it that line `index` starts: a heading, or a table's first row; nil for any other line.
+    func spacedBlock(startingAt index: Int) -> Typography.SpacedBlock? {
+        if case .heading(let level) = lines[index].kind { return .heading(level) }
+        return table(containingLine: index)?.lines.lowerBound == index ? .table : nil
+    }
+
     /// The diagram that has line `index` among its lines.
     func mermaid(containingLine index: Int) -> MermaidBlock? { mermaid.first { $0.lines.contains(index) } }
 

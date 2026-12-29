@@ -54,18 +54,27 @@ nonisolated struct Typography: Equatable, Sendable {
 
     /// The room above a heading: enough to set it apart from what came before, and more than is below it, so that it belongs to what
     /// follows. It is a share of the heading's own size, so it grows with it (a larger heading is set further from what is above it, and the
-    /// room does not stop growing at the smaller levels). Notes' headings take their room through `headingRoom`. A heading with no line above it (the
+    /// room does not stop growing at the smaller levels). Notes' headings take their room through `room(between:and:)`. A heading with no line above it (the
     /// first line of the note) has none: the room is carried by the line above (`LivePreviewStyler.setSpacing`).
     func spaceBefore(heading level: Int) -> CGFloat { (size(.heading(level)) * 0.8).rounded() }
 
     /// The room below a heading, a little, so that the text under it is not set hard against it; also a share of its own size.
     func spaceAfter(heading level: Int) -> CGFloat { (size(.heading(level)) * 0.28).rounded() }
 
-    /// The room between two lines where either is a heading (`above`, `below`: the heading's level, nil where that line is not one): the heading's own room, and between two
-    /// headings the larger of the two rather than both, as margins meet on a page, so a heading under a heading is not set further off than one under text. The one rule
-    /// both the editor's lines (`LivePreviewStyler.setSpacing`) and the blocks of the Feed and the printed note (`gap`) take their room from.
-    func headingRoom(above: Int?, below: Int?) -> CGFloat {
-        max(above.map { spaceAfter(heading: $0) } ?? 0, below.map { spaceBefore(heading: $0) } ?? 0)
+    /// The room above and below a table in a note: a full line, so the table stands apart from the text round it, set by the editor round the table and not by blank
+    /// lines in the text.
+    var tableRoom: CGFloat { lineHeight(.body) }
+
+    /// A block that has room of its own above and below it in a note.
+    nonisolated enum SpacedBlock: Equatable, Sendable { case heading(Int), table }
+
+    /// The room between two lines (`upper`, `lower`: the block each is the end or the start of, nil where it is neither): each block's own room, and between two
+    /// the larger of the two rather than both, as margins meet on a page (a heading under a heading, or over a table, is not set further off than either asks).
+    /// The one rule the editor's lines (`LivePreviewStyler.setSpacing`) and the blocks of the Feed (`gap`) take their room from.
+    func room(between upper: SpacedBlock?, and lower: SpacedBlock?) -> CGFloat {
+        let below: CGFloat = switch upper { case .heading(let level): spaceAfter(heading: level); case .table: tableRoom; case nil: 0 }
+        let above: CGFloat = switch lower { case .heading(let level): spaceBefore(heading: level); case .table: tableRoom; case nil: 0 }
+        return max(below, above)
     }
 
     enum Weight: Sendable { case light, regular, semibold, bold }
@@ -125,7 +134,6 @@ nonisolated struct Typography: Equatable, Sendable {
     var tableCellPaddingX: CGFloat { (base * 0.6).rounded() }
     var tableCellPaddingY: CGFloat { (base * 0.4).rounded() }
     var tableMinColumn: CGFloat { (base * 5).rounded() }
-    var tableGap: CGFloat { (base * 0.5).rounded() }
     /// The properties block: the room round its rows (sideways and above and below), between its rows, and between its two columns.
     var propertiesPaddingX: CGFloat { (base * 0.8).rounded() }
     var propertiesPaddingY: CGFloat { (base * 0.6).rounded() }
@@ -177,17 +185,17 @@ nonisolated enum FlowKind: Equatable, Sendable {
     /// Anything else on the page: a chart, a bar, a card.
     case other
 
-    /// The level, where it is a heading.
-    var headingLevel: Int? { if case .heading(let level) = self { level } else { nil } }
+    /// The block with room of its own it is (a heading), nil for the others.
+    var spacedBlock: Typography.SpacedBlock? { if case .heading(let level) = self { .heading(level) } else { nil } }
 }
 
 extension Typography {
     /// The room between two blocks, as a note has it: none between the items of a list, a heading's own room above it and below it
-    /// (`headingRoom`: the larger of the two between two headings, as the editor's lines have it), and half a line (a blank line's worth) between the rest.
+    /// (`room(between:and:)`: the larger of the two between two headings, as the editor's lines have it), and half a line (a blank line's worth) between the rest.
     func gap(from previous: FlowKind, to next: FlowKind) -> CGFloat {
         switch (previous, next) {
         case (.item, .item): 0
-        case (.heading, _), (_, .heading): headingRoom(above: previous.headingLevel, below: next.headingLevel)
+        case (.heading, _), (_, .heading): room(between: previous.spacedBlock, and: next.spacedBlock)
         default: lineHeight(.body) / 2
         }
     }
