@@ -313,6 +313,7 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     /// Where a caret that was moved from `old` to `new` should rest. Markers that never show take no room, so a caret
     /// must not rest inside them (a typed character there would break the marker) and an arrow key must not spend a
     /// press moving across nothing:
+    /// - the properties: the caret goes where the text under them starts, resting there as it would on that line;
     /// - a hidden line prefix (`## `, `> `, a bullet's marker, a rule): arriving inside it lands at the start of the
     ///   line's text, and stepping left from there goes to the end of the previous line;
     /// - a hidden code fence: the caret goes into the block or past it;
@@ -321,7 +322,10 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     func restingCaret(_ new: Int, from old: Int) -> Int {
         guard new >= 0, new <= endOffset else { return new }
         let index = lineIndex(at: new)
-        if let block = properties, block.lines.contains(index) { return afterProperties(of: block) }
+        if let block = properties, block.lines.contains(index) {
+            let after = afterProperties(of: block)
+            return isInProperties(after) ? after : restingCaret(after, from: after)   // after them, unless they are the whole note
+        }
         if isHiddenFence(index) { return caretBeside(hiddenFence: index, from: old) }
         let line = lines[index]
         if objectLines.contains(index) {
@@ -368,16 +372,25 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     /// Whether the caret at `offset` is on something that is shown as an object (a table, a picture, the properties) and has no text.
     func isObject(at offset: Int) -> Bool { objectLines.contains(lineIndex(at: offset)) || isInProperties(offset) }
 
-    /// Where the note's text starts: its beginning, or, with properties, the line under them. Up and Backspace there go on to the title.
+    /// Where the note's text starts: its beginning, or, with properties, the line under them.
     var textStart: Int { properties.map(afterProperties) ?? 0 }
 
-    /// Whether `caret` is at the start of the note's text, where Backspace goes up to the title: at `textStart`, or in a heading there with nothing written in it,
-    /// whose hidden marker is all there is before the caret.
+    /// The first place the caret can be in the text: `textStart`, rested (after a heading's or a list item's hidden marker, at the end of an object). Left there
+    /// goes on up to the title.
+    var firstCaret: Int { restingCaret(textStart, from: textStart) }
+
+    /// Whether Backspace at `caret` goes up to the title: where, with a line above, it would take the line up to join that one (`joinPoint`), on the text's first line.
     func isAtTextStart(_ caret: Int) -> Bool {
         if caret == textStart { return true }
         let line = lines[lineIndex(at: textStart)]
-        guard line.range.location == textStart, case .heading = line.kind, let hidden = line.hiddenPrefix else { return false }
-        return caret == NSMaxRange(hidden) && caret == NSMaxRange(line.range)
+        return line.range.location == textStart && caret == joinPoint(of: line)
+    }
+
+    /// Where Backspace takes a line up to join the one above, rather than taking off a marker or deleting a character: the start of a heading's words,
+    /// whose style goes up with them, and the start of any other line. (A list item's or a quote's marker is taken off first, `backspace(at:in:)`.)
+    private func joinPoint(of line: PreviewLine) -> Int {
+        if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0 { return NSMaxRange(hidden) }
+        return line.range.location
     }
 
     /// The fenced block a line belongs to.
@@ -454,9 +467,9 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
                 return TextEdit(range: removed, replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
             }
         }
-        // at the start of a heading's words, with a line above (at the text's start Backspace goes up to the title, `isAtTextStart`), the heading goes up a line,
-        // and its style is never taken off where it stands:
-        if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden),
+        // at the start of a heading's words (`joinPoint`), with a line above (at the text's start Backspace goes up to the title, `isAtTextStart`), the heading
+        // goes up a line, and its style is never taken off where it stands:
+        if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0, caret == joinPoint(of: line),
            index > 0, line.range.location > textStart, !objectLines.contains(index - 1) {
             let above = lines[index - 1].range
             // with nothing written in it, it is taken away whole with the line break before it, as an empty line is: the caret goes to the end of the line above

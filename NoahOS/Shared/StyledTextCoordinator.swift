@@ -269,11 +269,11 @@ import UIKit
         modelIsStale ? nil : styler.model.removal(ofObject: styler.model.lineIndex(at: start))
     }
 
-    /// Where the text starts (under the properties, if the note has them) when the caret is there with nothing selected and Backspace
-    /// is to go on up to the title: not while the model is stale or the text is being composed.
+    /// Where the text starts (under the properties, if the note has them) when the caret is where Backspace goes on up to the title
+    /// (`LivePreviewModel.isAtTextStart`), with nothing selected: not while the model is stale or the text is being composed.
     final func caretAtTextStart() -> Int? {
         guard let view, !modelIsStale, !view.isComposing else { return nil }
         let selection = view.selection
-        return selection.length == 0 && selection.location == styler.model.textStart ? selection.location : nil
+        return selection.length == 0 && styler.model.isAtTextStart(selection.location) ? styler.model.textStart : nil
     }
 }

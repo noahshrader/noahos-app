@@ -111,6 +111,7 @@ enum PanelPage { case timeline, home }
         // a note that vanished from disk closes, unless its editor still holds unsaved edits the user must decide about
         if let sel = noteSelection, result.notesByID[sel] == nil, !(editor?.noteID == sel && editor?.isDirty == true) { noteSelection = nil }
         let firstShown = selectsFirstFolderOnLoad
+        let askedForNote = firstShown && noteSelection != nil   // a note the launch was asked to open, which opens in Home's place
         let shown = selectionAfterScan(result)
         let moved = shown != sidebarSelection
         if moved { sidebarSelection = shown } else { refreshList() }
@@ -119,7 +120,7 @@ enum PanelPage { case timeline, home }
             else if moved { openFirstNote() }
         }
         if firstShown {
-            page = .home      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
+            if !askedForNote { page = .home }      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
             restoredPlace = nil; rememberPlace()
         }
     }

@@ -285,8 +285,7 @@ struct NoteTextView: UIViewRepresentable {
             guard !modelIsStale else { return }
             openFold(hidingOffset: selection.location)   // a caret that ends up in what is folded away opens it
             if selection.length == 0 {
-                var caret = styler.model.restingCaret(selection.location, from: lastCaret)
-                if styler.model.isInProperties(caret) { caret = styler.model.restingCaret(caret, from: caret) }
+                let caret = styler.model.restingCaret(selection.location, from: lastCaret)
                 lastCaret = caret
                 if caret != selection.location {
                     isMovingCaret = true; defer { isMovingCaret = false }

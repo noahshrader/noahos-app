@@ -54,6 +54,10 @@ extension VaultStore {
             let withoutBlankLine = ns.replacingCharacters(in: NSRange(location: textStart, length: 1), with: "")
             s.check("Backspace at the start of the text removes its empty first line and leaves the properties alone", tv.string == withoutBlankLine)
             s.check("…and the caret goes to the title", tv.window?.firstResponder !== tv)
+            tv.window?.makeFirstResponder(tv)
+            tv.setSelectedRange(NSRange(location: LivePreviewModel.parse(tv.string).firstCaret, length: 0)); await settle()
+            tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))); await settle()
+            s.check("Backspace on the first line's words goes to the title and changes nothing, a heading there kept", tv.string == withoutBlankLine && tv.window?.firstResponder !== tv)
 
             tv.window?.makeFirstResponder(tv)
             tv.setSelectedRange(NSRange(location: textStart, length: 0))
@@ -116,26 +120,27 @@ extension VaultStore {
             let selectedBefore = tv.selectedRange()
             _ = menu(onRow: 4, name: true); _ = menu(onRow: 0, name: false)
             s.check("a right click in the box selects nothing (\(selectedBefore) → \(tv.selectedRange()))", tv.selectedRange() == selectedBefore)
-            s.check("on a name: Remove Property, then Disable Properties, and nothing to add while it has them all (\(menu(onRow: 4, name: true)))", menu(onRow: 4, name: true) == ["Remove Property", "Disable Properties"])
-            s.check("on a value there is no Remove Property (\(menu(onRow: 0, name: false)))", menu(onRow: 0, name: false) == ["Disable Properties"])
+            s.check("on a name: Remove Property, then Disable Properties, and nothing to add while it has them all (\(menu(onRow: 4, name: true)))", menu(onRow: 4, name: true) == ["Remove Property", "Disable Properties", NotePDF.menuTitle])
+            s.check("on a value there is no Remove Property (\(menu(onRow: 0, name: false)))", menu(onRow: 0, name: false) == ["Disable Properties", NotePDF.menuTitle])
             step { editing.remove(row: 1) }
             s.check("the box is redrawn with the property taken out, at once (\(drawnRows() ?? -1) rows)", drawnRows() == 4)
             await settle()
             s.check("a property is removed on its own (\(keys()))", keys() == ["description", "source_url", "created", "tags"] && !tv.string.contains("type:"))
-            s.check("and can be added again from the menu, on a name or in the box (\(menu(onRow: 0, name: true)), \(menu(onRow: 2, name: false)))", menu(onRow: 0, name: true) == ["Remove Property", "Add Property:Type", "Disable Properties"] && menu(onRow: 2, name: false) == ["Add Property:Type", "Disable Properties"])
+            s.check("and can be added again from the menu, on a name or in the box (\(menu(onRow: 0, name: true)), \(menu(onRow: 2, name: false)))", menu(onRow: 0, name: true) == ["Remove Property", "Add Property:Type", "Disable Properties", NotePDF.menuTitle] && menu(onRow: 2, name: false) == ["Add Property:Type", "Disable Properties", NotePDF.menuTitle])
             step { editing.add(PropertyCatalog.definition(for: "type")!) }
             s.check("and with one added, at once (\(drawnRows() ?? -1) rows)", drawnRows() == 5)
             await settle()
             s.check("it comes back in its place among the others, empty (\(keys()))", keys() == ["description", "type", "source_url", "created", "tags"] && tv.string.contains("type: \"\""))
             undo.undo(); undo.undo(); await settle()
             s.check("two undos put the note as it was (\(keys()))", keys() == ["description", "type", "source_url", "created", "tags"] && tv.string.contains("type: \"video\""))
-            let removeItem = tv.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: tv.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)?.items.first
-            s.check("the menu has Disable Properties first (\(removeItem?.title ?? "none"))", removeItem?.title == "Disable Properties")
+            let textMenu = tv.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: tv.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)?.items.map(\.title) ?? []
+            s.check("the text's menu has Disable Properties too (\(textMenu.prefix(4)))", textMenu.contains("Disable Properties"))
             let beforeRemoval = tv.string
             step { editing.perform(.remove) }; await settle()
             s.check("removing takes the frontmatter out, and the text under it stays, with no blank line before it (\(tv.string.debugDescription))", !tv.string.hasPrefix("---") && !tv.string.hasPrefix("\n") && tv.string.contains("Body line one.") && beforeRemoval.hasSuffix(tv.string))
             s.check("the list's menu already offers Enable, not waiting for the note to be saved and read again", propertiesChange(for: editor.noteID) == .add)
             s.check("no properties are left, so only Enable is offered", editing.change == .add && LivePreviewModel.parse(tv.string).properties == nil)
+            s.check("the caret rests in the text once they are gone, after a heading's marker (\(tv.selectedRange()), \(LivePreviewModel.parse(tv.string).firstCaret))", tv.selectedRange() == NSRange(location: LivePreviewModel.parse(tv.string).firstCaret, length: 0))
             let removed = tv.string
             s.check("a note with none can be given some, and not twice", editing.change == .add)
             step { editing.perform(.add) }
@@ -144,7 +149,7 @@ extension VaultStore {
             await settle()
             let added = LivePreviewModel.parse(tv.string).properties
             s.check("adding puts Description, Created and Tags at the top (\(added?.properties.map(\.key) ?? []))", added?.properties.map(\.key) == ["description", "created", "tags"] && tv.string.hasSuffix(removed) && editing.change == .remove)
-            s.check("the caret is under them", tv.selectedRange().location >= LivePreviewModel.parse(tv.string).textStart)
+            s.check("the caret rests under them (\(tv.selectedRange()), \(LivePreviewModel.parse(tv.string).firstCaret))", tv.selectedRange() == NSRange(location: LivePreviewModel.parse(tv.string).firstCaret, length: 0))
             undo.undo(); await settle()
             s.check("one undo takes what was added away (\(tv.string.debugDescription))", tv.string == removed)
             undo.undo(); await settle()

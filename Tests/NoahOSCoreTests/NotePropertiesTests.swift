@@ -162,6 +162,18 @@ import Foundation
         // a note that is only properties: the end of them
         let only = LivePreviewModel.parse("---\na: b\n---")
         #expect(only.restingCaret(0, from: 3) == 12)
+        // under them, the caret rests as it would on the line it goes to: after a heading's or a list item's hidden marker, never in it
+        let heading = LivePreviewModel.parse("---\na: b\n---\n## Plan\nx")
+        #expect(heading.textStart == 13 && heading.restingCaret(5, from: 0) == 16 && heading.firstCaret == 16)
+        #expect(LivePreviewModel.parse("---\na: b\n---\n- item").restingCaret(5, from: 0) == 15)
+    }
+
+    @Test func backspaceAtAHeadingUnderThemGoesToTheTitleAndKeepsIt() {
+        let text = "---\na: b\n---\n## Plan\nx"
+        let model = LivePreviewModel.parse(text)
+        #expect(model.isAtTextStart(16))                      // after the heading's marker, where the caret rests
+        #expect(!model.isAtTextStart(17))
+        #expect(Formatting.removingEmptyLineBelowTitle(in: text, textStart: model.textStart) == nil)   // nothing is taken away on the way
     }
 
     @Test func theyCannotBeChanged() {

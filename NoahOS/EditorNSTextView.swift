@@ -199,7 +199,7 @@ final class EditorNSTextView: MarkdownSourceTextView {
         }
         let change = properties.change
         if let hit, change == .remove {
-            if hit.inNames { items.append(menuItem("Remove Property") { [weak self] in self?.properties.remove(row: hit.row) }) }
+            if hit.inNames, let row = hit.row { items.append(menuItem("Remove Property") { [weak self] in self?.properties.remove(row: row) }) }
             let available = properties.available
             if !available.isEmpty {
                 let add = NSMenuItem(title: "Add Property", action: nil, keyEquivalent: "")
@@ -246,8 +246,8 @@ final class EditorNSTextView: MarkdownSourceTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if let row = propertiesHit(at: event)?.row {   // the properties are not text: a click is on a value, or on nothing, and never a caret
-            if isEditable { properties.edit(row: row, caret: .point(event.locationInWindow)) }
+        if let hit = propertiesHit(at: event) {   // the properties are not text: a click is on a value, or on nothing, and never a caret
+            if isEditable, let row = hit.row { properties.edit(row: row, caret: .point(event.locationInWindow)) }
             return
         }
         if let lineStart = taskLineStart(at: event) { onToggleTask?(lineStart); return }
@@ -324,9 +324,11 @@ final class EditorNSTextView: MarkdownSourceTextView {
         showsArrowOverControl(at: event)
     }
 
-    /// A checkbox, a heading's chevron or a code block's copy button is a button: the arrow, not the text cursor.
+    /// A checkbox, a heading's chevron or a code block's copy button is a button: the arrow, not the text cursor. So is the room round the properties' box,
+    /// which is not text either.
     private func showsArrowOverControl(at event: NSEvent) {
-        if taskLineStart(at: event) != nil || chevronKey(at: event) != nil || copyButtonOffset(at: event) != nil { NSCursor.arrow.set() }
+        let besideProperties = propertiesHit(at: event).map { $0.row == nil } ?? false
+        if besideProperties || taskLineStart(at: event) != nil || chevronKey(at: event) != nil || copyButtonOffset(at: event) != nil { NSCursor.arrow.set() }
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -381,14 +383,14 @@ final class EditorNSTextView: MarkdownSourceTextView {
         return rect.offsetBy(dx: frame.minX, dy: frame.minY).contains(p) ? fragment : nil
     }
 
-    /// The property under the pointer: anywhere along its row, and in the room round the rows, for the nearest; and whether the pointer
-    /// is on its name.
-    private func propertiesHit(at event: NSEvent) -> (row: Int, inNames: Bool)? {
+    /// Where the pointer is in the properties, which have all the room their line takes: the property under it (anywhere along its row, and in the
+    /// room round the rows, for the nearest; nil beside the box), and whether it is on the name. Nil anywhere else.
+    private func propertiesHit(at event: NSEvent) -> (row: Int?, inNames: Bool)? {
         let p = point(for: event)
         guard let fragment = textLayoutManager?.textLayoutFragment(for: p) as? PreviewFragment, let look = fragment.propertiesLook, let box = fragment.propertiesRect else { return nil }
         let frame = fragment.layoutFragmentFrame
         let inBox = CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY)
-        return look.row(at: inBox).map { ($0, look.isInNames(inBox)) }
+        return (look.row(at: inBox), look.isInNames(inBox))
     }
 
     /// The cell of a table under the pointer, and the offset of its table's first character.

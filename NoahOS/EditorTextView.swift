@@ -237,11 +237,6 @@ struct EditorTextView: NSViewRepresentable {
             guard !modelIsStale else { return }
             openFold(hidingOffset: selection.location)   // a caret that ends up in what is folded away opens it
             styleSelection(selection)
-            // the caret is never in the properties, whatever put it there (a click, a key, an undo)
-            if selection.length == 0, styler.model.isInProperties(selection.location) {
-                let rested = styler.model.restingCaret(selection.location, from: selection.location)
-                if rested != selection.location { tv.setSelectedRange(NSRange(location: rested, length: 0)); return }
-            }
             editor.formatting.selectionMoved(to: selection)
             editor.formatting.setFormat(styler.model.format(at: selection))
             (tv as? EditorNSTextView)?.hidesCaret = selection.length == 0 && styler.model.isObject(at: selection.location)
@@ -292,7 +287,7 @@ struct EditorTextView: NSViewRepresentable {
                    tv.visualLine(of: sel.location).isFirst { editor.focusTitle(); return true }
                 edit = nil
             case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveBackward(_:)):
-                if sel.length == 0, !modelIsStale, sel.location == styler.model.restingCaret(0, from: 1) { editor.focusTitle(); return true }
+                if sel.length == 0, !modelIsStale, sel.location == styler.model.firstCaret { editor.focusTitle(); return true }
                 edit = nil
             case #selector(NSResponder.deleteForward(_:)):
                 edit = sel.length == 0 && !modelIsStale ? styler.model.deleteForward(at: sel.location, in: tv.string) : nil
