@@ -117,6 +117,14 @@ import Foundation
         #expect(cleaned("|a|b|\n|:---|---:|\n|1|2|\n") == "| a | b |\n| :--- | ---: |\n| 1 | 2 |")
     }
 
+    @Test func aDelimiterRowTurnedIntoDashesBySmartPunctuationIsWrittenBackAsATable() {
+        let smartened = "### Personal\n| Competitor | What they focus on |\n| — | — |\n| [A](https://a.app/) | Nearby friends. |\n### Next"
+        #expect(cleaned(smartened) == "### Personal\n| Competitor | What they focus on |\n| --- | --- |\n| [A](https://a.app/) | Nearby friends. |\n### Next")
+        #expect(cleaned("| a | b |\n| :– | –: |\n| 1 | 2 |") == "| a | b |\n| :--- | ---: |\n| 1 | 2 |")      // an en dash, with alignments
+        #expect(cleaned("| a | b |\n| -- | - |\n| 1 | 2 |") == "| a | b |\n| --- | --- |\n| 1 | 2 |")      // fewer than three hyphens is a delimiter, as the editor reads it
+        #expect(cleaned("A — B and — C") == "A — B and — C")      // a dash in text is not a table
+    }
+
     @Test func aTableThatStartsWithDataGetsAMadeUpHeader() {
         let input = "How we measure:\n\n| **Time to Value** | The “aha moment”: how quickly customers see the value of the product.\n\nQuestions:\n\n1. What are they?\n2. How long?\n3. Who gets there? |\n| --- | --- |\n| **Success** | Whether people finish a task. |\n"
         let output = cleaned(input)

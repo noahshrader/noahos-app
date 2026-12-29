@@ -207,7 +207,6 @@ nonisolated enum FormatCleanup {
 
     private nonisolated struct TableBlock { var lines: [String]; var next: Int }
     private nonisolated struct TableRow { var cells: [String]; var next: Int; var lineCount: Int }
-    private nonisolated enum Alignment { case plain, left, right, center }
 
     private static func repairedTable(in all: [String], from start: Int) -> TableBlock? {
         guard start + 1 < all.count, let first = tableRow(in: all, at: start), !first.cells.isEmpty, first.next < all.count,
@@ -249,19 +248,14 @@ nonisolated enum FormatCleanup {
         return inner.components(separatedBy: "|").map(trim)
     }
 
-    private static func separator(_ line: String) -> [Alignment]? {
-        guard let cells = cells(of: line), !cells.isEmpty else { return nil }
-        var result: [Alignment] = []
-        for cell in cells {
-            guard Pattern.separatorCell.matches(cell) else { return nil }
-            switch (cell.hasPrefix(":"), cell.hasSuffix(":")) {
-            case (true, true): result.append(.center)
-            case (true, false): result.append(.left)
-            case (false, true): result.append(.right)
-            case (false, false): result.append(.plain)
-            }
-        }
-        return result
+    /// A delimiter row's alignments, as the editor reads them (`MarkdownTable.alignments(ofDelimiter:)`, one definition): any number of hyphens in a cell. A row whose
+    /// `---` a smart-punctuation pass turned into dashes (`| — | — |`, which is then no table) is read as the row it was, and is written back with hyphens (`format`), as
+    /// smartened properties are restored (`restoringSmartenedProperties`).
+    private static func separator(_ line: String) -> [MarkdownTable.Alignment]? {
+        guard cells(of: line) != nil else { return nil }
+        let isDashesOnly = line.allSatisfy { "|:-—– \t".contains($0) }
+        let restored = isDashesOnly ? line.replacingOccurrences(of: "—", with: "---").replacingOccurrences(of: "–", with: "---") : line
+        return MarkdownTable.alignments(ofDelimiter: restored)
     }
 
     /// A first row whose cells read as text, not as column names, is data under a header made up.
@@ -282,8 +276,8 @@ nonisolated enum FormatCleanup {
 
     private static func format(_ cells: [String]) -> String { "| " + cells.joined(separator: " | ") + " |" }
 
-    private static func format(_ alignments: [Alignment]) -> String {
-        format(alignments.map { switch $0 { case .left: ":---"; case .right: "---:"; case .center: ":---:"; case .plain: "---" } })
+    private static func format(_ alignments: [MarkdownTable.Alignment]) -> String {
+        format(alignments.map { switch $0 { case .left: ":---"; case .right: "---:"; case .center: ":---:"; case .natural: "---" } })
     }
 
     // MARK: HTML
@@ -353,7 +347,7 @@ nonisolated enum FormatCleanup {
         guard let first = rows.first else { return nil }
         let hasHeader = first.allSatisfy { $0.tag == "th" }
         let header = (hasHeader ? first.map(\.text) : syntheticHeader(first.count)).map { $0.isEmpty ? " " : $0 }
-        var lines = [format(header), format(Array(repeating: Alignment.plain, count: header.count))]
+        var lines = [format(header), format(Array(repeating: MarkdownTable.Alignment.natural, count: header.count))]
         for row in hasHeader ? Array(rows.dropFirst()) : rows {
             var cells = row.map { $0.text.isEmpty ? " " : $0.text }
             while cells.count < header.count { cells.append(" ") }
@@ -669,7 +663,6 @@ nonisolated private struct Pattern: Sendable {
 
     static let tableBoundary = Pattern(#"^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|---$)"#)
     static let rowBreak = Pattern(#"^(?:#{1,6}\s|>\s|```|\$\$)"#)
-    static let separatorCell = Pattern(#"^:?-{3,}:?$"#)
     static let sentenceMark = Pattern(#"[.!?]"#)
     static let descriptiveWord = Pattern(#"\b(?:Questions?|Measures?|Helps?|This is|There are)\b"#, .caseInsensitive)
 }
