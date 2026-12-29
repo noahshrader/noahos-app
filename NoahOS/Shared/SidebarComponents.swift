@@ -51,7 +51,7 @@ struct SidebarHeading: View {
 struct HeadingRule: View {
     private static let dot: CGFloat = 1.5
     /// From the middle of one dot to the next.
-    private static let period: CGFloat = 4
+    private static let period: CGFloat = 6
 
     var body: some View {
         RuleLine()
