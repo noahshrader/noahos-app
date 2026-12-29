@@ -418,9 +418,14 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         let text = "a\n\n## Title\n\nb"
         let edit = LivePreviewModel.parse(text).backspace(at: 6, in: text)
         #expect(edit?.applied(to: text) == "a\n## Title\n\nb" && edit?.selection == sel(5))
-        // under a line with text the marker still goes first (the lines cannot be joined without the heading's # in the middle)
+        // under a line with text the heading goes up onto it: its words join the line's end, the marker going with the line break, and the caret is at the join
         let under = "a\n## Title"
-        #expect(LivePreviewModel.parse(under).backspace(at: 5, in: under)?.applied(to: under) == "a\nTitle")
+        let joined = LivePreviewModel.parse(under).backspace(at: 5, in: under)
+        #expect(joined?.applied(to: under) == "aTitle" && joined?.selection == sel(1))
+        // under a code block (its fences hidden) the caret goes to the end of the code, and nothing is joined into the fence
+        let code = "```\nx\n```\n## T"
+        let model = LivePreviewModel.parse(code)
+        #expect(model.isHiddenFence(2) && model.backspace(at: 13, in: code) == TextEdit(range: sel(13), replacement: "", selection: sel(5)))
         // other styles keep taking the style off, empty line or not
         let quote = "a\n\n> q"
         #expect(LivePreviewModel.parse(quote).backspace(at: 5, in: quote)?.applied(to: quote) == "a\n\nq")

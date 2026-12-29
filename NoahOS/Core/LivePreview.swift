@@ -442,18 +442,25 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
                 return TextEdit(range: removed, replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
             }
         }
-        // a heading with nothing written in it is taken away whole, with the line break before it, as an empty line is: the caret goes up to the end of the
-        // line above, not first to a plain empty line where the heading was
-        if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden), caret == NSMaxRange(line.range),
-           line.range.location > textStart, !objectLines.contains(index - 1) {      // at the text's start it goes up to the title (`isAtTextStart`)
-            let start = line.range.location - 1
-            return TextEdit(range: NSRange(location: start, length: NSMaxRange(line.range) - start), replacement: "", selection: NSRange(location: start, length: 0))
-        }
-        // a heading under an empty line: the empty line goes, and the heading moves up as it is, as it moves down, still a heading, when a
-        // line is made above it
+        // at the start of a heading's words, with a line above (at the text's start Backspace goes up to the title, `isAtTextStart`), the heading goes up a line,
+        // and its style is never taken off where it stands:
         if case .heading = line.kind, let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden),
-           index > 0, lines[index - 1].range.length == 0, !objectLines.contains(index - 1) {
-            return TextEdit(range: NSRange(location: lines[index - 1].range.location, length: 1), replacement: "", selection: NSRange(location: caret - 1, length: 0))
+           index > 0, line.range.location > textStart, !objectLines.contains(index - 1) {
+            let above = lines[index - 1].range
+            // with nothing written in it, it is taken away whole with the line break before it, as an empty line is: the caret goes to the end of the line above
+            if caret == NSMaxRange(line.range) {
+                return TextEdit(range: NSRange(location: NSMaxRange(above), length: NSMaxRange(line.range) - NSMaxRange(above)), replacement: "", selection: NSRange(location: NSMaxRange(above), length: 0))
+            }
+            // under an empty line, that line goes and the heading moves up as it is (as it moves down, still a heading, when a line is made above it)
+            if above.length == 0 {
+                return TextEdit(range: NSRange(location: above.location, length: 1), replacement: "", selection: NSRange(location: caret - 1, length: 0))
+            }
+            // under a code block's hidden closing fence, which is not to be joined into, the caret goes to the end of the code
+            if index >= 2, isHiddenFence(index - 1) {
+                return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: NSRange(location: NSMaxRange(lines[index - 2].range), length: 0))
+            }
+            // under a line with text, its words join the line's end, where the caret is, and the marker goes with the line break, as a paragraph joins the one above
+            return TextEdit(range: NSRange(location: NSMaxRange(above), length: NSMaxRange(hidden) - NSMaxRange(above)), replacement: "", selection: NSRange(location: NSMaxRange(above), length: 0))
         }
         if let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) {
             return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))
