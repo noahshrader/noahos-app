@@ -7,7 +7,7 @@ enum BrandFace {
     /// Headings: a serif of one weight, upright and italic, whose `EXPO` axis (-40 to 60) is how light the letters are: the lower, the heavier (and the wider). The site sets 10 and 20 (crisp; the italic is drawn heavier, so it is given
     /// more); the app's headings are a step bolder than the site's (`headingBoldness`).
     case exposure
-    /// Text: a sans of weights 400 to 700, upright only (its italic is the upright slanted, as a browser does for a face with none).
+    /// Text: a sans of weights 400 to 600 (the file goes to 700; the theme stops at semibold, `Typography.Weight.variableValue`), upright only (its italic is the upright slanted, as a browser does for a face with none).
     case instrumentSans
 
     private static let files = ["Exposure", "Exposure-Italic", "InstrumentSans"]
@@ -72,12 +72,11 @@ extension Theme {
 }
 
 private extension Typography.Weight {
-    /// Where the weight is on the sans's `wght` axis.
+    /// Where the weight is on the sans's `wght` axis. The theme has no bold: its heaviest sans is semibold, which is what a bold run, a bold role and a semibold one all are.
     var variableValue: CGFloat {
         switch self {
         case .light, .regular: 400
-        case .semibold: 600
-        case .bold: 700
+        case .semibold, .bold: 600
         }
     }
 }
