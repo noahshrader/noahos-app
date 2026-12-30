@@ -50,7 +50,9 @@ private struct PanelCardRow: ViewModifier {
         if isCard, typography.showsPaper(in: colorScheme) {
             content
                 .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
-                .padding(.horizontal, SectionCard.inset)
+                .padding(.horizontal, SectionCard.inset + SectionCard.paperExtraInset)
+                .padding(.top, index == 0 ? SectionCard.paperExtraInset : 0)      // the paper card's roomier inside, at its top and bottom as at its sides
+                .padding(.bottom, index == count - 1 ? SectionCard.paperExtraInset : 0)
                 .listRowBackground(PaperCard(isTop: index == 0, isBottom: index == count - 1, tint: tint == nil ? nil : SectionCard.paperTint).padding(.horizontal, SectionCard.inset))
                 .listRowSeparator(.hidden, edges: index == 0 ? .top : [])
                 .endsSection(index == count - 1)

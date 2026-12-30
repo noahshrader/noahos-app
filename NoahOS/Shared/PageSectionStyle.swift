@@ -50,6 +50,8 @@ enum SectionCard {
     static var outline: Color { Color(Palette.separator) }
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
+    /// What a card of the Noah Shrader theme's paper (`PaperCard`) has more room inside than that, all round: the site's cards are roomier.
+    static let paperExtraInset: CGFloat = 6
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
     /// which the phone's pages of cards are made to leave too.
     static let gap: CGFloat = 24
@@ -74,8 +76,9 @@ private struct SectionCardStyle: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        let card = content.padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
-        if typography.showsPaper(in: colorScheme) {      // the site's cards are square: the outlined card too
+        let paper = typography.showsPaper(in: colorScheme)
+        let card = content.padding(SectionCard.inset + (paper ? SectionCard.paperExtraInset : 0)).frame(maxWidth: .infinity, alignment: .leading)
+        if paper {      // the site's cards are square: the outlined card too
             switch look {
             case .panel: card.background(PaperCard())
             case .outlined: card.overlay(Rectangle().strokeBorder(SectionCard.outline))
