@@ -273,6 +273,73 @@ import CryptoKit
         #expect(styled(.bold, "> ", NSRange(location: 0, length: 2)) == "> ")
     }
 
+    /// A line of which part is bold (a pasted "**Label:** text"): selected whole, the key makes all of it bold and, pressed again, none of it, whatever the first press found there.
+    @Test func inlineStyleOverPartlyStyledText() {
+        func toggled(_ inline: Formatting.Inline, _ text: String, _ selected: String? = nil) -> (text: String, selected: String) {
+            let range = selected.map { (text as NSString).range(of: $0) } ?? NSRange(location: 0, length: (text as NSString).length)
+            let edit = Formatting.toggle(inline, in: text, selection: range)
+            let result = edit.applied(to: text)
+            return (result, (result as NSString).substring(with: edit.selection))
+        }
+        let line = "- **Who's In Town NOW:** live map and list."
+        let item = "**Who's In Town NOW:** live map and list."
+        let on = toggled(.bold, line, item)
+        #expect(on.text == "- **Who's In Town NOW: live map and list.**")      // one pair, none inside it
+        #expect(on.selected == "Who's In Town NOW: live map and list.")
+        #expect(toggled(.bold, on.text, on.selected).text == "- Who's In Town NOW: live map and list.")      // and the second press takes all of it off
+        // the whole line selected, a triple click's selection, line break and all
+        #expect(toggled(.bold, line + "\n").text == "- **Who's In Town NOW: live map and list.**\n")
+        // a line as ChatGPT wrote it, from a real note
+        let real = "- **Who's In Town NOW:** live map and alternative list, friends' pins, default five-mile discovery radius, color-coded friend circles."
+        let boldAll = toggled(.bold, real, String(real.dropFirst(2)))
+        #expect(boldAll.text == "- **Who's In Town NOW: live map and alternative list, friends' pins, default five-mile discovery radius, color-coded friend circles.**")
+        #expect(toggled(.bold, boldAll.text, boldAll.selected).text == "- Who's In Town NOW: live map and alternative list, friends' pins, default five-mile discovery radius, color-coded friend circles.")
+        // bold in the middle, at the end, and twice
+        #expect(toggled(.bold, "a **b** c").text == "**a b c**")
+        #expect(toggled(.bold, "a **b**").text == "**a b**")
+        #expect(toggled(.bold, "**a** b **c**").text == "**a b c**")
+        #expect(toggled(.bold, "**a b c**").text == "a b c")
+        // a selection that reaches into a span takes the span whole
+        #expect(toggled(.bold, "x **abc** y", "x **ab").text == "**x abc** y")
+        // other styles are not touched, and the other style is not confused with it
+        #expect(toggled(.bold, "*a* **b** c").text == "***a* b c**")
+        #expect(toggled(.italic, "**a** *b* c").text == "***a** b c*")
+        #expect(toggled(.bold, "***a*** b").text == "***a* b**")      // bold and italic: the bold is put on b too, and the italic stays on a
+        // a line with it all styled and a line with none: the other line is styled, not the first one's style taken off
+        #expect(toggled(.bold, "**a** b\n**c**").text == "**a b**\n**c**")
+    }
+
+    /// Pasted text has markers that pair with nothing (`Who's In Town** is …`): they are not left to pair with the ones the key writes, which broke the line (`**Town** is … leave.**`), and each
+    /// further press more. Bold put on is one pair and bold taken off leaves none, however the line began, and a line the key left like that is put right by it.
+    @Test func strayMarkersAreTakenOutWithTheStyle() {
+        func toggled(_ text: String, _ selected: NSRange? = nil) -> (text: String, selection: NSRange) {
+            let edit = Formatting.toggle(.bold, in: text, selection: selected ?? NSRange(location: 0, length: (text as NSString).length))
+            return (edit.applied(to: text), edit.selection)
+        }
+        func markers(_ text: String) -> Int { text.components(separatedBy: "**").count - 1 }
+        let pasted = "Who's In Town** is a privacy-conscious social utility, tagline **\"Find Your People.\"** It helps users discover when friends are nearby. The framing was the **\"Proximity Paradox\"**: frequent travelers share cities until after they leave."
+        let on = toggled(pasted)
+        #expect(on.text == "**Who's In Town is a privacy-conscious social utility, tagline \"Find Your People.\" It helps users discover when friends are nearby. The framing was the \"Proximity Paradox\": frequent travelers share cities until after they leave.**")
+        let off = toggled(on.text, on.selection)
+        #expect(markers(off.text) == 0 && !off.text.contains("*"))
+        #expect(toggled(off.text).text == on.text)      // and on again, as before
+        // a line the key had left as the first presses did
+        for broken in ["**Who's In Town is a thing that ends.****", "**Who's In Town** is a thing that ends.**", "Who's In Town is a thing that ends.**"] {
+            #expect(toggled(broken).text == "**Who's In Town is a thing that ends.**" || toggled(broken).text == "Who's In Town is a thing that ends.", "\(broken)")
+        }
+        #expect(toggled("**Who's In Town is a thing that ends.****").text == "**Who's In Town is a thing that ends.**")
+        // a marker at the start or the end, with text on one side only
+        #expect(toggled("**word and more").text == "**word and more**")
+        #expect(toggled("word and more**").text == "**word and more**")
+        // markers that are text: spaced round, in code (and a line of nothing else is an empty pair, which comes off)
+        #expect(toggled("a ** b").text == "**a ** b**")
+        #expect(toggled("use `a**b` here").text == "**use `a**b` here**")
+        #expect(toggled("****").text == "")
+        // only the selection is cleaned, not the rest of the line
+        let partial = "one** two** three"
+        #expect(toggled(partial, (partial as NSString).range(of: "one** two")).text == "**one two**** three")
+    }
+
     @Test func italicIsNotConfusedWithBold() {
         let bold = "x **word** y"
         let edit = Formatting.toggle(.italic, in: bold, selection: sel(bold, "word"))
@@ -588,7 +655,8 @@ import CryptoKit
         let t = "**a** and **b**"
         let ns = t as NSString
         let edit = Formatting.toggle(.bold, in: t, selection: NSRange(location: 0, length: ns.length))
-        #expect(edit.applied(to: t) == "****a** and **b****")           // wraps; never produces `a** and **b`
+        #expect(edit.applied(to: t) == "**a and b**")           // one span over both, not a pair round two; never `a** and **b`
+        #expect(Formatting.toggle(.bold, in: edit.applied(to: t), selection: edit.selection).applied(to: edit.applied(to: t)) == "a and b")
         let single = "**a**"
         #expect(Formatting.toggle(.bold, in: single, selection: NSRange(location: 0, length: 5)).applied(to: single) == "a")
     }

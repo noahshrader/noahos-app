@@ -58,13 +58,20 @@ nonisolated enum Formatting {
     /// Only the text of a line is styled, never what is not text (a quote's `>`, a list's marker, a heading's `#`s, the line break): a selection of
     /// several lines is styled a line at a time, as Markdown has no span across blocks, and wraps those that are not styled yet if only some are.
     static func toggle(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit {
-        guard sel.length > 0 else { return toggleSpan(inline, in: text, selection: sel) }
-        let edits = textRanges(in: text, selection: sel).map { toggleSpan(inline, in: text, selection: $0) }
+        let model = LivePreviewModel.parse(text)      // once, not for each line
+        guard sel.length > 0 else { return toggleSpan(inline, in: text, selection: sel, model: model) }
+        let edits = textRanges(in: text, selection: sel).map { toggleLine(inline, in: text, selection: $0, model: model) }
         guard !edits.isEmpty else { return TextEdit(range: NSRange(location: sel.location, length: 0), replacement: "", selection: sel) }
-        func growth(_ edit: TextEdit) -> Int { edit.replacement.utf16.count - edit.range.length }
-        let adding = edits.filter { growth($0) > 0 }
-        let chosen = adding.isEmpty ? edits : adding      // every line has the style: it comes off them all
+        let adding = edits.filter { !$0.removes }
+        let chosen = (adding.isEmpty ? edits : adding).map(\.edit)      // every line has the style: it comes off them all
         return combined(chosen, in: text as NSString)
+    }
+
+    /// One line's part of a selection: its edit, and whether that takes the style off (the line had it all) and does not put it on.
+    private static func toggleLine(_ inline: Inline, in text: String, selection sel: NSRange, model: LivePreviewModel) -> (edit: TextEdit, removes: Bool) {
+        if let restyled = restyle(inline, in: text, selection: sel, model: model) { return restyled }
+        let edit = toggleSpan(inline, in: text, selection: sel, model: model)
+        return (edit, edit.replacement.utf16.count <= edit.range.length)
     }
 
     /// The text of each line the selection touches, where it is selected: after the line's marker and indentation, without the spaces at its ends, and
@@ -106,8 +113,8 @@ nonisolated enum Formatting {
     }
 
     /// One span of a line: wrapped in the marker, or unwrapped if it already is.
-    private static func toggleSpan(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit {
-        if let edit = unwrap(inline, in: text, selection: sel) { return edit }
+    private static func toggleSpan(_ inline: Inline, in text: String, selection sel: NSRange, model: LivePreviewModel) -> TextEdit {
+        if let edit = unwrap(inline, in: text, selection: sel, model: model) { return edit }
         let ns = text as NSString
         let marker = inline.rawValue, m = (marker as NSString).length
         func slice(_ loc: Int, _ len: Int) -> String? { loc >= 0 && loc + len <= ns.length ? ns.substring(with: NSRange(location: loc, length: len)) : nil }
@@ -133,6 +140,75 @@ nonisolated enum Formatting {
                             selection: NSRange(location: sel.location - m, length: sel.length))
         }
         return TextEdit(range: sel, replacement: marker + selected + marker, selection: NSRange(location: sel.location + m, length: sel.length))
+    }
+
+    /// A selection that is, or reaches into, spans that already have the style (`**a** and b`, a whole line of which part is bold), or holds a marker that pairs with nothing
+    /// (`Town** is`, as pasted text has them): the style comes off if all of the selection has it, and is on all of it if not, and the markers in it are taken out either way, so that
+    /// none is left inside another pair or half of one (`**Town** is … leave.**`, a new pair that finds the stray one and leaves its own end alone, which the next press of the key makes worse).
+    /// A span the selection only touches is taken whole. Nil with neither a span of the style nor a stray marker in the selection.
+    private static func restyle(_ inline: Inline, in text: String, selection sel: NSRange, model: LivePreviewModel) -> (edit: TextEdit, removes: Bool)? {
+        let ns = text as NSString
+        let line = model.lines[model.lineIndex(at: sel.location)]
+        switch line.kind {
+        case .code, .table, .frontmatter: return nil      // text that is not styled in the note's way: left to the plain wrap
+        default: break
+        }
+        let kinds = kinds(of: inline)
+        let spans = line.hiddenMarkerInlines.filter { kinds.contains($0.kind) && NSIntersectionRange($0.range, sel).length > 0 }
+        let strays = strayMarkers(of: inline, in: ns, selection: sel, line: line)
+        // what comes out of the text: a span's markers (a `***x***` loses one of the two styles and keeps the other), and a stray marker whole
+        let removals: [(range: NSRange, replacement: String)] = (spans.map { span in
+            let keep = span.kind == .boldItalic ? (inline == .bold ? "*" : "**") : ""
+            return (span.range, keep + ns.substring(with: span.content) + keep)
+        } + strays.map { ($0, "") }).sorted { $0.range.location < $1.range.location }
+        guard let first = removals.first, let last = removals.last else { return nil }
+        let start = min(sel.location, first.range.location), end = max(NSMaxRange(sel), NSMaxRange(last.range))
+        // all of it has the style when every character of the selection that is not a space is in a span (a stray marker is nothing)
+        let isStyled = !spans.isEmpty && (sel.location..<NSMaxRange(sel)).allSatisfy { at in
+            isSpace(ns.character(at: at)) || removals.contains { NSLocationInRange(at, $0.range) }
+        }
+        var body = "", at = start
+        for removal in removals {
+            body += ns.substring(with: NSRange(location: at, length: removal.range.location - at)) + removal.replacement
+            at = NSMaxRange(removal.range)
+        }
+        body += ns.substring(with: NSRange(location: at, length: end - at))
+        let marker = inline.rawValue, m = (marker as NSString).length, length = (body as NSString).length
+        let edit = isStyled
+            ? TextEdit(range: NSRange(location: start, length: end - start), replacement: body, selection: NSRange(location: start, length: length))
+            : TextEdit(range: NSRange(location: start, length: end - start), replacement: marker + body + marker, selection: NSRange(location: start + m, length: length))
+        return (edit, isStyled)
+    }
+
+    /// The markers of a style in the selection that pair with nothing, as ChatGPT leaves them (`Who's In Town** is`), or as pressing the key on them once left them (`leave.****`): a run
+    /// of pairs of `*` or `~` with a space (or the line's end) on one side and text on the other, which is no span, so is shown as it is. Only for bold and strike, whose pair is not
+    /// otherwise written in text; not in a span's own markers, nor in code, a link or anything else the line has made of the text.
+    private static func strayMarkers(of inline: Inline, in ns: NSString, selection sel: NSRange, line: PreviewLine) -> [NSRange] {
+        guard inline == .bold || inline == .strike, let char = inline.rawValue.utf16.first else { return [] }
+        func isBreak(_ at: Int) -> Bool { at < 0 || at >= ns.length || isSpace(ns.character(at: at)) || ns.character(at: at) == 0x0A || ns.character(at: at) == 0x0D }
+        var found: [NSRange] = []
+        var at = sel.location
+        while at < NSMaxRange(sel) {
+            guard ns.character(at: at) == char else { at += 1; continue }
+            var end = at
+            while end < ns.length, ns.character(at: end) == char { end += 1 }
+            defer { at = end }
+            let run = NSRange(location: at, length: end - at)
+            guard run.length % inline.rawValue.utf16.count == 0, NSMaxRange(run) <= NSMaxRange(sel),
+                  isBreak(run.location - 1) != isBreak(end),      // text on one side only
+                  !line.inlines.contains(where: { NSIntersectionRange($0.range, run).length > 0 }) else { continue }
+            found.append(run)
+        }
+        return found
+    }
+
+    private static func kinds(of inline: Inline) -> [PreviewInline.Kind] {
+        switch inline {
+        case .bold: [.bold, .boldItalic]
+        case .italic: [.italic, .boldItalic]
+        case .strike: [.strike]
+        case .code: [.code]
+        }
     }
 
     /// Whether `toggle` with this caret would only put an empty pair of markers in the text, which is not a styled span and so would
@@ -189,16 +265,9 @@ nonisolated enum Formatting {
 
     /// The caret or selection is inside a span that already has this style: take the style off the whole span. Its markers
     /// are hidden, so this is how bold, italic, strike and code come off text that is not next to a marker.
-    private static func unwrap(_ inline: Inline, in text: String, selection sel: NSRange) -> TextEdit? {
-        let model = LivePreviewModel.parse(text)
+    private static func unwrap(_ inline: Inline, in text: String, selection sel: NSRange, model: LivePreviewModel) -> TextEdit? {
         let line = model.lines[model.lineIndex(at: sel.location)]
-        let kinds: [PreviewInline.Kind]
-        switch inline {
-        case .bold: kinds = [.bold, .boldItalic]
-        case .italic: kinds = [.italic, .boldItalic]
-        case .strike: kinds = [.strike]
-        case .code: kinds = [.code]
-        }
+        let kinds = kinds(of: inline)
         guard let span = line.hiddenMarkerInlines.first(where: {
             kinds.contains($0.kind) && sel.location >= $0.content.location && NSMaxRange(sel) <= NSMaxRange($0.content)
         }) else { return nil }
