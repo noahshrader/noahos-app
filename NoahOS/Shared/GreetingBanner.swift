@@ -18,7 +18,7 @@ struct GreetingBanner: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            VStack(alignment: isCentered ? .center : .leading, spacing: isCentered ? 6 : 4) {
+            VStack(alignment: isCentered ? .center : .leading, spacing: stackSpacing) {
                 title(at: context.date).frame(height: lineHeight)
                 day(at: context.date)
                 dots(at: context.date)
@@ -29,6 +29,11 @@ struct GreetingBanner: View {
             .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
         }
     }
+
+    /// The room between the greeting, the day and the dots, which the dots have more of above them (`dotsGap`).
+    private var stackSpacing: CGFloat { isCentered ? 6 : 4 }
+    /// The room from the day to the dots, in all: twice what it was (16 points centered, 12 at the left).
+    private var dotsGap: CGFloat { isCentered ? 32 : 24 }
 
     private func title(at date: Date) -> some View {
         Text(Greeting.text(at: date))
@@ -43,6 +48,6 @@ struct GreetingBanner: View {
     /// The Timeline's dots, with the room above them only where there are any (none until a birthday is set).
     @ViewBuilder private func dots(at date: Date) -> some View {
         let markers = timeline?.markers(on: CalendarDay(date)) ?? []
-        if !markers.isEmpty { TimelineDots(markers: markers).padding(.top, isCentered ? 10 : 8) }
+        if !markers.isEmpty { TimelineDots(markers: markers).padding(.top, dotsGap - stackSpacing) }
     }
 }

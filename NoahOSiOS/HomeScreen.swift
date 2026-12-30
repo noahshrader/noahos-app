@@ -24,7 +24,7 @@ struct HomeScreen: View {
                 GreetingBanner(topInset: 32, bottomInset: 40, isCentered: true, timeline: workspace.state.timeline)
                 HomeDashboard(content: workspace.goalsContent, progressNote: workspace.state.goals.progressNote)
             }
-            .padding(.horizontal, SectionCard.inset)
+            .padding(.horizontal, HomeLayout.sideInsetPhone)
             .padding(.bottom, HomeLayout.sectionGap)
         }
         #if DEBUG

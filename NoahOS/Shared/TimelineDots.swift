@@ -5,7 +5,7 @@ import SwiftUI
 struct TimelineDots: View {
     let markers: [TimelineLifeMarker]
 
-    private static let side: CGFloat = 7, ring: CGFloat = 1.5, spacing: CGFloat = 6
+    private static let side: CGFloat = 7, ring: CGFloat = 1.5, spacing: CGFloat = 4.5
 
     var body: some View {
         HStack(spacing: Self.spacing) {

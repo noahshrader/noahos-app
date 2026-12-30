@@ -4,8 +4,6 @@ import SwiftUI
 /// centered at `HomeLayout.maxWidth` in the room it has.
 struct HomePage: View {
     @Environment(WorkspaceStore.self) private var store
-    /// The room between the column and the sidebars on either side: more than the sidebars' own insets, since the page is the one to read.
-    private static let sideInset: CGFloat = 36
 
     var body: some View {
         ScrollView {
@@ -15,7 +13,7 @@ struct HomePage: View {
                 HomeDashboard(content: store.goalsContent, progressNote: store.state.goals.progressNote)
             }
             .frame(maxWidth: HomeLayout.maxWidth)
-            .padding(.horizontal, Self.sideInset)
+            .padding(.horizontal, HomeLayout.sideInsetMac)
             .padding(.bottom, HomeLayout.sectionGap)
             .frame(maxWidth: .infinity)      // centered, in the room the column has
         }
