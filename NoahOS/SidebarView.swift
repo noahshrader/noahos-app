@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(WorkspaceStore.self) private var store
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.typography) private var typography
     @State private var tagsExpanded = false
     /// The room around the rows of the list under the title (its own above the first and below the last), and what each row of it takes: the distance from one sidebar row to the next,
     /// as the list draws them (a row and the space between).
@@ -35,7 +36,7 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack {
-                Text("NoahOS").font(.title2.weight(.semibold))
+                Text("NoahOS").font(typography.font(.sidebarTitle))
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
                     HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }

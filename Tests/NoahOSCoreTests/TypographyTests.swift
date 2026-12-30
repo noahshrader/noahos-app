@@ -69,6 +69,15 @@ import CoreGraphics
         }
     }
 
+    /// The workspace's name at the top of the sidebar is the text's typeface in either theme, never the headings' serif, and is the size the system's title 2 was.
+    @Test func theSidebarTitleIsInTheSansAndAsBigAsTheSystemTitleWas() {
+        for theme in [Theme.standard, .noahShrader] {
+            let t = Typography(theme: theme)
+            #expect(t.voice(.sidebarTitle) == .body)
+            #expect(t.size(.sidebarTitle) == 17 && t.weight(.sidebarTitle) == .semibold)
+        }
+    }
+
     @Test func largerTypeGetsTighterLeading() {
         let t = Typography()
         func ratio(_ role: Typography.Role) -> CGFloat { t.lineHeight(role) / t.size(role) }

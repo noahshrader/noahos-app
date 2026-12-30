@@ -41,6 +41,7 @@ nonisolated struct Typography: Equatable, Sendable {
         case taskTitle              // a reminder's title in the Tasks view
         case taskDetail             // the time and the repeat mark beside it, and a task's notes
         case taskDate               // the date beside a day's heading in the Tasks view
+        case sidebarTitle           // the workspace's name at the top of the sidebar: semibold, in the text's typeface (the sans), not the headings'
     }
 
     /// Which of the theme's typefaces a role is set in.
@@ -59,7 +60,7 @@ nonisolated struct Typography: Equatable, Sendable {
         switch role {
         case .heading, .noteTitle, .pageTitle: .heading
         case .code, .codeBlock, .frontmatter: .code
-        case .body, .property, .listTitle, .listDetail, .dayLabel, .dayNumber, .subtext, .cardTitle, .taskTitle, .taskDetail, .taskDate: .body
+        case .body, .property, .listTitle, .listDetail, .dayLabel, .dayNumber, .subtext, .cardTitle, .sidebarTitle, .taskTitle, .taskDetail, .taskDate: .body
         }
     }
 
@@ -99,7 +100,7 @@ nonisolated struct Typography: Equatable, Sendable {
     func weight(_ role: Role) -> Weight {
         switch role {
         case .heading, .noteTitle, .pageTitle, .dayNumber: .bold
-        case .listTitle, .cardTitle: .semibold
+        case .listTitle, .cardTitle, .sidebarTitle: .semibold
         case .body, .code, .codeBlock, .frontmatter, .property, .listDetail, .dayLabel, .subtext, .taskTitle, .taskDetail, .taskDate: .regular
         }
     }
@@ -174,6 +175,7 @@ nonisolated struct Typography: Equatable, Sendable {
         case .pageTitle: 1.6      // the step from level 2 to 1 is 0.14; one more than that
         case .subtext: 0.93
         case .cardTitle: 0.87
+        case .sidebarTitle: 1.13      // 17 points at the default size, as the system's title 2 was
         case .taskDetail: 0.8
         case .taskDate: 0.87
         }
@@ -183,7 +185,7 @@ nonisolated struct Typography: Equatable, Sendable {
         switch role {
         case .body, .code, .codeBlock, .frontmatter, .property: 1.28
         case .heading(let level): [1.05, 1.1, 1.15, 1.2, 1.25, 1.25][index(of: level)]
-        case .listTitle, .listDetail, .dayLabel, .dayNumber: 1.25
+        case .listTitle, .listDetail, .dayLabel, .dayNumber, .sidebarTitle: 1.25
         case .noteTitle, .pageTitle: leading(.heading(1))
         case .taskTitle, .taskDetail, .taskDate, .subtext, .cardTitle: 1.3
         }
