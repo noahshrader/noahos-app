@@ -20,7 +20,7 @@ export interface CloudSettings {
   publicURL: string;
   cloudAll: boolean;
   cloudFolders: string[];
-  /** The copy holds every note of the vault (so a name that is unique in the copy is unique in the vault: `[[Name]]` is safe to write). */
+  /** The copy holds every note of the workspace (so a name that is unique in the copy is unique in the workspace: `[[Name]]` is safe to write). */
   namesComplete: boolean;
   timeZone: string;
   defaultInstructions: string;
@@ -54,7 +54,7 @@ export function parseSettings(raw: unknown): CloudSettings {
   };
 }
 
-// MARK: Path rules (`VaultOperations.validName`, `MCPPolicy`)
+// MARK: Path rules (`WorkspaceOperations.validName`, `MCPPolicy`)
 
 function validName(raw: string): string | null {
   const name = trimAll(raw);
@@ -63,7 +63,7 @@ function validName(raw: string): string | null {
   return name;
 }
 
-/** `VaultOperations.validNoteName`: the name a note may have (without a `.md` typed), or why it cannot be one (the Swift messages). */
+/** `WorkspaceOperations.validNoteName`: the name a note may have (without a `.md` typed), or why it cannot be one (the Swift messages). */
 export function noteName(raw: string): { name: string } | { problem: string } {
   const check = (text: string): { name: string } | { problem: string } => {
     const name = trimAll(text);
@@ -86,7 +86,7 @@ export function validFolder(raw: string): string | null {
   return parts.map((p) => p.replace(/^[ \t]+|[ \t]+$/g, "")).join("/");
 }
 
-/** `MCPPolicy.folder(ofNote:)`: the folder of a note path a provider may name (never the vault's root), or null. */
+/** `MCPPolicy.folder(ofNote:)`: the folder of a note path a provider may name (never the workspace's root), or null. */
 export function folderOfNote(id: string): string | null {
   const parts = id.split("/");
   const last = parts[parts.length - 1];
@@ -95,7 +95,7 @@ export function folderOfNote(id: string): string | null {
   return parts.slice(0, -1).join("/");
 }
 
-/** `MCPPolicy.isNotePath`: a Markdown note path a provider may name anywhere in the vault. */
+/** `MCPPolicy.isNotePath`: a Markdown note path a provider may name anywhere in the workspace. */
 export function isNotePath(id: string): boolean {
   const parts = id.split("/");
   const last = parts[parts.length - 1];

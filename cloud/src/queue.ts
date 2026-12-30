@@ -171,7 +171,7 @@ export async function pruneContributions(sql: Sql, now: Date, days = 30) {
 }
 
 /**
- * The Mac's own record of what AI tools contributed through it (its vault ledger), taken in as contributions that are done: so that an id the Mac's MCP accepted before is a duplicate
+ * The Mac's own record of what AI tools contributed through it (its workspace ledger), taken in as contributions that are done: so that an id the Mac's MCP accepted before is a duplicate
  * here too, and `on_duplicate: update` can still replace the AI's own text. Rows already here are never changed (an id decides once). Nothing is shown or queued for the Mac.
  */
 export async function seedLedger(sql: Sql, body: Record<string, unknown>) {

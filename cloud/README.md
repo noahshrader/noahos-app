@@ -1,7 +1,7 @@
 # NoahOS cloud
 
-A private copy of the notes you choose, so AI tools (ChatGPT, Claude) can read them, and add to your vault, when your Mac is off. Plain Vercel functions over a Supabase Postgres
-database. The vault on your Mac and in iCloud stays the original; this holds a copy that can be deleted and rebuilt at any time.
+A private copy of the notes you choose, so AI tools (ChatGPT, Claude) can read them, and add to your workspace, when your Mac is off. Plain Vercel functions over a Supabase Postgres
+database. The workspace on your Mac and in iCloud stays the original; this holds a copy that can be deleted and rebuilt at any time.
 
 See `NoahOS Cloud MCP - Implementation Plan.md` in the repository root for the design.
 
@@ -47,7 +47,7 @@ beside real use:
    - `PUBLIC_URL`: only for a staging address that is not the one the person connects tools to; leave unset otherwise.
 4. NoahOS, Settings, Cloud copy, Connection: the server address (the project's `https://….vercel.app`) and the device token. Then turn the copy on.
 
-Nothing here changes your vault. Turning the copy off and choosing to delete it removes every note from the database and sends nothing else (not even the ledger). The contribution records stay: their ids and paths, so that a repeat is still a duplicate, the text of those not yet applied (so it is never lost), and the text of applied ones until the keepalive drops it after 30 days. To remove them too: `delete from contributions;` in the SQL editor, after Settings shows nothing waiting; the remote kill switch is `update config set enabled = false`
+Nothing here changes your workspace. Turning the copy off and choosing to delete it removes every note from the database and sends nothing else (not even the ledger). The contribution records stay: their ids and paths, so that a repeat is still a duplicate, the text of those not yet applied (so it is never lost), and the text of applied ones until the keepalive drops it after 30 days. To remove them too: `delete from contributions;` in the SQL editor, after Settings shows nothing waiting; the remote kill switch is `update config set enabled = false`
 in the Supabase SQL editor, which makes every endpoint refuse, with the Mac off.
 
 ## Limits (what keeps the free tiers from filling)
@@ -60,13 +60,13 @@ in the Supabase SQL editor, which makes every endpoint refuse, with the Mac off.
 ## Export
 
     DATABASE_URL='...' npx tsx scripts/export.ts ~/noahos-cloud-export.json            # contributions, settings, list of notes
-    DATABASE_URL='...' npx tsx scripts/export.ts ~/noahos-cloud-export.json --notes    # and the notes' text (a copy of the vault: keep the file private)
+    DATABASE_URL='...' npx tsx scripts/export.ts ~/noahos-cloud-export.json --notes    # and the notes' text (a copy of the workspace: keep the file private)
 
-The vault is the source of truth, so the notes can always be copied again; the contributions are the only thing the cloud holds that the vault may not yet (those not yet applied).
+The workspace is the source of truth, so the notes can always be copied again; the contributions are the only thing the cloud holds that the workspace may not yet (those not yet applied).
 
 ## Production (live since December 24, 2026)
 
-`https://notes.noahshrader.com/mcp` is served by this project (Vercel `noahos-cloud`, Supabase for the copy); the existing ChatGPT connector, signed in through WorkOS, reads and adds notes with the Mac off. The vault is copied in full (all folders; about 2,140 notes, 13 MB of text). NoahOS applies what AI tools add whenever it runs, and the Mac's own MCP server is off (Settings, MCP). The Cloudflare tunnel `noahos` is still installed and its launch agent still runs, with nothing routed to it: it is the rollback. Checks after any change: `npm run smoke` (with `SMOKE_URL=https://notes.noahshrader.com`, the device token and the database string for the full run), and a read and a write from ChatGPT with NoahOS closed. A copy of the vault and its ledger from just before the cutover is in `~/NoahOS-backups/`.
+`https://notes.noahshrader.com/mcp` is served by this project (Vercel `noahos-cloud`, Supabase for the copy); the existing ChatGPT connector, signed in through WorkOS, reads and adds notes with the Mac off. The workspace is copied in full (all folders; about 2,140 notes, 13 MB of text). NoahOS applies what AI tools add whenever it runs, and the Mac's own MCP server is off (Settings, MCP). The Cloudflare tunnel `noahos` is still installed and its launch agent still runs, with nothing routed to it: it is the rollback. Checks after any change: `npm run smoke` (with `SMOKE_URL=https://notes.noahshrader.com`, the device token and the database string for the full run), and a read and a write from ChatGPT with NoahOS closed. A copy of the workspace and its ledger from just before the cutover is in `~/NoahOS-backups/`.
 
 Deleting a note on the Mac removes it from the copy at the next copy; its contribution record stays, so an AI repeating the same `contribution_id` is told `duplicate` (the note was removed) and nothing is made again.
 
@@ -84,13 +84,13 @@ the cloud accepts the address the Mac pushed as its own (`publicURL`) as the tok
 
 ### Rollback (minutes)
 
-1. Cloudflare, DNS: put the old tunnel record back: either `cloudflared tunnel route dns noahos notes.noahshrader.com` (from `~/.cloudflared/bin`; it replaces the record with the tunnel's, proxied), or by hand (the value noted in step 4). Make sure the tunnel is running (its launch agent is `com.noahshrader.noahos-tunnel`) and turn the Mac's MCP server on in Settings (`mcp.enabled`), then restart NoahOS: the server starts when the app opens the vault.
-2. Contributions made in the cloud that the Mac has not applied yet are not lost: with the cloud copy still on, run NoahOS until Settings shows nothing waiting, and only then turn the copy off. Applied ones are in the vault and in its ledger, so the Mac's own MCP treats a repeat as a duplicate.
+1. Cloudflare, DNS: put the old tunnel record back: either `cloudflared tunnel route dns noahos notes.noahshrader.com` (from `~/.cloudflared/bin`; it replaces the record with the tunnel's, proxied), or by hand (the value noted in step 4). Make sure the tunnel is running (its launch agent is `com.noahshrader.noahos-tunnel`) and turn the Mac's MCP server on in Settings (`mcp.enabled`), then restart NoahOS: the server starts when the app opens the workspace.
+2. Contributions made in the cloud that the Mac has not applied yet are not lost: with the cloud copy still on, run NoahOS until Settings shows nothing waiting, and only then turn the copy off. Applied ones are in the workspace and in its ledger, so the Mac's own MCP treats a repeat as a duplicate.
 3. Optional: `update config set enabled = false;` so the cloud answers nothing, and export first if you want to keep a record.
 
 ## What the ledger sends
 
-With the copy on, the Mac sends its vault ledger (the record of what AI tools contributed through its own MCP) once per session: each contribution's id, tool, the path of its note, the hash of what the AI wrote, the AI's name and the time. Never note text. It includes notes outside the copied folders and notes since deleted, so that an old contribution can never make a deleted note again in the cloud.
+With the copy on, the Mac sends its workspace ledger (the record of what AI tools contributed through its own MCP) once per session: each contribution's id, tool, the path of its note, the hash of what the AI wrote, the AI's name and the time. Never note text. It includes notes outside the copied folders and notes since deleted, so that an old contribution can never make a deleted note again in the cloud.
 
 ## Clients
 

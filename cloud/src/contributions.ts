@@ -7,7 +7,7 @@ import {
 } from "./text.js";
 import type { Principal, ToolResult } from "./tools.js";
 
-// The two tools that add to the vault (`MCPToolbox.createNote`, `appendToNote`), for the cloud copy. They check what the Swift tools check, render the text the Swift tools
+// The two tools that add to the workspace (`MCPToolbox.createNote`, `appendToNote`), for the cloud copy. They check what the Swift tools check, render the text the Swift tools
 // would write, keep it as a contribution for the Mac to apply, and show it in the copy at once (marked, so the Mac's next upload never overwrites it).
 
 export const KINDS = ["observation", "recommendation", "decision", "fact", "learning", "obstacle", "next_step"];
@@ -54,11 +54,11 @@ export interface ContributionRow {
 }
 export const COLUMNS = "contribution_id, tool, source, connection, status, op, path, body_sha, attempts, last_error, created_at, applied_at, retry_after";
 
-export const syncPending = (what: string) => ({ sync: "pending", message: `${what} appears in the vault when NoahOS next runs on the Mac. It can already be read here.` });
+export const syncPending = (what: string) => ({ sync: "pending", message: `${what} appears in the workspace when NoahOS next runs on the Mac. It can already be read here.` });
 
 // MARK: The copy shows what is waiting
 
-/** Puts a new note in the copy, marked as made by `cid`, under the first name that is free (“Name”, “Name 2”…, as the vault would name it). Null if 200 names are taken. */
+/** Puts a new note in the copy, marked as made by `cid`, under the first name that is free (“Name”, “Name 2”…, as the workspace would name it). Null if 200 names are taken. */
 export async function stageCreate(sql: Sql, now: Date, cid: string, title: string, folder: string, text: string, linksTo: string[] = []): Promise<{ path: string; madeTitle: string; nameFree: boolean } | null> {
   const sha = sha256(text);
   for (let n = 1; n <= 200; n++) {
@@ -217,7 +217,7 @@ export class Contributor {
     return ok(value, `created ${staged.path}`);
   }
 
-  /** `MCPToolbox.link(to:)`: `[[Name]]` if the name is the note's alone, else its path. A copy that does not hold the whole vault cannot know the name is alone, so it writes the path, which is always right. */
+  /** `MCPToolbox.link(to:)`: `[[Name]]` if the name is the note's alone, else its path. A copy that does not hold the whole workspace cannot know the name is alone, so it writes the path, which is always right. */
   private async link(id: string): Promise<string> {
     if (!this.settings.namesComplete) return `[[${withoutSuffix(id)}]]`;
     const note = await noteByPath(this.sql, id);
@@ -247,7 +247,7 @@ export class Contributor {
       // Its place in the queue is kept (what was added to the note after it must still come after it), and so is the time the Mac checks its ledger against.
       const done = await this.sql.query("update contributions set op = $2::text::jsonb, body_sha = $3 where contribution_id = $1 and status in ('pending', 'retry') returning contribution_id",
         [earlier.contribution_id, json({ ...earlier.op, text }), bodyHash(text)]);
-      if (!done.length) return failure("The note was being added to the vault as this arrived. Try again.");
+      if (!done.length) return failure("The note was being added to the workspace as this arrived. Try again.");
       await this.sql.query("update notes set body = $2, sha = $3, body_folded = $4, modified = $5::timestamptz where path = $1 and pending_contribution_id = $6",
         [earlier.path, text, sha256(text), fold(text), now.toISOString(), earlier.contribution_id]);
       return ok({ status: "updated", path: earlier.path, version: sha256(text), ...syncPending("The updated note") }, `updated ${earlier.path}`);
@@ -255,7 +255,7 @@ export class Contributor {
     if (earlier.status !== "applied" && earlier.status !== "skipped_edited") return plain("This was already contributed, so nothing was written.");
 
     const pendingElsewhere = (await this.sql.query<{ p: string | null }>("select pending_contribution_id as p from notes where path = $1", [earlier.path]))[0]?.p;
-    if (pendingElsewhere) return failure("Another contribution to this note is waiting to be added to the vault, so it was left as it is. Try again after NoahOS has run on the Mac.");
+    if (pendingElsewhere) return failure("Another contribution to this note is waiting to be added to the workspace, so it was left as it is. Try again after NoahOS has run on the Mac.");
     const current = note.body;
     if (bodyHash(current) !== earlier.body_sha) {
       return ok({ status: "duplicate", path: earlier.path, edited_by_person: true, message: "The note has been edited since it was contributed, so it was left as it is." }, `duplicate (edited) ${earlier.path}`);

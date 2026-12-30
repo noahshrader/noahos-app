@@ -31,22 +31,22 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(sync.active_channels()[0]["include_terms"], ["health"])
         self.assertEqual(sync.active_channels()[0]["exclude_terms"], ["space"])
 
-    def test_known_vault_video_excluded_and_backfill_does_not_duplicate_current(self):
-        self.assertIn("abcdefghijk", sync.unavailable_video_ids({"channels": [{"episodes": [{"video_id": "abcdefghijk", "status": "in_vault_untracked"}]}]}))
+    def test_known_workspace_video_excluded_and_backfill_does_not_duplicate_current(self):
+        self.assertIn("abcdefghijk", sync.unavailable_video_ids({"channels": [{"episodes": [{"video_id": "abcdefghijk", "status": "in_workspace_untracked"}]}]}))
         video = {"video_id": "abcdefghijk", "channel_name": "A"}
         with patch.object(sync, "current_candidates", return_value=[video]), patch.object(sync, "backlog_candidates", return_value=[video, {"video_id": "12345678901", "channel_name": "B"}]):
             self.assertEqual([x["video_id"] for x in sync.queue()["selected"]], ["abcdefghijk", "12345678901"])
 
     def test_audit_preserves_processed_paths_and_missing_feed_entries(self):
         self.catalog.write_text(json.dumps({"channels": [{"name": "A", "episodes": [
-            {"video_id": "abcdefghijk", "title": "Existing", "status": "processed", "note_path": "/vault/note.md", "processed": "2026-01-01"},
-            {"video_id": "12345678901", "title": "Unavailable", "status": "processed", "note_path": "/vault/older.md"},
+            {"video_id": "abcdefghijk", "title": "Existing", "status": "processed", "note_path": "/workspace/note.md", "processed": "2026-01-01"},
+            {"video_id": "12345678901", "title": "Unavailable", "status": "processed", "note_path": "/workspace/older.md"},
         ]}]}))
         feed = [{"video_id": "abcdefghijk", "title": "Existing", "video_url": "https://youtube.com/watch?v=abcdefghijk"}]
-        with patch.object(sync, "channel_entries", return_value=feed), patch.object(sync, "vault_video_ids", return_value=set()):
+        with patch.object(sync, "channel_entries", return_value=feed), patch.object(sync, "workspace_video_ids", return_value=set()):
             sync.audit_channel_history("A")
         episodes = json.loads(self.catalog.read_text())["channels"][0]["episodes"]
-        self.assertEqual(episodes[0]["note_path"], "/vault/note.md")
+        self.assertEqual(episodes[0]["note_path"], "/workspace/note.md")
         self.assertEqual(episodes[0]["processed"], "2026-01-01")
         self.assertEqual(episodes[1]["video_id"], "12345678901")
 

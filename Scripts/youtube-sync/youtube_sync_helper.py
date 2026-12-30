@@ -17,12 +17,12 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 
-VAULT = Path(os.environ.get("NOAHOS_VAULT", str(Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/NoahOS"))).expanduser()
-TASKS = VAULT / "Areas/NoahOS/Tasks"
+WORKSPACE = Path(os.environ.get("NOAHOS_WORKSPACE", str(Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/NoahOS"))).expanduser()
+TASKS = WORKSPACE / "Areas/NoahOS/Tasks"
 CHANNELS_PATH = TASKS / "YouTube Channels.md"
 CATALOG_PATH = TASKS / "youtube-channel-catalog.json"
 CATALOG_VIEW_PATH = TASKS / "YouTube Channel Catalog.md"
-UNSORTED_PATH = VAULT / "Unsorted"
+UNSORTED_PATH = WORKSPACE / "Unsorted"
 WORK_PATH = Path(os.environ.get("NOAHOS_YOUTUBE_CACHE", str(Path.home() / "Library/Caches/NoahOS/youtube-sync"))).expanduser()
 
 
@@ -169,7 +169,7 @@ def update_catalog_summary(catalog: Dict[str, Any]) -> None:
         "channel_count": len(catalog.get("channels", [])),
         "episode_count": len(episodes),
         "processed": sum(episode.get("status") == "processed" for episode in episodes),
-        "in_vault_untracked": sum(episode.get("status") == "in_vault_untracked" for episode in episodes),
+        "in_workspace_untracked": sum(episode.get("status") == "in_workspace_untracked" for episode in episodes),
         "unreviewed": sum(episode.get("status") == "unreviewed" for episode in episodes),
         "filtered_out": sum(episode.get("status") == "filtered_out" for episode in episodes),
     }
@@ -317,7 +317,7 @@ def unavailable_video_ids(catalog: Dict[str, Any]) -> set[str]:
         str(episode["video_id"])
         for channel in catalog.get("channels", [])
         for episode in channel.get("episodes", [])
-        if episode.get("status") in {"processed", "filtered_out", "in_vault_untracked"} and episode.get("video_id")
+        if episode.get("status") in {"processed", "filtered_out", "in_workspace_untracked"} and episode.get("video_id")
     }
 
 
@@ -392,16 +392,16 @@ def inventory_row(video: Dict[str, Any]) -> str:
     title = str(video.get("video_title") or video.get("title") or video.get("video_id")).replace("|", "\\|")
     note_path = str(video.get("note_path") or "")
     if not note_path or not Path(note_path).is_file():
-        return f"| {video.get('channel_name', '')} | {title} | Missing from current vault |"
+        return f"| {video.get('channel_name', '')} | {title} | Missing from current workspace |"
     relative = note_path.split("/NoahOS/", 1)[-1].removesuffix(".md")
     return f"| {video.get('channel_name', '')} | {title} | [[{relative}]] |"
 
 
-def refresh_vault_inventory() -> Dict[str, Any]:
+def refresh_workspace_inventory() -> Dict[str, Any]:
     catalog = load_catalog()
     videos = processed_videos(catalog)
     missing_count = sum(1 for video in videos if not video.get("note_path") or not Path(video["note_path"]).is_file())
-    rows = ["| Channel | Episode | Vault note |", "| --- | --- | --- |"]
+    rows = ["| Channel | Episode | Workspace note |", "| --- | --- | --- |"]
     for channel in active_channels():
         channel_videos = [video for video in videos if video.get("channel_name") == channel["name"]]
         rows.extend(inventory_row(video) for video in reversed(channel_videos))
@@ -412,7 +412,7 @@ def refresh_vault_inventory() -> Dict[str, Any]:
         filter_rows.append(f"| {channel['name']} | {include} | {exclude} |")
     body = "\n".join([
         "---",
-        "description: \"Generated reference for YouTube sources, completed vault notes, and backlog status.\"",
+        "description: \"Generated reference for YouTube sources, completed workspace notes, and backlog status.\"",
         "---",
         "# YouTube Channel Catalog",
         "",
@@ -422,8 +422,8 @@ def refresh_vault_inventory() -> Dict[str, Any]:
         "",
         f"- Active channels: {len(active_channels())}",
         f"- Previously processed videos: {len(videos)}",
-        f"- Notes found in current vault: {len(videos) - missing_count}",
-        f"- Previously processed notes missing from current vault: {missing_count}",
+        f"- Notes found in current workspace: {len(videos) - missing_count}",
+        f"- Previously processed notes missing from current workspace: {missing_count}",
         f"- Unreviewed historical entries: {catalog.get('summary', {}).get('unreviewed', 0)}",
         f"- Filtered out under current channel controls: {catalog.get('summary', {}).get('filtered_out', 0)}",
         f"- Last updated: {catalog.get('last_updated', '')}",
@@ -434,7 +434,7 @@ def refresh_vault_inventory() -> Dict[str, Any]:
         "",
         *filter_rows,
         "",
-        "## Vault Inventory",
+        "## Workspace Inventory",
         "",
         "Previously processed videos from active channels. Missing notes remain recorded for deduplication and are not automatically reprocessed. This table is generated from the operational catalog.",
         "",
@@ -446,10 +446,10 @@ def refresh_vault_inventory() -> Dict[str, Any]:
     return {"inventory_path": str(CATALOG_VIEW_PATH), "completed_video_count": len(videos)}
 
 
-def vault_video_ids() -> set[str]:
+def workspace_video_ids() -> set[str]:
     pattern = re.compile(r"(?:youtu\.be/|[?&]v=)([A-Za-z0-9_-]{11})")
     found: set[str] = set()
-    for path in VAULT.rglob("*.md"):
+    for path in WORKSPACE.rglob("*.md"):
         try:
             match = pattern.search(path.read_text(encoding="utf-8", errors="ignore"))
         except OSError:
@@ -462,7 +462,7 @@ def vault_video_ids() -> set[str]:
 def audit_channel_history(channel_name: Optional[str]) -> Dict[str, Any]:
     previous = load_catalog()
     processed_ids = processed_video_ids(previous)
-    known_in_vault = vault_video_ids()
+    known_in_workspace = workspace_video_ids()
     previous_by_name = {channel.get("name"): channel for channel in previous.get("channels", [])}
     results = []
     for channel in active_channels():
@@ -484,7 +484,7 @@ def audit_channel_history(channel_name: Optional[str]) -> Dict[str, Any]:
                     "filter_signature": prior.get("filter_signature"),
                 })
             else:
-                item["status"] = "processed" if item["video_id"] in processed_ids else "in_vault_untracked" if item["video_id"] in known_in_vault else "unreviewed"
+                item["status"] = "processed" if item["video_id"] in processed_ids else "in_workspace_untracked" if item["video_id"] in known_in_workspace else "unreviewed"
                 if item["status"] == "processed":
                     for key in ("note_path", "processed"):
                         if key in prior:
@@ -597,8 +597,8 @@ def parser() -> argparse.ArgumentParser:
     transcript = commands.add_parser("fetch-transcript", help="Fetch an English VTT or return the cached VTT")
     transcript.add_argument("video", help="YouTube URL or eleven-character video ID")
     commands.add_parser("queue", help="List up to two candidates without mutating queue state")
-    commands.add_parser("refresh-vault-inventory", help="Refresh the readable inventory from the processed ledger")
-    audit = commands.add_parser("audit-channel-history", help="Refresh the full channel catalog; this is the only command that scans the vault")
+    commands.add_parser("refresh-workspace-inventory", help="Refresh the readable inventory from the processed ledger")
+    audit = commands.add_parser("audit-channel-history", help="Refresh the full channel catalog; this is the only command that scans the workspace")
     audit.add_argument("--channel", help="Optional exact active channel name")
     mark = commands.add_parser("mark-processed", help="Record a completed note in the processed-video ledger")
     mark.add_argument("--channel", required=True)
@@ -624,8 +624,8 @@ def main() -> int:
             emit(fetch_transcript(args.video))
         elif args.command == "queue":
             emit(queue())
-        elif args.command == "refresh-vault-inventory":
-            emit(refresh_vault_inventory())
+        elif args.command == "refresh-workspace-inventory":
+            emit(refresh_workspace_inventory())
         elif args.command == "audit-channel-history":
             emit(audit_channel_history(args.channel))
         elif args.command == "mark-processed":

@@ -1,4 +1,4 @@
--- NoahOS cloud: a disposable read replica of the vault (notes) and the queue of contributions the Mac has not applied yet.
+-- NoahOS cloud: a disposable read replica of the workspace (notes) and the queue of contributions the Mac has not applied yet.
 -- Only the Vercel functions connect (as the database owner, over the pooler). Row level security is on with no policies, so the
 -- public API keys (anon, authenticated) can read and write nothing.
 
@@ -15,12 +15,12 @@ create table if not exists config (
 insert into config (id) values (1) on conflict do nothing;
 
 create table if not exists notes (
-  path text primary key,                 -- relative path in the vault, exactly as on disk ("Areas/Health/Sleep.md")
+  path text primary key,                 -- relative path in the workspace, exactly as on disk ("Areas/Health/Sleep.md")
   sha text not null,                     -- SHA-256 (hex) of the file's bytes: the version read_note gives
   title text not null,
   title_key text not null,               -- normalized (NFC, lowercase) title
   path_key text not null,                -- normalized path without ".md"
-  folder text not null,                  -- "" at the vault's root
+  folder text not null,                  -- "" at the workspace's root
   folder_key text not null,
   modified timestamptz not null,
   created timestamptz not null,
@@ -39,7 +39,7 @@ create index if not exists notes_modified on notes (modified desc);
 
 -- Phase 2 uses this; it exists now so that the schema is migrated once. The ledger of what AI tools contributed (never deleted) and the queue.
 create table if not exists contributions (
-  contribution_id text primary key,      -- the AI's stable key (or content:/append: digest), unique across create and append, as in the vault ledger
+  contribution_id text primary key,      -- the AI's stable key (or content:/append: digest), unique across create and append, as in the workspace ledger
   tool text not null,                    -- create_note | append_to_note
   source text not null,
   connection text not null,

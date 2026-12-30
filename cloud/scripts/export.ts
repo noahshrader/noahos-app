@@ -1,5 +1,5 @@
 // Writes what the cloud holds to a file you keep: the contributions (every state, with the text of those not yet long applied), the settings the Mac pushed (without the device token's
-// hash) and a list of the notes. The notes' text is only a copy of the vault and is included only with --notes. The file is private to you (mode 600).
+// hash) and a list of the notes. The notes' text is only a copy of the workspace and is included only with --notes. The file is private to you (mode 600).
 // Usage: DATABASE_URL=... npx tsx scripts/export.ts <file.json> [--notes]
 import { writeFileSync, chmodSync } from "node:fs";
 import postgres from "postgres";

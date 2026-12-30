@@ -54,7 +54,7 @@ export async function noteByPath(sql: Sql, path: string): Promise<NoteRow | unde
   return rows[0];
 }
 
-/** `MCPToolbox.resolve`: the note a path or a name stands for (`VaultIndex.resolveNote` from the vault's root): a path, a path without `.md`, a path ending, or a name. */
+/** `MCPToolbox.resolve`: the note a path or a name stands for (`WorkspaceIndex.resolveNote` from the workspace's root): a path, a path without `.md`, a path ending, or a name. */
 export async function resolveNote(sql: Sql, raw: string): Promise<string | undefined> {
   const trimmed = raw.replace(/^[\s\u0085\u2028\u2029]+|[\s\u0085\u2028\u2029]+$/g, "");
   const exact = await sql.query<{ path: string }>("select path from notes where path = any(array[$1, $2]::text[]) order by (path = $1) desc limit 1", [trimmed, trimmed + ".md"]);
@@ -69,7 +69,7 @@ export async function resolveNote(sql: Sql, raw: string): Promise<string | undef
   let candidates = (await sql.query<{ path: string }>("select path from notes where title_key = $1", [name])).map((r) => r.path);
   if (key.includes("/")) candidates = candidates.filter((p) => stripMd(pathKey(p)).endsWith("/" + key));
   if (candidates.length <= 1) return candidates[0];
-  const beside = candidates.filter((p) => !p.includes("/")); // resolved from the vault's root: a note at the root is "beside" it
+  const beside = candidates.filter((p) => !p.includes("/")); // resolved from the workspace's root: a note at the root is "beside" it
   if (beside.length === 1) return beside[0];
   const depth = (p: string) => p.split("/").length;
   const shallowest = Math.min(...candidates.map(depth));

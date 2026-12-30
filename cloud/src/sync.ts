@@ -131,7 +131,7 @@ async function manifest(sql: Sql, policy: Policy, body: Record<string, unknown>)
 }
 
 /**
- * Stores the notes sent. More than one device sends them (the Mac and the phone, each from its own copy of the vault in iCloud), and one that has not yet received a change
+ * Stores the notes sent. More than one device sends them (the Mac and the phone, each from its own copy of the workspace in iCloud), and one that has not yet received a change
  * the other made still holds the note as it was: a note older than the copy's is not stored over it (not counted in `stored`), and the device sends it again once it has
  * the note as it is now.
  */

@@ -82,7 +82,7 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
   const result = await deps.authenticator.authenticate(request.headers.get("authorization"), config.settings.provider, audiencesFor(origin, config));
   if (!result.granted) {
     if (result.reason !== NO_TOKEN) deps.log?.({ event: "refused", reason: result.reason });
-    if (result.forbidden) return json(403, { error: "This sign-in is not allowed to use this vault." });
+    if (result.forbidden) return json(403, { error: "This sign-in is not allowed to use this workspace." });
     const issuer = normalizedIssuer(config.settings.provider.issuer);
     let challenge = 'Bearer realm="NoahOS"';
     if (issuer) challenge += `, resource_metadata="${metadataURL(origin)}"`;

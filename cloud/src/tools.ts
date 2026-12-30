@@ -77,7 +77,7 @@ export function toolJSON(t: ToolDefinition) {
   };
 }
 
-/** The tools that add to the vault, word for word as `MCPToolbox.writeTools` has them. */
+/** The tools that add to the workspace, word for word as `MCPToolbox.writeTools` has them. */
 export const writeTools: ToolDefinition[] = [
   {
     name: "create_note", title: "Create a note", readOnly: false,

@@ -76,7 +76,7 @@ describe("sign-in", () => {
 });
 
 describe("protocol", () => {
-  it("initializes with the instructions from the vault's General note", async () => {
+  it("initializes with the instructions from the workspace's General note", async () => {
     const res = await handleMcp(rpcRequest("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "x" } }, await provider.token()), deps);
     const r = ((await res.json()) as any).result;
     expect(r.protocolVersion).toBe("2025-06-18");

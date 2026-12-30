@@ -82,7 +82,7 @@ describe("create_note", () => {
     expect((await contribution("content:" + sha("Sleep review\nSlept badly twice.")))).toBeTruthy();
   });
 
-  it("names a second note with the same title as the vault would, and says when the name is not the note's alone", async () => {
+  it("names a second note with the same title as the workspace would, and says when the name is not the note's alone", async () => {
     await create({ contribution_id: "a" });
     const second = await create({ contribution_id: "b", folder: "Areas" });
     expect(second.value.path).toBe("Areas/Sleep review.md");

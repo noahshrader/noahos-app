@@ -4,7 +4,7 @@ import { handleMcp, type Deps } from "../src/http.js";
 import { handleSync } from "../src/sync.js";
 import { ORIGIN, deviceToken, fakeProvider, rpcRequest, sha, testDatabase, upload } from "./helpers.js";
 
-// The contribution tools as the Swift ones answered and wrote over an invented vault (`CloudGolden.writeTheContributionScenarios`), replayed against the cloud copy: each answer must be
+// The contribution tools as the Swift ones answered and wrote over an invented workspace (`CloudGolden.writeTheContributionScenarios`), replayed against the cloud copy: each answer must be
 // the Swift answer (but for the note that it waits for the Mac), and the note the Swift tool wrote must be the note the cloud copy shows at once. Between the calls the "Mac" applies
 // what is waiting, as it does when it runs, and the person edits or removes notes.
 type Step =

@@ -4,7 +4,7 @@ import { handleMcp, type Deps } from "../src/http.js";
 import { handleSync } from "../src/sync.js";
 import { ORIGIN, deviceToken, fakeProvider, rpcRequest, testDatabase } from "./helpers.js";
 
-// What the Swift MCP tools answered over an invented vault (`CloudGolden` in Tests/NoahOSCoreTests/CloudSyncTests.swift), replayed against the cloud copy built
+// What the Swift MCP tools answered over an invented workspace (`CloudGolden` in Tests/NoahOSCoreTests/CloudSyncTests.swift), replayed against the cloud copy built
 // from the same notes as the Mac sends them. Regenerate the fixture when a tool's behavior changes.
 interface Call { method: string; params: unknown; result: any; error: any }
 interface Scenario { name: string; settings: Record<string, any>; uploads: any[]; calls: Call[]; now: string }
@@ -39,7 +39,7 @@ describe.each(golden.scenarios)("parity: $name", (scenario) => {
       expect(res.rejected).toEqual([]);
     }
     const token = await provider.token();
-    const copyOnly = scenario.name.includes("copied"); // the Mac's tools read the whole vault here, the cloud only what was copied
+    const copyOnly = scenario.name.includes("copied"); // the Mac's tools read the whole workspace here, the cloud only what was copied
     let compared = 0;
     for (const call of scenario.calls) {
       const res = await handleMcp(rpcRequest(call.method, call.params, token), deps);
