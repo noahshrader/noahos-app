@@ -76,9 +76,13 @@ struct TopStripFade: View {
     /// How tall it is: the strip's, or, nil, the room it is given (behind a heading that stays under the strip, as the right sidebar's does).
     var height: CGFloat? = WindowLayout.topStripHeight
 
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let panel = Surface.panelColor(paper: typography.showsPaper(in: colorScheme))
         TopStripBlur()
-            .overlay { LinearGradient(colors: [Surface.panel, Surface.panel.opacity(0)], startPoint: .top, endPoint: .bottom) }
+            .overlay { LinearGradient(colors: [panel, panel.opacity(0)], startPoint: .top, endPoint: .bottom) }
             .frame(height: height)
             .allowsHitTesting(false)
     }

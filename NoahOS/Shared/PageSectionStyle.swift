@@ -38,6 +38,8 @@ enum SectionCard {
     }
     /// The tint (the phone's Tasks' card of pinned notes): 10% of the accent, and 18% in the dark.
     static let tint = Tint(light: 0.10, dark: 0.18)
+    /// The tint on the Noah Shrader theme's paper (`PaperCard`): stronger, since the paper's wash is over it and lifts it (the blue would be washed out at the tint's own share).
+    static let paperTint = Color.accentColor.opacity(0.15)
     /// The grey panel: the system's own for a panel on a plain background, which Home's cards are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)
@@ -62,9 +64,28 @@ enum SectionCard {
 
 extension View {
     /// A section's body in its card, with room inside.
-    @ViewBuilder func sectionCard(_ look: SectionCard.Look = .outlined) -> some View {
-        let shape = RoundedRectangle(radius: Radius.panel)
-        let card = padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
+    func sectionCard(_ look: SectionCard.Look = .outlined) -> some View { modifier(SectionCardStyle(look: look)) }
+}
+
+/// A card, drawn as the look says: an outline, or the grey panel; and, in the Noah Shrader theme (`Typography.showsPaper`), square: the grey panel a card of the site's paper (`PaperCard`), the outlined card its outline without the corners.
+private struct SectionCardStyle: ViewModifier {
+    let look: SectionCard.Look
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let card = content.padding(SectionCard.inset).frame(maxWidth: .infinity, alignment: .leading)
+        if typography.showsPaper(in: colorScheme) {      // the site's cards are square: the outlined card too
+            switch look {
+            case .panel: card.background(PaperCard())
+            case .outlined: card.overlay(Rectangle().strokeBorder(SectionCard.outline))
+            }
+        } else {
+            plain(card, RoundedRectangle(radius: Radius.panel))
+        }
+    }
+
+    @ViewBuilder private func plain(_ card: some View, _ shape: RoundedRectangle) -> some View {
         switch look {
         case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
         case .panel: card.background(shape.fill(SectionCard.panel))

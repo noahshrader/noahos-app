@@ -28,12 +28,44 @@ struct AppShell: View {
         }
         .animation(WindowLayout.animation, value: sidebarVisible)
         .ignoresSafeArea(.container, edges: .top)   // the window has no toolbar: the top strip is laid out here, not by the system
-        .background(Surface.window.ignoresSafeArea())
+        .background(WindowSurface().ignoresSafeArea())
         .background(TrafficLights())
         .overlay(alignment: .topLeading) { SidebarToggle(sidebarVisible: $sidebarVisible).ignoresSafeArea(.container, edges: .top) }
         .overlay { if store.isSearchPresented { SearchOverlay() } }
         .focusedSceneValue(\.noteEditor, store.editor)
         .usesAppearanceSetting()
+    }
+}
+
+/// What the panel is painted with: the theme's paper where it shows (`Typography.showsPaper`), lighter than the window's tinted paper (`WindowSurface`) under and around it, so that its rounded
+/// corners show against it; the system's page otherwise.
+struct PanelSurface: View {
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if typography.showsPaper(in: colorScheme) { PaperBackground() } else { Surface.panel }
+    }
+}
+
+/// What the window is painted with, behind the sidebar and around the panel: the theme's paper where it shows (`Typography.showsPaper`), under a warm tint (`WindowTint`) that is what the
+/// sidebar is on and what shows round the panel's rounded corners, which are the panel's lighter paper against it; the system's sidebar material otherwise.
+struct WindowSurface: View {
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if typography.showsPaper(in: colorScheme) { PaperBackground().overlay(WindowTint()) } else { Surface.window }
+    }
+}
+
+/// The warm wash over the window's paper (`WindowSurface`): the paper's shadow colour, one even tint, so that the panel's paper, which has none, stands out from it, corners and all.
+struct WindowTint: View {
+    /// The seam's warm near-black (`PaperCard`), at the strength of the wash.
+    private static let tint = Color(red: 47 / 255, green: 31 / 255, blue: 20 / 255).opacity(0.04)
+
+    var body: some View {
+        Self.tint.allowsHitTesting(false)
     }
 }
 
@@ -107,6 +139,8 @@ extension Double {
 enum Surface {
     /// What the note list and the note are on.
     static let panel = Color(nsColor: Palette.page)
+    /// The colour the panel is, where something is laid over it to fade into it: the theme's paper, or the system's page.
+    static func panelColor(paper: Bool) -> Color { paper ? PaperBackground.base : panel }
     /// The window itself, behind the sidebar and around the panel: the system's sidebar material, which blurs what is behind
     /// the window, with the window colour over it so that only a little of what is behind shows through.
     static var window: some View { WindowMaterial().overlay(Color(nsColor: .windowBackgroundColor).opacity(0.55)) }

@@ -46,8 +46,7 @@ struct NotePanel: View {
         }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.panel, bottomLeadingRadius: Radius.panel))   // what scrolls past the corners
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: Radius.panel, bottomLeadingRadius: Radius.panel)
-                .fill(Surface.panel)
+            PanelSurface().clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.panel, bottomLeadingRadius: Radius.panel))
         }
         .overlay(alignment: .top) {
             // What scrolls up under the top strip, in both columns, blurs and fades into the panel, the way it does in ChatGPT.

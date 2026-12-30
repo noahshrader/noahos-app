@@ -28,7 +28,7 @@ struct NoteWindow: View {
             }
         }
         .frame(minWidth: Self.minWidth, maxWidth: .infinity, maxHeight: .infinity)
-        .background(Surface.panel.ignoresSafeArea())
+        .background(PanelSurface().ignoresSafeArea())
         .overlay(alignment: .top) {
             // What scrolls up under the top strip blurs and fades into the note, as it does in the main window.
             TopStripFade()

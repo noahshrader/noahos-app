@@ -139,4 +139,9 @@ import CoreGraphics
             for role in [Typography.Role.body, .heading(1), .heading(6), .code, .listTitle, .noteTitle] { #expect(t.lineHeight(role) >= t.size(role)) }
         }
     }
+
+    @Test func onlyTheBrandThemeHasPaper() {
+        #expect(Theme.noahShrader.hasPaper)
+        #expect(!Theme.standard.hasPaper)
+    }
 }

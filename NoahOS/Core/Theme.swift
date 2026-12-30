@@ -18,6 +18,10 @@ nonisolated enum Theme: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Whether the panel the note list, the note and the right sidebar are on is the site's paper (`PaperBackground`) where it would be the system's plain page. Only in the light appearance: a
+    /// texture laid over a dark surface does not show.
+    var hasPaper: Bool { self == .noahShrader }
+
     var label: String {
         switch self {
         case .standard: "Default"

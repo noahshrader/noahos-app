@@ -6,6 +6,8 @@ struct MacPlannerDays: View {
     @Environment(WorkspaceStore.self) private var store
     /// The day without a note that was chosen: the question whether to make it is up.
     @State private var dayToMake: CalendarDay?
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
 
     private var planner: String { store.state.goals.plannerFolder }
 
@@ -15,7 +17,7 @@ struct MacPlannerDays: View {
                     chooseMissing: { day in NoteKeyboard.leave(); dayToMake = day },
                     insets: .init(edge: ListHeader.leadingEdgeInset, month: ListHeader.nameLeading - ListHeader.leadingEdgeInset,
                                   today: ListHeader.glyphTrailing - ListHeader.leadingEdgeInset),
-                    boxFill: Surface.panel)      // the list's background: the notes scroll under the days, and do not show through a box
+                    boxFill: Surface.panelColor(paper: typography.showsPaper(in: colorScheme)))      // the list's background: the notes scroll under the days, and do not show through a box
             .confirmingDailyNote(for: $dayToMake, in: store)
     }
 }
