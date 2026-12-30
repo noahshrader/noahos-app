@@ -58,6 +58,7 @@ private struct NoteReader: View {
                 ProgressView(downloading ? "Downloading from iCloud…" : "Opening…")
             }
         }
+        .paperPage()      // the text view paints nothing of its own: the paper is under it
         .navigationBarTitleDisplayMode(.inline)
         .confirmingDeletion(of: $pictureToDelete, kind: .picture, named: \.name) { $0.remove() }
         .toolbar {

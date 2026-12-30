@@ -58,10 +58,12 @@ private struct TaskList: View {
                     let toggle = { withAnimation { suggestionsCollapsed.toggle() } }
                     TaskHeading(title: "Suggestions", detail: "\(suggestions.count)", color: .secondary, isCollapsed: suggestionsCollapsed,
                                 hint: suggestionsCollapsed ? "Shows the suggested tasks" : "Hides the suggested tasks", tap: toggle, fold: toggle)
+                        .noRowFill()
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 case .suggestion(let suggestion):
                     SuggestionRow(suggestion: suggestion)
+                        .noRowFill()
                         .swipeActions(edge: .leading) {
                             Button("Today", systemImage: "plus") { tasks.add(suggestion, on: tasks.today) }.tint(.accentColor)
                         }
@@ -70,6 +72,7 @@ private struct TaskList: View {
                         }
                 case .gap(_, let height):
                     Color.clear.frame(height: height)
+                        .noRowFill()
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                         .moveDisabled(true)
@@ -79,6 +82,7 @@ private struct TaskList: View {
                                 isCollapsed: collapsed.isCollapsed(section), canFold: !section.reminders.isEmpty,      // there is nothing to roll up in an empty day
                                 hint: "Adds a reminder to this day", tap: { startDraft(in: section) },
                                 fold: { withAnimation { collapsed.toggle(section, among: tasks.sections) } })
+                        .noRowFill()
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 case .reminder(let reminder):
@@ -94,6 +98,7 @@ private struct TaskList: View {
                         .todayCard(cards[line.id])
                 case .room(let section):
                     SectionRoom { startDraft(in: section) }
+                        .noRowFill()
                         .listRowInsets(.listRowSides)
                         .listRowSeparator(.hidden)
                 }
@@ -177,7 +182,17 @@ private extension View {
     /// The row as part of Today's card at `place` (nil: not in it): the pinned notes' card (`cardRow`), in the tint of This Week's card.
     func todayCard(_ place: TaskLine.CardPlace?) -> some View {
         cardRow(place?.index ?? 0, of: place?.count ?? 0, when: place != nil, tint: SectionCard.tint)
+            .modifier(NoRowFillUnlessCard(isCard: place != nil))
     }
+
+    /// No fill of the row's own, in any theme: a plain list's row is the system's white, which the page does not show through.
+    func noRowFill() -> some View { listRowBackground(Color.clear) }
+}
+
+/// A row of the list that is not part of Today's card has no fill (`noRowFill`); a card's has the card's.
+private struct NoRowFillUnlessCard: ViewModifier {
+    let isCard: Bool
+    @ViewBuilder func body(content: Content) -> some View { if isCard { content } else { content.noRowFill() } }
 }
 
 /// A line of the list: the suggestions' heading or a suggestion, the room under them, a day's heading, a reminder, the new one being typed, or the room that ends a day.
