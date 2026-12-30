@@ -70,9 +70,12 @@ struct SidebarView: View {
                 if !store.index.tags.isEmpty {
                     Section(isExpanded: $tagsExpanded) {      // a heading that opens and closes, as a group's is
                         ForEach(store.index.tags) { tag in
-                            Label { Text(tag.name).sidebarRowFont() } icon: { SidebarIcon(systemImage: "number") }
-                                .badge(tag.count)
-                                .tag(SidebarItem.tag(tag.name))
+                            HStack {
+                                Label { Text(tag.name).sidebarRowFont() } icon: { SidebarIcon(systemImage: "number") }
+                                Spacer(minLength: 0)
+                                RowCount(count: tag.count)
+                            }
+                            .tag(SidebarItem.tag(tag.name))
                         }
                     } header: {
                         Text("Tags").sidebarHeadingStyle()
@@ -227,8 +230,6 @@ private struct FolderRow: View {
     @FocusState private var isTyping: Bool
 
     private var isRenaming: Bool { store.renamingFolder == folder.id }
-    /// How far the system's own count (the other rows') ends from the row's edge.
-    private static let systemBadgeInset: CGFloat = 3.5
     /// The inbox's count is a badge, in place of the plain number the other rows have.
     private var isInbox: Bool { store.state.inbox.place == .folder(folder.id) }
     /// The planner's row has no count: what its own notes number (a plan or two, the days being in its years' folders) says little.
@@ -237,7 +238,6 @@ private struct FolderRow: View {
     var body: some View {
         let isMoving = store.pendingFolderMove.map { !$0.isRename && $0.newPath == folder.id } ?? false      // a rename shows at once, as it will be
         label
-            .badge(isInbox || isPlanner ? 0 : folder.ownCount)   // what its list shows
             .opacity(isMoving ? 0.5 : 1)
             .overlay(alignment: .trailing) { if isMoving { ProgressView().controlSize(.small) } }
             .draggableAndDroppableUnlessPinned(isPinned, FolderDrag(path: folder.id)) { drags in store.drop(drags, into: folder.id) } isTargeted: { isTargeted = $0 }
@@ -259,9 +259,11 @@ private struct FolderRow: View {
         } else {
             HStack {
                 Label { Text(folder.name).sidebarRowFont() } icon: { SidebarIcon(systemImage: systemImage) }
+                Spacer(minLength: 0)
                 if isInbox {
-                    Spacer(minLength: 0)
-                    CountBadge(count: folder.ownCount).padding(.trailing, Self.systemBadgeInset)      // it ends where the other rows' numbers do
+                    CountBadge(count: folder.ownCount).padding(.trailing, RowCount.trailingInset)      // it ends where the other rows' numbers do
+                } else if !isPlanner {
+                    RowCount(count: folder.ownCount)      // what its list shows
                 }
             }
         }

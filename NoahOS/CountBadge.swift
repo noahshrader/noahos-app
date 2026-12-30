@@ -23,3 +23,21 @@ struct CountBadge: View {
         }
     }
 }
+
+/// The number at the end of a sidebar row (a folder's notes, a tag's): as the system draws a row's count, in the secondary colour, but in the theme's typeface, which SwiftUI's own `.badge`
+/// cannot take (it ignores the font). Rows draw their counts with this, not with `.badge`. Nothing for none.
+struct RowCount: View {
+    let count: Int
+
+    /// How far the system's own count ends from the row's edge, which the inbox's badge (`CountBadge`) ends at too.
+    static let trailingInset: CGFloat = 3.5
+
+    var body: some View {
+        if count > 0 {
+            Text(count, format: .number)
+                .themedFont(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.trailing, Self.trailingInset)
+        }
+    }
+}
