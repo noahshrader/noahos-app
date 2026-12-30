@@ -3,8 +3,8 @@ import SwiftUI
 /// The planner's days, at the top of the list of the planner folder and every folder in it (the Mac's `NoteListView`, the phone's `NoteListScreen`), staying where it is as the
 /// notes scroll under it: the month of the day in the middle, at the left, and at the right, while today is out of view, Today, which brings it back (and, on the Mac, chooses it); under them the days in a row
 /// that scrolls sideways, a day at a time, five in view. The open note's day, while the open note is a day's note, is in the accent's tint (no day is otherwise), and is brought to the
-/// middle when its note is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour; one that has none is neither, and grey. Choosing a day opens its note;
-/// one that has none does what `chooseMissing` does (both apps ask whether to make it, `confirmingDailyNote`), and nothing where there is none.
+/// middle when its note is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour; one that has none is neither, and grey. Choosing a day opens its note, and a double click on one that has a note, on the Mac, opens it in a window of its own as on a note in the list;
+/// a day that has none does what `chooseMissing` does (both apps ask whether to make it, `confirmingDailyNote`), and nothing where there is none.
 struct PlannerDays: View {
     @Environment(\.typography) private var typography
     let index: WorkspaceIndex
@@ -16,6 +16,8 @@ struct PlannerDays: View {
     let open: (_ noteID: String) -> Void
     /// What choosing a day with no note does; nil where nothing is done.
     var chooseMissing: ((CalendarDay) -> Void)?
+    /// Opens a day's note in a window of its own, as a double click does on the Mac (as on a note in the list: only a day with a note, the one chosen by the first click staying chosen); nil where there is none (the phone).
+    var openInWindow: ((_ noteID: String) -> Void)?
     /// The room at the sides of the days, and further in, the month's at the left and Today's at the right: where the list's own rows line up.
     var insets = Insets(edge: 0)
     /// The colour the days that are not selected are filled with, nil for none: the column's background, where what scrolls under the days must not show through a box (the Mac).
@@ -78,7 +80,8 @@ struct PlannerDays: View {
                 LazyHStack(spacing: Self.spacing) {
                     ForEach(-Self.span...Self.span, id: \.self) { offset in
                         let day = self.day(at: offset)
-                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), fill: boxFill, padding: boxPadding, action: action(for: day, hasNote: noted.contains(day)))
+                        DayButton(day: day, date: date(of: day), isSelected: day == selected, isToday: day == today, hasNote: noted.contains(day), fill: boxFill, padding: boxPadding, action: action(for: day, hasNote: noted.contains(day)),
+                                  doubleAction: doubleAction(for: day, hasNote: noted.contains(day)))
                             .containerRelativeFrame(.horizontal, count: Self.shown, spacing: Self.spacing)
                     }
                 }
@@ -110,6 +113,15 @@ struct PlannerDays: View {
         if animated { withAnimation { leading = first } } else { leading = first }
     }
 
+    /// What a double click on `day` does, where days open in windows: open its note in one; nothing for a day with none.
+    private func doubleAction(for day: CalendarDay, hasNote: Bool) -> (() -> Void)? {
+        guard hasNote, let openInWindow else { return nil }
+        return {
+            guard let note = DailyNote.note(on: day, planner: planner, in: index) else { return }
+            openInWindow(note.id)
+        }
+    }
+
     /// What choosing `day` does: open its note, or what is done for a day with none; nil (the day not a button) where nothing is.
     /// A note opened rolls the row to its day first, animated, as Today does: left to the note's opening (`openNoteID`), the row would jump, the change coming with no animation.
     private func action(for day: CalendarDay, hasNote: Bool) -> (() -> Void)? {
@@ -138,6 +150,8 @@ private struct DayButton: View {
     /// The room above and below the words (`PlannerDays.boxPadding`).
     let padding: CGFloat
     let action: (() -> Void)?
+    /// What a double click does, nil for nothing: the click's own action has been done by its first click, as a note's row is chosen by it.
+    var doubleAction: (() -> Void)?
     @Environment(\.typography) private var typography
 
     private var color: Color { isSelected ? .white : isToday ? .accentColor : hasNote ? .primary : .secondary }
@@ -163,6 +177,7 @@ private struct DayButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { doubleAction?() })      // alongside the button's own click, which is not held back for it
         .disabled(action == nil)
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
         .accessibilityValue(hasNote ? "Has a note" : "No note")
