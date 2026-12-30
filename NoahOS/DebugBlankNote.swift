@@ -17,8 +17,8 @@ extension WorkspaceStore {
             newNote()
             s.check("a new note is made", await made("A/Untitled.md"))
             s.check("it has no name yet: the title is empty", blankNotes.contains("A/Untitled.md") && displayedTitle(of: "A/Untitled.md") == "")
-            let hasCaret = await s.wait(5) { editor?.titleField?.currentEditor() != nil }
-            s.check("the title field has the placeholder, and the caret", editor?.titleField?.placeholderString == "Untitled" && editor?.titleField?.stringValue == "" && hasCaret)
+            let hasCaret = await s.wait(5) { editor?.titleField.map { $0.window?.firstResponder === $0 } == true }
+            s.check("the title field has the placeholder, and the caret", editor?.titleField?.placeholder?.string == "Untitled" && editor?.titleField?.string == "" && hasCaret)
 
             open(noteID: "A/Existing.md")
             s.check("leaving it with nothing in it throws it away", await s.wait(10) { !exists("A/Untitled.md") && index.notesByID["A/Untitled.md"] == nil })
@@ -42,6 +42,21 @@ extension WorkspaceStore {
             open(noteID: "A/Existing.md")
             try? await Task.sleep(for: .seconds(1))
             s.check("…and leaving it keeps it, empty as it is", exists("A/Named.md") && index.notesByID["A/Named.md"] != nil)
+
+            // A title is as tall as the lines it is drawn on, at every width: no blank line under it, and a word wraps only when it does not fit.
+            let typography = Typography(theme: .noahShrader), probe = TitleTextView()
+            probe.prepareAsTitle()
+            probe.typingAttributes = typography.titleAttributes(.noteTitle)
+            probe.textStorage?.setAttributedString(NSAttributedString(string: "Is your relationship a good investment Try this test - Sandrine Hoeur", attributes: probe.typingAttributes))
+            let lineHeight = typography.fixedLineHeight(.noteTitle, font: typography.platformFont(.noteTitle))
+            var wrong: [CGFloat] = []
+            for width in stride(from: 150, through: 800, by: 1) {
+                let height = probe.fittingHeight(width: CGFloat(width))
+                var lines = 0
+                probe.layoutManager?.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: probe.layoutManager?.numberOfGlyphs ?? 0)) { _, _, _, _, _ in lines += 1 }
+                if height != (CGFloat(lines) * lineHeight).rounded(.up) { wrong.append(CGFloat(width)) }
+            }
+            s.check("a title's height is its lines' at every width (\(wrong.count) widths wrong)", wrong.isEmpty)
             s.finish()
         }
     }

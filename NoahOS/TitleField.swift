@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// The note's title, which is its file's name, shown as the first line of the note and behaving as one: click anywhere along
-/// it to edit; Return makes a new line at the top of the text and goes onto it; Down, and Right at the end, go to the text;
+/// The note's title (a `TitleTextView`, as a reminder's is), which is its file's name, shown as the first line of the note and behaving as one: click anywhere along
+/// it to edit; Return makes a new line at the top of the text and goes onto it; Down from its last line, and Right at the end, go to the text;
 /// Escape puts the old name back and goes to the text. The text's first line goes back up to it with Up, Left and Backspace
 /// (see `NoteEditor.focusTitle`). Leaving the field renames the note if the name was changed; the name is checked as any
 /// rename is, and links in other notes follow it. A note that has no name yet (`WorkspaceCore.blankNotes`) shows the placeholder.
@@ -12,65 +12,56 @@ struct TitleField: NSViewRepresentable {
     let typography: Typography
     let commit: (String) -> Void
 
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.placeholderString = WorkspaceCore.untitled
-        field.cell?.wraps = true
-        field.cell?.isScrollable = false
-        field.lineBreakMode = .byWordWrapping
-        field.maximumNumberOfLines = 3
-        field.stringValue = name
-        field.delegate = context.coordinator
-        editor.titleField = field
-        return field
+    func makeNSView(context: Context) -> TitleTextView {
+        let view = TitleTextView()
+        view.prepareAsTitle()
+        view.string = name
+        view.delegate = context.coordinator
+        view.focusChanged = { [weak coordinator = context.coordinator] focused in coordinator?.parent.editor.formatting.inTitle = focused }
+        editor.titleField = view
+        return view
     }
 
-    func updateNSView(_ field: NSTextField, context: Context) {
+    func updateNSView(_ view: TitleTextView, context: Context) {
         context.coordinator.parent = self
-        field.font = typography.platformFont(.noteTitle)
-        field.textColor = .labelColor
-        if field.currentEditor() == nil, field.stringValue != name { field.stringValue = name }   // renamed elsewhere
+        view.show(name, hint: WorkspaceCore.untitled, layout: typography.titleAttributes(.noteTitle), color: .textColor)      // a rename elsewhere, or a change of type
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: NSTextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: TitleTextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 400
-        field.preferredMaxLayoutWidth = width
-        let height = field.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10_000)).height ?? 30
-        return CGSize(width: width, height: height.rounded(.up))
+        return CGSize(width: width, height: view.fittingHeight(width: width))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: TitleField
         init(_ parent: TitleField) { self.parent = parent }
 
-        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             let atEnd = textView.selectedRange.length == 0 && textView.selectedRange.location == (textView.string as NSString).length
             switch selector {
-            case #selector(NSResponder.insertNewline(_:)): parent.editor.newLineBelowTitle()
-            case #selector(NSResponder.moveDown(_:)): parent.editor.moveIntoText()
+            case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+                parent.editor.newLineBelowTitle()
+            case #selector(NSResponder.moveDown(_:)) where (textView as? TitleTextView)?.caretIsOnLastLine ?? true, #selector(NSResponder.insertTab(_:)): parent.editor.moveIntoText()
             case #selector(NSResponder.moveRight(_:)) where atEnd: parent.editor.moveIntoText()
             case #selector(NSResponder.cancelOperation(_:)):
-                (control as? NSTextField)?.stringValue = parent.name
+                (textView as? TitleTextView)?.setText(parent.name)
                 parent.editor.focusText()
             default: return false
             }
             return true
         }
 
-        func controlTextDidBeginEditing(_ notification: Notification) { parent.editor.formatting.inTitle = true }
+        /// A title is one line: a line break that is pasted in is a space.
+        func textDidChange(_ notification: Notification) { (notification.object as? TitleTextView)?.joinLines() }
 
         /// Renames the note if the title was changed. An empty one is not a name, so the old one comes back.
-        func controlTextDidEndEditing(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else { return }
-            parent.editor.formatting.inTitle = false
-            let title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        func textDidEndEditing(_ notification: Notification) {
+            guard let view = notification.object as? TitleTextView else { return }
+            let title = view.string.trimmingCharacters(in: .whitespacesAndNewlines)
             if !title.isEmpty, title != parent.name { parent.commit(title) }
-            field.stringValue = parent.name
+            view.setText(parent.name)
         }
     }
 }

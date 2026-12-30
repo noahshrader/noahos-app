@@ -219,7 +219,7 @@ import AppKit
     // MARK: Between the title and the text
 
     /// The title field, which is the note's first line: the text hands the caret up to it and it hands the caret down.
-    @ObservationIgnored weak var titleField: NSTextField?
+    @ObservationIgnored weak var titleField: TitleTextView?
 
     /// Return in the title: a new line at the top of the text, with the caret on it.
     func newLineBelowTitle() {
@@ -237,7 +237,7 @@ import AppKit
     func focusTitle() {
         guard let field = titleField, let window = field.window else { return }
         window.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
     }
 
     /// Backspace at the very start of the text (`textStart`: under the properties, if the note has them): an empty first line is

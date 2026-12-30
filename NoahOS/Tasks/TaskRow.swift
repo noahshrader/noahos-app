@@ -34,11 +34,9 @@ struct TaskLine<Title: View, Trailing: View>: View {
     }
 }
 
-/// The title, written in place: an AppKit text view, whose one layout is what it is measured by (`sizeThatFits`), what it draws and what it is edited in, so the row is always as tall as the lines
-/// the title is on. (SwiftUI's vertical `TextField`, and an `NSTextField`, ask for a height laid out a few points narrower than the text is drawn, so a title just short of the column's width was
-/// given a blank second line; and edited in a field editor that wraps at a width of its own.) Return ends it (`onSubmit`), Escape is `onCancel` and Delete in an empty title `onDeleteEmpty`; a new
-/// line can never be typed or pasted, since a reminder's title is one line. A done reminder is grey and struck through, and plain while it is edited. `isEditing` follows the view holding the
-/// keyboard, and setting it gives the view the keyboard or takes it away.
+/// The title, written in place (`TitleTextView`, which is what it is measured by, drawn in and edited in). Return ends it (`onSubmit`), Escape is `onCancel` and Delete in an empty title
+/// `onDeleteEmpty`; a new line can never be typed or pasted, since a reminder's title is one line. A done reminder is grey and struck through, and plain while it is edited. `isEditing` follows
+/// the view holding the keyboard, and setting it gives the view the keyboard or takes it away.
 private struct TaskTitleField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
@@ -51,15 +49,7 @@ private struct TaskTitleField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> TitleTextView {
         let view = TitleTextView()
-        view.drawsBackground = false
-        view.isRichText = false
-        view.importsGraphics = false
-        view.allowsUndo = true
-        view.isVerticallyResizable = false
-        view.isHorizontallyResizable = false
-        view.textContainerInset = .zero
-        view.textContainer?.lineFragmentPadding = 0      // the text starts at the view's edge, as the checkbox's column ends
-        view.textContainer?.widthTracksTextView = true
+        view.prepareAsTitle()
         view.delegate = context.coordinator
         view.focusChanged = { [weak coordinator = context.coordinator] focused in coordinator?.parent.isEditing = focused }
         return view
@@ -68,22 +58,10 @@ private struct TaskTitleField: NSViewRepresentable {
     func updateNSView(_ view: TitleTextView, context: Context) {
         context.coordinator.parent = self
         let typography = context.environment.typography
-        let font = typography.platformFont(.taskTitle)
         let editing = view.window?.firstResponder === view
-        let lines = NSMutableParagraphStyle()      // each line the task title's height, as the checkbox beside the first is (`TaskLine`) and as the editor sets its lines
-        lines.minimumLineHeight = typography.fixedLineHeight(.taskTitle, font: font)
-        lines.maximumLineHeight = lines.minimumLineHeight
-        let layout: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: lines, .baselineOffset: typography.lineCentering(.taskTitle, font: font)]      // centred in the line, as the checkbox is
         view.isEditable = isEnabled
         view.isSelectable = isEnabled
-        view.placeholder = NSAttributedString(string: placeholder, attributes: layout.merging([.foregroundColor: NSColor.placeholderTextColor]) { $1 })
-        var attributes = layout.merging([.foregroundColor: isCompleted ? NSColor.secondaryLabelColor : NSColor.labelColor]) { $1 }
-        view.typingAttributes = attributes
-        if !editing {
-            if isCompleted { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-            let shown = NSAttributedString(string: text, attributes: attributes)
-            if !view.attributedString().isEqual(to: shown) { view.textStorage?.setAttributedString(shown) }      // renamed elsewhere, completed or not
-        }
+        view.show(text, hint: placeholder, layout: typography.titleAttributes(.taskTitle), color: isCompleted ? .secondaryLabelColor : .labelColor, struck: isCompleted)      // centred in its line, as the checkbox is
         // The keyboard follows `isEditing`, after this update: giving or taking it tells the binding again, which is not to be changed during an update.
         if isEditing, !editing {
             DispatchQueue.main.async { if view.window?.firstResponder !== view { view.window?.makeFirstResponder(view) } }
@@ -94,39 +72,10 @@ private struct TaskTitleField: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: TitleTextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 200
-        guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
-        container.size = NSSize(width: width, height: .greatestFiniteMagnitude)      // the width it is drawn at: the same container, laid out once
-        layout.ensureLayout(for: container)
-        let height = view.string.isEmpty ? context.environment.typography.lineHeight(.taskTitle) : layout.usedRect(for: container).height
-        return CGSize(width: width, height: height.rounded(.up))
+        return CGSize(width: width, height: view.fittingHeight(width: width))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    /// The text view, telling when it takes the keyboard and lets it go, and drawing the placeholder while it is empty.
-    final class TitleTextView: NSTextView {
-        var focusChanged: (Bool) -> Void = { _ in }
-        var placeholder: NSAttributedString? { didSet { if string.isEmpty { needsDisplay = true } } }
-
-        override func becomeFirstResponder() -> Bool {
-            guard super.becomeFirstResponder() else { return false }
-            focusChanged(true)
-            needsDisplay = true
-            return true
-        }
-
-        override func resignFirstResponder() -> Bool {
-            guard super.resignFirstResponder() else { return false }
-            setSelectedRange(NSRange(location: (string as NSString).length, length: 0))      // no selection left drawn
-            focusChanged(false)
-            return true
-        }
-
-        override func draw(_ dirtyRect: NSRect) {
-            super.draw(dirtyRect)
-            if string.isEmpty, let placeholder { placeholder.draw(at: textContainerOrigin) }
-        }
-    }
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: TaskTitleField
