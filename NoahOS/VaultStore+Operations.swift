@@ -72,6 +72,12 @@ extension VaultStore {
         follow(target: target, heading: heading, fromFolder: folder)
     }
 
+    // MARK: Paths
+
+    /// Where the note's file is on the computer, from the system's root (`/Users/…/NoahOS/Projects/A.md`): what is pasted to find it in Finder or the Terminal, or to give a tool.
+    /// The note's id is the other path, from the vault's root, which the notes' links use. Nil with no vault open.
+    func systemPath(of noteID: String) -> String? { vaultURL?.appendingPathComponent(noteID).path }
+
     // MARK: Creating
 
     /// Whether the open folder can have a note or folder made in it (not the inbox's): what a menu item for that is enabled by.

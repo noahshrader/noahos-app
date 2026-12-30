@@ -129,6 +129,10 @@ struct NoteListView: View {
                 Button("Open in New Window", systemImage: "macwindow") { openInWindow(note.id) }
                 PinButton(isPinned: store.isPinned(note.id)) { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
+                Menu("Copy Link", systemImage: "link") {
+                    Button("From Vault Root") { Pasteboard.copy(note.id) }
+                    Button("From System Root") { if let path = store.systemPath(of: note.id) { Pasteboard.copy(path) } }
+                }
                 NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
                               destinations: store.folderTree.destinations(forMovingNoteIn: note.folder, inbox: store.state.inbox),
                               move: { store.moveNote(note.id, into: $0) }, cleanUp: { store.cleanUpFormatting(note.id) },
