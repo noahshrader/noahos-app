@@ -51,7 +51,7 @@ enum SectionCard {
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// What a card of the Noah Shrader theme's paper (`PaperCard`) has more room inside than that, all round: the site's cards are roomier.
-    static let paperExtraInset: CGFloat = 6
+    static let paperExtraInset: CGFloat = 3
     /// The room above the heading of a section, from the end of the card before it: what a plain list (Tasks, the notes list) leaves between its sections,
     /// which the phone's pages of cards are made to leave too.
     static let gap: CGFloat = 24
