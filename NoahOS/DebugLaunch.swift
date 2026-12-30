@@ -76,6 +76,7 @@ extension VaultStore {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         if CommandLine.arguments.contains("-devBlankNote") { runBlankNoteScenario(); return }
         if CommandLine.arguments.contains("-devNewFolder") { runNewFolderScenario(); return }
+        if CommandLine.arguments.contains("-devScrollPerf") { runScrollPerfScenario(); return }
         if CommandLine.arguments.contains("-devBench") { runBenchScenario(); return }
         if CommandLine.arguments.contains("-devTyping") { runTypingScenario(); return }
         if CommandLine.arguments.contains("-devSequences") { runSequenceScenario(); return }
