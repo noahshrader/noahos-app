@@ -72,6 +72,8 @@ struct PaperCard: View {
     /// A colour laid over the paper's wash, under the fibre and the grain, so that they show through it: the accent's tint (`SectionCard.tint`) for a card that has one.
     var tint: Color?
 
+    /// How much of the card's fibre and grain shows: a little less than the site's own.
+    private static let textureOpacity = 0.85
     /// The site's shadow colour, a warm near-black, at an eighth: the seam under the card (`--craft-seam-color`).
     private static let seam = Color(red: 47 / 255, green: 31 / 255, blue: 20 / 255).opacity(0.12)
 
@@ -80,8 +82,8 @@ struct PaperCard: View {
             PaperTexture.covering("paper-surface")
             Color(red: 249 / 255, green: 247 / 255, blue: 242 / 255).opacity(tint == nil ? 0.75 : 0.9)      // a tinted card is lighter: the paper's own grey shows less under its colour
             if let tint { tint }
-            PaperTexture.tiled("card-fiber@2x", side: 220).blendMode(.multiply)
-            PaperTexture.tiled("card-grain@2x", side: 160).blendMode(.multiply)
+            PaperTexture.tiled("card-fiber@2x", side: 220).blendMode(.multiply).opacity(Self.textureOpacity)
+            PaperTexture.tiled("card-grain@2x", side: 160).blendMode(.multiply).opacity(Self.textureOpacity)
             if tint != nil { Color.white.opacity(0.5) }      // the fibre and the grain darken it: a tinted card is lifted back to its colour, its texture a little softer
         }
         .drawingGroup()
