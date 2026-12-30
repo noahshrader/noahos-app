@@ -53,9 +53,6 @@ enum WindowLayout {
     static let topStripHeight: CGFloat = 52
     /// The room between the top strip and the sidebar's header row (its title and buttons, `HeaderIcon.boxSide` tall), which Home's greeting stands level with.
     static let sidebarHeaderTop: CGFloat = 14
-    /// The name in a header of the top strip: the open folder's, "Tasks".
-    static let headerTitleFont = Font.system(size: 14, weight: .semibold)
-
     /// How the window's layout changes when a sidebar is shown or hidden: quick, and without overshoot. Views animate their own
     /// layout with it, by the sidebar's flag, because a flag kept in `@AppStorage` reaches them after the transaction that
     /// changed it is over, so an animation wrapped around the change is lost.
@@ -211,15 +208,17 @@ extension FocusedValues {
     @Entry var noteEditor: NoteEditor?
 }
 
-/// How the person has the app dressed, for a window to lay itself out with: the type scale (its size is this Mac's own, its typefaces the workspace's theme) and whether links are chips.
+/// How the person has the app dressed, for a window to lay itself out with: the type scale (its size is this Mac's own, its typefaces the workspace's theme), the text typeface every view that names no font of its own is set in (`Typography.screenFont`, as on the phone), and whether links are chips.
 private struct AppearanceSetting: ViewModifier {
     @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
     @Environment(WorkspaceStore.self) private var store
 
     func body(content: Content) -> some View {
-        content
-            .environment(\.typography, Typography(base: CGFloat(baseSize), theme: store.state.theme))
+        let typography = Typography(base: CGFloat(baseSize), theme: store.state.theme)
+        return content
+            .environment(\.typography, typography)
             .environment(\.showsLinkChips, store.state.linkChips)
+            .font(typography.screenFont)
     }
 }
 

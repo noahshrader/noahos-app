@@ -156,6 +156,7 @@ import SwiftUI
 
         Settings {
             SettingsView()
+                .usesAppearanceSetting()
                 .environment(store)
                 .environment(granola)
                 .environment(dailies)

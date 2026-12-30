@@ -40,7 +40,7 @@ private struct CountBadge: View {
 
     var body: some View {
         Text(count.formatted())
-            .phoneFont(.footnote, weight: .semibold)
+            .themedFont(.footnote, weight: .semibold)
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .frame(minWidth: 22, minHeight: 22)

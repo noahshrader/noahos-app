@@ -125,11 +125,11 @@ final class SidebarController: UICollectionViewController {
             case .folder, .tag:
                 content = .cell()
                 content.text = entry.title
-                content.textProperties.font = self.typography.phoneUIFont(.body)
+                content.textProperties.font = self.typography.themedPlatformFont(.body)
                 content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
                 content.imageProperties.tintColor = .label      // as the name is, not the accent
                 var accessories: [UICellAccessory] = []
-                if entry.count > 0 { accessories.append(.label(text: entry.count.formatted(), options: .init(font: self.typography.phoneUIFont(.body)))) }
+                if entry.count > 0 { accessories.append(.label(text: entry.count.formatted(), options: .init(font: self.typography.themedPlatformFont(.body)))) }
                 accessories.append(entry.hasChildren ? .outlineDisclosure() : .disclosureIndicator())
                 cell.accessories = accessories
                 // A folder in a folder is indented by its level: the list puts a row at its indentation or its margin, whichever is the

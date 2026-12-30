@@ -266,7 +266,7 @@ struct ListHeader: View {
             }
             Text(store.place.title)
                 .lineLimit(1)
-                .font(WindowLayout.headerTitleFont)
+                .themedFont(size: 14, weight: .semibold)
                 .padding(.horizontal, Self.titleInset).padding(.vertical, 7)
             Spacer(minLength: 0)
             HStack(spacing: HeaderIcon.spacing) {

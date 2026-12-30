@@ -14,7 +14,7 @@ struct CountBadge: View {
         if count > 0 {
             let onHighlight = prominence == .increased
             Text(count, format: .number)
-                .font(.caption.weight(.semibold)).monospacedDigit()
+                .themedFont(.caption, weight: .semibold).monospacedDigit()
                 .foregroundStyle(onHighlight ? Color.accentColor : Color.white)
                 .padding(.horizontal, 5)
                 .frame(minWidth: Self.side, minHeight: Self.side)

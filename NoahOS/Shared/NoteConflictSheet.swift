@@ -103,7 +103,7 @@ private struct ComparisonSheet<Choices: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.title3.weight(.semibold))
+                    Text(title).themedFont(.title3, weight: .semibold)
                     Text(summary).foregroundStyle(.secondary)
                 }
                 switch review {
@@ -131,7 +131,7 @@ private struct ComparisonSheet<Choices: View>: View {
 private struct ChoiceNote: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+    var body: some View { Text(text).themedFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
 }
 
 private struct ChoiceButton: View {
@@ -142,7 +142,7 @@ private struct ChoiceButton: View {
     init(_ title: String, role: ButtonRole? = nil, action: @escaping () async -> Void) { self.title = title; self.role = role; self.action = action }
 
     var body: some View {
-        Button(role: role) { Task { await action() } } label: { Text(title).font(.body.weight(.medium)).frame(maxWidth: .infinity) }
+        Button(role: role) { Task { await action() } } label: { Text(title).themedFont(.body).fontWeight(.medium).frame(maxWidth: .infinity) }
             .buttonStyle(.bordered)
             .controlSize(.large)
     }
@@ -165,8 +165,8 @@ private struct RegionList: View {
     private func group(_ title: String, _ regions: [TextMerge.Region], note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                Text(title).themedFont(.headline)
+                if let note { Text(note).themedFont(.caption).foregroundStyle(.secondary) }
             }
             ForEach(regions) { RegionView(region: $0, labels: labels) }
         }
@@ -179,7 +179,7 @@ private struct RegionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Line \(region.line)").font(.subheadline).foregroundStyle(.secondary)
+            Text("Line \(region.line)").themedFont(.subheadline).foregroundStyle(.secondary)
             Lines(title: labels.mine, lines: region.mine, unchanged: region.kind == .theirs)
             Lines(title: labels.theirs, lines: region.theirs, unchanged: region.kind == .mine)
         }
@@ -194,7 +194,7 @@ private struct Lines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(unchanged ? "\(title) (unchanged)" : title).font(.caption).foregroundStyle(.secondary)
+            Text(unchanged ? "\(title) (unchanged)" : title).themedFont(.caption).foregroundStyle(.secondary)
             Group {
                 if lines.isEmpty { Text("Nothing").italic().foregroundStyle(.secondary) }
                 else { Text(lines.joined(separator: "\n")).lineLimit(8) }

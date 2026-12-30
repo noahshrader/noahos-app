@@ -31,7 +31,7 @@ import UIKit
     private static func tabBarAppearance(_ typography: Typography) -> UITabBarAppearance {
         let appearance = UITabBarAppearance()
         appearance.configureWithDefaultBackground()
-        let label = typography.phoneUIFont(.caption2, weight: .semibold)
+        let label = typography.themedPlatformFont(.caption2, weight: .semibold)
         for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
             layout.normal.badgeBackgroundColor = Palette.accent
             layout.normal.badgeTextAttributes = [.foregroundColor: UIColor.white]
@@ -53,7 +53,7 @@ import UIKit
         case .transparent: appearance.configureWithTransparentBackground()
         }
         if typography.theme.face(for: .heading) != nil {
-            appearance.titleTextAttributes = [.font: typography.phoneUIFont(.headline, voice: .heading, weight: .semibold)]
+            appearance.titleTextAttributes = [.font: typography.themedPlatformFont(.headline, voice: .heading, weight: .semibold)]
             appearance.largeTitleTextAttributes = [.font: typography.screenTitleFont]
         }
         let button = buttonAppearance(typography)
@@ -66,7 +66,7 @@ import UIKit
     private static func buttonAppearance(_ typography: Typography) -> UIBarButtonItemAppearance {
         let appearance = UIBarButtonItemAppearance()
         if typography.theme.face(for: .body) != nil {
-            let attributes: [NSAttributedString.Key: Any] = [.font: typography.phoneUIFont(.body)]
+            let attributes: [NSAttributedString.Key: Any] = [.font: typography.themedPlatformFont(.body)]
             for state in [appearance.normal, appearance.highlighted, appearance.disabled, appearance.focused] { state.titleTextAttributes = attributes }
         }
         return appearance

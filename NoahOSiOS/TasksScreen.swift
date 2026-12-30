@@ -268,7 +268,7 @@ private struct TaskHeading: View {
     var body: some View {
         FoldableHeader(name: title, isCollapsed: isCollapsed, canFold: canFold, hasRule: true, hint: hint, tap: tap, fold: fold) {
             Text(title).sidebarHeadingFont().foregroundStyle(color)
-            if let detail { Text(detail).phoneFont(.subheadline).foregroundStyle(.secondary) }
+            if let detail { Text(detail).themedFont(.subheadline).foregroundStyle(.secondary) }
         }
         .padding(.top, HeadingRowRoom.above).padding(.bottom, HeadingRowRoom.below)
         .contentShape(Rectangle())
@@ -296,7 +296,7 @@ private struct SuggestionRow: View {
                 Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(Color(.secondaryLabel)).centredOnTitleLine()      // the label's own colours, not the menu's tint
                 VStack(alignment: .leading) {
                     Text(suggestion.title).foregroundStyle(Color(.label))
-                    if !suggestion.notes.isEmpty { Text(suggestion.notes).phoneFont(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(1) }
+                    if !suggestion.notes.isEmpty { Text(suggestion.notes).themedFont(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(1) }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }      // the row's rule starts where the title does, as a reminder's
             }
@@ -346,14 +346,14 @@ private struct TaskRow: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading) {
                     title
-                    if !reminder.notes.isEmpty { Text(reminder.notes).phoneFont(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                    if !reminder.notes.isEmpty { Text(reminder.notes).themedFont(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 4) {
                     if reminder.isRecurring { Image(systemName: "arrow.trianglehead.2.clockwise").accessibilityLabel("Repeats") }
                     if let time = reminder.due.time { Text(time.formatted) }
                 }
-                .phoneFont(.subheadline).foregroundStyle(.secondary)
+                .themedFont(.subheadline).foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
             .onTapGesture { if !isEditing { begin() } }

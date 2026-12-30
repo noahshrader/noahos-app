@@ -214,9 +214,9 @@ private struct TasksAccessNotice: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "checklist").font(.system(size: 28)).foregroundStyle(.tertiary)
-            Text(RemindersAccessCopy.title(denied: denied)).font(.headline)
+            Text(RemindersAccessCopy.title(denied: denied)).themedFont(.headline)
             Text(RemindersAccessCopy.message(denied: denied))
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .themedFont(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if denied {
                 Button(RemindersAccessCopy.openSettingsTitle) {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") { NSWorkspace.shared.open(url) }

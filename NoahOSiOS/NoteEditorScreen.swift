@@ -90,10 +90,10 @@ private struct NoteReader: View {
     /// Why the note cannot be typed in, or that it changed under the person's edits.
     @ViewBuilder private func status(of session: NoteFileSession) -> some View {
         if case .readOnly(let why) = session.status {
-            Label(why, systemImage: "lock").phoneFont(.footnote).foregroundStyle(.secondary).padding(8)
+            Label(why, systemImage: "lock").themedFont(.footnote).foregroundStyle(.secondary).padding(8)
         } else if session.changedOnDisk {
             Label("This note changed on disk. Saving will ask which version to keep.", systemImage: "exclamationmark.triangle")
-                .phoneFont(.footnote).foregroundStyle(.secondary).padding(8)
+                .themedFont(.footnote).foregroundStyle(.secondary).padding(8)
         }
     }
 

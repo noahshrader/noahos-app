@@ -85,7 +85,7 @@ private struct NoteDeletionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Delete “\(title)”?").font(.headline)
+            Text("Delete “\(title)”?").themedFont(.headline)
             Text(DeletionKind.note.consequence).fixedSize(horizontal: false, vertical: true)
             Toggle(files == 1 ? "Also delete the file only this note uses" : "Also delete the \(files) files only this note uses", isOn: $removesFiles)
                 #if os(macOS)

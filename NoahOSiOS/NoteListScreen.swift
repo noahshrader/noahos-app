@@ -169,7 +169,7 @@ struct PhoneNoteRow: View, Equatable {
         HStack(alignment: .center) {
             VStack(alignment: .leading) {
                 HStack {
-                    Text(note.title).phoneFont(.headline).lineLimit(1)
+                    Text(note.title).themedFont(.headline).lineLimit(1)
                     if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     if note.contentSkipped { Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Not downloaded") }
                 }

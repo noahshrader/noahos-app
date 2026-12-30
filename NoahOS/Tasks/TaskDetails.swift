@@ -21,7 +21,7 @@ struct TaskDetailsForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(reminder.title).font(.headline).lineLimit(2)
+            Text(reminder.title).themedFont(.headline).lineLimit(2)
 
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {

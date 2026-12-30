@@ -28,7 +28,7 @@ struct ReminderTitleField: View {
 
 extension Typography {
     /// A reminder's title: the body font, the row's own text, which the row is laid out by (its baseline) as well as the text view drawn in.
-    var reminderTitleFont: UIFont { phoneUIFont(.body) }
+    var reminderTitleFont: UIFont { themedPlatformFont(.body) }
 }
 
 extension View {

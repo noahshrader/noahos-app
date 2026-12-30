@@ -33,7 +33,7 @@ struct NotePickerButton: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(note.title)
-                        if !note.folder.isEmpty { Text(note.folder).font(.caption).foregroundStyle(.secondary) }
+                        if !note.folder.isEmpty { Text(note.folder).themedFont(.caption).foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }

@@ -45,7 +45,7 @@ private struct HabitTrendChart: View {
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                            Text("YTD").font(.caption2).foregroundStyle(.secondary)
+                            Text("YTD").themedFont(.caption2).foregroundStyle(.secondary)
                         }
                         .accessibilityLabel("Year to date")
                         .accessibilityValue("\(GoalsDashboard.percent(yearToDate)) percent")

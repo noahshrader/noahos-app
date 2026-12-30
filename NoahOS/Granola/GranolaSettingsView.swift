@@ -61,7 +61,7 @@ struct GranolaSettingsSection: View {
             }
             if let error = model.connectError { Text(error).foregroundStyle(.red).multilineTextAlignment(.trailing) }
         }
-        .font(.callout)
+        .themedFont(.callout)
     }
 
     private func lastSync(_ last: GranolaModel.LastSync) -> some View {

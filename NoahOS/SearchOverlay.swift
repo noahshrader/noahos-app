@@ -24,7 +24,7 @@ struct SearchOverlay: View {
             VStack(spacing: 0) {
                 TextField("Search notes", text: $store.searchText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 20))
+                    .themedFont(size: 20)
                     .padding(.horizontal, 20).padding(.vertical, 16)
                     .focused($fieldFocused)
                     .onSubmit(openHighlighted)
@@ -90,10 +90,10 @@ private struct ResultRow: View {
             Image(systemName: Notes.symbol).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.title).lineLimit(1)
-                if let snippet { Text(snippet).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
+                if let snippet { Text(snippet).themedFont(.caption).lineLimit(1).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 12)
-            if !note.folder.isEmpty { Text(note.folder).font(.callout).lineLimit(1).foregroundStyle(.secondary) }
+            if !note.folder.isEmpty { Text(note.folder).themedFont(.callout).lineLimit(1).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(RoundedRectangle(radius: Radius.row).fill(isHighlighted ? Color.primary.opacity(Palette.Fill.strong) : .clear))
