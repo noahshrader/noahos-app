@@ -46,17 +46,21 @@ nonisolated enum EmbedFinder {
         Array(find(in: text, wikiLinks: wikiLinks).filter { isImage($0.raw) }.prefix(limit))
     }
 
-    static func find(in text: String, wikiLinks: [WikiLink]? = nil, vaultExtensions: Set<String> = []) -> [EmbedRef] {
+    /// The `![alt](file)` embeds of a file in the source, each with where it starts. A web image, and a target that is no attachment, is left out.
+    static func markdownEmbeds(in text: String, vaultExtensions: Set<String> = []) -> [(Int, EmbedRef)] {
         let ns = text as NSString
-        let full = NSRange(location: 0, length: ns.length)
+        return markdown.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            guard let t = markdownTarget(ns.substring(with: m.range(at: 2))), isAttachment(t, vaultExtensions: vaultExtensions) else { return nil }
+            return (m.range.location, EmbedRef(raw: t, kind: .markdown))
+        }
+    }
+
+    static func find(in text: String, wikiLinks: [WikiLink]? = nil, vaultExtensions: Set<String> = []) -> [EmbedRef] {
         var hits: [(Int, EmbedRef)] = []
         for link in wikiLinks ?? WikiLinkFinder.find(in: text) where link.isEmbed && isAttachment(link.target, vaultExtensions: vaultExtensions) {
             hits.append((link.range.location, EmbedRef(raw: link.target, kind: .wiki)))
         }
-        for m in markdown.matches(in: text, range: full) {
-            guard let t = markdownTarget(ns.substring(with: m.range(at: 2))), isAttachment(t, vaultExtensions: vaultExtensions) else { continue }
-            hits.append((m.range.location, EmbedRef(raw: t, kind: .markdown)))
-        }
+        hits += markdownEmbeds(in: text, vaultExtensions: vaultExtensions)
         var seen = Set<EmbedRef>()
         return hits.sorted { $0.0 < $1.0 }.map(\.1).filter { seen.insert($0).inserted }
     }

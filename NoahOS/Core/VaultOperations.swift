@@ -129,6 +129,11 @@ nonisolated enum VaultOperations {
         try moveToTrash(id, root: root, isFolder: false)
     }
 
+    /// Moves files of the vault (attachments) to the Trash, where they can be put back from. One that is gone, or cannot be moved, is left: the paths of those are returned.
+    static func trashFiles(_ paths: [String], root: URL) -> [String] {
+        paths.filter { (try? moveToTrash($0, root: root, isFolder: false)) == nil }
+    }
+
     /// Deletes a note that was made and never written in (`VaultCore.blankNotes`), for good: a file with nothing in it is not worth a place in the Trash. A note that
     /// has anything in it, or is no longer there, is left as it is.
     static func discardEmpty(_ id: String, root: URL) throws {
