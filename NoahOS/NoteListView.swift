@@ -86,7 +86,7 @@ struct NoteListView: View {
             }
         }
         .onDeleteCommand { if let id = store.noteSelection { store.trash(id) } }
-        .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { store.trash($0.id) }
+        .confirmingNoteDeletion(of: $noteToDelete, in: store)
         .onChange(of: collapsed) { collapsed.save() }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {

@@ -63,7 +63,7 @@ struct NoteListScreen: View {
         #endif
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
-        .confirmingDeletion(of: $noteToDelete, kind: .note, named: \.title) { vault.trash($0.id) }
+        .confirmingNoteDeletion(of: $noteToDelete, in: vault)
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {

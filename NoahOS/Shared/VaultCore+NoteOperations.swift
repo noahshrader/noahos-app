@@ -141,9 +141,11 @@ extension VaultCore {
 
     /// Trashes the note: it goes where `VaultOperations.trash` puts it (the system's Trash, or Recently Deleted for a file in iCloud Drive), and its pin goes with it. What was
     /// typed in it is saved first, so that “Put Back” brings the edits too. `discarding`: a note with nothing in it that was never named (`discardIfBlank`) is deleted instead,
-    /// for good, and is left as it is if it has something in it.
-    func trash(_ id: String, discarding: Bool = false) {
+    /// for good, and is left as it is if it has something in it. `removingAttachments`: the files only this note uses (`VaultIndex.attachmentsOnlyUsed`) go the same way, once
+    /// the note has.
+    func trash(_ id: String, discarding: Bool = false, removingAttachments: Bool = false) {
         guard let root = vaultURL, let record = index.notesByID[id], canChange(id) else { return }
+        let files = removingAttachments ? index.attachmentsOnlyUsed(by: id) : []
         let sessions = openSessions(of: id)
         let text = index.texts[id]
         let wasPinned = state.pins.contains(id), folds = state.foldedHeadings(in: id)
@@ -165,6 +167,9 @@ extension VaultCore {
                         settings.setFoldedHeadings(folds, in: id)
                     }
                     errorMessage = "“\(record.title)” could not be \(trashVerb). \(error.localizedDescription)"
+                } else if !files.isEmpty {
+                    let left = await offMain { VaultOperations.trashFiles(files, root: root) }
+                    if !left.isEmpty { errorMessage = "“\(record.title)” was \(trashVerb), but \(left.count == 1 ? "one of its files" : "\(left.count) of its files") could not be." }
                 }
                 sessions.forEach { $0.discard() }
                 endNoteOperation(token)

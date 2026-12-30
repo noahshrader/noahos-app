@@ -44,3 +44,65 @@ extension View {
         }
     }
 }
+
+extension View {
+    /// `confirmingDeletion` for a note, with the files only it uses (`VaultIndex.attachmentsOnlyUsed`) offered: when there are any, the question has a box, checked, to delete them
+    /// with the note, and is a sheet, since neither platform's alert can hold one; with none it is the alert, as it is for a folder.
+    func confirmingNoteDeletion(of note: Binding<NoteRecord?>, in vault: VaultCore) -> some View {
+        modifier(NoteDeletion(note: note, vault: vault))
+    }
+}
+
+private struct NoteDeletion: ViewModifier {
+    @Binding var note: NoteRecord?
+    let vault: VaultCore
+    /// How many files go with the note asked about, counted once as it is asked (the index loses the note as soon as it is deleted, and every file with it, while
+    /// the question is still being put away); nil until it is counted.
+    @State private var counted: (note: String, files: Int)?
+
+    func body(content: Content) -> some View {
+        let files = counted.flatMap { $0.note == note?.id ? $0.files : nil }
+        content
+            .onChange(of: note?.id) { _, id in counted = id.map { ($0, vault.index.attachmentsOnlyUsed(by: $0).count) } }
+            .confirmingDeletion(of: shown(files == 0), kind: .note, named: \.title) { vault.trash($0.id) }
+            .sheet(item: shown((files ?? 0) > 0)) { note in
+                NoteDeletionSheet(title: note.title, files: files ?? 0) { removingFiles in vault.trash(note.id, removingAttachments: removingFiles) }
+            }
+    }
+
+    /// The note asked about, when this is the question that asks.
+    private func shown(_ asks: Bool) -> Binding<NoteRecord?> {
+        Binding(get: { asks ? note : nil }, set: { note = $0 })
+    }
+}
+
+private struct NoteDeletionSheet: View {
+    let title: String
+    let files: Int
+    let delete: (Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var removesFiles = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Delete “\(title)”?").font(.headline)
+            Text(DeletionKind.note.consequence).fixedSize(horizontal: false, vertical: true)
+            Toggle(files == 1 ? "Also delete the file only this note uses" : "Also delete the \(files) files only this note uses", isOn: $removesFiles)
+                #if os(macOS)
+                .toggleStyle(.checkbox)
+                #endif
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Delete", role: .destructive) { delete(removesFiles); dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        #if os(macOS)
+        .frame(width: 380)
+        #else
+        .presentationDetents([.medium])
+        .presentationSizing(.fitted)
+        #endif
+    }
+}
