@@ -51,6 +51,7 @@ struct NoteListScreen: View {
             .selectionDisabled()
         }
         .listStyle(.plain)
+        .paperPage()
         .contentMargins(.bottom, PhoneLayout.sectionGap, for: .scrollContent)      // the last row does not butt up against the tab bar
         .safeAreaPadding(.top, isInPlanner ? daysHeight : 0)      // the room the planner's days are in, above the notes, which the headings stick under
         .contentMargins(.top, isInPlanner ? HeadingRowRoom.afterSection : 0, for: .scrollContent)      // and under the days, the room between one section and the next, which scrolls away
@@ -127,6 +128,7 @@ struct NoteListScreen: View {
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
                 .endsSection(index == notes.count - 1)
+                .modifier(PaperRowUnlessCard(isCard: isCard))
         }
     }
 
@@ -231,3 +233,9 @@ private extension UIView {
     var allSubviews: [UIView] { subviews + subviews.flatMap(\.allSubviews) }
 }
 #endif
+
+/// A note's row has the paper behind it (`paperRow`), unless it is one of a card's, which has the card's fill.
+private struct PaperRowUnlessCard: ViewModifier {
+    let isCard: Bool
+    @ViewBuilder func body(content: Content) -> some View { if isCard { content } else { content.paperRow() } }
+}

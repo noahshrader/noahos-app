@@ -36,6 +36,7 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
+            .paperPage()
             .confirmingNoteDeletion(of: $noteToDelete, in: workspace)
             .overlay {
                 if workspace.isSearching && workspace.searchResults.isEmpty { ContentUnavailableView.search(text: workspace.searchText) }

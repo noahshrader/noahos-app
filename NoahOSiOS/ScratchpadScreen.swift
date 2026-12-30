@@ -8,15 +8,18 @@ struct ScratchpadScreen: View {
 
     var body: some View {
         NavigationStack {
-            if workspace.workspaceURL == nil {
-                NeedsWorkspace()
-            } else if let note = Scratchpad.note(in: workspace.index) {
-                NoteEditorScreen(note: note, screenTitle: Scratchpad.name)
-            } else {
-                EmptyState("No Scratchpad Yet", systemImage: Scratchpad.symbol) { Text("NoahOS on the Mac makes it, at the top of the workspace.") }
-                    .navigationTitle(Scratchpad.name)
-                    .toolbar { SearchToolbarItem() }
+            Group {
+                if workspace.workspaceURL == nil {
+                    NeedsWorkspace()
+                } else if let note = Scratchpad.note(in: workspace.index) {
+                    NoteEditorScreen(note: note, screenTitle: Scratchpad.name)
+                } else {
+                    EmptyState("No Scratchpad Yet", systemImage: Scratchpad.symbol) { Text("NoahOS on the Mac makes it, at the top of the workspace.") }
+                        .navigationTitle(Scratchpad.name)
+                        .toolbar { SearchToolbarItem() }
+                }
             }
+            .paperPage()
         }
     }
 }

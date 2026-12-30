@@ -29,6 +29,7 @@ struct ChildFolderSection: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .paperRow()
                     .endsSection(folder.id == childFolders.last?.id)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if !inbox.protects(folder.id) {

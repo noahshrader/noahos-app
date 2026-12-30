@@ -23,6 +23,7 @@ struct FolderTab: View {
             NoteDetail(id: note)
         }
         .showingDetail(of: $note, in: $column, otherwise: .sidebar)
+        .paperPage()
         .onChange(of: root) { folder = nil; note = nil; column = .sidebar }      // another folder is the tab's
     }
 

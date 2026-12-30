@@ -13,7 +13,8 @@ struct HomeScreen: View {
 
     var body: some View {
         NavigationStack {
-            if workspace.workspaceURL == nil { NeedsWorkspace() } else { page }
+            Group { if workspace.workspaceURL == nil { NeedsWorkspace() } else { page } }
+                .paperPage()
         }
     }
 

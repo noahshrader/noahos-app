@@ -7,9 +7,12 @@ extension View {
     /// A row of a list section that is drawn as one card, as Apple Notes draws its groups (the pinned notes), where `isCard`, and as it is otherwise. The rows share a panel (`SectionCard.panel`,
     /// rounded at `Radius.panel`, as Home's cards are), with its rule between the rows and none above its first or under its last.
     /// `index` is the row's place in the section of `count` rows.
-    func cardRow(_ index: Int, of count: Int, when isCard: Bool) -> some View { cardRow(index, of: count, when: isCard, fill: SectionCard.panel) }
+    func cardRow(_ index: Int, of count: Int, when isCard: Bool) -> some View { modifier(PanelCardRow(index: index, count: count, isCard: isCard)) }
 
-    /// `cardRow` in `fill`: the grey panel, or the accent's tint (`SectionCard.tint`).
+    /// `cardRow` in the accent's tint (`SectionCard.tint`): as the grey panel's, a card of the theme's paper (with the tint on it) in the Noah Shrader theme.
+    func cardRow(_ index: Int, of count: Int, when isCard: Bool, tint: SectionCard.Tint) -> some View { modifier(PanelCardRow(index: index, count: count, isCard: isCard, tint: tint)) }
+
+    /// `cardRow` in `fill`: the grey panel, or a tint.
     @ViewBuilder func cardRow<Fill: ShapeStyle>(_ index: Int, of count: Int, when isCard: Bool, fill: Fill) -> some View {
         if isCard {
             let radius = Radius.panel
@@ -30,5 +33,29 @@ extension Binding where Value == String? {
     /// The selection of a list whose rows open something when chosen (a note), and stay unchosen: a chosen row hides the rules above and below it.
     static func opening(_ open: @escaping (String) -> Void) -> Binding<String?> {
         Binding(get: { nil }, set: { if let id = $0 { open(id) } })
+    }
+}
+
+/// A row of a card in the grey panel (`cardRow`): the panel's grey, and, in the Noah Shrader theme (`Typography.showsPaper`), the paper card of Home's cards (`PaperCard`), square, which the
+/// rows make up between them.
+private struct PanelCardRow: ViewModifier {
+    let index: Int
+    let count: Int
+    let isCard: Bool
+    var tint: SectionCard.Tint?
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isCard, typography.showsPaper(in: colorScheme) {
+            content
+                .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
+                .padding(.horizontal, SectionCard.inset)
+                .listRowBackground(PaperCard(isTop: index == 0, isBottom: index == count - 1, tint: tint == nil ? nil : SectionCard.paperTint).padding(.horizontal, SectionCard.inset))
+                .listRowSeparator(.hidden, edges: index == 0 ? .top : [])
+                .endsSection(index == count - 1)
+        } else {
+            if let tint { content.cardRow(index, of: count, when: isCard, fill: tint) } else { content.cardRow(index, of: count, when: isCard, fill: SectionCard.panel) }
+        }
     }
 }

@@ -28,6 +28,7 @@ struct SidebarList: UIViewControllerRepresentable {
         controller.onExpansionChange = expansionChanged
         controller.folderActions = folderActions
         controller.typography = context.environment.typography
+        controller.showsPaper = context.environment.typography.showsPaper(in: context.environment.colorScheme)
         controller.show(folders: folders, tags: tags)
     }
 }
@@ -72,6 +73,8 @@ final class SidebarController: UICollectionViewController {
     var onExpansionChange: (Set<String>) -> Void = { _ in }
     var folderActions = FolderActions(inbox: InboxSettings(), newNote: { _ in }, newFolder: { _ in }, rename: { _ in }, move: { _, _ in }, sortFolders: { _, _, _ in }, requestDelete: { _ in })
     /// The type of the rows and headings, in the theme's typefaces; set again (the rows redrawn) when the theme or the text size changes.
+    /// Whether the paper page (`PaperBackground`) shows behind the list: the list paints nothing of its own over it.
+    var showsPaper = false { didSet { if isViewLoaded, showsPaper != oldValue { collectionView.backgroundColor = showsPaper ? .clear : .systemBackground; collectionView.collectionViewLayout.invalidateLayout(); collectionView.reloadData() } } }
     var typography = Typography.phone() { didSet { if isViewLoaded, typography != oldValue { collectionView.reloadData() } } }
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
@@ -95,8 +98,10 @@ final class SidebarController: UICollectionViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if showsPaper { collectionView.backgroundColor = .clear }
         collectionView.collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] section, environment in
             var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
+            if self?.showsPaper == true { configuration.backgroundColor = .clear }      // the list's own page is the system's white
             configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
             if self?.dataSource.sectionIdentifier(for: section) != .folders {
                 configuration.headerMode = .firstItemInSection
@@ -139,6 +144,7 @@ final class SidebarController: UICollectionViewController {
                 cell.indentationWidth = 12
             }
             cell.contentConfiguration = content
+            if self.showsPaper { cell.backgroundConfiguration = .clear() }      // nothing of the cell's own over the paper
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, entry in
             view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)

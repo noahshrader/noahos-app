@@ -42,6 +42,7 @@ struct FolderBrowser: View {
             NoteDetail(id: note)
         }
         .showingDetail(of: $note, in: $column, otherwise: .content)
+        .paperPage()
         #if DEBUG
         .task { if LaunchArguments.value(after: "-devFolder") != nil { column = .content } }      // `-devFolder` shows the folder's notes, not the list of folders
         #endif
@@ -92,7 +93,7 @@ struct NoteDetail: View {
         if let id, let note = workspace.index.notesByID[id] {
             NoteEditorScreen(note: note)
         } else {
-            NoNoteSelectedView()
+            NoNoteSelectedView().paperPage()
         }
     }
 }
@@ -124,6 +125,7 @@ private struct FolderSidebar: View {
                 .ignoresSafeArea()   // the list runs under the navigation bar (which is how its large title follows it) and the tab bar below
         }
         .navigationTitle("Notes")
+        .paperPage()
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {      // right of search, in a bubble of its own: named in an alert, at the top of the workspace

@@ -21,6 +21,7 @@ struct FeedScreen: View {
         }
         .onChange(of: collapsed) { collapsed.save() }
         .id(topic?.name)   // each topic starts at its top
+        .paperPage()
         .navigationTitle(topic?.name ?? RightSidebarTab.feed.title)
         .phoneSelect(topic.map { PhoneSelect(label: "Topic", options: topics.map(\.name), selection: $0.name) { storedTopic = $0 } })
         .toolbar { SearchToolbarItem() }
