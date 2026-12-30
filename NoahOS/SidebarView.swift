@@ -49,7 +49,7 @@ struct SidebarView: View {
             // Home, the planner and the inbox stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
             // selection, the same size) and are chosen like the rows below. Not dragged, and nothing is dropped on them.
             List(selection: topSelection(sections)) {
-                Label { Text("Home") } icon: { SidebarIcon(systemImage: "house") }.tag(Top.home)
+                Label { Text("Home").sidebarRowFont() } icon: { SidebarIcon(systemImage: "house") }.tag(Top.home)
                 ForEach(top, id: \.folder.id) { FolderItem(folder: $0.folder, systemImage: $0.symbol, isPinned: true) { Top.place(.folder($0)) } }
             }
             .listStyle(.sidebar)
@@ -70,12 +70,12 @@ struct SidebarView: View {
                 if !store.index.tags.isEmpty {
                     Section(isExpanded: $tagsExpanded) {      // a heading that opens and closes, as a group's is
                         ForEach(store.index.tags) { tag in
-                            Label { Text(tag.name) } icon: { SidebarIcon(systemImage: "number") }
+                            Label { Text(tag.name).sidebarRowFont() } icon: { SidebarIcon(systemImage: "number") }
                                 .badge(tag.count)
                                 .tag(SidebarItem.tag(tag.name))
                         }
                     } header: {
-                        Text("Tags").sidebarHeadingColor()
+                        Text("Tags").sidebarHeadingStyle()
                     }
                 }
             }
@@ -100,15 +100,20 @@ private struct FolderGroup: View {
         Section(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) {
             FolderRows(folders: folder.children ?? [], parent: folder.id, tag: SidebarItem.folder)
         } header: {
-            Text(folder.name).sidebarHeadingColor()
+            Text(folder.name).sidebarHeadingStyle()
                 .contextMenu { Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder(in: folder.id) } }
         }
     }
 }
 
 private extension View {
-    /// The colour of a sidebar section's heading (a group's, Tags): the secondary text colour, a shade darker than the faint one the system gives a heading in a sidebar.
-    func sidebarHeadingColor() -> some View { foregroundStyle(.secondary) }
+    /// The colour of a sidebar section's heading (a group's, Tags): the secondary text colour, a shade darker than the faint one the system gives a heading in a sidebar; and its face, the
+    /// theme's text typeface at the system's heading size (see `sidebarRowFont`).
+    func sidebarHeadingStyle() -> some View { foregroundStyle(.secondary).themedFont(.subheadline, weight: .semibold) }
+
+    /// A sidebar row's text, in the theme's text typeface at the system's own size. A list in the sidebar style sets the font of its rows itself, which neither the window's font nor the
+    /// list's reaches, so each row's text names it; this is the one place that does.
+    func sidebarRowFont() -> some View { themedFont(.body) }
 }
 
 /// A folder being dragged: its path in the workspace.
@@ -253,7 +258,7 @@ private struct FolderRow: View {
                             submit: { store.renameFolder(folder.id, to: name) }, cancel: { store.renamingFolder = nil })
         } else {
             HStack {
-                Label { Text(folder.name) } icon: { SidebarIcon(systemImage: systemImage) }
+                Label { Text(folder.name).sidebarRowFont() } icon: { SidebarIcon(systemImage: systemImage) }
                 if isInbox {
                     Spacer(minLength: 0)
                     CountBadge(count: folder.ownCount).padding(.trailing, Self.systemBadgeInset)      // it ends where the other rows' numbers do
@@ -285,6 +290,7 @@ private struct InlineNameField: View {
         Label {
             TextField("Name", text: $name)
                 .textFieldStyle(.plain)
+                .sidebarRowFont()
                 .focused(isFocused)
                 .onSubmit(submit)
                 .onExitCommand(perform: cancel)
