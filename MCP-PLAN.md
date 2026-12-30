@@ -10,14 +10,14 @@ The first use case is Goals and the Planner: a provider reads the active goals, 
 
 ## What the codebase gives us
 
-- **Storage:** the vault is a plain iCloud folder of Markdown files. There is no database and no server. Core already has what an MCP server needs:
-  - `VaultIndex`: a Sendable in-memory index, readable off the main thread.
+- **Storage:** the workspace is a plain iCloud folder of Markdown files. There is no database and no server. Core already has what an MCP server needs:
+  - `WorkspaceIndex`: a Sendable in-memory index, readable off the main thread.
   - `NoteSearch`: full-text search.
   - `NoteWriter`: hash-checked, coordinated writes that never overwrite bytes they have not seen.
-  - `VaultOperations.createNote`: never replaces a file.
+  - `WorkspaceOperations.createNote`: never replaces a file.
   - `NoteProperties`: reads and writes front matter, which is where source attribution can go.
 - **Goals:** `GoalsContent.make(index:state:)` already assembles the goals check, the ranked plan areas and the habits. A tool can return that directly.
-- **Sync:** iCloud carries the vault. A note the Mac writes appears on the phone with no new sync code.
+- **Sync:** iCloud carries the workspace. A note the Mac writes appears on the phone with no new sync code.
 - **Constraints:**
   - The Mac app is sandboxed with `ENABLE_INCOMING_NETWORK_CONNECTIONS = NO`, so hosting a server needs an entitlement change.
   - iOS cannot run a server in the background.
@@ -60,7 +60,7 @@ Claude Code and Claude Desktop can use `localhost` directly, with no tunnel and 
 ## Options considered
 
 1. **Mac app hosts the server, behind a Cloudflare named tunnel (recommended).**
-   - Reuses Core directly. No second copy of the data, and the vault stays the source of truth.
+   - Reuses Core directly. No second copy of the data, and the workspace stays the source of truth.
    - iPhone and iPad receive contributions through iCloud.
    - Cost: the Mac must be awake and the app running.
 2. **Cloud-hosted server (for example a Cloudflare Worker) with its own store.**
@@ -68,7 +68,7 @@ Claude Code and Claude Desktop can use `localhost` directly, with no tunnel and 
 3. **Local-only (stdio or `.mcpb`).**
    - Quick, but cannot reach ChatGPT, claude.ai or phones.
 
-Start with option 1. If the sleeping Mac turns out to hurt, add a small cloud inbox later: providers write contributions there and the Mac drains them into the vault. Do not build that until it is needed.
+Start with option 1. If the sleeping Mac turns out to hurt, add a small cloud inbox later: providers write contributions there and the Mac drains them into the workspace. Do not build that until it is needed.
 
 ## Architecture (option 1)
 
@@ -76,7 +76,7 @@ Start with option 1. If the sleeping Mac turns out to hurt, add a small cloud in
 
 - **Core (Foundation only, unit-tested):**
   - The MCP JSON-RPC layer: `initialize`, `tools/list`, `tools/call`, prompts and resources.
-  - The tool implementations, working on an index snapshot plus the vault root.
+  - The tool implementations, working on an index snapshot plus the workspace root.
   - The contribution builder.
   - The instructions loader.
   - The OAuth logic as pure code.
@@ -85,7 +85,7 @@ Start with option 1. If the sleeping Mac turns out to hurt, add a small cloud in
   - Tokens in the Keychain.
   - A Settings pane called "Connections".
   - A supervised `cloudflared` process.
-- **iOS:** no server. The phone consumes contributions through the vault.
+- **iOS:** no server. The phone consumes contributions through the workspace.
 
 ### Tools
 
@@ -112,7 +112,7 @@ Front matter on every contribution gives the source, the time and the kind: obse
 
 ### Shared instructions
 
-- A note in the vault, `NoahOS/Instructions.md`, holds the general principles:
+- A note in the workspace, `NoahOS/Instructions.md`, holds the general principles:
   - understand existing context before contributing
   - prefer meaningful information over exhaustive capture
   - avoid duplication
@@ -160,7 +160,7 @@ After phase 3, use it for a couple of weeks and decide what to build next from w
 1. Is "the Mac must be awake" acceptable for now?
 2. Is there a domain available for a stable tunnel hostname (about $10 a year)?
 3. Which ChatGPT and Claude plans are in use, and are the phone apps needed? ChatGPT's docs read as web-only.
-4. Is "everything except a denylist" the right exposure for the vault?
+4. Is "everything except a denylist" the right exposure for the workspace?
 5. Should contributions go in one inbox folder such as `Inbox/AI`, or next to the notes they relate to?
 
 ## Sources
@@ -178,7 +178,7 @@ After phase 3, use it for a couple of weeks and decide what to build next from w
 - Mac-hosted, with iCloud carrying the result to the phone.
 - Folders are opt-in: nothing is readable or writable until the person chooses a folder. Unsolicited contributions go to a configurable inbox. A note outside the inbox is written only in a folder the person allowed, and a tool is told to do it only when asked.
 - Repeated contributions are recognised (a ledger keyed by `contribution_id`, or by a hash of the text), so scheduled workflows can run again safely.
-- Instructions are ordinary notes in the vault (`General` plus one note per workflow), edited in the app and read fresh at every call.
+- Instructions are ordinary notes in the workspace (`General` plus one note per workflow), edited in the app and read fresh at every call.
 
 ### Authentication: existing options evaluated
 
@@ -196,9 +196,9 @@ After phase 3, use it for a couple of weeks and decide what to build next from w
 
 ### Spike results
 
-- **Sandbox listener: works.** The sandboxed Mac app, with `network.server` on, serves HTTP on `127.0.0.1` (Debug build, scratch vault in the app's container).
+- **Sandbox listener: works.** The sandboxed Mac app, with `network.server` on, serves HTTP on `127.0.0.1` (Debug build, scratch workspace in the app's container).
 - **End to end against the real app with curl: works.** Token required (401 without one), a browser `Origin` refused (403), `initialize` carries the instructions, tools are listed by scope, search and read honour the folder permissions (a note outside them is "not found"), `create_note` writes a note with attribution properties and a link to the note it relates to, the same call again is a `duplicate`, and a read-only connection cannot write.
-- **Public tunnel: works.** A temporary Cloudflare quick tunnel (`cloudflared` 2026.12.2, its SHA-256 checked against Cloudflare's release notes and its signature against Cloudflare's Developer ID) to a debug instance on a scratch vault, with fresh random tokens: no token, a wrong token, an old token and a token in the URL were all 401; a browser `Origin` 403; a valid token completed `initialize`, `tools/list`, search, a refused read outside the permitted folders, `create_note`, the same call again as `duplicate`, a refused write from a read-only token, and a 90 KB body (also sent chunked). Tunnel and instance were stopped afterwards (the address then answered 530). Still unproven: that claude.ai or ChatGPT can use the server.
+- **Public tunnel: works.** A temporary Cloudflare quick tunnel (`cloudflared` 2026.12.2, its SHA-256 checked against Cloudflare's release notes and its signature against Cloudflare's Developer ID) to a debug instance on a scratch workspace, with fresh random tokens: no token, a wrong token, an old token and a token in the URL were all 401; a browser `Origin` 403; a valid token completed `initialize`, `tools/list`, search, a refused read outside the permitted folders, `create_note`, the same call again as `duplicate`, a refused write from a read-only token, and a 90 KB body (also sent chunked). Tunnel and instance were stopped afterwards (the address then answered 530). Still unproven: that claude.ai or ChatGPT can use the server.
 - **Not done:** the tunnel is not supervised by the app (a quick tunnel's address changes every time, so a named tunnel on a domain is needed for anything lasting), there is no OAuth, and nothing has been tried with a real provider.
 
 ### Update 2026-12-20: ChatGPT eligibility confirmed, token validation built
@@ -207,14 +207,14 @@ After phase 3, use it for a couple of weeks and decide what to build next from w
 - **Built:** the server now accepts a sign-in provider's tokens as well as its own static tokens. It is generic (any provider that publishes its keys: WorkOS AuthKit, Auth0, others), so the choice of provider stays open. Only RS256 is accepted, with issuer, audience, expiry and subject checked, and a person must be on the owner's allow list (the first sign-in is refused and offered in Settings with an Allow button), so a provider that lets anyone sign up cannot let anyone in. Tested against a real RSA key and a fake provider: wrong issuer, audience, expiry, forged signature, `alg: none`, HS256, a changed payload, a provider naming another issuer, key rotation and its rate limit. 646 tests pass.
 - **Needs the owner:** a provider account (WorkOS free tier is the likeliest), with CIMD and DCR enabled and a default resource or audience, and a stable public address. A quick tunnel's address changes every run, so for anything lasting a named tunnel on a domain is needed.
 - **Open:** whether WorkOS (or another provider) can limit sign-up to one person; if not, the allow list is what keeps others out.
-- **Shortcut to test ChatGPT now, if wanted:** a Debug-only open mode (`-devMCPOpen`) on a scratch vault behind a quick tunnel, with ChatGPT's connector set to "No authentication". It shows whether ChatGPT can connect, list the tools and call them, without a provider. It must never be used with a vault that matters.
+- **Shortcut to test ChatGPT now, if wanted:** a Debug-only open mode (`-devMCPOpen`) on a scratch workspace behind a quick tunnel, with ChatGPT's connector set to "No authentication". It shows whether ChatGPT can connect, list the tools and call them, without a provider. It must never be used with a workspace that matters.
 
 ### Update 2026-12-21 (evening): working end to end
 
-- ChatGPT on the web and on the phone reads and writes the real vault (new notes go to `AI/Inbox`) through `https://notes.noahshrader.com/mcp`, signed in with WorkOS AuthKit (production environment, CIMD and DCR on), allowed by the person's own list of sign-ins.
+- ChatGPT on the web and on the phone reads and writes the real workspace (new notes go to `AI/Inbox`) through `https://notes.noahshrader.com/mcp`, signed in with WorkOS AuthKit (production environment, CIMD and DCR on), allowed by the person's own list of sign-ins.
 - The address is permanent: a named Cloudflare tunnel (`noahos`) on a domain whose DNS is on Cloudflare, started at login by a login item. The Mac must be on and NoahOS running.
 - Defaults are now Everything for reading and adding to (an explicit switch, with Chosen folders to narrow it). Settings files saved before the switch stay narrowed.
-- The provider, audience, allowed sign-ins and public address are the vault's settings, so a new Mac has them; the tunnel is the part set up per Mac.
+- The provider, audience, allowed sign-ins and public address are the workspace's settings, so a new Mac has them; the tunnel is the part set up per Mac.
 - Lessons about ChatGPT: a connector added while the sign-in was refused kept an empty tool list (remove it and add it again once allowed); a deleted plugin's name stays reserved (use a new name); the plugin is found without an @ mention once its tools were fetched.
 - Open: restore guide for a new Mac, in-app tunnel (deferred), Settings screen redesign, Claude connector, hosted inbox (only if the Mac being off matters).
 
@@ -222,4 +222,4 @@ After phase 3, use it for a couple of weeks and decide what to build next from w
 
 - Review by reading every file as a maintainer would. **Removed:** static bearer tokens (`MCPCredential`, `MCPTokens`, the Keychain store, the connection UI model code and the `-devMCPToken` flags: built, then dropped because OAuth is the only way in and Claude can use the same provider); the *context notes* setting and its `get_context` output (no UI, nothing used it); `MCPInstructions.seedGeneral` and `JWT.keyID` (nothing called them).
 - **Tidied:** one place reads the `Authorization` header (`MCPOAuthAuthenticator.authenticate(header:)`) and one constant stands for "no token"; a write tool says it wrote (`MCPToolResult.wroteNote`) instead of the toolbox reading its answer's text; `MCPServer` builds log events in one helper; the ledger has one encoder and decoder; comments that still described the old activity list were corrected.
-- The read-only scope remains reachable only through `provider.scope` in the vault's settings file (documented in the README).
+- The read-only scope remains reachable only through `provider.scope` in the workspace's settings file (documented in the README).

@@ -2,7 +2,7 @@
 
 A read of the whole app after `AUDIT-PLAN.md` (Phases 0 to 7, all done) was finished, with three independent reviewers (reliability, performance, consistency and sharing). Nothing here repeats what that plan fixed. The iOS navigation findings (N1 to N3) were checked against the code a second time; the rest are as sure as the confidence given. **Costs are estimates from reading the code, not measurements**, and the plan starts by measuring.
 
-Rank: **H** loses data or breaks something you do every day; **M** you would notice on a big vault or in an edge case; **L** cleanliness.
+Rank: **H** loses data or breaks something you do every day; **M** you would notice on a big workspace or in an edge case; **L** cleanliness.
 
 ---
 
@@ -19,22 +19,22 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 
 ## 2. The iPhone's note navigation (what you have been seeing)
 
-`FolderBrowser` (`VaultSplitView.swift`) decides what is on screen from two values that nothing keeps in step: `note` (`PhoneVault.noteSelection`) and `column` (`preferredCompactColumn`). `column` is written only from `.onChange(of: note)` and `.onAppear`. `note` is **never cleared when you go back out of a note**; the screen is popped and the selection stays set. A row tap (`.opening`, `CardRow.swift`) only assigns `note`.
+`FolderBrowser` (`WorkspaceSplitView.swift`) decides what is on screen from two values that nothing keeps in step: `note` (`PhoneWorkspace.noteSelection`) and `column` (`preferredCompactColumn`). `column` is written only from `.onChange(of: note)` and `.onAppear`. `note` is **never cleared when you go back out of a note**; the screen is popped and the selection stays set. A row tap (`.opening`, `CardRow.swift`) only assigns `note`.
 
 | # | Rank | Finding | Sure |
 |---|---|---|---|
-| N1 | H | **Confirmed in the simulator (Phase A).** **Opening the note that is already selected does nothing.** Open A, go back, tap A again (or open it from Search or a link): `noteSelection = id` assigns the same value, `onChange` does not fire, `column` never becomes `.detail`. The Mac handles this case explicitly (`VaultStore`); the phone and `FolderTab` do not. `PhoneVault.swift:233`. | mechanism 85% |
+| N1 | H | **Confirmed in the simulator (Phase A).** **Opening the note that is already selected does nothing.** Open A, go back, tap A again (or open it from Search or a link): `noteSelection = id` assigns the same value, `onChange` does not fire, `column` never becomes `.detail`. The Mac handles this case explicitly (`WorkspaceStore`); the phone and `FolderTab` do not. `PhoneWorkspace.swift:233`. | mechanism 85% |
 | N2 | H? | **Not reproduced in the simulator (Phase A): with a programmatic Back, the next note opened.** **After a swipe back, `column` may still read `.detail`.** Then the next tap changes `note`, but `column = .detail` is a no-op and nothing is pushed: "tap another note, it doesn't open". Depends on whether SwiftUI writes `.content` back to the binding on an interactive pop; needs a device repro. | 55% |
 | N3 | H | **Confirmed in the simulator (Phase A).** **`.onAppear { if note != nil { column = .detail } }` is why the note is "open when I come back".** `note` was never cleared, so showing the Notes tab again pushes the old note uninvited. | 75% |
-| N4 | M | **`.task(id: index.notes.count)` forces `column = .content`** in a vault with no folders, on every change of note count (a new note, a sync). It can eject you from a note, and race the `.detail` set for a new note. `VaultSplitView.swift:42`. | 80% |
-| N5 | M | **A transient scan clears the open note.** `leaveWhatIsGone` sets `noteSelection = nil` the moment one scan lacks the note (iCloud stub and download transitions, the snapshot-to-scan handover), which moves `column` to the list. Same for folder and stack steps. `PhoneVault.swift:178`. | 60% |
+| N4 | M | **`.task(id: index.notes.count)` forces `column = .content`** in a workspace with no folders, on every change of note count (a new note, a sync). It can eject you from a note, and race the `.detail` set for a new note. `WorkspaceSplitView.swift:42`. | 80% |
+| N5 | M | **A transient scan clears the open note.** `leaveWhatIsGone` sets `noteSelection = nil` the moment one scan lacks the note (iCloud stub and download transitions, the snapshot-to-scan handover), which moves `column` to the list. Same for folder and stack steps. `PhoneWorkspace.swift:178`. | 60% |
 
 **Root cause and fix.** "Show this note" is a side effect of a value changing, so repeating it, or returning from it, does nothing. Make it one explicit state: the detail is shown if and only if the note is shown, and leaving the detail clears the note.
 
 - One `DetailPresentation` (Shared or phone) that owns `note` and `column` together: `open(id)` sets both; a pop (observed through `column != .detail` in the compact size class, or `navigationDestination(item:)` on the content stack) clears `note`.
 - `onAppear` re-pushes only for a selection made while the tab was off screen (clear it once consumed).
-- `PhoneVault.open(noteID:)`, a tap, a search result, a link and `FolderTab` all go through it.
-- N4 runs once per vault, not per note count; N5 clears only when the note is missing in two consecutive scans (or `ICloudFile.availability == nil`).
+- `PhoneWorkspace.open(noteID:)`, a tap, a search result, a link and `FolderTab` all go through it.
+- N4 runs once per workspace, not per note count; N5 clears only when the note is missing in two consecutive scans (or `ICloudFile.availability == nil`).
 - Verify N2 first with a device probe (as was done for the heading droop) so the fix is for the real cause.
 
 ---
@@ -46,19 +46,19 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 | B1 | H | **Keystrokes typed during a merge write are lost or left un-saved.** `NoteFileSession.mergeWithDisk` checks the buffer equals `mine`, awaits the write, then unconditionally sets `isDirty = false`, `baseText = merged` and may replace the text. Text typed in between is wiped, or left unsaved with `isDirty == false` so `close()` skips it. `performSave` already re-checks `liveText()`; the merge path does not. `NoteFileSession.swift:188-216`. | code 95%; needs an external change plus typing in a short window |
 | B2 | M | A save in flight at `close()` can write the pre-merge buffer over the merged file, silently reverting the other device's lines (`:376`). | 60% |
 | B3 | M | `close()` while held overwrites earlier left edits (`leftEdits = nil`), and if `close()` runs after `saveBeforeMove` finished nobody writes them (`:380`). | 80% |
-| B4 | M | **The iPhone never wires `didSave`**, so its own saves do not patch the index (the Mac does, `VaultStore.swift:204`). Index text, title and sort date stay stale until the watcher reports (about 1 s), and reopening a note in that window seeds the editor with the old text. `NoteEditorScreen.swift:116`. | 95% |
+| B4 | M | **The iPhone never wires `didSave`**, so its own saves do not patch the index (the Mac does, `WorkspaceStore.swift:204`). Index text, title and sort date stay stale until the watcher reports (about 1 s), and reopening a note in that window seeds the editor with the old text. `NoteEditorScreen.swift:116`. | 95% |
 | B5 | M | **A folder rename, move or trash does not follow open notes on the phone** (`relocateOpenNotes` is Mac-only). The editor keeps writing to the old URL, edits typed during the file work are reported lost, and the Inbox and Planner tab notes show "No note selected". Matters most on iPad. | 85% |
-| B6 | M | Folder trash is not excluded from note operations: a note can be renamed or created inside the folder being trashed (a create re-makes the folder). `VaultCore+Operations.swift:25`. | 70% |
+| B6 | M | Folder trash is not excluded from note operations: a note can be renamed or created inside the folder being trashed (a create re-makes the folder). `WorkspaceCore+Operations.swift:25`. | 70% |
 | B7 | M | **Backgrounding with a conflict or a held session leaves typing unsaved** (`saveNow` returns early; the Mac writes a copy). The background task has no expiration handler. | 80% |
 | B8 | L | iPhone settings are not flushed on backgrounding (the Mac flushes on terminate). | 70% |
-| B9 | L | One hung coordinated write (an iCloud download) holds `isOperating` and so every scan: the vault stops updating until restart. No timeout. | 50% |
+| B9 | L | One hung coordinated write (an iCloud download) holds `isOperating` and so every scan: the workspace stops updating until restart. No timeout. | 50% |
 | C1 | L | **Not reproduced in the simulator (Phase A): a tab switch keeps the same text view and session, and typing after it was saved.** **A tab switch may rebind the editor's session without rebinding its text view.** `NoteTextView.Coordinator` keeps the first `session`; `open()` has no `guard session == nil`; `onDisappear` closes it. If SwiftUI keeps the reader across the tab switch, typing goes to a closed session and `performSave` writes nothing. `OpenReaders.swift:20` shows the authors expected this path. **Verify on a device before anything else:** type in the Scratchpad, switch tab, return, type, force-quit. | 35% |
 | C2 | M | `open()` does not stop when cancelled: leaving while a note is made, renamed or downloaded still registers a ghost session that `discardIfBlank` and `saveAll` then trip over. | 75% |
 | C3 | L | `discardIfBlank` also fires on a tab switch, so glancing away from a blank new note trashes it. | 50% |
-| C4 | L | A vault switch resets the readers without flushing them first (the Mac flushes). | 60% |
+| C4 | L | A workspace switch resets the readers without flushing them first (the Mac flushes). | 60% |
 | C5 | L | `NoteWriter.read` turns any read error into "missing": a transient iCloud error shows "This Note Is Gone". `NoteWriter.swift:50`. | 90% |
-| C6 | L | Queued watcher callbacks from the old vault can reconcile against the new root. `VaultCore.swift:195`. | 50% |
-| E1 | M | **The phone never shows `errorMessage` as an alert.** Refused renames, moves and deletes, "more than one note is called…" and failed saves land in `errorMessage`, whose only phone display is a red text on the root folder list (`VaultSplitView.swift:106`), invisible anywhere else and never cleared. (Phase 6's note says it is an alert on the phone too; it is not.) | 95% |
+| C6 | L | Queued watcher callbacks from the old workspace can reconcile against the new root. `WorkspaceCore.swift:195`. | 50% |
+| E1 | M | **The phone never shows `errorMessage` as an alert.** Refused renames, moves and deletes, "more than one note is called…" and failed saves land in `errorMessage`, whose only phone display is a red text on the root folder list (`WorkspaceSplitView.swift:106`), invisible anywhere else and never cleared. (Phase 6's note says it is an alert on the phone too; it is not.) | 95% |
 
 ---
 
@@ -66,7 +66,7 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 
 | # | Rank | Finding |
 |---|---|---|
-| P1 | H | **Measured (Phase A): 13 ms a key at 50 KB, 30 ms at 200 KB, the growth all parse.** **Every keystroke re-parses and re-diffs the whole note on the main thread** (`LivePreviewStyler.textChanged` to `LivePreviewModel.parse`: about a dozen whole-text passes including eight regexes, then a line diff and `blockLooks` for old and new). Only the styling is incremental. Probably under 2 ms at 5 to 10 KB; a guess of 10 to 40 ms per key at 100 KB. **Nothing measures typing today** (`-devBench` is vault actions only). |
+| P1 | H | **Measured (Phase A): 13 ms a key at 50 KB, 30 ms at 200 KB, the growth all parse.** **Every keystroke re-parses and re-diffs the whole note on the main thread** (`LivePreviewStyler.textChanged` to `LivePreviewModel.parse`: about a dozen whole-text passes including eight regexes, then a line diff and `blockLooks` for old and new). Only the styling is incremental. Probably under 2 ms at 5 to 10 KB; a guess of 10 to 40 ms per key at 100 KB. **Nothing measures typing today** (`-devBench` is workspace actions only). |
 | P2 | H | **Opening a note, or changing the type scale, styles the whole note on main** (`restyleAll`): a new paragraph style and decoration per line, fonts rebuilt uncached (`platformFont`, `font.with(bold:)` through `NSFontManager`), ordered items measured twice. Part of the 38 ms first draw. |
 | P3 | M | A second whole-note scan per key just to decide a menu item (`FormattingSession.textChanged` to `NoteProperties.change`, for any note with frontmatter). Derive it from the model just parsed. |
 | P4 | M | The Return key re-parses up to twice more (`listReturn`, `bareLink`, `unwrap`, `fenceTyped`, `toggleCodeBlock` each call `parse`). Pass `styler.model` when it is not stale, as `backspace` already does. |
@@ -74,12 +74,12 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 | P6 | M | Mac editor rebuilt on every index change: `updateNSView` assigns `header` unconditionally, forcing a text-view layout per autosave. |
 | P7 | M | iOS: every decoded picture invalidates the layout of the whole document (`NoteTextView.swift:151`); the Mac only redraws. N pictures means N full relayouts and scroll-height jumps. |
 | P8 | M | Every width change (live resize, rotation) restyles all tables and embeds, with 3 to 4 file-system calls per embed on main. Debounce to the end of live resize; cache embed inputs by path and modified date. |
-| P9 | M | The Mac scans the whole vault at `.userInitiated` on every app activation, redundantly (`DailiesModel.roll` starts with `refreshIndex()` while the planner is on), cancelling a scan in flight. Contradicts the plan's "watcher scans are `.utility`". |
+| P9 | M | The Mac scans the whole workspace at `.userInitiated` on every app activation, redundantly (`DailiesModel.roll` starts with `refreshIndex()` while the planner is on), cancelling a scan in flight. Contradicts the plan's "watcher scans are `.utility`". |
 | P10 | M | iOS runs a full scan on every foreground return, and the iCloud conflict check queries every note after any scan more than 60 s after the last. About 1.2 s of utility IO at 1,500 notes, repeatedly; a battery cost. |
 | P11 | M | The Mac decodes the snapshot on the main thread at launch (linear: about 100 ms at 10,000 notes). iOS already does it off main. |
-| P12 | M | Granola sync does O(total vault text) on the main actor every sync (`attendeeLinks`). Do it off main, or index emails while scanning. |
-| P13 | M | iOS never patches the index after its own save (see B4); `VaultIndex.replacing` is O(vault) on main per save. |
-| P14 | M | `index` is republished even when nothing changed, and many views read the whole property (`adopt`, `VaultCore.swift:329`): the unfinished part of R9. Skip equal results; expose tags, counts and thumbnails as small observed values. |
+| P12 | M | Granola sync does O(total workspace text) on the main actor every sync (`attendeeLinks`). Do it off main, or index emails while scanning. |
+| P13 | M | iOS never patches the index after its own save (see B4); `WorkspaceIndex.replacing` is O(workspace) on main per save. |
+| P14 | M | `index` is republished even when nothing changed, and many views read the whole property (`adopt`, `WorkspaceCore.swift:329`): the unfinished part of R9. Skip equal results; expose tags, counts and thumbnails as small observed values. |
 | P15 | M | Thumbnail decoding is serial and cannot be cancelled: a flick through a long list queues a decode per passed row. |
 | P16 | L | Per-draw allocations in `PreviewFragment.draw` (checkbox and chevron symbol images, `enumerateAttribute` per paragraph); Mermaid reads a multi-MB script on main and caches without bound; Mac `mouseMoved` does 3 to 4 layout hit tests per event; iOS `layoutSubviews` measures the title every scroll frame; a few quadratic scans (`blocked.contains`, `table(containingLine:)`); search re-runs on every index change while open; restyle one run-loop turn after the edit (two layouts per key). |
 
@@ -90,16 +90,16 @@ The foundations hold: Core is pure and tested, file writes are hash-checked, no 
 | # | Rank | Finding |
 |---|---|---|
 | S1 | M | **Alert and empty-state copy differs by platform.** Notice alert "Please Note" (Mac) versus "NoahOS" (phone); save error "Couldn't Save" versus "Couldn’t Finish That". Empty states are Title Case on the Mac and sentence case on the phone ("No Notes" / "No notes", "No Note Selected" / "No note selected"); the failed-note state is written twice on the phone with different icons. One `Copy` enum in Shared and one casing rule (decided: Title Case, Phase H). |
-| S2 | M | **About 20 user-facing strings use a straight apostrophe** where the rest use a curly one (`NoteDetailView`, `NoteSessionAlerts`, `NoteContent`, `CloudSettingsView`, `VaultSettingsSections`, `TimelinePage`, `PlannerScreen`, `InboxScreen`, `NoteConflictSheet`, Granola, Cloud, MCP). Messages also mix "could not", "couldn’t", "can’t" and "cannot". Pick one. |
+| S2 | M | **About 20 user-facing strings use a straight apostrophe** where the rest use a curly one (`NoteDetailView`, `NoteSessionAlerts`, `NoteContent`, `CloudSettingsView`, `WorkspaceSettingsSections`, `TimelinePage`, `PlannerScreen`, `InboxScreen`, `NoteConflictSheet`, Granola, Cloud, MCP). Messages also mix "could not", "couldn’t", "can’t" and "cannot". Pick one. |
 | S3 | M | **Plurals are hand-rolled** (ternaries in six places) or missing ("1 notes are not downloaded"). Use Foundation inflection or one `plural` helper in Core. |
 | S4 | M | **The Reminders access notice and banner are built twice** with different copy (Mac "Open Privacy Settings", phone "Open Settings"; "Nothing leaves your Mac" versus "…your devices"). The List and Repeat pickers are copied verbatim between `TaskDetails` and `TasksScreen`. Put the copy in Core and the two pickers beside `ReminderRepeatOptions`. |
 | S5 | M | **Faint fills are five different alphas** (0.04, 0.05, 0.08, 0.1, 0.12) of `Palette.label` or `Color.primary` in the editor's boxes and in SwiftUI chrome. Name three or four in `Palette`. |
 | S6 | M | **Corner radii are literals** (2, 4, 6, 7, 8, 10, 20, 22); a row's shape is 10 in three places (9.5 in another); only `SectionCard` and `CardRow` use `.continuous`. A small `Radius` enum with one corner style. |
 | S7 | M | The fold chevron is hand-built three times on the Mac (and again on the phone with its own size). A shared `FoldChevron`. |
-| S8 | M | Mac settings notes (`Text(...).font(.callout).foregroundStyle(...)`, about 20 times) bypass `Form` footers that `VaultSettingsSections` uses. One `SettingsNote(.secondary / .problem / .warning)`. |
+| S8 | M | Mac settings notes (`Text(...).font(.callout).foregroundStyle(...)`, about 20 times) bypass `Form` footers that `WorkspaceSettingsSections` uses. One `SettingsNote(.secondary / .problem / .warning)`. |
 | S9 | M | The note context menu is half shared (`NoteListView` hand-builds Open in New Window, Pin, Rename, Delete around `NoteMenuItems`); the pin label and symbol logic is in two places and `Button("Delete", systemImage: "trash", role: .destructive)` is written eight times. `PinButton` and `DeleteButton` beside `NoteMenuItems`. |
 | S10 | M | The phone's folder menu is defined twice (SwiftUI `FolderMenuItems` and UIKit `SidebarList.menu(forFolder:)`), with the inbox-protect rule repeated in the swipe. One `FolderMenuAction` enum both read. |
-| S11 | M | The phone's "Clean Up Formatting" result uses its own `notice` state and alert, where the Mac routes through the store's notice. Use `vault.addNotice`. |
+| S11 | M | The phone's "Clean Up Formatting" result uses its own `notice` state and alert, where the Mac routes through the store's notice. Use `workspace.addNotice`. |
 | S12 | L | `Noticing` sits in `InboxGuard.swift`; the type scale is `Typography` roles on the Mac but system text styles on the phone (25 or more uses), so the roles apply to the Mac only (decided: on purpose, Phase H); the editor inset 25 is a literal that restates `gutter + lineFragmentPadding`; bottom padding 24 repeats `SectionCard.gap` five times; the top-strip fade is duplicated (`NotePanel`, `NoteWindow`); fold animations are bare `withAnimation`. |
 | S13 | L | Two different `NoteRowModel` and `NoteRow` types share a name across targets (and `NoteEditorScreen` is defined twice, the Mac one in `NoteDetailView.swift`); a stale comment in `NoteDateStyle` says the phone adds the time; `choose(_:)` differs between the stores (the phone releases the security scope on failure, the Mac does not; the copy differs); prompt confirm labels differ ("OK" versus "Rename"). |
 | S14 | L | The `Binding(get: { x != nil }, set: { if !$0 { x = nil } })` alert pattern is repeated nine times; mixed `Task.sleep` APIs in two files; `#if DEBUG` launch handling still sits in a few production views. |
@@ -120,7 +120,7 @@ Each phase ends with the app working, tests green, and both apps installed. A ph
 
 #### Phase A: results
 
-**The typing numbers.** `-devTyping` (Mac and phone, shared note generator `TypingBench`) opens a generated note of 5, 50 and 200 KB (frontmatter, headings, emphasis, links, lists, tasks, a quote, code, a table) in the real text view and times a key from the call until the characters are in, the note is styled and the visible lines are laid out. Build with `SWIFT_OPTIMIZATION_LEVEL=-O`: `xcodebuild … -configuration Debug SWIFT_OPTIMIZATION_LEVEL=-O`, then run with `-devVault <folder> -devTyping` (the folder is made if it is empty; the Mac's must be inside the app's container). The phone figures are the simulator's, on the Mac's processor: a phone is slower. Median in ms (95th percentile in brackets):
+**The typing numbers.** `-devTyping` (Mac and phone, shared note generator `TypingBench`) opens a generated note of 5, 50 and 200 KB (frontmatter, headings, emphasis, links, lists, tasks, a quote, code, a table) in the real text view and times a key from the call until the characters are in, the note is styled and the visible lines are laid out. Build with `SWIFT_OPTIMIZATION_LEVEL=-O`: `xcodebuild … -configuration Debug SWIFT_OPTIMIZATION_LEVEL=-O`, then run with `-devWorkspace <folder> -devTyping` (the folder is made if it is empty; the Mac's must be inside the app's container). The phone figures are the simulator's, on the Mac's processor: a phone is slower. Median in ms (95th percentile in brackets):
 
 | | Mac 5 KB | Mac 50 KB | Mac 200 KB | Phone 5 KB | Phone 50 KB | Phone 200 KB |
 |---|---|---|---|---|---|---|
@@ -158,7 +158,7 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 ### Phase B: The iPhone opens what you tap (M). Done (2026-12-25)
 
 1. One `DetailPresentation` owning `note` and `column` (section 2): `open(id)` sets both, a pop clears `note`, `onAppear` re-pushes only an unconsumed selection. Route taps, Search, links and `FolderTab` through it.
-2. N4 once per vault; N5 two-scan rule.
+2. N4 once per workspace; N5 two-scan rule.
 3. C1 did not reproduce, so only the guard: `guard session == nil` in `open()`, and the text view's identity follows the session. Fix C2 and C3 (a ghost session after a cancelled open; a blank note discarded on disappearance) with it.
 4. Scenario tests in the simulator (`-devPhoneOps`): tap, back, tap the same, tap another, switch tabs and return; a scan that drops the note once.
 
@@ -166,7 +166,7 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 
 #### Phase B: done
 
-**The fix is one rule in one place:** a note is open exactly while its screen is shown (`ShowingDetail`, `VaultSplitView.swift`, which the Notes tab and the Inbox and Planner tabs both use). A note chosen shows the detail (as before); the detail left (the back button or a swipe, which does write `.content` back to the binding: N2 was never a separate bug) closes the note, in a stack only, so an iPad's columns keep the note open when a folder is chosen. So choosing the same note again is a change and shows it (N1), and showing the tab again has no note to put back (N3). N4: the no-folders jump to the list no longer runs while a note is open (it would now close it).
+**The fix is one rule in one place:** a note is open exactly while its screen is shown (`ShowingDetail`, `WorkspaceSplitView.swift`, which the Notes tab and the Inbox and Planner tabs both use). A note chosen shows the detail (as before); the detail left (the back button or a swipe, which does write `.content` back to the binding: N2 was never a separate bug) closes the note, in a stack only, so an iPad's columns keep the note open when a folder is chosen. So choosing the same note again is a change and shows it (N1), and showing the tab again has no note to put back (N3). N4: the no-folders jump to the list no longer runs while a note is open (it would now close it).
 
 **Also:** `NoteReader.open()` stops if its screen was left while the note was being made, renamed or downloaded (C2: it opened a session on a screen that had gone), and a reader that is left drops its session (`session = nil`), so a screen that comes back is bound to a new session and text view and not to a closed one (the C1 guard).
 
@@ -191,30 +191,30 @@ Both probes were run on the simulator's iOS, not the phone's; the first run of P
 - **B1** (`NoteFileSession.mergeWithDisk`): text typed while a merge is written was wiped from the view or left unsaved. The buffer is looked at again after the write; if it changed, the baseline stays the file that was merged with (the buffer is never saved over the other side's lines: a save is refused and merges), and what was typed goes in on the next pass, so what was typed is in the file with both sides' changes. **B2** is the same fix (a close while the merge is written finds the baseline unmoved, and merges); it has no test of its own, since the timing cannot be made exact.
 - **B3**: a second `close()` while the file moves no longer erases the edits the first left, and edits left after the write for the move are written when the file is released (`release`), not never.
 - **B4** and the phone half of **P13**: the phone's own saves patch the index (`didSave`), as the Mac's do, so a note reopened at once is seeded with what was saved.
-- **B5**: a folder renamed or moved (both apps) holds the sessions of the notes in it from the first save until the files are where they are going, as a note's rename does, and the screens follow in the same step that shows the notes in their new places. The phone's screens follow (`PhoneVault.relocateOpenNotes`): the same text view stays, with what was typed before and during, saved in the new place and not as a copy. A folder trashed holds and then discards them as a note's trash does.
+- **B5**: a folder renamed or moved (both apps) holds the sessions of the notes in it from the first save until the files are where they are going, as a note's rename does, and the screens follow in the same step that shows the notes in their new places. The phone's screens follow (`PhoneWorkspace.relocateOpenNotes`): the same text view stays, with what was typed before and during, saved in the new place and not as a copy. A folder trashed holds and then discards them as a note's trash does.
 - **B8**: the settings are in the file before the app is suspended (`BackgroundWork`, which keeps the app running until the write is done or the system takes the time back). **B7**, the part that is safe: the save on leaving the front uses the same helper, which has the expiration handler the old call lacked.
-- **C4**: opening another vault writes what is typed first, while the old one is still reachable (the Mac does).
+- **C4**: opening another workspace writes what is typed first, while the old one is still reachable (the Mac does).
 - **C5**: a read that failed while the file is there is no longer "This Note Is Gone".
 
 **Not done, with the reason.**
 
 - **B6** remainder: a note renamed, or made, inside a folder while it is being trashed is not refused. It needs a state for "a folder operation is on the way" that the note operations read; the ledger cannot be used (the folder's own scan waits for it). A window of about the length of a trash; no case seen.
 - **B7** remainder: a held or conflicted session is not written when the app leaves the front. A conflict is the person's to resolve, and writing a copy under it would change what the sheet offers when they return; a held session is released within a second or so. Neither loses text unless the app is also killed at that moment.
-- **B9** (a timeout on file work that hangs) and **C6** (a watcher callback from the vault just left): no case seen, and a timeout that gave up on a coordinated write would be a guess at what a safe time is.
+- **B9** (a timeout on file work that hangs) and **C6** (a watcher callback from the workspace just left): no case seen, and a timeout that gave up on a coordinated write would be a guess at what a safe time is.
 
 **Checks.** 4 new unit tests (826 pass), 4 new phone checks in `-devPhoneOps` (the folder rename under an open note; the "same text view" and "saved in the new place" checks fail on the old code), `-devEdit`, `-devNavigation`, and on the Mac `-devSequences` and `-devWindows` pass; `-devSidebar` passes its folder-move checks and fails two mouse-click timing checks (a click that took 3 s to select), which this does not touch.
 
 ### Phase D: Errors are seen on the phone (S). Done (2026-12-25)
 
-1. Move `VaultMessages` (Mac `ContentView`) to Shared as a generic modifier over `VaultCore`; the phone uses it at the root; delete the red text overlay. E1.
+1. Move `WorkspaceMessages` (Mac `ContentView`) to Shared as a generic modifier over `WorkspaceCore`; the phone uses it at the root; delete the red text overlay. E1.
 2. S11 (one notice channel for Clean Up Formatting) and the one `Binding.isPresent` helper (S14).
 
 *Done when:* a refused rename on the phone shows an alert anywhere in the Notes tab.
 
 #### Phase D: done
 
-- **E1**: `VaultMessages` is in Shared (`showsVaultMessages(of: VaultCore)`), the Mac's windows use it as before, and the phone has it once, over the tabs (`PhoneTabs`), so a refused rename, move or delete, "More than one note is called…" and a failed save are an alert in any tab, as on the Mac, and are cleared when answered. The red text over the root folder list is gone, and so is `errorMessage` as the no-vault screen's description (the same alert says it, over that screen too). The phone's notices now have the Mac's titles ("Please Note", "Couldn’t Finish That"); Phase H does the rest of the copy.
-- **S11**: Clean Up Formatting on the phone says what it found through `vault.addNotice`, like the Mac, and the notice is shown by the one alert (the editor's own state and alert are gone). Two notices said together are one alert, as paragraphs.
+- **E1**: `WorkspaceMessages` is in Shared (`showsWorkspaceMessages(of: WorkspaceCore)`), the Mac's windows use it as before, and the phone has it once, over the tabs (`PhoneTabs`), so a refused rename, move or delete, "More than one note is called…" and a failed save are an alert in any tab, as on the Mac, and are cleared when answered. The red text over the root folder list is gone, and so is `errorMessage` as the no-workspace screen's description (the same alert says it, over that screen too). The phone's notices now have the Mac's titles ("Please Note", "Couldn’t Finish That"); Phase H does the rest of the copy.
+- **S11**: Clean Up Formatting on the phone says what it found through `workspace.addNotice`, like the Mac, and the notice is shown by the one alert (the editor's own state and alert are gone). Two notices said together are one alert, as paragraphs.
 - **S14**: `Binding.isPresent` (`BindingIsPresent.swift`) replaces the `Binding(get: { x != nil }, set: …)` written out at every alert.
 
 **Checks.** `-devPhoneOps` has 3 new checks (32 pass): a refused folder rename sets the message, a `UIAlertController` titled "Couldn’t Finish That" with that message is on screen, and it is gone when the message is cleared. `-devNavigation` and, on the Mac, `-devSequences`, `-devWindows` and `-devCleanup` pass; `swift test` (826) passes.
@@ -234,7 +234,7 @@ The safe fixes that do not change the architecture: P2's caching half (`platform
 - **P5**: the session notes what the file looked like right after its own save (`FileStamp`, modification date and size) and does not read, hash and ask iCloud about the note again when the index reports exactly that (`diskMayHaveChanged(indexHolds:)`). The app coming forward, the watcher and every other caller pass no stamp and still look. A test fails without it.
 - **P6**: the Mac text view lays out again for a new header only if the header's height changed (every autosave hands it a new one).
 - **P7**: the phone lays the document out again once for the pictures that arrive within 50 ms of each other, not once for each. Checked in the simulator: a note with a picture still shows it.
-- **P9**: a roll of the planner (opening the app, the day changing, turning it on) scans the vault first only if it was not done already for this vault, day and planner folder with today's note in the index; bringing the app forward is otherwise no scan (the watcher keeps the index).
+- **P9**: a roll of the planner (opening the app, the day changing, turning it on) scans the workspace first only if it was not done already for this workspace, day and planner folder with today's note in the index; bringing the app forward is otherwise no scan (the watcher keeps the index).
 - **P12**: the Granola sync reads the notes' text for attendee links off the main thread, at utility priority.
 - **P15**: a thumbnail whose row has gone is not decoded (the loader checks for cancellation at its turn), and a cancelled one is not shown as a failure.
 - **P16, the Mermaid cache**: it holds 32 diagrams, the longest unused let go (each edit of a diagram's source was a new, kept, pair of PDF pages).
@@ -294,16 +294,16 @@ A key at 200 KB is under one frame on both. The styler's whole share of a key at
 
 ### Phase G: Scans, launch and the index (M). Done (2026-12-25), with what was left below
 
-P10 (skip the iOS foreground scan when away under about 30 s and the root is unchanged; slow the conflict check or run it only on iCloud vaults), P11 (the Mac loads its snapshot off main as iOS does), P14 (skip republishing an equal index; observed small values for tags, counts, thumbnails), search re-run only when results could change.
+P10 (skip the iOS foreground scan when away under about 30 s and the root is unchanged; slow the conflict check or run it only on iCloud workspaces), P11 (the Mac loads its snapshot off main as iOS does), P14 (skip republishing an equal index; observed small values for tags, counts, thumbnails), search re-run only when results could change.
 
-*Done when:* a foreground return on the benchmark vault costs no scan, and a scan that changes nothing redraws nothing.
+*Done when:* a foreground return on the benchmark workspace costs no scan, and a scan that changes nothing redraws nothing.
 
 #### Phase G: done
 
 **Done.**
 
-- **P14** (the half that makes "a scan that changes nothing redraws nothing" true): `adopt` does not set the index when the scan's has the same content (`VaultIndex.hasSameContent(as:)`: the notes, folders, tags, files, texts, links and pictures, not the time the scan took), so nothing that reads the index is drawn again; `indexChanged` (the Mac's cloud copy) and the search follow only an index that changed (`indexRevision`). A phone check fails without it.
-- **P10**: the phone scans on coming forward only after a stay of 30 s or more. Not after launch (its own scan is on the way: it used to cancel and restart it), and not after the notification shade, the app switcher or a call. The settings are still read each time. The iCloud conflict check of every note runs only for a vault that is in iCloud (`ICloudFile.isInICloud`; a local vault has no versions from another device), and no more than every 5 minutes, not every minute: a conflict is a change to a note, which the scans ask about, so this is the safety net.
+- **P14** (the half that makes "a scan that changes nothing redraws nothing" true): `adopt` does not set the index when the scan's has the same content (`WorkspaceIndex.hasSameContent(as:)`: the notes, folders, tags, files, texts, links and pictures, not the time the scan took), so nothing that reads the index is drawn again; `indexChanged` (the Mac's cloud copy) and the search follow only an index that changed (`indexRevision`). A phone check fails without it.
+- **P10**: the phone scans on coming forward only after a stay of 30 s or more. Not after launch (its own scan is on the way: it used to cancel and restart it), and not after the notification shade, the app switcher or a call. The settings are still read each time. The iCloud conflict check of every note runs only for a workspace that is in iCloud (`ICloudFile.isInICloud`; a local workspace has no versions from another device), and no more than every 5 minutes, not every minute: a conflict is a change to a note, which the scans ask about, so this is the safety net.
 - **P11**: the Mac reads the snapshot off the main thread, as the phone does (`startFirstScan`, now one function for both, showing the snapshot through `showScanned`, where the phone used to bypass its own and the list was not made until the scan).
 - **Search** is not run again after a scan that changed nothing (the same `indexRevision`).
 
@@ -326,7 +326,7 @@ P10 (skip the iOS foreground scan when away under about 30 s and the root is unc
 
 - **Copy.** The shared empty states are views, not a `Copy` enum (`EmptyStates.swift`: `NoNotesView`, `NoNoteSelectedView`, `UnreadableNoteView`), so the title, symbol and description are written once and both apps use them; the Reminders notice's words are `RemindersAccessCopy`. Title Case for titles and menu items, sentence case for the Settings rows (the phone's `Root.plist` too). One apostrophe, the curly one, in every string literal of the apps (`CopyTests` scans the sources and fails on a straight one; `MCPTools.swift` and the debug files are left out on purpose). `Plural.count` and `Plural.form` (Core) replace the hand-written plurals, which also fixes "1 notes are not downloaded".
 - **Tokens.** `DesignTokens.swift`: `Radius` (one corner style, continuous), `Palette.Fill` (faint, soft, strong, tint), `SectionCard.gap` for the bottom padding that was 24 five times, `PreviewFragment.textLeading` for the header's 25. A comment in `Typography` says the roles are the Mac's on purpose.
-- **Components.** `FoldChevron`, `SettingsNote` (`.settingsNote(.secondary / .warning / .problem)`), `PinButton` and `DeleteButton`, `VaultMenuAction` (the words and symbols of a folder's and note's menu, read by the SwiftUI menus and the phone's UIKit sidebar), `ReminderListPicker` and `ReminderRepeatPicker`, `TopStripFade`.
+- **Components.** `FoldChevron`, `SettingsNote` (`.settingsNote(.secondary / .warning / .problem)`), `PinButton` and `DeleteButton`, `WorkspaceMenuAction` (the words and symbols of a folder's and note's menu, read by the SwiftUI menus and the phone's UIKit sidebar), `ReminderListPicker` and `ReminderRepeatPicker`, `TopStripFade`.
 - **Left as it is.** The scrim's 0.12, a task row's shadow 0.08 and `Palette.highlight` 0.35 are single uses, not repeated fills; the 20 and 14 paddings mean different things in their places (a sheet's inset, a search row, a sidebar gap) and are not one value; the formal "cannot" and "could not" sentences are not rewritten to contractions; the fold animations stay bare `withAnimation`, which is how every other animation is written.
 
 **Checks.** 836 unit tests pass (2 new suites: `PluralTests`, `CopyTests`). Phone `-devPhoneOps` (37) and `-devNavigation` (8); Mac `-devSequences` (29) and `-devWindows` (9).
@@ -339,12 +339,12 @@ Split `NoteTextView.swift`, `TasksScreen.swift`, `NoteListView.swift`, `AppShell
 
 #### Phase I: done
 
-- **Split.** `NoteTextView.swift` (801) into the representable and its coordinator, `NoteUITextView.swift` and `NoteTitleTextView.swift`; `EditorTextView.swift` (717) into the representable and `EditorNSTextView.swift`; `LivePreviewStyler.swift` (599) into the styler and `LivePreviewStyler+Lines.swift` (the line, inline, embed, table and property styling); `TasksScreen.swift` (493) and `ReminderSheets.swift`; `VaultCore.swift` (505) and `VaultCore+Folder.swift`. `AppShell.swift` (223) and `PhoneLists.swift` (145) were already small. A few `private` members became internal where the halves share them.
-- **Shared.** `Noticing` has its own file. `NoteRowContent` (the note, its thumbnail URL, its symbol) is what both apps' row models hold, built by `VaultCore.rowContent(of:symbol:)`. `VaultCore.choose(_:)` is the one picker handler (`open`, `accessNotGrantedMessage` are the shells' parts), and the Mac's prompt confirm label is "Rename" as the phone's.
+- **Split.** `NoteTextView.swift` (801) into the representable and its coordinator, `NoteUITextView.swift` and `NoteTitleTextView.swift`; `EditorTextView.swift` (717) into the representable and `EditorNSTextView.swift`; `LivePreviewStyler.swift` (599) into the styler and `LivePreviewStyler+Lines.swift` (the line, inline, embed, table and property styling); `TasksScreen.swift` (493) and `ReminderSheets.swift`; `WorkspaceCore.swift` (505) and `WorkspaceCore+Folder.swift`. `AppShell.swift` (223) and `PhoneLists.swift` (145) were already small. A few `private` members became internal where the halves share them.
+- **Shared.** `Noticing` has its own file. `NoteRowContent` (the note, its thumbnail URL, its symbol) is what both apps' row models hold, built by `WorkspaceCore.rowContent(of:symbol:)`. `WorkspaceCore.choose(_:)` is the one picker handler (`open`, `accessNotGrantedMessage` are the shells' parts), and the Mac's prompt confirm label is "Rename" as the phone's.
 - **Names.** Phone `NoteRowModel` and `NoteRow` are `PhoneNoteRowModel` and `PhoneNoteRow`; the Mac's `NoteEditorScreen` is `NoteEditorPane`. No top-level type is defined in both targets.
 - **Comments and hooks.** The `NoteDateStyle` comment no longer says the phone adds the time. The launch scenarios, the reminder-details and planner-view hooks of the phone are in `DebugLaunch.swift`; the one-line `#if DEBUG` dispatches at call sites stay, since moving them would cost a seam in production code.
-- **Behaviour changes.** The phone now opens the vault and then says a bookmark could not be kept (as the Mac did) rather than not opening it; the Mac now shows a picker error.
-- **Left over 450.** Core's parsers (`LivePreview` 813, `FormatCleanup` 675, `TextEdits` 674) are cohesive; `MCPTools` (482) is the table of tool definitions. Under 450 and left: `VaultIndex`, `NoteFileSession`, `NoteListView`, `NoteTextView`.
+- **Behaviour changes.** The phone now opens the workspace and then says a bookmark could not be kept (as the Mac did) rather than not opening it; the Mac now shows a picker error.
+- **Left over 450.** Core's parsers (`LivePreview` 813, `FormatCleanup` 675, `TextEdits` 674) are cohesive; `MCPTools` (482) is the table of tool definitions. Under 450 and left: `WorkspaceIndex`, `NoteFileSession`, `NoteListView`, `NoteTextView`.
 
 **Checks.** 838 unit tests pass. Phone `-devPhoneOps` (37), `-devNavigation` (8), `-devEdit` (49); Mac `-devSequences` (29), `-devWindows` (9), `-devVerifyParse` typing run (no mismatch). The picker has no scenario.
 

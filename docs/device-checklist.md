@@ -5,9 +5,9 @@ tests and the debug scenarios (`swift test`, `-devScenario`, `-devSharedState`, 
 a note being edited, and the comparison sheet when both changed the same lines: those need the other device's change to arrive in the
 second or two before an edit is saved, which cannot be done by hand.
 
-**Use a test folder, not the real vault.** In iCloud Drive make a folder `NoahOS-Test` with three notes in it (`One.md`, `Two.md`,
-`Three.md`, a few lines each, with a few `- [ ]` tasks and a heading in `Two.md`). On the Mac: File > Open Vault Folder > `NoahOS-Test`. On
-the phone: the folder picker, the same folder. Go back to the real vault when done (Mac: File > Open Vault Folder; phone: the menu on the
+**Use a test folder, not the real workspace.** In iCloud Drive make a folder `NoahOS-Test` with three notes in it (`One.md`, `Two.md`,
+`Three.md`, a few lines each, with a few `- [ ]` tasks and a heading in `Two.md`). On the Mac: File > Open Workspace Folder > `NoahOS-Test`. On
+the phone: the folder picker, the same folder. Go back to the real workspace when done (Mac: File > Open Workspace Folder; phone: the menu on the
 folders screen).
 
 For each step write down what you saw. A step passes if it does what is written; anything else (or a note's name you did not make, such
@@ -36,7 +36,7 @@ as `Two 2.md`) is worth telling me exactly as it appeared.
    Version on another; try Decide Later once (the mark stays and the sheet comes back next time the note is opened).
 4. After choosing on one device, the mark goes from the other within a few minutes. `Two (conflicted copy).md` exists after Keep Both.
 5. **Tell me whether iCloud made files like `Two 2.md` instead of, or as well as, the warning mark.** The app deliberately does not treat
-   a note by its name (a vault is full of "… 2.md" notes); if that is what iCloud does here, it needs another way to be told.
+   a note by its name (a workspace is full of "… 2.md" notes); if that is what iCloud does here, it needs another way to be told.
 
 ## 4. The settings file (`.noahos/state.json`)
 1. Pin `Two` on the phone and, as close in time as you can, change the sort or open a folder on the Mac. Expected: both are kept, on both
