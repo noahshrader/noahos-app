@@ -170,7 +170,7 @@ struct HomeBulletList: View {
     }
 }
 
-/// A card's title with its icon in the accent colour: the icon centred in a column of its own (`iconColumn`), the title a gap (`gap`) after it, so what is under the title can line up
+/// A card's title with its icon in the next text level down (secondary): the icon centred in a column of its own (`iconColumn`), the title a gap (`gap`) after it, so what is under the title can line up
 /// with both (the focus card's numbers under the icon, their text under the title). The font is set on the row, so the icon takes the title's size as the title's size changes.
 struct HomeCardLabel: View {
     let title: String
@@ -186,7 +186,7 @@ struct HomeCardLabel: View {
 
     var body: some View {
         HStack(spacing: Self.gap) {
-            Image(systemName: symbol).foregroundStyle(Color.accentColor).frame(width: Self.iconColumn(typography))
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: Self.iconColumn(typography))
                 .accessibilityHidden(true)
             Text(title).homeCardTitle()
         }
