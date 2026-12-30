@@ -13,9 +13,8 @@ struct NoteListView: View {
     @State private var selectionIsAccented = true
     /// How tall the planner's days are (`PlannerDays`), which the first note starts below.
     @State private var daysHeight: CGFloat = 0
-    /// How far the list is scrolled from its top, up to the planner's first title's room above it (`SectionBadge.daysRoom`), which that much of is taken up: the title goes up
-    /// with the notes until it is where every pinned title is.
-    @State private var scrolledIntoDaysRoom: CGFloat = 0
+    /// How far the list is scrolled into the planner's first title's room above it (`DaysRoomScroll`), which only that title reads: the list is not drawn again as it changes.
+    @State private var daysRoomScroll = DaysRoomScroll()
 
     /// The folders in the open folder, unless the person has hidden them in it.
     private var childFolders: [FolderNode] { store.childFoldersHidden ? [] : store.childFolders }
@@ -33,7 +32,7 @@ struct NoteListView: View {
         if !childFolders.isEmpty {
             Section {
                 if !foldersCollapsed.wrappedValue { ForEach(childFolders) { ChildFolderRow(folder: $0) } }
-            } header: { SectionBadge(title: ChildFolders.heading, isFirst: noteGroups.isEmpty, roomAbove: noteGroups.isEmpty ? daysRoom : 0, lift: scrolledIntoDaysRoom, isCollapsed: foldersCollapsed) }
+            } header: { SectionBadge(title: ChildFolders.heading, isFirst: noteGroups.isEmpty, roomAbove: noteGroups.isEmpty ? daysRoom : 0, scroll: daysRoomScroll, isCollapsed: foldersCollapsed) }
         }
     }
 
@@ -57,7 +56,7 @@ struct NoteListView: View {
                     if group.title.isEmpty {
                         rows(of: group)
                     } else {
-                        Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0, roomAbove: index == 0 ? daysRoom : 0, lift: scrolledIntoDaysRoom) }
+                        Section { rows(of: group) } header: { SectionBadge(title: group.title, isFirst: index == 0, roomAbove: index == 0 ? daysRoom : 0, scroll: index == 0 ? daysRoomScroll : nil) }
                     }
                 }
                 foldersSection      // every folder's list has its folders after its notes
@@ -74,7 +73,7 @@ struct NoteListView: View {
             if let id = store.noteSelection { openInWindow(id) }
         })
         .background(ScrollsToTop(place: store.sidebarSelection))
-        .onScrollGeometryChange(for: CGFloat.self) { store.isInPlanner ? min(max($0.contentOffset.y + $0.contentInsets.top, 0), SectionBadge.daysRoom) : 0 } action: { scrolledIntoDaysRoom = $1 }      // only the planner's first title follows it
+        .onScrollGeometryChange(for: CGFloat.self) { store.isInPlanner ? min(max($0.contentOffset.y + $0.contentInsets.top, 0), SectionBadge.daysRoom) : 0 } action: { daysRoomScroll.lift = $1 }      // only the planner's first title follows it
         .safeAreaPadding(.top, WindowLayout.topStripHeight + (store.isInPlanner ? daysHeight + SectionBadge.belowDays : 0) + SectionBadge.firstDrop)   // the first note and the pinned titles start below the header (and, in the planner, its days); the notes scroll up behind it
         .overlay(alignment: .top) {
             if store.isInPlanner {
@@ -284,6 +283,12 @@ struct ListHeader: View {
     }
 }
 
+/// How far the planner's list is scrolled from its top, up to the room above its first title (`SectionBadge.daysRoom`), which that much of is taken up: the title goes up with the
+/// notes until it is where every pinned title is. Observed, not state of the list (`NoteListView`), so that a scroll through that room draws the one title and not every row.
+@MainActor @Observable private final class DaysRoomScroll {
+    var lift: CGFloat = 0
+}
+
 /// A section's title ("Today", "Previous 7 Days"): a small translucent bubble, which stays at the top as that section scrolls, in the
 /// size of the dates under the notes' names.
 ///
@@ -295,9 +300,9 @@ private struct SectionBadge: View {
     let title: String
     var isFirst = false
     /// Room above the bubble, inside the title's row: the planner's first title's, under the days (`NoteListView.daysRoom`), the bubble being drawn up into it as the list scrolls
-    /// (`lift`, up to all of it), so that it goes up with the notes and then stays, pinned, where every pinned title is. The row keeps its height, so the notes scroll as they would.
+    /// (`DaysRoomScroll.lift`, up to all of it), so that it goes up with the notes and then stays, pinned, where every pinned title is. The row keeps its height, so the notes scroll as they would.
     var roomAbove: CGFloat = 0
-    var lift: CGFloat = 0
+    var scroll: DaysRoomScroll?
     /// For a title that rolls its section up: whether it is rolled up, which a click on the title flips, and which its chevron shows.
     var isCollapsed: Binding<Bool>?
     @Environment(\.typography) private var typography
@@ -343,7 +348,7 @@ private struct SectionBadge: View {
             .padding(.leading, NoteRow.insets.leading - Self.bubblePadding)   // the title's text, not its bubble, starts where the notes' titles do
             .padding(.vertical, -Self.listPadding)
             .padding(.top, roomAbove)
-            .offset(y: -min(lift, roomAbove))
+            .offset(y: -min(scroll?.lift ?? 0, roomAbove))
             .padding(.bottom, isFirst ? 0 : Self.noteGap - Self.tighter)      // never below nothing: the row is as tall as the bubble, and a negative padding would cut its bottom off
     }
 }

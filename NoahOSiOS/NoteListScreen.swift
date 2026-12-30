@@ -22,7 +22,8 @@ struct NoteListScreen: View {
     @State private var dayToMake: CalendarDay?
     /// The planner's days' height, which the list leaves above its notes for them (`plannerDays`).
     @State private var daysHeight: CGFloat = 0
-    /// Where the top of the list's content is, in the list's frame (its offset and insets, `ScrollGeometry`), which the planner's days follow.
+    /// Where the top of the list's content is, in the list's frame (its offset and insets, `ScrollGeometry`), which the planner's days follow. Not read here: it changes with every
+    /// frame of a scroll, and the list is not drawn again for it (`ScrollTop`).
     @State private var contentTop = ScrollTop()
 
     var body: some View {
@@ -112,7 +113,7 @@ struct NoteListScreen: View {
         PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) }, chooseMissing: { dayToMake = $0 },
                     insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false, boxPadding: 10)      // in line with the rows; Today only brings today back; a day with none asks whether to make it, as on the Mac
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
-            .offset(y: contentTop.top(ofRoom: daysHeight))
+            .modifier(KeptInRoomAtTop(contentTop: contentTop, height: daysHeight))
             .ignoresSafeArea(edges: .top)
     }
 
@@ -192,7 +193,8 @@ struct PhoneNoteRow: View, Equatable {
 /// Where a view kept in the room at the top of a list (its top safe area, past the bars) goes, from the list's scroll geometry: with the content, as it is pulled down and
 /// as it scrolls up under a large title that is folding away (while the list's top inset is still the large title's, which it keeps until the title has folded), and
 /// under the bar once the title has folded (the inset is then less than the most it has been), where it stays as the content scrolls on.
-private struct ScrollTop: Equatable {
+/// Observed, and read only by `KeptInRoomAtTop`: the reading changes with every frame of a scroll, and as state of the list it drew every row again for each.
+@MainActor @Observable private final class ScrollTop {
     /// The list's offset and top inset, as its scroll geometry has them.
     struct Reading: Equatable {
         let offset: CGFloat
@@ -203,9 +205,9 @@ private struct ScrollTop: Equatable {
     private var now = Reading(offset: 0, inset: 0)
     private var openInset: CGFloat = 0
 
-    mutating func update(_ reading: Reading) {
+    func update(_ reading: Reading) {
         now = reading
-        openInset = max(openInset, reading.inset)
+        if reading.inset > openInset { openInset = reading.inset }      // only a change is written: every write tells what observes it
     }
 
     /// The top, in the list's frame, of what is kept in that room, which is `height` tall.
@@ -214,6 +216,14 @@ private struct ScrollTop: Equatable {
         let isFolded = now.inset < openInset
         return isFolded ? max(withContent, now.inset - height) : withContent
     }
+}
+
+/// Puts a view where `ScrollTop` says. Its own modifier, so that the scroll moves it without the view it holds being drawn again (the planner's days work out which days have notes).
+private struct KeptInRoomAtTop: ViewModifier {
+    let contentTop: ScrollTop
+    let height: CGFloat
+
+    func body(content: Content) -> some View { content.offset(y: contentTop.top(ofRoom: height)) }
 }
 
 #if DEBUG
