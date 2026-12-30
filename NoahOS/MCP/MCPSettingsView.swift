@@ -4,14 +4,14 @@ import SwiftUI
 /// up the sign-in. What the tools did is in a log file (`MCPLog`), not here.
 struct MCPSettingsSection: View {
     @Environment(MCPModel.self) private var model
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @State private var publicURL = ""
     @State private var signInOpen = false
 
     var body: some View {
         Section {
             Toggle("Allow AI tools to connect", isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }))
-                .disabled(!model.hasVault)
+                .disabled(!model.hasWorkspace)
             if model.isEnabled {
                 LabeledContent("Status") {
                     HStack(spacing: 6) {
@@ -94,7 +94,7 @@ struct MCPSettingsSection: View {
 
     /// Everything, or chosen folders, for reading and adding alike: one choice, kept with its list so that going back loses nothing.
     @ViewBuilder private var access: some View {
-        if !model.hasVault { Text("Open a vault to choose folders.").settingsNote() }
+        if !model.hasWorkspace { Text("Open a workspace to choose folders.").settingsNote() }
         Picker("AI tools can use", selection: Binding(get: { model.settings.readAll }, set: { all in model.change { $0.readAll = all; $0.writeAll = all } })) {
             Text("Everything").tag(true)
             Text("Chosen folders").tag(false)
@@ -118,7 +118,7 @@ struct MCPSettingsSection: View {
                         Button(folder) { set(get() + [folder]) }
                     }
                 }
-                .fixedSize().disabled(!model.hasVault)
+                .fixedSize().disabled(!model.hasWorkspace)
             }
             ForEach(get(), id: \.self) { folder in
                 HStack {

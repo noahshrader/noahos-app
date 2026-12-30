@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devCodeBlocks` (with `-devVault` and `-devNote` on a disposable vault, any note with text) checks how a code block
+extension WorkspaceStore {
+    /// Debug builds only. `-devCodeBlocks` (with `-devWorkspace` and `-devNote` on a disposable workspace, any note with text) checks how a code block
     /// is made and left: the third backtick typed on a line of its own makes the block at once, closed, with the caret inside it and no
     /// fence to see; backticks typed in code, or after other text, are only backticks; a click below a block that ends the note puts the
     /// caret on a line of its own under it, and Backspace there takes the line away again; a block's copy button shows while the pointer is over the block

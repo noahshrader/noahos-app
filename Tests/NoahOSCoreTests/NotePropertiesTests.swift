@@ -325,26 +325,26 @@ import Foundation
 /// Enabling and disabling the properties of a note that is not open, in its file.
 @Suite struct PropertiesInFileTests {
     @Test func aNoteOnDiskHasItsPropertiesEnabledAndThenDisabled() throws {
-        let vault = ScratchVault()
-        let url = vault.write("Note.md", "Body\n")
+        let workspace = ScratchWorkspace()
+        let url = workspace.write("Note.md", "Body\n")
         try NoteProperties.apply(.add, toFileAt: url, on: Date())
-        let enabled = vault.read("Note.md") ?? ""
+        let enabled = workspace.read("Note.md") ?? ""
         #expect(enabled.hasPrefix("---\n") && enabled.hasSuffix("---\nBody\n") && NoteProperties.change(for: enabled) == .remove)
         try NoteProperties.apply(.remove, toFileAt: url, on: Date())
-        #expect(vault.read("Note.md") == "Body\n")
+        #expect(workspace.read("Note.md") == "Body\n")
     }
 
     @Test func aChangeThatIsNotOfferedLeavesTheFileAsItIs() throws {
-        let vault = ScratchVault()
-        let url = vault.write("Note.md", "---\nnested:\n  a: 1\n---\nBody\n")
+        let workspace = ScratchWorkspace()
+        let url = workspace.write("Note.md", "---\nnested:\n  a: 1\n---\nBody\n")
         try NoteProperties.apply(.remove, toFileAt: url, on: Date())
-        #expect(vault.read("Note.md") == "---\nnested:\n  a: 1\n---\nBody\n")
+        #expect(workspace.read("Note.md") == "---\nnested:\n  a: 1\n---\nBody\n")
     }
 
     @Test func aNoteThatCannotBeEditedIsLeftAlone() throws {
-        let vault = ScratchVault()
-        let url = vault.write("Windows.md", "Body\r\n")
+        let workspace = ScratchWorkspace()
+        let url = workspace.write("Windows.md", "Body\r\n")
         #expect(throws: OperationError.self) { try NoteProperties.apply(.add, toFileAt: url, on: Date()) }
-        #expect(vault.read("Windows.md") == "Body\r\n")
+        #expect(workspace.read("Windows.md") == "Body\r\n")
     }
 }

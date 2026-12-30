@@ -8,7 +8,7 @@ import AppKit
     typealias Status = NoteFileSession.Status
     typealias Conflict = NoteFileSession.Conflict
 
-    /// The note's id (its path in the vault). It changes when the note is renamed or moved, which the editor goes through as the same editor: its
+    /// The note's id (its path in the workspace). It changes when the note is renamed or moved, which the editor goes through as the same editor: its
     /// text, caret, scroll and undo are kept. The file's own place follows when the file has moved (`NoteFileSession.release`).
     private(set) var noteID: String
     /// The note's title and folder, which are its id's.
@@ -17,9 +17,9 @@ import AppKit
     var url: URL { file.url }
     /// The note's life on disk, whose alerts the screen shows.
     @ObservationIgnored let file: NoteFileSession
-    /// Where the files this note embeds are, for showing them in the text. Set once the editor is made, by what knows where the vault's files are.
+    /// Where the files this note embeds are, for showing them in the text. Set once the editor is made, by what knows where the workspace's files are.
     @ObservationIgnored var embeds: EmbedSource?
-    /// Counts the times the vault's files changed, so that what shows of them is made again.
+    /// Counts the times the workspace's files changed, so that what shows of them is made again.
     private(set) var embedsVersion = 0
 
     var status: Status { file.status }
@@ -47,7 +47,7 @@ import AppKit
     @ObservationIgnored private(set) var folds: Set<String>
     @ObservationIgnored private var pendingHeading: String?
     @ObservationIgnored private var focusOnLoad: Bool
-    /// The caret goes in the title, not the text, when the note is shown: it has no name yet (`VaultCore.blankNotes`).
+    /// The caret goes in the title, not the text, when the note is shown: it has no name yet (`WorkspaceCore.blankNotes`).
     @ObservationIgnored var focusesTitleOnLoad = false
     @ObservationIgnored private var pendingProperties: PropertiesChange?
 
@@ -66,7 +66,7 @@ import AppKit
         self.notify = notify; self.followLink = followLink
         self.folds = folds; self.foldsChanged = foldsChanged
         file = NoteFileSession(url: url, permissionMessage:
-            "NoahOS does not have permission to change files in this folder. Choose the vault folder again (File > Open Vault Folder) to allow it.",
+            "NoahOS does not have permission to change files in this folder. Choose the workspace folder again (File > Open Workspace Folder) to allow it.",
                                notify: notify)
         #if DEBUG
         file.useLaunchVersions()
@@ -85,7 +85,7 @@ import AppKit
         file.didLoad = { [weak self] text in self?.formatting.textChanged(to: text) }
     }
 
-    /// Brings files that were dropped or pasted into the vault and embeds them at `index`, each on a line of its own. The files
+    /// Brings files that were dropped or pasted into the workspace and embeds them at `index`, each on a line of its own. The files
     /// are copied off the main thread (they may be large, or still in iCloud); `scratch` holds those that were made for this, and
     /// is removed when they are in.
     func attach(_ urls: [URL], at index: Int, scratch: URL) {
@@ -93,7 +93,7 @@ import AppKit
         let length = textView?.string.utf16.count
         Task {
             let results = await offMain {
-                urls.map { url in Result { try VaultOperations.importAttachment(from: url, root: embeds.root) } }
+                urls.map { url in Result { try WorkspaceOperations.importAttachment(from: url, root: embeds.root) } }
             }
             try? FileManager.default.removeItem(at: scratch)
             var paths: [String] = []
@@ -111,10 +111,10 @@ import AppKit
         }
     }
 
-    /// The vault's files changed: an embed that was not found may be there now.
+    /// The workspace's files changed: an embed that was not found may be there now.
     func embedsChanged() { embedsVersion += 1 }
 
-    /// The person folded or unfolded headings: remembered with the vault's settings, so it holds the next time the note is opened.
+    /// The person folded or unfolded headings: remembered with the workspace's settings, so it holds the next time the note is opened.
     func setFolds(_ new: Set<String>) {
         guard new != folds else { return }
         folds = new
@@ -124,7 +124,7 @@ import AppKit
     // MARK: Renaming and moving
 
     /// The note is being renamed or moved: it is now `newID`, at once, and what is shown stays as it is. Nothing is written until the file is where
-    /// it is going (`finishMove`): the vault holds the session meanwhile (`NoteFileSession.hold`), so what is typed stays in the buffer.
+    /// it is going (`finishMove`): the workspace holds the session meanwhile (`NoteFileSession.hold`), so what is typed stays in the buffer.
     func beginMove(to newID: String) { noteID = newID }
 
     /// The file is where it is going (`url`), or, if the move was refused, where it was (nil: the caller has put the id back with `beginMove`).
@@ -132,7 +132,7 @@ import AppKit
 
     // MARK: Loading and saving, which are the file session's
 
-    /// `known`: the text the vault's index holds of the note, shown at once and confirmed by the read (`NoteFileSession.load`).
+    /// `known`: the text the workspace's index holds of the note, shown at once and confirmed by the read (`NoteFileSession.load`).
     func load(seededWith known: String? = nil) { file.load(seededWith: known) }
     func save() async { await file.save() }
     func flush() { file.flush() }
@@ -172,7 +172,7 @@ import AppKit
         if let notice = formatting.cleanUpFormatting(noteID: noteID) { notify(notice) }
     }
 
-    /// Set by what knows the vault: asks where to keep this note as a PDF and writes it (`VaultStore.exportPDF(of:)`).
+    /// Set by what knows the workspace: asks where to keep this note as a PDF and writes it (`WorkspaceStore.exportPDF(of:)`).
     @ObservationIgnored var exportPDFAsked: (() -> Void)?
     func exportPDF() { exportPDFAsked?() }
 

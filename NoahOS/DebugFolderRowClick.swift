@@ -1,14 +1,14 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devFolderRowClick` (with `-devVault` on a disposable vault, inside the app's container, holding `Notes/A.md` and `Notes/Sub/b.md`) clicks the
+extension WorkspaceStore {
+    /// Debug builds only. `-devFolderRowClick` (with `-devWorkspace` on a disposable workspace, inside the app's container, holding `Notes/A.md` and `Notes/Sub/b.md`) clicks the
     /// folder `Sub`, listed under the notes of `Notes`, as a person does: at the edge of its row, outside its button, which must not open the folder as a note (a folder's row was
     /// once chosen by its id, the folder's path), and on its name, which opens the folder.
     func runFolderRowClickScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard await s.wait(15, { index.notesByID["Notes/A.md"] != nil && index.notesByID["Notes/Sub/b.md"] != nil }) else { s.check("the vault was read", false); s.finish() }
+            guard await s.wait(15, { index.notesByID["Notes/A.md"] != nil && index.notesByID["Notes/Sub/b.md"] != nil }) else { s.check("the workspace was read", false); s.finish() }
             sidebarSelection = .folder("Notes")
             _ = await s.wait(5) { noteGroups.flatMap(\.notes).count == 1 }
             try? await Task.sleep(for: .seconds(1))

@@ -10,7 +10,7 @@ struct NotePanel: View {
     /// Whether the window's sidebar is shown, which the list's header makes room for.
     let sidebarVisible: Bool
 
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
 
     @AppStorage(WindowLayout.noteListWidth) private var listWidth = 300.0
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false

@@ -1,7 +1,7 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
+extension WorkspaceStore {
     /// Debug builds only. `-devMenus` lists the menu bar as it is, one line for each item with its shortcut (`MENU File > Close ⌘W`), and checks that the standard commands every
     /// Mac app has are there, with their usual shortcuts; prints PASS/FAIL lines to stderr and exits.
     func runMenuScenario() {

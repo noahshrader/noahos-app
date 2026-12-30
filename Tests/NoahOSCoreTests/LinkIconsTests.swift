@@ -13,7 +13,7 @@ import Testing
     }
 
     @Test func onlyAPublicWebSiteIsAsked() {
-        for link in ["mailto:a@b.com", "file:///Users/a/b.png", "https://localhost/", "https://192.168.1.10/admin", "https://printer.local/", "https://intranet/", "https://[::1]/", "obsidian://open?vault=x"] {
+        for link in ["mailto:a@b.com", "file:///Users/a/b.png", "https://localhost/", "https://192.168.1.10/admin", "https://printer.local/", "https://intranet/", "https://[::1]/", "obsidian://open?workspace=x"] {
             #expect(LinkIcons.site(of: url(link)) == nil, "\(link)")
         }
     }

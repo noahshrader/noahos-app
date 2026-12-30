@@ -75,29 +75,29 @@ nonisolated final class DebugCloudPairings: CloudPairingStore, @unchecked Sendab
 
 extension CloudModel {
     /// A model that touches neither the person's Keychain nor their cloud: a fake cloud.
-    static func makeDebug(store: VaultStore, server: DebugCloudServer) -> CloudModel {
+    static func makeDebug(store: WorkspaceStore, server: DebugCloudServer) -> CloudModel {
         CloudModel(store: store, pairings: DebugCloudPairings(), makeTransport: { _, _ in server })
     }
 }
 
 extension CloudModel {
-    /// Debug builds only. `-devCloudLive` (with `-devVault` on a disposable vault): the app as it is, with the cloud copy on against the server and device token in the environment
+    /// Debug builds only. `-devCloudLive` (with `-devWorkspace` on a disposable workspace): the app as it is, with the cloud copy on against the server and device token in the environment
     /// (`NOAHOS_DEV_CLOUD_URL`, `NOAHOS_DEV_CLOUD_TOKEN`), with the pairing in memory, so that the person's Keychain is not touched.
-    static func makeLive(store: VaultStore) -> CloudModel? {
+    static func makeLive(store: WorkspaceStore) -> CloudModel? {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["NOAHOS_DEV_CLOUD_URL"], let token = env["NOAHOS_DEV_CLOUD_TOKEN"] else { return nil }
         return CloudModel(store: store, pairings: DebugCloudPairings(CloudPairing(server: url, token: token, isOn: true)))
     }
 }
 
-extension VaultStore {
-    /// Debug builds only. `-devCloud` (with `-devVault` on a disposable vault of a few notes, inside the app's container) drives the real `CloudModel`, the one Settings shows, against a
+extension WorkspaceStore {
+    /// Debug builds only. `-devCloud` (with `-devWorkspace` on a disposable workspace of a few notes, inside the app's container) drives the real `CloudModel`, the one Settings shows, against a
     /// fake cloud that can be held, made to fail, or made to ask for a confirmation: what Settings' buttons do while a copy is under way, and that the model never stays "syncing".
     func runCloudScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard await s.wait(15, { index.notes.count >= 2 && !isIndexing }) else { s.check("the vault was read", false); s.finish() }
-            try? await Task.sleep(for: .seconds(4))      // a vault opened for the first time is given a note or two, and its index is not to change under the check
+            guard await s.wait(15, { index.notes.count >= 2 && !isIndexing }) else { s.check("the workspace was read", false); s.finish() }
+            try? await Task.sleep(for: .seconds(4))      // a workspace opened for the first time is given a note or two, and its index is not to change under the check
             let server = DebugCloudServer()
             let model = CloudModel.makeDebug(store: self, server: server)
             @MainActor func settled() async -> Bool { await s.wait(10) { !model.isSyncing } }
@@ -156,17 +156,17 @@ extension VaultStore {
             model.syncNow()
             s.check("…and the next copy works and clears it", await s.wait(10) { model.problem == nil && !model.isSyncing } && model.problem == nil)
 
-            // 6. What AI tools added in the cloud is applied to the vault by a run, and the list Settings shows follows the cloud.
+            // 6. What AI tools added in the cloud is applied to the workspace by a run, and the list Settings shows follows the cloud.
             let before = server.log.filter { $0 == "manifest" }.count
             server.offerNote(id: "dev/1", title: "From the cloud", folder: "AI/Inbox", text: "---\nsource: \"Claude\"\n---\n\nAdded while the Mac was off.\n")
             model.syncNow()
-            s.check("a contribution made in the cloud is written to the vault by a run", await s.wait(10) { FileManager.default.fileExists(atPath: self.vaultURL!.appendingPathComponent("AI/Inbox/From the cloud.md").path) })
+            s.check("a contribution made in the cloud is written to the workspace by a run", await s.wait(10) { FileManager.default.fileExists(atPath: self.workspaceURL!.appendingPathComponent("AI/Inbox/From the cloud.md").path) })
             s.check("…and acknowledged as applied, and the model says when", await s.wait(10) { server.log.contains("ack:applied") && model.lastApplied != nil && model.applied?.applied == 1 })
-            s.check("…and the vault is read again, so the note is in it", await s.wait(10) { index.notesByID["AI/Inbox/From the cloud.md"] != nil })
-            s.check("…and the copy was still compared with the vault in that run", await s.wait(10) { server.log.filter { $0 == "manifest" }.count > before })
+            s.check("…and the workspace is read again, so the note is in it", await s.wait(10) { index.notesByID["AI/Inbox/From the cloud.md"] != nil })
+            s.check("…and the copy was still compared with the workspace in that run", await s.wait(10) { server.log.filter { $0 == "manifest" }.count > before })
             s.check("…with the new note already in what the Mac said it holds (else the cloud would take it out of the copy)", server.manifests.count > before && server.manifests[before].contains("AI/Inbox/From the cloud.md"))
             _ = await settled()
-            s.check("…and the text is as the cloud rendered it", (try? String(contentsOf: vaultURL!.appendingPathComponent("AI/Inbox/From the cloud.md"), encoding: .utf8)) == "---\nsource: \"Claude\"\n---\n\nAdded while the Mac was off.\n")
+            s.check("…and the text is as the cloud rendered it", (try? String(contentsOf: workspaceURL!.appendingPathComponent("AI/Inbox/From the cloud.md"), encoding: .utf8)) == "---\nsource: \"Claude\"\n---\n\nAdded while the Mac was off.\n")
 
             server.listing(#"{"items":[{"id":"dev/2","tool":"create_note","kind":"create","source":"ChatGPT","status":"failed","path":"Areas/Gone.md","title":"Gone","lastError":"The folder is no longer allowed.","attempts":5,"createdAt":"2026-12-24T10:00:00Z","canRetry":true,"canPutInInbox":true}],"counts":{"failed":1}}"#)
             model.syncNow()
@@ -205,9 +205,9 @@ extension VaultStore {
             // 7. Turning it off for good stops everything.
             model.turnOff(deletingCopy: false)
             let calls = server.log.count
-            model.settingsChanged(); model.vaultOpened()
+            model.settingsChanged(); model.workspaceOpened()
             try? await Task.sleep(for: .seconds(6))
-            s.check("with it off, a settings change or a vault opening sends nothing", server.log.count == calls)
+            s.check("with it off, a settings change or a workspace opening sends nothing", server.log.count == calls)
             s.finish()
         }
     }

@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devScrollPerf Planner/2026,Areas/Meetings` (with `-devVault` on a disposable vault) scrolls each folder's note list at a steady speed, twice (the
+extension WorkspaceStore {
+    /// Debug builds only. `-devScrollPerf Planner/2026,Areas/Meetings` (with `-devWorkspace` on a disposable workspace) scrolls each folder's note list at a steady speed, twice (the
     /// pictures cold, then kept), and prints how long the main thread took between frames: the mean, the worst, and how many frames came late, and where the frames over 30 ms
     /// were (`-start <points>` begins the scroll that far down, `-speed <points>` is how far it goes a frame). The planner's list once had 50 ms frames as it left the days' room.
     func runScrollPerfScenario() {

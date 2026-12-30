@@ -2,8 +2,8 @@ import SwiftUI
 import Observation
 import os
 
-/// Granola in the app: whether the account is connected, the sync that copies its meetings into the vault as notes, and
-/// the schedule that runs it. The settings it shows are the vault's (`VaultState.granola`); the sign-in is this Mac's.
+/// Granola in the app: whether the account is connected, the sync that copies its meetings into the workspace as notes, and
+/// the schedule that runs it. The settings it shows are the workspace's (`WorkspaceState.granola`); the sign-in is this Mac's.
 ///
 /// An automatic sync (on startup and every so often) leaves a meeting note that is already there alone, so what the person has
 /// written in it stays; the Sync button refreshes every note. Meetings someone else recorded are never imported.
@@ -23,7 +23,7 @@ import os
     }
 
     /// Not private, nor is `sync(manual:)`: the debug scenario (`DebugGranola.swift`) drives them from another file.
-    let store: VaultStore
+    let store: WorkspaceStore
     private let backend: GranolaBackend
     private let engine: GranolaSyncEngine
     private static let lastSyncKey = "granola.lastSync"
@@ -38,7 +38,7 @@ import os
     private var scheduleTask: Task<Void, Never>?
     private var startupSyncDone = false
 
-    init(store: VaultStore, backend: GranolaBackend) {
+    init(store: WorkspaceStore, backend: GranolaBackend) {
         self.store = store
         self.backend = backend
         let logger = Logger(subsystem: "com.noahshrader.NoahOSNotes", category: "granola")
@@ -54,10 +54,10 @@ import os
     // MARK: Settings
 
     var settings: GranolaSettings { store.state.granola }
-    var hasVault: Bool { store.vaultURL != nil }
+    var hasWorkspace: Bool { store.workspaceURL != nil }
     /// The connected account, as the person knows it.
     var accountLabel: String? { backend.credentials?.isConnected == true ? backend.credentials?.accountLabel : nil }
-    var canSync: Bool { hasVault && settings.enabled && connection == .connected && !isSyncing }
+    var canSync: Bool { hasWorkspace && settings.enabled && connection == .connected && !isSyncing }
 
     func setEnabled(_ enabled: Bool) { change { $0.enabled = enabled }; reschedule(syncNow: enabled) }
     func setInterval(_ interval: GranolaSyncInterval) { change { $0.interval = interval }; reschedule(syncNow: false) }
@@ -69,7 +69,7 @@ import os
     /// The folders a meetings folder can be (the one chosen even if it has no notes yet: the sync makes it when it writes the first).
     var folderChoices: [String] { store.folderChoices(including: settings.folderPath) }
 
-    /// The folder to show as chosen: the vault's own spelling of it.
+    /// The folder to show as chosen: the workspace's own spelling of it.
     var chosenFolder: String { folderChoices.first { $0.caseInsensitiveCompare(settings.folderPath) == .orderedSame } ?? settings.folderPath }
 
     // MARK: Connecting
@@ -103,7 +103,7 @@ import os
     func syncNow() async { await sync(manual: true) }
 
     func sync(manual: Bool) async {
-        guard !isSyncing, canSync, let root = store.vaultURL else { return }
+        guard !isSyncing, canSync, let root = store.workspaceURL else { return }
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -146,8 +146,8 @@ import os
 
     // MARK: Schedule
 
-    /// Called when the app starts and when another vault is opened.
-    func vaultOpened() {
+    /// Called when the app starts and when another workspace is opened.
+    func workspaceOpened() {
         startupSyncDone = false
         reschedule(syncNow: false, startup: true)
     }
@@ -156,7 +156,7 @@ import os
     /// interval says to sync on startup).
     private func reschedule(syncNow: Bool, startup: Bool = false) {
         scheduleTask?.cancel(); scheduleTask = nil
-        guard hasVault, settings.enabled, connection == .connected else { return }
+        guard hasWorkspace, settings.enabled, connection == .connected else { return }
         let first = syncNow || (startup && !startupSyncDone && settings.interval.syncsOnStartup)
         if startup { startupSyncDone = true }
         scheduleTask = Task { [weak self] in
@@ -170,7 +170,7 @@ import os
         }
     }
 
-    static func makeDefault(store: VaultStore) -> GranolaModel {
+    static func makeDefault(store: WorkspaceStore) -> GranolaModel {
         #if DEBUG
         if CommandLine.arguments.contains("-devGranola") { return makeScenarioModel(store: store) }
         #endif

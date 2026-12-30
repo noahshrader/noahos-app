@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The second column: the notes of the open folder, tag or search. Its header is `ListHeader`, in the window's top strip.
 struct NoteListView: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @Environment(\.typography) private var typography
     @Environment(\.openWindow) private var openWindow
     @State private var noteToDelete: NoteRecord?
@@ -89,7 +89,7 @@ struct NoteListView: View {
         .onChange(of: collapsed) { collapsed.save() }
         .overlay {
             if store.isIndexing && store.index.notes.isEmpty {
-                ProgressView("Reading Vault…")
+                ProgressView("Reading Workspace…")
             } else if store.noteCount == 0 && childFolders.isEmpty {
                 NoNotesView()
             }
@@ -130,7 +130,7 @@ struct NoteListView: View {
                 PinButton(isPinned: store.isPinned(note.id)) { store.togglePin(note.id) }
                 Button("Rename…", systemImage: "pencil") { store.beginRename(note.id) }
                 Menu("Copy Link", systemImage: "link") {
-                    Button("From Vault Root") { Pasteboard.copy(note.id) }
+                    Button("From Workspace Root") { Pasteboard.copy(note.id) }
                     Button("From System Root") { if let path = store.systemPath(of: note.id) { Pasteboard.copy(path) } }
                 }
                 NoteMenuItems(propertiesChange: store.propertiesChange(for: note.id),
@@ -145,7 +145,7 @@ struct NoteListView: View {
 
 /// A folder in the open folder, listed under its notes: clicking it opens it, as in the sidebar (which has the folder's menu).
 private struct ChildFolderRow: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @Environment(\.typography) private var typography
     let folder: FolderNode
 
@@ -244,7 +244,7 @@ struct ListHeader: View {
     /// the folder's name keeps to their right.
     let sidebarVisible: Bool
 
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
 
     /// From the header's edges to what is first in it, at the left (with the sidebar shown) and at the right.
     static let leadingEdgeInset: CGFloat = 10
@@ -278,7 +278,7 @@ struct ListHeader: View {
                 }
                 HeaderIconMenu(title: "New", systemImage: "plus") {
                     Button("New Note", systemImage: "square.and.pencil") { store.newNote() }.disabled(!store.canAddHere)
-                    Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }.disabled(!store.canAddFolder)      // at the top of the vault, as the sidebar's button
+                    Button("New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }.disabled(!store.canAddFolder)      // at the top of the workspace, as the sidebar's button
                 }
             }
         }

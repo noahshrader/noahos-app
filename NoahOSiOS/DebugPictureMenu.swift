@@ -2,11 +2,11 @@
 import SwiftUI
 import UIKit
 
-/// Debug builds only. `-devPictureMenu` (with `-devVault` on a disposable vault holding `pic.png` and `Notes/E.md` with `![[pic.png]]` among its text, and `-devFolder Notes
+/// Debug builds only. `-devPictureMenu` (with `-devWorkspace` on a disposable workspace holding `pic.png` and `Notes/E.md` with `![[pic.png]]` among its text, and `-devFolder Notes
 /// -devNote Notes/E.md`) checks the menu of a picture, which a touch and hold brings up (the simulator cannot hold): that it is there on the picture and nowhere else, has Copy,
 /// Save to Photos and Delete, that Copy puts the picture on the pasteboard, and that Delete asks first and then takes the picture out of the note and leaves its file.
 enum PictureMenuScenario {
-    @MainActor static func run(vaultRoot: URL) async {
+    @MainActor static func run(workspaceRoot: URL) async {
         let s = Scenario()
         guard let tv = await EditScenario.find(s, where: { $0.contains("pic.png") }) else { s.check("the note opened", false); s.finish() }
         func wait() async { try? await Task.sleep(for: .milliseconds(700)) }
@@ -39,7 +39,7 @@ enum PictureMenuScenario {
         asked?.remove()
         await wait()
         s.check("…and once it is answered yes the picture is out of the note, with its line and one line break", tv.text.hasSuffix("before the picture\n\n\nafter the picture\n"))
-        s.check("…and its file is still in the vault", FileManager.default.fileExists(atPath: vaultRoot.appendingPathComponent("pic.png").path))
+        s.check("…and its file is still in the workspace", FileManager.default.fileExists(atPath: workspaceRoot.appendingPathComponent("pic.png").path))
         tv.undoManager?.undo()
         await wait()
         s.check("…and undo brings it back", tv.text.contains("![[pic.png]]"))

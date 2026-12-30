@@ -82,9 +82,9 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
     case folder(String)
     case tag(String)
 
-    /// Whether the place is in the vault as `index` has it: a folder or tag that exists (or the inbox, which is offered before it has a
-    /// note), or All Notes, which a vault with folders does not offer (it shows only when there are none).
-    func isAvailable(in index: VaultIndex, inbox: InboxSettings) -> Bool {
+    /// Whether the place is in the workspace as `index` has it: a folder or tag that exists (or the inbox, which is offered before it has a
+    /// note), or All Notes, which a workspace with folders does not offer (it shows only when there are none).
+    func isAvailable(in index: WorkspaceIndex, inbox: InboxSettings) -> Bool {
         switch self {
         case .allNotes: index.folders.isEmpty
         case .folder(let path): index.folders.paths.contains(path) || self == inbox.place
@@ -92,10 +92,10 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
         }
     }
 
-    /// The place that lists a note: its folder, or All Notes for a note at the vault's top.
+    /// The place that lists a note: its folder, or All Notes for a note at the workspace's top.
     init(containing note: NoteRecord) { self = note.folder.isEmpty ? .allNotes : .folder(note.folder) }
 
-    /// The folder the place is, or "" (the vault's top) for All Notes and tags: where a note made there goes, and whose sort order is in effect
+    /// The folder the place is, or "" (the workspace's top) for All Notes and tags: where a note made there goes, and whose sort order is in effect
     /// (the open folder's own, or the shared default for All Notes and tags).
     var folderPath: String { if case .folder(let path) = self { path } else { "" } }
 
@@ -109,7 +109,7 @@ nonisolated enum SidebarItem: Hashable, Sendable, Codable {
     }
 }
 
-nonisolated extension VaultIndex {
+nonisolated extension WorkspaceIndex {
     /// The notes of a place: a folder's own, not its subfolders'.
     func notes(in item: SidebarItem) -> [NoteRecord] {
         switch item {
@@ -143,7 +143,7 @@ nonisolated enum NoteListing {
         /// The day the list was made on: its date sections are relative to it.
         let day: Date
 
-        init(index: VaultIndex, place: SidebarItem?, state: VaultState, now: Date = Date()) {
+        init(index: WorkspaceIndex, place: SidebarItem?, state: WorkspaceState, now: Date = Date()) {
             let item = place ?? .allNotes
             self.place = item
             notes = index.notes(in: item)      // a folder's own notes: the day's note is pinned in its year's folder, not listed in the planner folder too
@@ -153,9 +153,9 @@ nonisolated enum NoteListing {
         }
     }
 
-    /// The list a place shows (All Notes when there is none): its notes in the sort the vault's settings give it, the pinned ones first (and
+    /// The list a place shows (All Notes when there is none): its notes in the sort the workspace's settings give it, the pinned ones first (and
     /// in that sort too: a pin moves a note to the top, not out of the order).
-    static func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState) -> [NoteGroup] {
+    static func groups(in index: WorkspaceIndex, place: SidebarItem?, state: WorkspaceState) -> [NoteGroup] {
         groups(Inputs(index: index, place: place, state: state), titles: TitleOrder())
     }
 
@@ -214,7 +214,7 @@ nonisolated enum NoteListing {
     }
 }
 
-/// The places' lists as they were last made, so that a list is made again only when its `Inputs` have changed (the sort of a vault of thousands of
+/// The places' lists as they were last made, so that a list is made again only when its `Inputs` have changed (the sort of a workspace of thousands of
 /// notes is the one thing a person feels in switching folders, and most changes to the settings or the index leave a list as it was).
 /// Used from one actor, as the shells do.
 nonisolated final class NoteListCache {
@@ -225,7 +225,7 @@ nonisolated final class NoteListCache {
     /// More places than a person has open at once: past it the lists are dropped, not kept without end.
     private static let capacity = 16
 
-    func groups(in index: VaultIndex, place: SidebarItem?, state: VaultState, now: Date = Date()) -> [NoteGroup] {
+    func groups(in index: WorkspaceIndex, place: SidebarItem?, state: WorkspaceState, now: Date = Date()) -> [NoteGroup] {
         let inputs = NoteListing.Inputs(index: index, place: place, state: state, now: now)
         if let kept = made[inputs.place], kept.inputs == inputs { return kept.groups }
         let groups = NoteListing.groups(inputs, titles: titles)
@@ -235,7 +235,7 @@ nonisolated final class NoteListCache {
         return groups
     }
 
-    /// Another vault is open: its lists are not these.
+    /// Another workspace is open: its lists are not these.
     func reset() { made = [:] }
 }
 

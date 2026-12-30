@@ -1,10 +1,10 @@
 import Foundation
 
-/// The vault's settings that the phone offers in the system's Settings app (`Settings.bundle`, its `Root.plist`), which can only keep them as values in the app's `UserDefaults`
-/// under the keys of `Key`: so they are the vault's (`VaultState`) copied there and, when the person changes one there, copied back. A Settings page has no pickers, so a folder or a
+/// The workspace's settings that the phone offers in the system's Settings app (`Settings.bundle`, its `Root.plist`), which can only keep them as values in the app's `UserDefaults`
+/// under the keys of `Key`: so they are the workspace's (`WorkspaceState`) copied there and, when the person changes one there, copied back. A Settings page has no pickers, so a folder or a
 /// note is typed as a path, and the birthday as `2026-12-16`; what is typed that is no use is ignored (and the page shows what is kept again).
 ///
-/// What the page shows is a mirror of the vault's settings, made whenever they change. The person's change is what the page holds that is not what was last mirrored
+/// What the page shows is a mirror of the workspace's settings, made whenever they change. The person's change is what the page holds that is not what was last mirrored
 /// (`applied(to:changedFrom:)`), and only that is taken: a setting another device changed meanwhile, and the person did not touch, is kept as it is.
 nonisolated struct SystemSettings: Equatable, Sendable {
     /// The keys of the page's specifiers, as `Root.plist` has them.
@@ -30,7 +30,7 @@ nonisolated struct SystemSettings: Equatable, Sendable {
     var birthday: String
     var endingAge: Int
 
-    init(_ state: VaultState) {
+    init(_ state: WorkspaceState) {
         theme = state.theme
         linkChips = state.linkChips
         sortField = state.defaultSort.field
@@ -73,10 +73,10 @@ nonisolated struct SystemSettings: Equatable, Sendable {
     }
 
     /// `state` with what the person changed on the page (what this holds that `base`, what was last mirrored, did not) made in it; nothing else of it is touched.
-    func applied(to state: VaultState, changedFrom base: SystemSettings) -> VaultState {
+    func applied(to state: WorkspaceState, changedFrom base: SystemSettings) -> WorkspaceState {
         let current = SystemSettings(state)
         var state = state
-        func take<T: Equatable>(_ key: KeyPath<SystemSettings, T>, _ make: (inout VaultState, T) -> Void) {
+        func take<T: Equatable>(_ key: KeyPath<SystemSettings, T>, _ make: (inout WorkspaceState, T) -> Void) {
             let mine = self[keyPath: key]
             if mine != base[keyPath: key], mine != current[keyPath: key] { make(&state, mine) }
         }
@@ -96,12 +96,12 @@ nonisolated struct SystemSettings: Equatable, Sendable {
 }
 
 extension SystemSettings {
-    /// Where the page's values were last mirrored from the vault's settings, as the page's values were then: what the person's change is told from.
+    /// Where the page's values were last mirrored from the workspace's settings, as the page's values were then: what the person's change is told from.
     private static let mirrorKey = "systemSettingsMirror"
 
-    /// The change to the vault's settings that the person has made on the page since they were last mirrored (`mirror`), or nil if they have made none. `state` is the
+    /// The change to the workspace's settings that the person has made on the page since they were last mirrored (`mirror`), or nil if they have made none. `state` is the
     /// settings as they are now, which another device may have changed meanwhile: only what the person changed is taken, over that.
-    static func pageChange(in defaults: UserDefaults, comparedTo state: VaultState) -> ((inout VaultState) -> Void)? {
+    static func pageChange(in defaults: UserDefaults, comparedTo state: WorkspaceState) -> ((inout WorkspaceState) -> Void)? {
         guard let saved = defaults.dictionary(forKey: mirrorKey) else { return nil }
         let mirrored = SystemSettings(values: saved, fallback: SystemSettings(state))
         let page = SystemSettings(values: Dictionary(uniqueKeysWithValues: Key.allCases.compactMap { key in defaults.object(forKey: key.rawValue).map { (key.rawValue, $0) } }),
@@ -110,9 +110,9 @@ extension SystemSettings {
         return { $0 = page.applied(to: $0, changedFrom: mirrored) }
     }
 
-    /// Puts the vault's settings on the page: what it shows is what they are (and a change of the person's that was no use is put back), and what it holds is what the next
+    /// Puts the workspace's settings on the page: what it shows is what they are (and a change of the person's that was no use is put back), and what it holds is what the next
     /// change of the person's is told from.
-    static func mirror(_ state: VaultState, to defaults: UserDefaults) {
+    static func mirror(_ state: WorkspaceState, to defaults: UserDefaults) {
         let values = SystemSettings(state).values
         for (key, value) in values { defaults.set(value, forKey: key) }
         defaults.set(values, forKey: mirrorKey)

@@ -3,9 +3,9 @@ import UIKit
 
 /// The notes of a place (the one the Notes tab's sidebar shows, or a folder opened from its list), in its sort order with the pinned notes first; in the planner, under its days (`PlannerDays`).
 struct NoteListScreen: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     let place: SidebarItem?
-    /// The place's notes in their groups (`PhoneVault.noteGroups`, `groups(for:)`).
+    /// The place's notes in their groups (`PhoneWorkspace.noteGroups`, `groups(for:)`).
     let groups: [NoteGroup]
     /// The folders in the place, listed under its notes (`ChildFolderSection`) unless the person has hidden them in it, and what opens one; none
     /// where the sidebar lists them (a tag, All Notes).
@@ -66,37 +66,37 @@ struct NoteListScreen: View {
         #endif
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
-        .confirmingNoteDeletion(of: $noteToDelete, in: vault)
-        .confirmingDailyNote(for: $dayToMake, in: vault)
+        .confirmingNoteDeletion(of: $noteToDelete, in: workspace)
+        .confirmingDailyNote(for: $dayToMake, in: workspace)
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {      // the same choices, in the same order, as the Mac's list header (the New menu is beside it)
                     Menu("Sort By", systemImage: "arrow.up.arrow.down") {
-                        NoteSortPickers(sort: Binding(get: { vault.sort(for: place) }, set: { vault.setSort($0, for: place) }))
+                        NoteSortPickers(sort: Binding(get: { workspace.sort(for: place) }, set: { workspace.setSort($0, for: place) }))
                     }
                     if !childFolders.isEmpty {
-                        Button(ChildFolders.toggleTitle(hidden: isHidingFolders), systemImage: ChildFolders.toggleSymbol(hidden: isHidingFolders)) { vault.hiddenChildFolders.toggle(key: foldersKey) }
+                        Button(ChildFolders.toggleTitle(hidden: isHidingFolders), systemImage: ChildFolders.toggleSymbol(hidden: isHidingFolders)) { workspace.hiddenChildFolders.toggle(key: foldersKey) }
                     }
                 }
             }
-            if vault.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
+            if workspace.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("New", systemImage: "plus") {
-                        Button("New Note", systemImage: "square.and.pencil") { vault.newNote(inFolder: folder) }
+                        Button("New Note", systemImage: "square.and.pencil") { workspace.newNote(inFolder: folder) }
                         Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = folder }
                     }
                 }
             }
         }
         #if DEBUG
-        .opensDebugNewNote { vault.newNote(inFolder: folder) }
+        .opensDebugNewNote { workspace.newNote(inFolder: folder) }
         #endif
         .newFolderAlert(in: $newFolderParent)
         .renameFolderAlert(of: $folderToRename)
-        .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { vault.trashFolder($0) }
+        .confirmingDeletion(of: $folderToDelete, kind: .folder, named: { FolderPath.name(of: $0) }) { workspace.trashFolder($0) }
         .overlay {
-            if groups.isEmpty && !showsFolders && !vault.isIndexing { NoNotesView() }
+            if groups.isEmpty && !showsFolders && !workspace.isIndexing { NoNotesView() }
         }
     }
 
@@ -104,13 +104,13 @@ struct NoteListScreen: View {
         ChildFolderSection(childFolders: childFolders, open: openFolder, isCollapsed: isCollapsed(key: foldersKey), toggle: { toggle(key: foldersKey) }, newFolderParent: $newFolderParent, folderToRename: $folderToRename, folderToDelete: $folderToDelete)
     }
 
-    private var isInPlanner: Bool { vault.state.isInPlanner(place) }
+    private var isInPlanner: Bool { workspace.state.isInPlanner(place) }
 
     /// The planner's days, over the planner's lists (the Planner tab's), in the room the list leaves above its notes: they go with the notes (down, as the list is pulled, and
     /// back), and stay at the top, under the bar, once the notes are scrolled up past them, as a list's section heading does. Drawn over the list, not in it, so that they are
     /// one view whose row of days keeps where it is scrolled to; the list's top margin is their height, so its headings stick under them.
     private var plannerDays: some View {
-        PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) }, chooseMissing: { dayToMake = $0 },
+        PlannerDays(index: workspace.index, planner: workspace.state.goals.plannerFolder, openNoteID: workspace.plannerTab.note, open: { workspace.open(noteID: $0, inPlace: true) }, chooseMissing: { dayToMake = $0 },
                     insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false, boxPadding: 10)      // in line with the rows; Today only brings today back; a day with none asks whether to make it, as on the Mac
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
             .modifier(KeptInRoomAtTop(contentTop: contentTop, height: daysHeight))
@@ -122,7 +122,7 @@ struct NoteListScreen: View {
         let notes = group.notes
         let isCard = group.isPinnedSection      // the pinned notes are one card, as Apple Notes draws its groups
         return ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-            PhoneNoteRow(model: vault.rowModel(of: note, detail: vault.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay)),
+            PhoneNoteRow(model: workspace.rowModel(of: note, detail: workspace.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay)),
                          requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
@@ -136,17 +136,17 @@ struct NoteListScreen: View {
     private var showsFolders: Bool { !childFolders.isEmpty && !isHidingFolders }
 
     private var foldersKey: String { ChildFolders.key(in: place) }
-    private var isHidingFolders: Bool { vault.hiddenChildFolders.isCollapsed(key: foldersKey) }
+    private var isHidingFolders: Bool { workspace.hiddenChildFolders.isCollapsed(key: foldersKey) }
     private func isCollapsed(_ group: NoteGroup) -> Bool { isCollapsed(key: key(group)) }
     private func toggle(_ group: NoteGroup) { toggle(key: key(group)) }
-    private func isCollapsed(key: String) -> Bool { vault.collapsedHeadings.isCollapsed(key: key) }
-    private func toggle(key: String) { withAnimation { vault.collapsedHeadings.toggle(key: key) } }
+    private func isCollapsed(key: String) -> Bool { workspace.collapsedHeadings.isCollapsed(key: key) }
+    private func toggle(key: String) { withAnimation { workspace.collapsedHeadings.toggle(key: key) } }
 
     /// Where a note or folder made from the list goes.
     private var folder: String { place?.folderPath ?? "" }
 }
 
-/// Everything a row shows, as values (see `PhoneVault.rowModel`).
+/// Everything a row shows, as values (see `PhoneWorkspace.rowModel`).
 struct PhoneNoteRowModel: Equatable {
     let content: NoteRowContent
     /// Under the title: the date the list is sorted by, or the snippet of a search.
@@ -155,7 +155,7 @@ struct PhoneNoteRowModel: Equatable {
 }
 
 struct PhoneNoteRow: View, Equatable {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Environment(\.typography) private var typography
     let model: PhoneNoteRowModel
     let requestDelete: () -> Void
@@ -178,12 +178,12 @@ struct PhoneNoteRow: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let thumbnail = model.content.thumbnail { NoteThumbnail(url: thumbnail) }
         }
-        .noteRowSwipeActions(isPinned: model.isPinned, togglePin: { vault.togglePin(note.id) }, requestDelete: requestDelete)
+        .noteRowSwipeActions(isPinned: model.isPinned, togglePin: { workspace.togglePin(note.id) }, requestDelete: requestDelete)
         .contextMenu {
-            NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: vault.propertiesChange(for: note.id),
-                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
-                          cleanUp: { vault.cleanUpFormatting(note.id) }, changeProperties: { vault.changeProperties(of: note.id, $0) },
-                          exportPDF: { vault.exportPDF(of: note.id) })
+            NoteMenuItems(canEdit: !note.contentSkipped, propertiesChange: workspace.propertiesChange(for: note.id),
+                          destinations: workspace.folderTree.destinations(forMovingNoteIn: note.folder, inbox: workspace.state.inbox), move: { workspace.moveNote(note.id, into: $0) },
+                          cleanUp: { workspace.cleanUpFormatting(note.id) }, changeProperties: { workspace.changeProperties(of: note.id, $0) },
+                          exportPDF: { workspace.exportPDF(of: note.id) })
             Divider()
             DeleteButton(action: requestDelete)
         }

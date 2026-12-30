@@ -10,7 +10,7 @@ struct EmbedSource {
     let root: URL
     /// What an embed names, or `nil` if it is no file (`![[Another Note]]` is a note).
     let locate: @MainActor (EmbedRef) -> EmbedResolution?
-    /// Files were added to the vault: it is looked at again.
+    /// Files were added to the workspace: it is looked at again.
     var filesAdded: @MainActor () -> Void = {}
 }
 
@@ -48,13 +48,13 @@ final class EmbedLook {
         let card = CGSize(width: min(width, 360), height: typography.embedCardHeight)
         func notice(_ text: String, url: URL? = nil) -> EmbedLook { EmbedLook(url: url, name: name, content: .notice(text), size: card, typography: typography) }
         switch resolution {
-        case .missing: return notice("Not found in the vault")
+        case .missing: return notice("Not found in the workspace")
         case .ambiguous: return notice("More than one file has this name")
         case .found(let path):
             let url = root.appendingPathComponent(path), shown = FolderPath.name(of: path)
             switch ICloudFile.availability(of: url) {
             case .local: break
-            case nil: return notice("Not found in the vault")         // it was there when the vault was read
+            case nil: return notice("Not found in the workspace")         // it was there when the workspace was read
             case .notDownloaded, .downloading: return notice("Not downloaded from iCloud yet", url: url)
             }
             guard EmbedFinder.isImage(path) else {

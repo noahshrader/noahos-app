@@ -20,8 +20,8 @@ import CryptoKit
 }
 
 @Suite struct EmbedTests {
-    func index(_ paths: [String]) -> VaultIndex {
-        var i = VaultIndex()
+    func index(_ paths: [String]) -> WorkspaceIndex {
+        var i = WorkspaceIndex()
         for p in paths {
             i.attachmentPaths[PathKey.normalize(p)] = p
             i.attachmentsByName[PathKey.normalize((p as NSString).lastPathComponent), default: []].append(p)
@@ -48,13 +48,13 @@ import CryptoKit
 
 @Suite struct FolderTests {
     @Test func tree() {
-        let t = VaultIndexer.folderTree(counts: ["A": 3, "A/B": 2, "A/B/C": 1, "Z": 1])
+        let t = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/B": 2, "A/B/C": 1, "Z": 1])
         #expect(t.map(\.name) == ["A", "Z"])
         #expect(t[0].count == 3 && t[0].children?.first?.name == "B" && t[1].children == nil)
     }
 
     @Test func aFolderKnowsItsOwnNotesApartFromItsSubfolders() {
-        let t = VaultIndexer.folderTree(counts: ["A": 3, "A/B": 2], ownCounts: ["A": 1, "A/B": 2])
+        let t = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/B": 2], ownCounts: ["A": 1, "A/B": 2])
         #expect(t[0].count == 3 && t[0].ownCount == 1 && t[0].children?.first?.ownCount == 2)
     }
 
@@ -64,19 +64,19 @@ import CryptoKit
         try fm.createDirectory(at: dir.appendingPathComponent("A/B"), withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: dir) }
         for path in ["A/one.md", "A/two.md", "A/B/three.md"] { try Data("x".utf8).write(to: dir.appendingPathComponent(path)) }
-        let a = VaultIndexer.build(root: dir).folders[0]
+        let a = WorkspaceIndexer.build(root: dir).folders[0]
         #expect(a.count == 3 && a.ownCount == 2 && a.children?[0].ownCount == 1)
     }
 }
 
-/// Runs against the duplicate vault. Skipped when it is not present.
-@Suite struct VaultIntegration {
-    static let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NOAHOS_TEST_VAULT"] ?? NSHomeDirectory() + "/Documents/NoahOS-TestVault")
-    static var present: Bool { FileManager.default.fileExists(atPath: vault.path) }
+/// Runs against the duplicate workspace. Skipped when it is not present.
+@Suite struct WorkspaceIntegration {
+    static let workspace = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NOAHOS_TEST_WORKSPACE"] ?? NSHomeDirectory() + "/Documents/NoahOS-TestWorkspace")
+    static var present: Bool { FileManager.default.fileExists(atPath: workspace.path) }
 
     static func fingerprint() -> [String: String] {
         var out: [String: String] = [:]
-        let e = FileManager.default.enumerator(at: vault, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey], options: [])!
+        let e = FileManager.default.enumerator(at: workspace, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey], options: [])!
         for case let u as URL in e {
             guard let v = try? u.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]), v.isRegularFile == true else { continue }
             let h = u.pathExtension == "md" ? SHA256.hash(data: (try? Data(contentsOf: u)) ?? Data()).description : "-"
@@ -85,17 +85,17 @@ import CryptoKit
         return out
     }
 
-    @Test(.enabled(if: VaultIntegration.present)) func indexesEverythingAndChangesNothing() {
+    @Test(.enabled(if: WorkspaceIntegration.present)) func indexesEverythingAndChangesNothing() {
         let before = Self.fingerprint()
-        let idx = VaultIndexer.build(root: Self.vault)
+        let idx = WorkspaceIndexer.build(root: Self.workspace)
         var read = 0
         for n in idx.notes {
-            let data = NoteWriter.read(Self.vault.appendingPathComponent(n.id))?.data
+            let data = NoteWriter.read(Self.workspace.appendingPathComponent(n.id))?.data
             #expect(data != nil, "unreadable: \(n.id)")
             if let data { read += 1; _ = EmbedFinder.find(in: String(decoding: data, as: UTF8.self)) }
         }
         let after = Self.fingerprint()
-        #expect(before == after, "vault changed during indexing/reading")
+        #expect(before == after, "workspace changed during indexing/reading")
         let mdOnDisk = before.keys.filter { $0.hasSuffix(".md") && !$0.contains("/.") }.count
         #expect(idx.notes.count == mdOnDisk)
         #expect(read == idx.notes.count)
@@ -104,12 +104,12 @@ import CryptoKit
         print("TOP TAGS", idx.tags.sorted { $0.count > $1.count }.prefix(8).map { "\($0.name)(\($0.count))" }.joined(separator: ", "))
     }
 
-    @Test(.enabled(if: VaultIntegration.present)) func embedsResolveAcrossVault() {
-        let idx = VaultIndexer.build(root: Self.vault)
+    @Test(.enabled(if: WorkspaceIntegration.present)) func embedsResolveAcrossWorkspace() {
+        let idx = WorkspaceIndexer.build(root: Self.workspace)
         var total = 0, found = 0, ambiguous = 0, missing = 0
         var missingSamples: [String] = []
         for n in idx.notes {
-            guard let data = NoteWriter.read(Self.vault.appendingPathComponent(n.id))?.data else { continue }
+            guard let data = NoteWriter.read(Self.workspace.appendingPathComponent(n.id))?.data else { continue }
             for ref in EmbedFinder.find(in: String(decoding: data, as: UTF8.self)) {
                 total += 1
                 switch EmbedResolver.resolve(ref, noteFolder: n.folder, index: idx) {
@@ -185,7 +185,7 @@ import CryptoKit
     @Test func noteEmbedsWithDotsAreNotAttachments() {
         let t = "![[Plan v1.2]] ![[Meeting 2024.05.12]] ![[pic.png]] ![[shot.HEIC]] ![[x.custom]]"
         #expect(EmbedFinder.find(in: t).map(\.raw) == ["pic.png", "shot.HEIC"])
-        #expect(EmbedFinder.find(in: t, vaultExtensions: ["custom"]).map(\.raw) == ["pic.png", "shot.HEIC", "x.custom"])
+        #expect(EmbedFinder.find(in: t, workspaceExtensions: ["custom"]).map(\.raw) == ["pic.png", "shot.HEIC", "x.custom"])
     }
     @Test func sameTargetDifferentSyntaxIsTwoEmbeds() {
         let refs = EmbedFinder.find(in: "![[a.png]] ![](a.png)")
@@ -203,15 +203,15 @@ import CryptoKit
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try Data("#alpha".utf8).write(to: dir.appendingPathComponent("a.md"))
-        let first = VaultIndexer.build(root: dir)
+        let first = WorkspaceIndexer.build(root: dir)
         #expect(first.tags.map(\.name) == ["alpha"])
         // same size and modified date: tags come from `previous`, proven by planting a tag the file does not contain
         var planted = first
         let rec = first.notesByID["a.md"]!
         planted.notesByID["a.md"] = NoteRecord(id: rec.id, title: rec.title, folder: rec.folder, modified: rec.modified, created: rec.created,
                                                byteCount: rec.byteCount, tags: ["planted"], contentSkipped: false)
-        #expect(VaultIndexer.build(root: dir, previous: planted).notes.first?.tags == ["planted"])
-        #expect(VaultIndexer.build(root: dir, isCancelled: { true }).notes.isEmpty)
+        #expect(WorkspaceIndexer.build(root: dir, previous: planted).notes.first?.tags == ["planted"])
+        #expect(WorkspaceIndexer.build(root: dir, isCancelled: { true }).notes.isEmpty)
     }
 }
 
@@ -224,7 +224,7 @@ import CryptoKit
         defer { try? fm.removeItem(at: base) }
         try Data("x".utf8).write(to: real.appendingPathComponent("n.md"))
         try fm.createSymbolicLink(at: link, withDestinationURL: base.appendingPathComponent("real"))
-        let idx = VaultIndexer.build(root: link)
+        let idx = WorkspaceIndexer.build(root: link)
         #expect(idx.notes.map(\.id) == ["Folder/n.md"])
         #expect(idx.folders.map(\.name) == ["Folder"])
     }
@@ -378,7 +378,7 @@ import CryptoKit
     }
 
     @Test func aFolderIsOfferedEveryPlaceItCanGo() {
-        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
+        let tree = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
         func shape(_ places: [MoveDestination]) -> [String] { places.flatMap { [$0.path + ($0.isAllowed ? "" : "*")] + shape($0.children).map { "  " + $0 } } }
         // a folder in a folder: the top level, its sibling, the other folders and everything in them; not itself, what is in it, or where it is
         let x = tree.destinations(forMoving: "A/x", inbox: InboxSettings())
@@ -388,7 +388,7 @@ import CryptoKit
         let a = tree.destinations(forMoving: "A", inbox: InboxSettings())
         #expect(!a.topLevel && shape(a.folders) == ["B", "C"])
         // a folder with nowhere else to go
-        let only = VaultIndexer.folderTree(counts: ["A": 1]).destinations(forMoving: "A", inbox: InboxSettings())
+        let only = WorkspaceIndexer.folderTree(counts: ["A": 1]).destinations(forMoving: "A", inbox: InboxSettings())
         #expect(!only.topLevel && only.folders.isEmpty)
         #expect(x.folders[1] == MoveDestination(path: "B", name: "B", isAllowed: true, children: []))
         // a note: every folder but its own (shown for what is in it), and not the top level
@@ -399,7 +399,7 @@ import CryptoKit
     }
 
     @Test func theTreeShowsAMoveBeforeTheDiskHasIt() {
-        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
+        let tree = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
         let inB = tree.moving("A/x", into: "B")
         #expect(inB.map(\.id) == ["A", "B", "C"])
         #expect(inB[0].count == 1 && inB[0].children?.map(\.id) == ["A/y"])                       // A lost the two notes of x
@@ -414,19 +414,19 @@ import CryptoKit
     }
 
     @Test func theTreeShowsARenameBeforeTheDiskHasItInTheFoldersPlace() {
-        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
+        let tree = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 2, "A/x/deep": 1, "A/y": 1, "B": 1, "C": 4])
         let named = tree.naming("A/x", "Zed")
         #expect(named[0].children?.map(\.name) == ["Zed", "y"] && named[0].children?.map(\.id) == ["A/x", "A/y"])   // its path, so its place, until the disk has it
         #expect(named[0].children?[0].children?.map(\.id) == ["A/x/deep"] && named[0].children?[0].count == 2)
         #expect(tree.naming("C", "Alpha").map(\.name) == ["A", "B", "Alpha"] && tree.naming("nope", "Z") == tree)
-        var state = VaultState()
+        var state = WorkspaceState()
         state.folderOrder[""] = ["C", "A", "B"]
         #expect(state.ordered(tree.naming("C", "Zulu")).map(\.name) == ["Zulu", "A", "B"])           // ranked by its path, not the name it shows
     }
 
     @Test func foldersAreSortedByNameEitherWayAndCanBeDraggedFromThere() {
-        let tree = VaultIndexer.folderTree(counts: ["A": 4, "A/b": 1, "A/B2": 1, "A/a10": 1, "A/a9": 1])
-        var state = VaultState()
+        let tree = WorkspaceIndexer.folderTree(counts: ["A": 4, "A/b": 1, "A/B2": 1, "A/a10": 1, "A/a9": 1])
+        var state = WorkspaceState()
         state.sortFolders(in: "A", names: ["b", "B2", "a10", "a9"], ascending: true)
         #expect(state.ordered(tree)[0].children?.map(\.name) == ["a9", "a10", "b", "B2"])      // numbers as numbers
         state.sortFolders(in: "A", names: ["a9", "a10", "b", "B2"], ascending: false)
@@ -436,8 +436,8 @@ import CryptoKit
     }
 
     @Test func folderOrderFollowsTheDragAndUnlistedFoldersComeLast() {
-        let tree = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1])
-        var state = VaultState()
+        let tree = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1])
+        var state = WorkspaceState()
         #expect(state.ordered(tree).map(\.name) == ["A", "B", "C"])
         state.moveFolders(in: "", names: ["A", "B", "C"], from: IndexSet(integer: 2), to: 0)         // C to the top
         #expect(state.ordered(tree).map(\.name) == ["C", "A", "B"])
@@ -446,12 +446,12 @@ import CryptoKit
         state.moveFolders(in: "A", names: ["x", "y"], from: IndexSet(integer: 0), to: 2)
         #expect(state.ordered(tree)[0].children?.map(\.name) == ["y", "x"])
         // a folder created later is not in the saved order: it follows the listed ones
-        let grown = VaultIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1, "0new": 1])
+        let grown = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1, "0new": 1])
         #expect(state.ordered(grown).map(\.name) == ["A", "B", "C", "0new"])
         // saved order survives the state file, and an old file without it still loads
         let data = try! JSONEncoder().encode(state)
-        #expect(try! JSONDecoder().decode(VaultState.self, from: data).folderOrder == state.folderOrder)
-        #expect(try! JSONDecoder().decode(VaultState.self, from: Data("{\"pins\":[]}".utf8)).folderOrder.isEmpty)
+        #expect(try! JSONDecoder().decode(WorkspaceState.self, from: data).folderOrder == state.folderOrder)
+        #expect(try! JSONDecoder().decode(WorkspaceState.self, from: Data("{\"pins\":[]}".utf8)).folderOrder.isEmpty)
     }
 
     @Test func inlineStylesComeOffSpansWhoseMarkersAreHidden() {
@@ -587,19 +587,19 @@ import CryptoKit
 }
 
 @Suite struct EditingIntegration {
-    @Test(.enabled(if: VaultIntegration.present)) func everyNoteIsEditableAndEditsChangeOnlyWhatTheyShould() throws {
+    @Test(.enabled(if: WorkspaceIntegration.present)) func everyNoteIsEditableAndEditsChangeOnlyWhatTheyShould() throws {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("noahos-edit-\(UUID().uuidString)")
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: work) }
 
-        let idx = VaultIndexer.build(root: VaultIntegration.vault)
+        let idx = WorkspaceIndexer.build(root: WorkspaceIntegration.workspace)
         var readOnly: [String] = [], checked = 0, unchangedOK = 0, spliceOK = 0, bad: [String] = []
         for (i, note) in idx.notes.enumerated() {
-            let source = VaultIntegration.vault.appendingPathComponent(note.id)
+            let source = WorkspaceIntegration.workspace.appendingPathComponent(note.id)
             guard let original = NoteWriter.read(source) else { bad.append("unreadable \(note.id)"); continue }
             guard case .editable(let text) = NoteContent.decode(original.data) else { readOnly.append(note.id); continue }
-            guard i % 4 == 0 else { continue }          // edit a quarter of the vault: ~530 real notes
+            guard i % 4 == 0 else { continue }          // edit a quarter of the workspace: ~530 real notes
             checked += 1
             let copy = work.appendingPathComponent("\(i).md")
             try original.data.write(to: copy)

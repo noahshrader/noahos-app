@@ -165,7 +165,7 @@ nonisolated struct MCPHTTPRouter: Sendable {
             case .rejected(let reason, let subject, let forbidden):
                 // A request that had no token at all is how an OAuth client learns where to sign in, so it is not an event worth showing.
                 if reason != MCPAuthResult.noToken { onRefusal(reason, subject) }
-                if forbidden { return .json(403, ["error": "This sign-in is not allowed to use this vault."]) }
+                if forbidden { return .json(403, ["error": "This sign-in is not allowed to use this workspace."]) }
                 var challenge = "Bearer realm=\"NoahOS\""
                 if let info = resource() { challenge += ", resource_metadata=\"\(Self.metadataURL(for: info))\"" }
                 return .json(401, ["error": "A valid token is needed."], headers: ["WWW-Authenticate": challenge])

@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devListFocus` (with `-devVault` on a disposable vault, inside the app's container, holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Other/D.md`) clicks
+extension WorkspaceStore {
+    /// Debug builds only. `-devListFocus` (with `-devWorkspace` on a disposable workspace, inside the app's container, holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Other/D.md`) clicks
     /// notes in the list and a folder in the sidebar, from the note's text, and checks that the keyboard leaves the text: a note chosen is only selected, with no caret. It writes the
     /// window's picture for each state (the list's selection is the accent while the text has no keyboard, gray once it has) to the container's `tmp`: the pictures are
     /// looked at, not checked.
@@ -10,7 +10,7 @@ extension VaultStore {
         Task { @MainActor in
             let s = Scenario()
             let ids = ["Notes/A.md", "Notes/B.md", "Notes/C.md"]
-            guard await s.wait(15, { ids.allSatisfy { index.notesByID[$0] != nil } && index.notesByID["Other/D.md"] != nil }) else { s.check("the vault was read", false); s.finish() }
+            guard await s.wait(15, { ids.allSatisfy { index.notesByID[$0] != nil } && index.notesByID["Other/D.md"] != nil }) else { s.check("the workspace was read", false); s.finish() }
             sidebarSelection = .folder("Notes")
             _ = await s.wait(5) { noteGroups.flatMap(\.notes).count == 3 }
             try? await Task.sleep(for: .seconds(1))

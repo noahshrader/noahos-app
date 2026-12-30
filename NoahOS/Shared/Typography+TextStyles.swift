@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// The system's text styles in the theme's typefaces: what the iPhone's own screens (and the shared views it shows) set in place of `.font(.footnote)` and its kind, so that a themed vault
+// The system's text styles in the theme's typefaces: what the iPhone's own screens (and the shared views it shows) set in place of `.font(.footnote)` and its kind, so that a themed workspace
 // is in its typefaces on every screen. A style keeps the size the system gives it, so the screens keep their proportions and follow the text size setting; only the face changes.
 
 extension Typography {
@@ -58,7 +58,7 @@ private extension Font.TextStyle {
 }
 
 extension View {
-    /// Text in a system text style, in the theme's typeface (`Typography.phoneFont`): what `.font(.footnote)` is, for a screen of a themed vault.
+    /// Text in a system text style, in the theme's typeface (`Typography.phoneFont`): what `.font(.footnote)` is, for a screen of a themed workspace.
     func phoneFont(_ style: Font.TextStyle, voice: Typography.Voice = .body, weight: Typography.Weight? = nil) -> some View {
         modifier(PhoneFont { $0.phoneFont(style, voice: voice, weight: weight) })
     }

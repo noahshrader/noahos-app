@@ -2,14 +2,14 @@ import SwiftUI
 
 /// The search button of a screen's top bar: a magnifying glass that brings up the search page, in a bubble of its own at the right of the bar. A
 /// screen puts it first, before its other buttons, which are then a bubble beside it (the spacer ends this one). There is nothing to search before
-/// the vault is chosen.
+/// the workspace is chosen.
 struct SearchToolbarItem: ToolbarContent {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
 
     var body: some ToolbarContent {
-        if vault.vaultURL != nil {
+        if workspace.workspaceURL != nil {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Search", systemImage: "magnifyingglass") { vault.beginSearch() }
+                Button("Search", systemImage: "magnifyingglass") { workspace.beginSearch() }
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
@@ -21,7 +21,7 @@ struct SearchToolbarItem: ToolbarContent {
 /// as the close. Choosing a note ends the search and shows the note in Notes, and so does pulling the keyboard down (a way to cancel, as in Apple Notes); the
 /// keyboard's Search key puts it away and keeps what was found.
 struct SearchScreen: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Environment(PhoneNavigation.self) private var navigation
     @State private var noteToDelete: NoteRecord?
     @FocusState private var isTyping: Bool
@@ -31,48 +31,48 @@ struct SearchScreen: View {
     var body: some View {
         NavigationStack {
             List(selection: .opening(open)) {
-                ForEach(vault.searchResults) { note in
-                    PhoneNoteRow(model: vault.rowModel(of: note, detail: vault.snippets[note.id] ?? note.folder), requestDelete: { noteToDelete = note }).equatable().tag(note.id)
+                ForEach(workspace.searchResults) { note in
+                    PhoneNoteRow(model: workspace.rowModel(of: note, detail: workspace.snippets[note.id] ?? note.folder), requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 }
             }
             .listStyle(.plain)
-            .confirmingNoteDeletion(of: $noteToDelete, in: vault)
+            .confirmingNoteDeletion(of: $noteToDelete, in: workspace)
             .overlay {
-                if vault.isSearching && vault.searchResults.isEmpty { ContentUnavailableView.search(text: vault.searchText) }
+                if workspace.isSearching && workspace.searchResults.isEmpty { ContentUnavailableView.search(text: workspace.searchText) }
             }
             .scrollDismissesKeyboard(.interactively)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .safeAreaBar(edge: .top, spacing: 0) { SearchBar(isTyping: $isTyping, keepsResults: $keepsResults) }
             .onChange(of: isTyping) { _, isTyping in
                 if isTyping { keepsResults = false }
-                else if !keepsResults && noteToDelete == nil { vault.endSearch() }      // a confirmation over the results takes the focus too
+                else if !keepsResults && noteToDelete == nil { workspace.endSearch() }      // a confirmation over the results takes the focus too
             }
         }
         .background(Color(.systemBackground))
     }
 
     private func open(_ id: String) {
-        vault.open(noteID: id)
-        navigation.show(id, in: vault)
+        workspace.open(noteID: id)
+        navigation.show(id, in: workspace)
     }
 }
 
 /// The search field and the close button, in the place of the top bar's buttons.
 private struct SearchBar: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     var isTyping: FocusState<Bool>.Binding
     @Binding var keepsResults: Bool
     /// Whether the field has opened out yet, which it does as the page appears.
     @State private var isOpen = false
 
     var body: some View {
-        @Bindable var vault = vault
+        @Bindable var workspace = workspace
         GlassEffectContainer(spacing: 12) {
             HStack(spacing: 12) {
                 if isOpen {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search", text: $vault.searchText)
+                        TextField("Search", text: $workspace.searchText)
                             .focused(isTyping)
                             .onAppear { isTyping.wrappedValue = true }      // once the field is there: a focus asked for before it is would be dropped, as a keyboard pulled down
                             .submitLabel(.search)
@@ -86,7 +86,7 @@ private struct SearchBar: View {
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
                 }
-                Button { isTyping.wrappedValue = false; vault.endSearch() } label: {      // the keyboard goes down with the page, not after its fade
+                Button { isTyping.wrappedValue = false; workspace.endSearch() } label: {      // the keyboard goes down with the page, not after its fade
                     Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)

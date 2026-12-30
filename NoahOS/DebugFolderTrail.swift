@@ -1,14 +1,14 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devFolderTrail` (with `-devVault` on a disposable vault, inside the app's container, holding forty notes in `Notes` and a hundred and twenty in `Notes/Sub` (a list taller than the one left, which keeps the scroll offset it was left at unless it is put at the top), `Notes/Sub/Deep/d1.md`
+extension WorkspaceStore {
+    /// Debug builds only. `-devFolderTrail` (with `-devWorkspace` on a disposable workspace, inside the app's container, holding forty notes in `Notes` and a hundred and twenty in `Notes/Sub` (a list taller than the one left, which keeps the scroll offset it was left at unless it is put at the top), `Notes/Sub/Deep/d1.md`
     /// and `Other/o.md`) opens `Notes`, scrolls its list to the bottom and clicks the folder listed there, as a person does: the list that opens must be at its top, with a back button to
     /// the folder it was opened from, and again for the folder inside it; going back goes through them one at a time; a folder chosen another way (the sidebar's) has no way back.
     func runFolderTrailScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard await s.wait(15, { index.notesByID["Notes/Sub/Deep/d1.md"] != nil && index.notesByID["Other/o.md"] != nil }) else { s.check("the vault was read", false); s.finish() }
+            guard await s.wait(15, { index.notesByID["Notes/Sub/Deep/d1.md"] != nil && index.notesByID["Other/o.md"] != nil }) else { s.check("the workspace was read", false); s.finish() }
             func settle() async { try? await Task.sleep(for: .milliseconds(700)) }
             choose(.folder("Notes")); await settle()
             guard let list = Self.noteListOutline(), let scroll = list.enclosingScrollView, let window = list.window else { s.check("found the note list", false); s.finish() }

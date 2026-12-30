@@ -227,7 +227,7 @@ import UIKit
     }
 
     /// The embedded pictures and cards, the tables and the properties are made again: the text's width changed, or the files in the
-    /// vault did.
+    /// workspace did.
     func restyleObjects(in storage: NSTextStorage) {
         var dirty = model.objectLines
         model.objectLines = objectLines(of: model)
@@ -270,7 +270,7 @@ import UIKit
         return model
     }
 
-    /// The lines that are shown as an object: a table, or only an embed of a file the vault has or should have (not a note).
+    /// The lines that are shown as an object: a table, or only an embed of a file the workspace has or should have (not a note).
     private func objectLines(of model: LivePreviewModel) -> Set<Int> {
         guard columnWidth > 0 else { return [] }
         var lines = Set(model.tables.flatMap { Array($0.lines) })

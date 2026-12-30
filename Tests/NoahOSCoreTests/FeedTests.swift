@@ -21,11 +21,11 @@ import Foundation
         #expect(topics[1].noteID == "Resources/Design/Design Summary.md")
     }
 
-    @Test func aVaultsTopicsAndGoalsComeFromItsOwnSettings() {
-        var index = VaultIndex()
+    @Test func aWorkspacesTopicsAndGoalsComeFromItsOwnSettings() {
+        var index = WorkspaceIndex()
         index.notes = [note("Design Summary", in: "Resources/Design"), note("Design Summary", in: "Elsewhere/Design")]
         index.texts = ["Areas/NoahOS/Tasks/Goals Progress.md": "nope"]
-        var state = VaultState()
+        var state = WorkspaceState()
         #expect(Feed.topics(in: index, state: state).map(\.name) == ["Design"])
         state.feed.folder = "Elsewhere"
         #expect(Feed.topics(in: index, state: state).map(\.noteID) == ["Elsewhere/Design/Design Summary.md"])
@@ -38,15 +38,15 @@ import Foundation
         let progress = NoteRecord(id: "Areas/NoahOS/Tasks/Goals Progress.md", title: "Goals Progress", folder: "Areas/NoahOS/Tasks", modified: .distantPast, created: .distantPast,
                                   byteCount: 10, tags: [], contentSkipped: false)
         let plan = note("2026 Development Plan", in: "Planner")
-        var index = VaultIndexer.listing(of: [progress, plan])
-        let state = VaultState()
-        #expect(GoalsContent.make(index: index, state: state, isScanning: true) == .loading)      // as a vault shown from its snapshot has it
+        var index = WorkspaceIndexer.listing(of: [progress, plan])
+        let state = WorkspaceState()
+        #expect(GoalsContent.make(index: index, state: state, isScanning: true) == .loading)      // as a workspace shown from its snapshot has it
         #expect(GoalsContent.make(index: index, state: state) == .missing)      // the scan is over, and the note was not read: it cannot be, and is not waited for
         #expect(GoalsContent.sources(index: index, state: state, year: 2026) == [progress.id, plan.id])
         index.texts[progress.id] = "nope"
         #expect(GoalsContent.make(index: index, state: state, isScanning: true) == .unreadable("The note is not valid JSON."))
         let undownloaded = NoteRecord(id: progress.id, title: progress.title, folder: progress.folder, modified: .distantPast, created: .distantPast, byteCount: 10, tags: [], contentSkipped: true)
-        #expect(GoalsContent.make(index: VaultIndexer.listing(of: [undownloaded]), state: state, isScanning: true) == .missing)      // not downloaded: not waited for
+        #expect(GoalsContent.make(index: WorkspaceIndexer.listing(of: [undownloaded]), state: state, isScanning: true) == .missing)      // not downloaded: not waited for
     }
 
     @Test func aSummaryIsShownWithoutItsFrontmatterAndTitle() {
@@ -74,11 +74,11 @@ import Foundation
     }
 
     @Test func theFeedsFolderFollowsAMoveAndLoadsLeniently() throws {
-        var state = VaultState()
+        var state = WorkspaceState()
         #expect(state.feed.folder == "Resources")
         state.movedFolder(from: "Resources", to: "Library/Resources")
         #expect(state.feed.folder == "Library/Resources")
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"feed": {"folder": 3}}"#.utf8)).feed == FeedSettings())
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"feed": {"folder": 3}}"#.utf8)).feed == FeedSettings())
     }
 
     @Test func aBlockIsWhatTheRoomAroundItIsMadeFrom() {

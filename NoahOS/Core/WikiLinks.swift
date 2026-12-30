@@ -91,7 +91,7 @@ nonisolated enum LinkResolution: Hashable, Sendable {
     case missing
 }
 
-nonisolated extension VaultIndex {
+nonisolated extension WorkspaceIndex {
     /// What a link target is looked up by: normalized, without `.md` or a leading slash.
     static func linkKey(_ target: String) -> String {
         var key = NotePath.withoutSuffix(PathKey.normalize(target))
@@ -102,9 +102,9 @@ nonisolated extension VaultIndex {
     /// The note name a link key ends in: what the notes of that name are found by when the key is not a whole path.
     static func linkName(ofKey key: String) -> String { key.split(separator: "/").last.map(String.init) ?? key }
 
-    /// Finds the note a link target names, the way Obsidian-style vaults write them: a full path (`Folder/Note`), a path
+    /// Finds the note a link target names, the way Obsidian-style workspaces write them: a full path (`Folder/Note`), a path
     /// ending (`Sub/Note`) or just a name (`Note`), with or without `.md`. Several notes sharing a name resolve to the one
-    /// beside the linking note, else the one nearest the vault root; a tie is `ambiguous`.
+    /// beside the linking note, else the one nearest the workspace root; a tie is `ambiguous`.
     func resolveNote(_ target: String, from sourceFolder: String) -> LinkResolution {
         let key = Self.linkKey(target)
         guard !key.isEmpty else { return .missing }

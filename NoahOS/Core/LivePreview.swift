@@ -208,7 +208,7 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
     /// The diagrams written in the note, as code blocks of the language `mermaid`.
     private(set) var mermaid: [MermaidBlock] = []
     /// The lines shown as an object: a table, or a `soleEmbed` of a picture or another file (which the editor knows from the
-    /// vault, not the text). An object is selected and deleted whole, and no text is typed into it. The tables' lines are here
+    /// workspace, not the text). An object is selected and deleted whole, and no text is typed into it. The tables' lines are here
     /// from the start; the editor adds the files after parsing.
     var objectLines: Set<Int>
     /// Whether the links' names are cut where `PreviewInline.elision` says (they are, while links are chips): what is cut shows no more, as a closing marker does.
@@ -880,9 +880,9 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
 }
 
 nonisolated enum MarkdownLink {
-    /// For a link written `[text](Folder/Note.md#Heading)`: the note or file it names in the vault, to be followed like
+    /// For a link written `[text](Folder/Note.md#Heading)`: the note or file it names in the workspace, to be followed like
     /// a wiki link. Nil for web and mail links (anything with a scheme) and for empty ones.
-    static func vaultTarget(_ href: String) -> (target: String, heading: String?)? {
+    static func workspaceTarget(_ href: String) -> (target: String, heading: String?)? {
         var h = href.trimmingCharacters(in: .whitespaces)
         if h.hasPrefix("<"), let close = h.firstIndex(of: ">") { h = String(h[h.index(after: h.startIndex)..<close]) }
         else if let title = h.range(of: " \"") { h = String(h[..<title.lowerBound]) }

@@ -13,14 +13,14 @@ nonisolated enum MCPReply: Equatable, Sendable {
 actor MCPServer {
     static let supportedVersions = ["2025-11-25", "2025-06-18", "2025-03-26"]
 
-    private let vault: MCPVault
+    private let workspace: MCPWorkspace
     private let toolbox: MCPToolbox
     private let serverVersion: String
     private let onEvent: @Sendable (MCPEvent) -> Void
 
-    init(vault: MCPVault, serverVersion: String, onEvent: @escaping @Sendable (MCPEvent) -> Void = { _ in }) {
-        self.vault = vault
-        toolbox = MCPToolbox(vault: vault)
+    init(workspace: MCPWorkspace, serverVersion: String, onEvent: @escaping @Sendable (MCPEvent) -> Void = { _ in }) {
+        self.workspace = workspace
+        toolbox = MCPToolbox(workspace: workspace)
         self.serverVersion = serverVersion
         self.onEvent = onEvent
     }
@@ -55,7 +55,7 @@ actor MCPServer {
     }
 
     private func record(_ tool: String, _ summary: String, by principal: MCPPrincipal, isError: Bool = false) {
-        onEvent(MCPEvent(date: vault.now(), connection: principal.label, tool: tool, summary: summary, isError: isError))
+        onEvent(MCPEvent(date: workspace.now(), connection: principal.label, tool: tool, summary: summary, isError: isError))
     }
 
     // MARK: Methods
@@ -63,8 +63,8 @@ actor MCPServer {
     private func initialize(_ params: JSONValue) async -> JSONValue {
         let asked = params["protocolVersion"]?.string ?? ""
         let version = Self.supportedVersions.contains(asked) ? asked : Self.supportedVersions[0]
-        let index = await vault.index(), settings = await vault.settings()
-        let general = MCPInstructions.general(in: index, folder: settings.instructionsFolder, root: vault.root)
+        let index = await workspace.index(), settings = await workspace.settings()
+        let general = MCPInstructions.general(in: index, folder: settings.instructionsFolder, root: workspace.root)
         return [
             "protocolVersion": .string(version),
             "capabilities": ["tools": ["listChanged": false], "prompts": ["listChanged": false]],
@@ -91,10 +91,10 @@ actor MCPServer {
     }
 
     private func getPrompt(_ params: JSONValue) async -> JSONValue {
-        let index = await vault.index(), settings = await vault.settings()
-        var text = MCPInstructions.general(in: index, folder: settings.instructionsFolder, root: vault.root)
+        let index = await workspace.index(), settings = await workspace.settings()
+        var text = MCPInstructions.general(in: index, folder: settings.instructionsFolder, root: workspace.root)
         if let topic = params["arguments"]?["topic"]?.string, !topic.isEmpty,
-           let found = MCPInstructions.topic(topic, in: index, folder: settings.instructionsFolder, root: vault.root) {
+           let found = MCPInstructions.topic(topic, in: index, folder: settings.instructionsFolder, root: workspace.root) {
             text += "\n\n---\n\n" + found.text
         }
         return ["description": "How to work with NoahOS", "messages": [["role": "user", "content": ["type": "text", "text": .string(text)]]]]

@@ -22,7 +22,7 @@ nonisolated protocol CloudPairingStore: Sendable {
 }
 
 /// The pairing in the Keychain, as one item that iCloud Keychain shares between the person's devices (the apps are one app to it: the same identifier and team). Never in the
-/// vault (which iCloud Drive copies as files), never in a file the app writes, never printed.
+/// workspace (which iCloud Drive copies as files), never in a file the app writes, never printed.
 nonisolated final class KeychainCloudPairingStore: CloudPairingStore, @unchecked Sendable {
     private static let service = "com.noahshrader.NoahOSNotes.cloud"
 

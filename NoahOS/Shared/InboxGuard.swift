@@ -3,7 +3,7 @@ import Foundation
 /// What keeps the inbox as it is (`InboxSettings`), for the Mac's store and the phone's alike: each asks before it makes or moves something into
 /// the inbox's folder, and before it renames, moves or deletes that folder, and says why when it does not.
 @MainActor protocol InboxGuarded: AnyObject {
-    var state: VaultState { get }
+    var state: WorkspaceState { get }
     var errorMessage: String? { get set }
 }
 

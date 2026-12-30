@@ -1,7 +1,7 @@
 import Foundation
 
 /// What providers have already contributed, by the key they gave it (`contribution_id`), so a scheduled workflow that runs again, or a
-/// retry, adds nothing twice. It is a file in the vault (`.noahos/mcp-ledger.json`), so that it goes with the vault and the Mac that
+/// retry, adds nothing twice. It is a file in the workspace (`.noahos/mcp-ledger.json`), so that it goes with the workspace and the Mac that
 /// serves it can change. An entry stays when the person deletes the note: that is how a note they threw away is not made again.
 nonisolated struct MCPLedger: Codable, Equatable, Sendable {
     struct Entry: Codable, Equatable, Sendable {

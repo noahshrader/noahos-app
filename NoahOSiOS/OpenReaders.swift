@@ -38,7 +38,7 @@ import Foundation
     /// The ids of the notes open.
     var ids: [String] { Array(keys.keys) }
 
-    /// Writes what is typed in every note open, before the vault they are in is let go of.
+    /// Writes what is typed in every note open, before the workspace they are in is let go of.
     func flush() { all.forEach { $0.flush() } }
 
     /// Notes were renamed or moved (`moves`: old id to new): their screens are theirs under the new ids.
@@ -49,7 +49,7 @@ import Foundation
         keys = next
     }
 
-    /// Another vault is open.
+    /// Another workspace is open.
     func reset() {
         keys = [:]
         sessions = [:]

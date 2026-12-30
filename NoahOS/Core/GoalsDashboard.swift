@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where Home finds the notes of its goals. The defaults match how this vault is laid out; a vault can override them in its state file.
+/// Where Home finds the notes of its goals. The defaults match how this workspace is laid out; a workspace can override them in its state file.
 nonisolated struct GoalsSettings: Codable, Equatable, Sendable {
     /// The note the weekly goals check writes its results to: one JSON object (`GoalsDashboard`).
     var progressNote = "Areas/NoahOS/Tasks/Goals Progress.md"

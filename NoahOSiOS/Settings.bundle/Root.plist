@@ -102,7 +102,7 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>What arrives to be sorted later is put in the inbox's folder, a tab of its own. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted. Type the folder's path in the vault; empty is the vault's top.</string>
+			<string>What arrives to be sorted later is put in the inbox's folder, a tab of its own. While the inbox is enabled nothing can be added to it from the app, and its folder cannot be renamed, moved or deleted. Type the folder's path in the workspace; empty is the workspace's top.</string>
 			<key>Title</key>
 			<string>Inbox</string>
 			<key>Type</key>
@@ -136,7 +136,7 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>The planner folder, with the years in it, is the first of the Notes tab's folders, with the day's note, This Week and Progress as cards above them. Every day gets a note in the year's folder, made from the day template and pinned at the top; the Mac makes it, when it is open. Type the template's and the folder's paths in the vault.</string>
+			<string>The planner folder, with the years in it, is the first of the Notes tab's folders, with the day's note, This Week and Progress as cards above them. Every day gets a note in the year's folder, made from the day template and pinned at the top; the Mac makes it, when it is open. Type the template's and the folder's paths in the workspace.</string>
 			<key>Title</key>
 			<string>Planner</string>
 			<key>Type</key>

@@ -8,8 +8,8 @@ struct PictureDeletion {
     let remove: @MainActor () -> Void
 }
 
-/// The menu that a touch and hold on a picture in a note brings up: Copy, Save to Photos and Delete, in the words and symbols the vault's other menus use
-/// (`VaultMenuAction`). A hold anywhere else is the text's own. The picture is lifted out of the note while the menu is up, as a picture in a list is.
+/// The menu that a touch and hold on a picture in a note brings up: Copy, Save to Photos and Delete, in the words and symbols the workspace's other menus use
+/// (`WorkspaceMenuAction`). A hold anywhere else is the text's own. The picture is lifted out of the note while the menu is up, as a picture in a list is.
 @MainActor final class PictureMenu: NSObject, UIContextMenuInteractionDelegate {
     private weak var view: NoteUITextView?
     var askToDelete: ((PictureDeletion) -> Void)?      // (not private: `-devPictureMenu` takes the question)

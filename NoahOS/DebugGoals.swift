@@ -1,16 +1,16 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devGoals` (with `-devVault` on a disposable vault holding a goals check at the default path, and a development
+extension WorkspaceStore {
+    /// Debug builds only. `-devGoals` (with `-devWorkspace` on a disposable workspace holding a goals check at the default path, and a development
     /// plan in `Planner`) checks what Home reads: the progress note, and the areas from the plan; that it follows both notes as
     /// they change on disk; and that it says so when the note is gone or cannot be read. Launch without it (the app opens on Home; `-devHold`
     /// keeps it open) to look at the page.
     func runGoalsScenario() {
         Task { @MainActor in
             let s = Scenario()
-            let root = vaultURL
-            guard let root else { s.check("a vault is open", false); s.finish() }
+            let root = workspaceURL
+            guard let root else { s.check("a workspace is open", false); s.finish() }
             let progress = root.appending(path: state.goals.progressNote)
             let plan = root.appending(path: "Planner/2026 Development Plan.md")
             func reread() async { await refreshIndex(); try? await Task.sleep(for: .milliseconds(200)) }

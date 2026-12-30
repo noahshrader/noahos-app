@@ -26,13 +26,13 @@ nonisolated enum EmbedFinder {
         return t.removingPercentEncoding ?? t
     }
 
-    /// Extensions treated as attachments even when the vault has none of that kind yet (so a missing image is reported, not dropped).
+    /// Extensions treated as attachments even when the workspace has none of that kind yet (so a missing image is reported, not dropped).
     static let commonMediaExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "pdf", "mp4", "mov", "mp3", "m4a", "wav"]
 
     /// Attachment embeds found in the source, in document order, de-duplicated. Web images and note embeds are ignored; a target is an
-    /// attachment only if its extension is a common media type or one the vault already has (`![[Plan v1.2]]` is a note, not a file).
-    static func isAttachment(_ target: String, vaultExtensions: Set<String> = []) -> Bool {
-        commonMediaExtensions.union(vaultExtensions).contains((target as NSString).pathExtension.lowercased())
+    /// attachment only if its extension is a common media type or one the workspace already has (`![[Plan v1.2]]` is a note, not a file).
+    static func isAttachment(_ target: String, workspaceExtensions: Set<String> = []) -> Bool {
+        commonMediaExtensions.union(workspaceExtensions).contains((target as NSString).pathExtension.lowercased())
     }
 
     /// Pictures a thumbnail can be made of (ImageIO reads these; not SVG or PDF).
@@ -41,26 +41,26 @@ nonisolated enum EmbedFinder {
     static func isImage(_ target: String) -> Bool { imageExtensions.contains((target as NSString).pathExtension.lowercased()) }
 
     /// The first few picture embeds of a note, in document order: what its thumbnail is chosen from (the first that names
-    /// a file the vault has). `wikiLinks` are the note's links when the caller has found them already.
+    /// a file the workspace has). `wikiLinks` are the note's links when the caller has found them already.
     static func images(in text: String, wikiLinks: [WikiLink]? = nil, limit: Int = 3) -> [EmbedRef] {
         Array(find(in: text, wikiLinks: wikiLinks).filter { isImage($0.raw) }.prefix(limit))
     }
 
     /// The `![alt](file)` embeds of a file in the source, each with where it starts. A web image, and a target that is no attachment, is left out.
-    static func markdownEmbeds(in text: String, vaultExtensions: Set<String> = []) -> [(Int, EmbedRef)] {
+    static func markdownEmbeds(in text: String, workspaceExtensions: Set<String> = []) -> [(Int, EmbedRef)] {
         let ns = text as NSString
         return markdown.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
-            guard let t = markdownTarget(ns.substring(with: m.range(at: 2))), isAttachment(t, vaultExtensions: vaultExtensions) else { return nil }
+            guard let t = markdownTarget(ns.substring(with: m.range(at: 2))), isAttachment(t, workspaceExtensions: workspaceExtensions) else { return nil }
             return (m.range.location, EmbedRef(raw: t, kind: .markdown))
         }
     }
 
-    static func find(in text: String, wikiLinks: [WikiLink]? = nil, vaultExtensions: Set<String> = []) -> [EmbedRef] {
+    static func find(in text: String, wikiLinks: [WikiLink]? = nil, workspaceExtensions: Set<String> = []) -> [EmbedRef] {
         var hits: [(Int, EmbedRef)] = []
-        for link in wikiLinks ?? WikiLinkFinder.find(in: text) where link.isEmbed && isAttachment(link.target, vaultExtensions: vaultExtensions) {
+        for link in wikiLinks ?? WikiLinkFinder.find(in: text) where link.isEmbed && isAttachment(link.target, workspaceExtensions: workspaceExtensions) {
             hits.append((link.range.location, EmbedRef(raw: link.target, kind: .wiki)))
         }
-        hits += markdownEmbeds(in: text, vaultExtensions: vaultExtensions)
+        hits += markdownEmbeds(in: text, workspaceExtensions: workspaceExtensions)
         var seen = Set<EmbedRef>()
         return hits.sorted { $0.0 < $1.0 }.map(\.1).filter { seen.insert($0).inserted }
     }
@@ -68,14 +68,14 @@ nonisolated enum EmbedFinder {
 
 nonisolated enum EmbedResolver {
     /// The file an embed in a note of `noteFolder` names, or nil if it is no file (`![[Another Note]]` is a note).
-    static func locate(_ ref: EmbedRef, noteFolder: String, index: VaultIndex) -> EmbedResolution? {
-        guard EmbedFinder.isAttachment(ref.raw, vaultExtensions: index.attachmentExtensions) else { return nil }
+    static func locate(_ ref: EmbedRef, noteFolder: String, index: WorkspaceIndex) -> EmbedResolution? {
+        guard EmbedFinder.isAttachment(ref.raw, workspaceExtensions: index.attachmentExtensions) else { return nil }
         return resolve(ref, noteFolder: noteFolder, index: index)
     }
 
-    static func resolve(_ ref: EmbedRef, noteFolder: String, index: VaultIndex) -> EmbedResolution {
+    static func resolve(_ ref: EmbedRef, noteFolder: String, index: WorkspaceIndex) -> EmbedResolution {
         let target = ref.raw
-        // explicit path: relative to the note, then to the vault root
+        // explicit path: relative to the note, then to the workspace root
         if target.contains("/") {
             var candidates: [String] = []
             if ref.kind == .markdown { candidates.append(normalizePath(noteFolder.isEmpty ? target : noteFolder + "/" + target)) }
@@ -100,7 +100,7 @@ nonisolated enum EmbedResolver {
     }
 }
 
-nonisolated extension VaultIndex {
+nonisolated extension WorkspaceIndex {
     /// The picture each note's thumbnail shows (relative path), for the notes that have one.
     var thumbnails: [String: String] {
         var result: [String: String] = [:]
@@ -108,7 +108,7 @@ nonisolated extension VaultIndex {
         return result
     }
 
-    /// The picture a note's thumbnail shows: the first picture it embeds that is a file in the vault (relative path), or nil.
+    /// The picture a note's thumbnail shows: the first picture it embeds that is a file in the workspace (relative path), or nil.
     func thumbnailAttachment(for id: String) -> String? {
         if let kept = keptThumbnails[id] { return kept }
         let folder = notesByID[id]?.folder ?? ""

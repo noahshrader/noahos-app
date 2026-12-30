@@ -1,12 +1,12 @@
 import Foundation
 
-/// What an AI provider connected over MCP may see and write in a vault, kept in the vault's state file so it follows the folders it names
-/// when they move. A new vault starts with everything open (`readAll`, `writeAll`): the person narrows it to chosen folders. A file that
+/// What an AI provider connected over MCP may see and write in a workspace, kept in the workspace's state file so it follows the folders it names
+/// when they move. A new workspace starts with everything open (`readAll`, `writeAll`): the person narrows it to chosen folders. A file that
 /// has MCP settings but no such choice is older, from when nothing was open by default, and stays narrowed.
 ///
-/// Whether the server runs, its port and its credentials are this Mac's (`MCPDevice`), not the vault's.
+/// Whether the server runs, its port and its credentials are this Mac's (`MCPDevice`), not the workspace's.
 nonisolated struct MCPSettings: Codable, Equatable, Sendable {
-    /// Every note in the vault (not what is hidden) may be searched and read, whatever `readFolders` says.
+    /// Every note in the workspace (not what is hidden) may be searched and read, whatever `readFolders` says.
     var readAll = true
     /// Every note may have a section added and notes may be made anywhere, whatever `writeFolders` says. Still only when told to, and
     /// nothing already written is changed or deleted.
@@ -20,8 +20,8 @@ nonisolated struct MCPSettings: Codable, Equatable, Sendable {
     var inboxFolder = "AI/Inbox"
     /// The notes that tell providers how to behave: `General` for everyone, and a note for each workflow (the topics `get_instructions` offers).
     var instructionsFolder = "AI/Instructions"
-    /// How ChatGPT-style clients sign in (the provider's address, the audience, who is allowed). Kept here, with the vault, so that a new Mac
-    /// that opens the vault already has it. Nothing in it is secret: they are public identifiers.
+    /// How ChatGPT-style clients sign in (the provider's address, the audience, who is allowed). Kept here, with the workspace, so that a new Mac
+    /// that opens the workspace already has it. Nothing in it is secret: they are public identifiers.
     var provider = MCPOAuthSettings()
     /// The address the server is reached at from outside, as a provider is told it (a tunnel's).
     var publicURL = ""

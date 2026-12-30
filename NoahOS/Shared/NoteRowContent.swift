@@ -6,8 +6,8 @@ struct NoteRowContent: Equatable {
     let thumbnail: URL?
 }
 
-extension VaultCore {
+extension WorkspaceCore {
     func rowContent(of note: NoteRecord) -> NoteRowContent {
-        NoteRowContent(note: note, thumbnail: vaultURL.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } })
+        NoteRowContent(note: note, thumbnail: workspaceURL.flatMap { root in index.thumbnailAttachment(for: note.id).map { root.appendingPathComponent($0) } })
     }
 }

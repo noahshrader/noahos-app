@@ -1,13 +1,13 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devBlankNote` (with `-devVault` on a disposable vault holding `A/Existing.md`) drives New Note through the real store and editor: a new note
+extension WorkspaceStore {
+    /// Debug builds only. `-devBlankNote` (with `-devWorkspace` on a disposable workspace holding `A/Existing.md`) drives New Note through the real store and editor: a new note
     /// has no name and the caret in its title; it is thrown away when the person goes elsewhere with nothing in it; typing in the text keeps it, as Untitled; a name keeps it.
     func runBlankNoteScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(20, { index.notesByID["A/Existing.md"] != nil }) else { s.check("vault indexed", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(20, { index.notesByID["A/Existing.md"] != nil }) else { s.check("workspace indexed", false); s.finish() }
             let fm = FileManager.default
             func exists(_ path: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(path).path) }
             func file(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }

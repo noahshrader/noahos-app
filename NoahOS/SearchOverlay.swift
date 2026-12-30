@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Search over the whole vault, as a panel floating over the window: type, move through the results with the arrow keys,
-/// Return opens the one that is highlighted. The results are `VaultStore.searchResults`; the list behind is not touched.
+/// Search over the whole workspace, as a panel floating over the window: type, move through the results with the arrow keys,
+/// Return opens the one that is highlighted. The results are `WorkspaceStore.searchResults`; the list behind is not touched.
 struct SearchOverlay: View {
     private static let width: CGFloat = 640
     private static let resultsHeight: CGFloat = 380
     private static let shownResults = 50
 
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @FocusState private var fieldFocused: Bool
     @State private var highlighted = 0
     @State private var resultsContentHeight: CGFloat = 0

@@ -11,7 +11,7 @@ import Foundation
     }
 
     @Test func revealingAFolderOpensTheFoldersAboveItAndNotItself() {
-        var state = VaultState()
+        var state = WorkspaceState()
         state.setExpanded("Other", true)
         state.expandAncestors(of: "A/B/C")
         #expect(state.expandedFolders == ["A", "A/B", "Other"])
@@ -19,7 +19,7 @@ import Foundation
     }
 
     @Test func revealingAFolderAlreadyShownChangesNothing() {
-        var state = VaultState()
+        var state = WorkspaceState()
         state.setExpanded("A", true)
         let before = state
         state.expandAncestors(of: "A/B")

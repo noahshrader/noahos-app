@@ -83,7 +83,7 @@ extension PageSectionStyle {
 }
 
 extension View {
-    /// The question that comes before a folder is made: its name, asked when `parent` (the folder it goes in, "" for the vault) is set.
+    /// The question that comes before a folder is made: its name, asked when `parent` (the folder it goes in, "" for the workspace) is set.
     func newFolderAlert(in parent: Binding<String?>) -> some View { modifier(NewFolderAlert(parent: parent)) }
 }
 
@@ -93,7 +93,7 @@ extension View {
 }
 
 private struct RenameFolderAlert: ViewModifier {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Binding var folder: String?
     @State private var name = ""
 
@@ -102,7 +102,7 @@ private struct RenameFolderAlert: ViewModifier {
             .onChange(of: folder) { _, folder in name = folder.map(FolderPath.name(of:)) ?? "" }
             .alert("Rename Folder", isPresented: .isPresent($folder), presenting: folder) { folder in
                 TextField("Name", text: $name)
-                Button("Rename") { vault.renameFolder(folder, to: name) }
+                Button("Rename") { workspace.renameFolder(folder, to: name) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text("Links to its notes in other notes are updated to match.")
@@ -111,7 +111,7 @@ private struct RenameFolderAlert: ViewModifier {
 }
 
 private struct NewFolderAlert: ViewModifier {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Binding var parent: String?
     @State private var name = ""
 
@@ -120,10 +120,10 @@ private struct NewFolderAlert: ViewModifier {
             .onChange(of: parent) { name = "" }
             .alert("New Folder", isPresented: .isPresent($parent), presenting: parent) { parent in
                 TextField("Name", text: $name)
-                Button("Create") { vault.newFolder(named: name, inFolder: parent) }
+                Button("Create") { workspace.newFolder(named: name, inFolder: parent) }
                 Button("Cancel", role: .cancel) {}
             } message: { parent in
-                Text(parent.isEmpty ? "In the vault" : "In “\(FolderPath.name(of: parent))”")
+                Text(parent.isEmpty ? "In the workspace" : "In “\(FolderPath.name(of: parent))”")
             }
     }
 }

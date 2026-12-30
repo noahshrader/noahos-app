@@ -1,13 +1,13 @@
 import Foundation
 
-/// Paths of folders (and notes) inside the vault: relative, `/`-separated, the empty path being the vault itself. The one
+/// Paths of folders (and notes) inside the workspace: relative, `/`-separated, the empty path being the workspace itself. The one
 /// place that says how they are put together and taken apart, and when one is inside another.
 nonisolated enum FolderPath {
     /// `name` inside `parent`.
     static func join(_ parent: String, _ name: String) -> String { parent.isEmpty ? name : parent + "/" + name }
 
-    /// The folder a person typed, as a path in the vault. It cannot lead out of the vault: empty, `.` and `..` parts are dropped (and with nothing left, it is the top of
-    /// the vault, `""`).
+    /// The folder a person typed, as a path in the workspace. It cannot lead out of the workspace: empty, `.` and `..` parts are dropped (and with nothing left, it is the top of
+    /// the workspace, `""`).
     static func cleaned(_ typed: String) -> String {
         typed.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "." && $0 != ".." }.joined(separator: "/")
     }
@@ -45,7 +45,7 @@ nonisolated enum FolderPath {
     }
 }
 
-/// The names of notes: a note is a file whose name ends in `.md`, and its id is its path in the vault. The one place that says so (the `.md` is
+/// The names of notes: a note is a file whose name ends in `.md`, and its id is its path in the workspace. The one place that says so (the `.md` is
 /// added, taken off and looked for here and nowhere else), as `FolderPath` is for the folders.
 nonisolated enum NotePath {
     static let suffix = ".md"

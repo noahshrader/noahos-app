@@ -8,7 +8,7 @@ import SwiftUI
 struct FolderTab: View {
     /// The tab's folder.
     let root: String
-    /// The folder open in it, nil for the tab's own, and the note open from it (`PhoneVault.TabPlace`): a note is open from it once one is opened from elsewhere (a search, a link).
+    /// The folder open in it, nil for the tab's own, and the note open from it (`PhoneWorkspace.TabPlace`): a note is open from it once one is opened from elsewhere (a search, a link).
     @Binding var folder: SidebarItem?
     @Binding var note: String?
     @State private var column = NavigationSplitViewColumn.sidebar
@@ -33,18 +33,18 @@ struct FolderTab: View {
     }
 }
 
-/// A tab of one folder's own as a screen (the Inbox's, the Planner's): the folder's `FolderTab` at the place the vault keeps for it (`PhoneVault.TabPlace`), and until the
+/// A tab of one folder's own as a screen (the Inbox's, the Planner's): the folder's `FolderTab` at the place the workspace keeps for it (`PhoneWorkspace.TabPlace`), and until the
 /// folder is there, what `missing` says of it.
 struct FolderTabScreen<Missing: View>: View {
-    @Environment(PhoneVault.self) private var vault
-    /// The tab's folder, nil while it is not in the vault.
+    @Environment(PhoneWorkspace.self) private var workspace
+    /// The tab's folder, nil while it is not in the workspace.
     let folder: FolderNode?
-    @Binding var place: PhoneVault.TabPlace
+    @Binding var place: PhoneWorkspace.TabPlace
     @ViewBuilder let missing: Missing
 
     var body: some View {
-        if vault.vaultURL == nil {
-            NavigationStack { NeedsVault() }
+        if workspace.workspaceURL == nil {
+            NavigationStack { NeedsWorkspace() }
         } else if let folder {
             FolderTab(root: folder.id, folder: $place.folder, note: $place.note)
         } else {
@@ -55,12 +55,12 @@ struct FolderTabScreen<Missing: View>: View {
 
 /// The notes of one folder, and the folders in it, as a screen of a stack (a folder tab's, and the Notes tab's for the folders opened from a list): `open` is what a folder tapped in it does.
 struct FolderNotes: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     let place: SidebarItem
     let open: (_ folder: String) -> Void
     @Binding var note: String?
 
     var body: some View {
-        NoteListScreen(place: place, groups: vault.groups(for: place), childFolders: vault.folderTree.children(of: place), openFolder: open, selection: $note)
+        NoteListScreen(place: place, groups: workspace.groups(for: place), childFolders: workspace.folderTree.children(of: place), openFolder: open, selection: $note)
     }
 }

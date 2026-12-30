@@ -1,7 +1,7 @@
 import Foundation
 
 /// Whether a file is on this device, and the means to fetch it from iCloud. Nothing here is ever downloaded as a side effect of
-/// looking: listing a vault must not pull thousands of notes (see `VaultIndexer`), so a download is always asked for by name.
+/// looking: listing a workspace must not pull thousands of notes (see `WorkspaceIndexer`), so a download is always asked for by name.
 nonisolated enum ICloudFile {
     enum Availability: Equatable, Sendable {
         case local             // the bytes are on this device
@@ -24,7 +24,7 @@ nonisolated enum ICloudFile {
         return String(name.dropFirst().dropLast(".icloud".count))
     }
 
-    /// Whether the item (a vault's folder) is kept in iCloud. Only there can a note have conflicting versions from another device.
+    /// Whether the item (a workspace's folder) is kept in iCloud. Only there can a note have conflicting versions from another device.
     static func isInICloud(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
     }

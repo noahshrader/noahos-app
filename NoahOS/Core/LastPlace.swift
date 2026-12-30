@@ -1,8 +1,8 @@
 import Foundation
 
-/// Where a person was in a vault when they left it: the folder or tag the list showed, the note that was open, and the notes open in windows of their own. Kept on the device,
-/// for each vault (as Apple Notes does), so that the app opens where it was left. Only a record of a choice: whether the place is still
-/// there is for the vault, as it is now, to say (`SidebarItem.isAvailable`).
+/// Where a person was in a workspace when they left it: the folder or tag the list showed, the note that was open, and the notes open in windows of their own. Kept on the device,
+/// for each workspace (as Apple Notes does), so that the app opens where it was left. Only a record of a choice: whether the place is still
+/// there is for the workspace, as it is now, to say (`SidebarItem.isAvailable`).
 nonisolated struct LastPlace: Codable, Equatable, Sendable {
     var sidebar: SidebarItem?
     var note: String?

@@ -245,7 +245,7 @@ final class SidebarController: UICollectionViewController {
             if let move = moveMenu(forFolder: path) { items.append(move) }
         }
         if let names = shown?.folders.folders(in: path).map(\.name), !names.isEmpty {   // only a folder that has folders in it has an order to change
-            items.append(UIMenu(VaultMenuAction.sortFolders, children: [
+            items.append(UIMenu(WorkspaceMenuAction.sortFolders, children: [
                 UIAction(.nameAscending) { [weak self] _ in self?.folderActions.sortFolders(path, names, true) },
                 UIAction(.nameDescending) { [weak self] _ in self?.folderActions.sortFolders(path, names, false) },
             ]))
@@ -262,7 +262,7 @@ final class SidebarController: UICollectionViewController {
     /// "Move Here" and the folders in it. Nil when there is nowhere else for it to go.
     private func moveMenu(forFolder path: String) -> UIMenu? {
         guard let places = shown?.folders.destinations(forMoving: path, inbox: folderActions.inbox), places.topLevel || !places.folders.isEmpty else { return nil }
-        let image = UIImage(systemName: VaultMenuAction.moveTo.symbol ?? "folder")
+        let image = UIImage(systemName: WorkspaceMenuAction.moveTo.symbol ?? "folder")
         func action(_ title: String, into parent: String) -> UIAction { UIAction(title: title, image: image) { [weak self] _ in self?.folderActions.move(path, parent) } }
         func elements(_ places: [MoveDestination]) -> [UIMenuElement] {
             places.map { place in
@@ -271,7 +271,7 @@ final class SidebarController: UICollectionViewController {
                 return UIMenu(title: place.name, image: image, children: here + elements(place.children))
             }
         }
-        return UIMenu(VaultMenuAction.moveTo, children: (places.topLevel ? [action(VaultMenuAction.topLevel.title, into: "")] : []) + elements(places.folders))
+        return UIMenu(WorkspaceMenuAction.moveTo, children: (places.topLevel ? [action(WorkspaceMenuAction.topLevel.title, into: "")] : []) + elements(places.folders))
     }
 
     override func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
@@ -291,14 +291,14 @@ final class SidebarController: UICollectionViewController {
 }
 
 extension UIAction {
-    /// A menu item of the shared words and symbols (`VaultMenuAction`).
-    convenience init(_ action: VaultMenuAction, handler: @escaping UIActionHandler) {
+    /// A menu item of the shared words and symbols (`WorkspaceMenuAction`).
+    convenience init(_ action: WorkspaceMenuAction, handler: @escaping UIActionHandler) {
         self.init(title: action.title, image: action.symbol.flatMap { UIImage(systemName: $0) }, attributes: action.isDestructive ? .destructive : [], handler: handler)
     }
 }
 
 extension UIMenu {
-    convenience init(_ action: VaultMenuAction, children: [UIMenuElement]) {
+    convenience init(_ action: WorkspaceMenuAction, children: [UIMenuElement]) {
         self.init(title: action.title, image: action.symbol.flatMap { UIImage(systemName: $0) }, children: children)
     }
 }

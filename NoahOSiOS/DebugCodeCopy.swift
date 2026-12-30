@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-/// Debug builds only. `-devCodeCopy` (with `-devVault` on a disposable vault holding `Notes/E.md` with a code block in it, and `-devFolder Notes -devNote Notes/E.md`)
+/// Debug builds only. `-devCodeCopy` (with `-devWorkspace` on a disposable workspace holding `Notes/E.md` with a code block in it, and `-devFolder Notes -devNote Notes/E.md`)
 /// checks a code block's copy button: shown only while the caret is in the block, by drawing its line again (no text is styled for it), and a tap on it copies
 /// the code, between the fences, and moves no caret.
 enum CodeCopyScenario {

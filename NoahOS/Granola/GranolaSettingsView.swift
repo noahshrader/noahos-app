@@ -10,7 +10,7 @@ struct GranolaSettingsSection: View {
                 .settingsNote()
 
             Toggle("Enable Granola sync", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
-                .disabled(!model.hasVault)
+                .disabled(!model.hasWorkspace)
 
             LabeledContent("Connection") { connection }
 
@@ -26,17 +26,17 @@ struct GranolaSettingsSection: View {
             Picker("Auto-sync interval", selection: Binding(get: { model.settings.interval }, set: { model.setInterval($0) })) {
                 ForEach(GranolaSyncInterval.allCases) { Text($0.title).tag($0) }
             }
-            .disabled(!model.hasVault)
+            .disabled(!model.hasWorkspace)
 
             Picker("Sync time range", selection: Binding(get: { model.settings.timeRange }, set: { model.setTimeRange($0) })) {
                 ForEach(GranolaTimeRange.allCases) { Text($0.title).tag($0) }
             }
-            .disabled(!model.hasVault)
+            .disabled(!model.hasWorkspace)
 
             Picker("Meetings folder", selection: Binding(get: { model.chosenFolder }, set: { model.setMeetingsFolder($0) })) {
                 ForEach(model.folderChoices, id: \.self) { Text($0).tag($0) }
             }
-            .disabled(!model.hasVault)
+            .disabled(!model.hasWorkspace)
         } header: {
             Text("Granola")
         }

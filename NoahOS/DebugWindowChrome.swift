@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devTrafficLights` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes 240 notes in it) changes the
+extension WorkspaceStore {
+    /// Debug builds only. `-devTrafficLights` (with `-devWorkspace` on a folder that is empty or not there: `BenchWorkspace` makes 240 notes in it) changes the
     /// folder again and again, which changes the window's title, and checks that the window's traffic lights are where `TrafficLights` puts them in
     /// every frame that is drawn: AppKit moves them when the title bar is laid out again, and they are not to be seen there, even for a frame (they
     /// flashed up and back down). Each frame is looked at once Core Animation has committed it, and the corner of the window is rendered as it stands.
@@ -12,7 +12,7 @@ extension VaultStore {
             guard await s.wait(60, { index.notes.count >= 200 && !isIndexing }),
                   let window = NSApp.windows.first(where: { $0.isVisible && $0.standardWindowButton(.closeButton) != nil }),
                   let frameView = window.contentView?.superview else {
-                s.check("the window and the vault were there", false); s.finish()
+                s.check("the window and the workspace were there", false); s.finish()
             }
             _ = await s.wait(10) { NSApp.isActive && window.isKeyWindow }      // the buttons are drawn differently in a window that is not
             try? await Task.sleep(for: .seconds(1))      // the first layouts have settled

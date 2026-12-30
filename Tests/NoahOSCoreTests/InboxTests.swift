@@ -2,37 +2,37 @@ import Testing
 import Foundation
 @testable import NoahOSCore
 
-/// Where the inbox is kept, as the vault's state holds it.
+/// Where the inbox is kept, as the workspace's state holds it.
 @Suite struct InboxTests {
     @Test func theInboxIsTheInboxFolderUntilAnotherIsChosen() {
-        #expect(VaultState().inbox.folder == "Inbox")
+        #expect(WorkspaceState().inbox.folder == "Inbox")
     }
 
     @Test func theChosenFolderSurvivesTheStateFileAndFollowsAMove() throws {
-        var state = VaultState()
+        var state = WorkspaceState()
         state.inbox.folder = "Areas/Capture"
-        let saved = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        let saved = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
         #expect(saved.inbox.folder == "Areas/Capture")
         state.movedFolder(from: "Areas", to: "Archive/Areas")
         #expect(state.inbox.folder == "Archive/Areas/Capture")
     }
 
     @Test func aStateFileWithoutOneOrWithAnUnreadableOneKeepsTheDefault() throws {
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data("{}".utf8)).inbox == InboxSettings())
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"inbox": {"folder": 3}}"#.utf8)).inbox == InboxSettings())
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data("{}".utf8)).inbox == InboxSettings())
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"inbox": {"folder": 3}}"#.utf8)).inbox == InboxSettings())
     }
 
     @Test func theInboxIsTakenWholeFromWhoeverChangedIt() {
-        var local = VaultState(), remote = VaultState()
+        var local = WorkspaceState(), remote = WorkspaceState()
         local.inbox.folder = "Capture"
         remote.feed.folder = "Feed2"
-        let result = VaultState.merged(base: VaultState(), local: local, remote: remote)
+        let result = WorkspaceState.merged(base: WorkspaceState(), local: local, remote: remote)
         #expect(result.inbox.folder == "Capture" && result.feed.folder == "Feed2")
     }
 }
 
 @Suite struct InboxPlaceTests {
-    private let tree = VaultIndexer.folderTree(counts: ["Areas": 2, "Areas/Capture": 1, "Inbox": 3, "Inbox/Sub": 1, "Projects": 1])
+    private let tree = WorkspaceIndexer.folderTree(counts: ["Areas": 2, "Areas/Capture": 1, "Inbox": 3, "Inbox/Sub": 1, "Projects": 1])
 
     @Test func theInboxIsTakenOutOfTheTreeWithTheFoldersInIt() {
         let (inbox, others) = tree.separatingInbox(InboxSettings())
@@ -48,7 +48,7 @@ import Foundation
         #expect(others.map(\.id) == ["Areas", "Inbox", "Projects"] && others[0].children == nil)       // a parent left with no folders is a leaf
     }
 
-    @Test func anInboxThatHasNoNoteYetIsAnEmptyFolderAndTheVaultsTopHasNone() {
+    @Test func anInboxThatHasNoNoteYetIsAnEmptyFolderAndTheWorkspacesTopHasNone() {
         var settings = InboxSettings()
         settings.folder = "Later"
         let (inbox, others) = tree.separatingInbox(settings)
@@ -60,9 +60,9 @@ import Foundation
     @Test func theInboxIsAPlaceTheSidebarCanBeOnBeforeItExists() {
         var settings = InboxSettings()
         settings.folder = "Later"
-        let vault = ScratchVault()
-        vault.write("Inbox/a.md")
-        let index = VaultIndexer.build(root: vault.root)
+        let workspace = ScratchWorkspace()
+        workspace.write("Inbox/a.md")
+        let index = WorkspaceIndexer.build(root: workspace.root)
         #expect(SidebarItem.folder("Later").isAvailable(in: index, inbox: settings))
         #expect(!SidebarItem.folder("Elsewhere").isAvailable(in: index, inbox: settings))
         #expect(SidebarItem.folder("Areas/Capture").folderPath == "Areas/Capture" && SidebarItem.tag("x").folderPath == "")
@@ -70,14 +70,14 @@ import Foundation
 }
 
 @Suite struct InboxProtectionTests {
-    private let tree = VaultIndexer.folderTree(counts: ["Areas": 2, "Inbox": 3, "Inbox/Sub": 1, "Projects": 1])
+    private let tree = WorkspaceIndexer.folderTree(counts: ["Areas": 2, "Inbox": 3, "Inbox/Sub": 1, "Projects": 1])
 
     @Test func theInboxIsOnUntilTurnedOffAndAFileWithoutTheSettingKeepsItOn() throws {
         #expect(InboxSettings().enabled)
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"inbox": {"folder": "Capture"}}"#.utf8)).inbox.enabled)
-        var state = VaultState()
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"inbox": {"folder": "Capture"}}"#.utf8)).inbox.enabled)
+        var state = WorkspaceState()
         state.inbox.enabled = false
-        #expect(try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state)).inbox.enabled == false)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state)).inbox.enabled == false)
     }
 
     @Test func nothingIsAddedToTheInboxAndItsFolderIsKept() {

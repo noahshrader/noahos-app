@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the cloud holds for the Mac to add to the vault: a note an AI tool made, a section it added to one, or the replacement of its own text (`on_duplicate: update`).
+/// What the cloud holds for the Mac to add to the workspace: a note an AI tool made, a section it added to one, or the replacement of its own text (`on_duplicate: update`).
 nonisolated struct CloudOperation: Codable, Equatable, Sendable {
     var id: String
     var tool: String
@@ -59,9 +59,9 @@ nonisolated struct CloudContributionList: Codable, Equatable, Sendable {
     var counts: [String: Int]
 }
 
-/// Applies the contributions waiting in the cloud to the vault, and says how each ended. It writes only through the code the editor and the Mac's own MCP write through: a new note is
-/// never made over a file, a section is added only if the note is as it was read, a replacement only if the person has not edited the text. It consults the vault's ledger first, so a crash
-/// between writing and acknowledging adds nothing twice, and it checks the vault's permissions as they are now, so a change made while the Mac was off is honored.
+/// Applies the contributions waiting in the cloud to the workspace, and says how each ended. It writes only through the code the editor and the Mac's own MCP write through: a new note is
+/// never made over a file, a section is added only if the note is as it was read, a replacement only if the person has not edited the text. It consults the workspace's ledger first, so a crash
+/// between writing and acknowledging adds nothing twice, and it checks the workspace's permissions as they are now, so a change made while the Mac was off is honored.
 actor CloudContributionApplier {
     struct Input: Sendable {
         var root: URL
@@ -88,7 +88,7 @@ actor CloudContributionApplier {
     private let transport: any CloudTransport
     init(transport: any CloudTransport) { self.transport = transport }
 
-    /// How many the last run wrote to the vault, even if it was then cut short (the cloud stopped answering), so that the vault is read again before it is copied.
+    /// How many the last run wrote to the workspace, even if it was then cut short (the cloud stopped answering), so that the workspace is read again before it is copied.
     private(set) var wroteInLastRun = 0
 
     /// Fetches what is waiting, applies it in order, and acknowledges each. A cloud that cannot be reached stops it; what was not acknowledged is offered again and is safe to apply again.
@@ -103,7 +103,7 @@ actor CloudContributionApplier {
             if answer.ops.isEmpty { break }
             for var op in answer.ops {
                 try Task.checkCancellation()
-                // A note the cloud showed under one name and the vault made under another (a note of that name came from another device meanwhile): what was added to it goes
+                // A note the cloud showed under one name and the workspace made under another (a note of that name came from another device meanwhile): what was added to it goes
                 // to the note made, never to the other one.
                 if op.kind != "create", let made = renamed[op.path] { op.path = made }
                 let outcome = Self.apply(op, input)
@@ -163,7 +163,7 @@ actor CloudContributionApplier {
         }
     }
 
-    /// The ledger's entry for this contribution, if the vault has one: either this operation was applied before (the entry was made after the cloud accepted it) or another contribution had the same id.
+    /// The ledger's entry for this contribution, if the workspace has one: either this operation was applied before (the entry was made after the cloud accepted it) or another contribution had the same id.
     private enum Earlier { case none, unreadable, ours(MCPLedger.Entry), other(MCPLedger.Entry) }
 
     private static func earlier(_ op: CloudOperation, _ root: URL) -> Earlier {
@@ -188,10 +188,10 @@ actor CloudContributionApplier {
         case .ours(let entry):      // written before, and not acknowledged
             guard let (_, state) = NoteWriter.read(input.root.appendingPathComponent(entry.path)) else { return .skippedDuplicate("The note was made, and has since been removed.") }
             return .applied(path: entry.path, sha: state.sha256, bodySha: entry.sha)
-        case .other: return .skippedDuplicate("A contribution with this id is already in the vault’s record, so nothing was written.")
+        case .other: return .skippedDuplicate("A contribution with this id is already in the workspace’s record, so nothing was written.")
         case .none: break
         }
-        guard let folder = MCPPolicy(input.settings).writableFolder(op.folder), MCPToolbox.staysInVault(folder: folder, root: input.root) else {
+        guard let folder = MCPPolicy(input.settings).writableFolder(op.folder), MCPToolbox.staysInWorkspace(folder: folder, root: input.root) else {
             return .failed("“\(op.folder ?? "")” is no longer a folder an AI tool may write in.")
         }
         let bodySha = MCPToolbox.bodyHash(text)
@@ -201,7 +201,7 @@ actor CloudContributionApplier {
             return .applied(path: made, sha: DiskState.hash(Data(text.utf8)), bodySha: bodySha)
         }
         let id: String
-        do { id = try VaultOperations.createNote(titled: title, inFolder: folder, root: input.root, contents: Data(text.utf8)) }
+        do { id = try WorkspaceOperations.createNote(titled: title, inFolder: folder, root: input.root, contents: Data(text.utf8)) }
         catch OperationError.invalidName(let why) { return .failed("The title is not a name a note can have: \(why)") }
         catch OperationError.alreadyExists { return .failed("“\(title)” already exists in that folder, under too many names to make another.") }
         catch { return .retry(error.localizedDescription) }
@@ -211,7 +211,7 @@ actor CloudContributionApplier {
 
     /// The note `createNote` would have made for this text (“Title”, “Title 2”…) if one of them already holds exactly it.
     private static func madeBefore(title: String, folder: String, text: String, root: URL) -> String? {
-        guard let name = try? VaultOperations.validNoteName(title) else { return nil }
+        guard let name = try? WorkspaceOperations.validNoteName(title) else { return nil }
         let wanted = Data(text.utf8)
         for n in 1...200 {
             let file = n == 1 ? "\(name).md" : "\(name) \(n).md"
@@ -224,8 +224,8 @@ actor CloudContributionApplier {
 
     /// The note at `path` as it is now, or why it cannot be written to.
     private static func readNote(_ path: String, _ root: URL) -> Result<(Data, DiskState, String), Outcome> {
-        // The path came from the cloud: a symbolic link in the vault must not lead the write out of it.
-        guard MCPToolbox.staysInVault(folder: path, root: root) else { return .failure(.failed("“\(path)” is not inside the vault, so nothing was written.")) }
+        // The path came from the cloud: a symbolic link in the workspace must not lead the write out of it.
+        guard MCPToolbox.staysInWorkspace(folder: path, root: root) else { return .failure(.failed("“\(path)” is not inside the workspace, so nothing was written.")) }
         let file = root.appendingPathComponent(path)
         guard let (data, state) = NoteWriter.read(file) else {
             let stub = file.deletingLastPathComponent().appendingPathComponent(ICloudFile.stubName(for: file.lastPathComponent))

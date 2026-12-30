@@ -34,8 +34,8 @@ nonisolated enum Feed {
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// The topics of a vault, by the folder its settings name.
-    static func topics(in index: VaultIndex, state: VaultState) -> [FeedTopic] { topics(in: index.notes, folder: state.feed.folder) }
+    /// The topics of a workspace, by the folder its settings name.
+    static func topics(in index: WorkspaceIndex, state: WorkspaceState) -> [FeedTopic] { topics(in: index.notes, folder: state.feed.folder) }
 
     /// A summary as it is shown: without its frontmatter and the title heading it may open with (the tab says the topic).
     static func body(of text: String) -> String {

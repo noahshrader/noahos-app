@@ -5,13 +5,13 @@ import SwiftUI
 /// What may be done with the inbox's folder is decided by `InboxSettings`: nothing is added in it, and it is not renamed, moved or deleted.
 struct FolderMenuItems: View {
     let folder: FolderNode
-    /// The vault's folders, for where it can be moved to, and the inbox's rules.
+    /// The workspace's folders, for where it can be moved to, and the inbox's rules.
     let tree: [FolderNode]
     let inbox: InboxSettings
     /// What "Rename" is called: with the dots where it asks for the name in a sheet, without where the name is edited in place.
-    var renameTitle = VaultMenuAction.rename.title
+    var renameTitle = WorkspaceMenuAction.rename.title
     /// What "New Folder" is called, likewise.
-    var newFolderTitle = VaultMenuAction.newFolder.title
+    var newFolderTitle = WorkspaceMenuAction.newFolder.title
     let newNote: () -> Void
     let newFolder: () -> Void
     let rename: () -> Void
@@ -32,7 +32,7 @@ struct FolderMenuItems: View {
             Menu {
                 Button(.nameAscending) { sortFolders(names, true) }
                 Button(.nameDescending) { sortFolders(names, false) }
-            } label: { VaultMenuActionLabel(action: .sortFolders) }
+            } label: { WorkspaceMenuActionLabel(action: .sortFolders) }
         }
         if !inbox.protects(folder.id) {
             Divider()

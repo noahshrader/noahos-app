@@ -19,7 +19,7 @@ import Testing
 
     @Test func theTitleIsTheFilesNameWithoutTheSuffix() {
         #expect(NotePath.title(of: "Work/Plan.md") == "Plan" && NotePath.title(of: "Plan.md") == "Plan")
-        #expect(NotePath.title(of: URL(fileURLWithPath: "/vault/Work/Plan.md")) == "Plan")
+        #expect(NotePath.title(of: URL(fileURLWithPath: "/workspace/Work/Plan.md")) == "Plan")
     }
 }
 
@@ -29,7 +29,7 @@ import Testing
     }
 
     @Test func aTopFolderThatOnlyHoldsFoldersIsAGroup() {
-        let tree = VaultIndexer.folderTree(counts: ["Projects": 3, "Projects/A": 2, "Projects/B": 1, "Meetings": 5, "Areas": 2, "Areas/C": 1],
+        let tree = WorkspaceIndexer.folderTree(counts: ["Projects": 3, "Projects/A": 2, "Projects/B": 1, "Meetings": 5, "Areas": 2, "Areas/C": 1],
                                            ownCounts: ["Projects/A": 2, "Projects/B": 1, "Meetings": 5, "Areas": 1, "Areas/C": 1])
         let byName = Dictionary(uniqueKeysWithValues: tree.map { ($0.name, $0) })
         #expect(byName["Projects"]?.isGroup == true)      // folders and no note of its own
@@ -38,10 +38,10 @@ import Testing
     }
 
     @Test func theInboxAndThePlannerAreSplitOffTheOtherFolders() {
-        var state = VaultState()
+        var state = WorkspaceState()
         state.dailyNote.enabled = true
         state.goals.plannerFolder = "Planner"
-        let tree = VaultIndexer.folderTree(counts: ["Inbox": 1, "Notes": 2, "Planner": 1, "Planner/2026": 1])
+        let tree = WorkspaceIndexer.folderTree(counts: ["Inbox": 1, "Notes": 2, "Planner": 1, "Planner/2026": 1])
         let sections = state.sidebarSections(of: tree)
         #expect(sections.inbox?.id == "Inbox" && sections.planner?.id == "Planner" && sections.planner?.children?.map(\.id) == ["Planner/2026"])
         #expect(sections.others.map(\.id) == ["Notes"])

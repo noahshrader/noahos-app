@@ -11,8 +11,8 @@ import Testing
         return defaults
     }
 
-    private var state: VaultState {
-        var state = VaultState()
+    private var state: WorkspaceState {
+        var state = WorkspaceState()
         state.defaultSort = .title
         state.inbox.folder = "Sort Later"
         state.dailyNote.enabled = true
@@ -20,25 +20,25 @@ import Testing
         return state
     }
 
-    @Test func theSettingsAreWhatTheVaultHas() {
+    @Test func theSettingsAreWhatTheWorkspaceHas() {
         let settings = SystemSettings(state)
         #expect(settings.sortField == .title && settings.sortDirection == .ascending && settings.inboxFolder == "Sort Later" && settings.plannerEnabled)
         #expect(settings.birthday == "1990-02-03" && settings.endingAge == 80 && settings.template == "Resources/Templates/Day Template.md")
-        #expect(SystemSettings(values: settings.values, fallback: SystemSettings(VaultState())) == settings)      // what the page holds reads back as it was
+        #expect(SystemSettings(values: settings.values, fallback: SystemSettings(WorkspaceState())) == settings)      // what the page holds reads back as it was
     }
 
-    @Test func linkChipsAreOffUntilTurnedOnAndAreTheVaultsOnEveryDevice() throws {
-        #expect(VaultState().linkChips == false && SystemSettings(VaultState()).linkChips == false)
-        var on = VaultState(); on.linkChips = true
-        #expect(SystemSettings(on).linkChips && SystemSettings(values: ["linkChips": true], fallback: SystemSettings(VaultState())).linkChips)
-        #expect(SystemSettings(values: ["linkChips": true], fallback: SystemSettings(VaultState())).applied(to: VaultState(), changedFrom: SystemSettings(VaultState())).linkChips)
-        #expect(try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(on)).linkChips)
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"linkChips":"yes"}"#.utf8)).linkChips == false)
-        let merged = VaultState.merged(base: VaultState(), local: on, remote: { var s = VaultState(); s.pins = ["a.md"]; return s }())
+    @Test func linkChipsAreOffUntilTurnedOnAndAreTheWorkspacesOnEveryDevice() throws {
+        #expect(WorkspaceState().linkChips == false && SystemSettings(WorkspaceState()).linkChips == false)
+        var on = WorkspaceState(); on.linkChips = true
+        #expect(SystemSettings(on).linkChips && SystemSettings(values: ["linkChips": true], fallback: SystemSettings(WorkspaceState())).linkChips)
+        #expect(SystemSettings(values: ["linkChips": true], fallback: SystemSettings(WorkspaceState())).applied(to: WorkspaceState(), changedFrom: SystemSettings(WorkspaceState())).linkChips)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(on)).linkChips)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"linkChips":"yes"}"#.utf8)).linkChips == false)
+        let merged = WorkspaceState.merged(base: WorkspaceState(), local: on, remote: { var s = WorkspaceState(); s.pins = ["a.md"]; return s }())
         #expect(merged.linkChips && merged.pins == ["a.md"])
     }
 
-    @Test func theThemeIsTheVaultsAndAThemeThatIsUnknownIsIgnored() throws {
+    @Test func theThemeIsTheWorkspacesAndAThemeThatIsUnknownIsIgnored() throws {
         var themed = state
         themed.theme = .noahShrader
         #expect(SystemSettings(themed).theme == .noahShrader && SystemSettings(themed).values["theme"] as? String == "noahshrader")
@@ -46,11 +46,11 @@ import Testing
         var changed = state
         changed = SystemSettings(values: ["theme": "noahshrader"], fallback: SystemSettings(state)).applied(to: changed, changedFrom: SystemSettings(state))
         #expect(changed.theme == .noahShrader)
-        // the vault's file carries it, and a file from a version that does not know the theme, or an app that knows one this does not, keeps the default
-        let decoded = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(themed))
+        // the workspace's file carries it, and a file from a version that does not know the theme, or an app that knows one this does not, keeps the default
+        let decoded = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(themed))
         #expect(decoded.theme == .noahShrader)
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"theme":"midnight"}"#.utf8)).theme == .standard)
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data("{}".utf8)).theme == .standard)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"theme":"midnight"}"#.utf8)).theme == .standard)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data("{}".utf8)).theme == .standard)
     }
 
     @Test func whatIsTypedThatIsNoUseIsIgnored() {
@@ -58,7 +58,7 @@ import Testing
         let typed: [String: Any] = ["timelineBirthday": "2026-02-30", "timelineEndingAge": "200", "defaultSortField": "size", "inboxFolder": " ../Notes//Inbox/ ", "plannerTemplate": "  "]
         let settings = SystemSettings(values: typed, fallback: base)
         #expect(settings.birthday == base.birthday && settings.endingAge == base.endingAge && settings.sortField == base.sortField)
-        #expect(settings.inboxFolder == "Notes/Inbox")      // a folder is cleaned, and cannot lead out of the vault
+        #expect(settings.inboxFolder == "Notes/Inbox")      // a folder is cleaned, and cannot lead out of the workspace
         #expect(settings.template == "")                    // blank is no template
         #expect(SystemSettings(values: ["timelineBirthday": "", "timelineEndingAge": " 90 "], fallback: base).birthday == "")
         #expect(SystemSettings(values: ["timelineEndingAge": "90"], fallback: base).endingAge == 90)
@@ -82,7 +82,7 @@ import Testing
         #expect(base.applied(to: state, changedFrom: base) == state)      // no change, nothing touched
     }
 
-    @Test func aChangeOnThePageIsFoundOnceTheVaultIsMirroredThere() {
+    @Test func aChangeOnThePageIsFoundOnceTheWorkspaceIsMirroredThere() {
         let page = defaults()
         #expect(SystemSettings.pageChange(in: page, comparedTo: state) == nil)      // nothing was mirrored yet: nothing to tell a change from
         SystemSettings.mirror(state, to: page)
@@ -111,8 +111,8 @@ import Testing
         #expect(specifiers.first { $0["Key"] as? String == "linkChips" }?["Type"] as? String == "PSToggleSwitchSpecifier")
         #expect(values(.sortField) == NoteSortField.allCases.map(\.systemValue))
         #expect(values(.sortDirection) == NoteSortDirection.allCases.map(\.systemValue))
-        // what the page shows before the vault has been mirrored there is what a vault with no settings has
-        let fresh = SystemSettings(VaultState()).values
+        // what the page shows before the workspace has been mirrored there is what a workspace with no settings has
+        let fresh = SystemSettings(WorkspaceState()).values
         for key in SystemSettings.Key.allCases {
             let shown = specifiers.first { $0["Key"] as? String == key.rawValue }?["DefaultValue"]
             #expect((shown as? NSObject)?.isEqual(fresh[key.rawValue]) == true, "\(key.rawValue)")

@@ -13,7 +13,7 @@ extension TasksModel {
         return model
     }
 
-    /// Debug builds only. `-devTaskClicks` (with `-devVault` on a disposable vault, `-rightSidebarVisible YES -rightSidebarTab tasks`
+    /// Debug builds only. `-devTaskClicks` (with `-devWorkspace` on a disposable workspace, `-rightSidebarVisible YES -rightSidebarTab tasks`
     /// and the app activated) opens a new reminder in the real window and clicks with made events: inside its text (it stays open),
     /// then on the sidebar's empty room (it is kept, with what was typed), and, for one with nothing typed, on the sidebar's
     /// background (it is dropped). It prints PASS/FAIL lines to stderr and exits.

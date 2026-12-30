@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// A button that shows a note and opens a search of the vault's notes to choose another from.
+/// A button that shows a note and opens a search of the workspace's notes to choose another from.
 struct NotePickerButton: View {
-    @Environment(VaultStore.self) private var store
-    /// The path of the note chosen. One that is not a note of the vault (it was moved or deleted) is shown in red.
+    @Environment(WorkspaceStore.self) private var store
+    /// The path of the note chosen. One that is not a note of the workspace (it was moved or deleted) is shown in red.
     let selection: String?
     let choose: (String?) -> Void
     @State private var isPresented = false

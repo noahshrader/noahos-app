@@ -68,7 +68,7 @@ nonisolated enum GoalsPlan {
 nonisolated enum GoalsContent: Equatable, Sendable {
     /// There is no progress note: no goals check has been made.
     case missing
-    /// The progress note is in the vault and its text is not read yet (a vault shown from its snapshot, which has no text, while it is scanned): nothing is said of it until it is.
+    /// The progress note is in the workspace and its text is not read yet (a workspace shown from its snapshot, which has no text, while it is scanned): nothing is said of it until it is.
     case loading
     /// The progress note is there, and the view cannot read it (what is wrong with it, in words).
     case unreadable(String)
@@ -76,7 +76,7 @@ nonisolated enum GoalsContent: Equatable, Sendable {
     case ready(GoalsDashboard, areas: [GoalsDashboard.Area])
 
     /// `progress` is the progress note's text, if there is a note; `plan` gives the development plan's text for a year. `read` reads the note (a caller that asks often keeps
-    /// what it read: `VaultCore.goalsContent`).
+    /// what it read: `WorkspaceCore.goalsContent`).
     static func make(progress: String?, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read, plan: (_ year: Int) -> String?) -> GoalsContent {
         guard let progress else { return .missing }
         switch read(progress) {
@@ -88,9 +88,9 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         }
     }
 
-    /// What Home shows for a vault: the progress note and the development plan as the index last read them; `loading` while a scan (`isScanning`) has yet to read a note
+    /// What Home shows for a workspace: the progress note and the development plan as the index last read them; `loading` while a scan (`isScanning`) has yet to read a note
     /// that is known (one iCloud has not downloaded is not read at all, and one that cannot be read is not read by the scan that has finished: both are `missing`).
-    static func make(index: VaultIndex, state: VaultState, isScanning: Bool = false, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {
+    static func make(index: WorkspaceIndex, state: WorkspaceState, isScanning: Bool = false, read: (String) -> GoalsProgressNote.Reading = GoalsProgressNote.read) -> GoalsContent {
         let path = state.goals.progressNote
         if isScanning, index.texts[path] == nil, let note = index.notesByID[path], !note.contentSkipped { return .loading }
         return make(progress: index.texts[path], read: read) { year in
@@ -98,8 +98,8 @@ nonisolated enum GoalsContent: Equatable, Sendable {
         }
     }
 
-    /// The notes Home is made from: the progress note, and this year's development plan. What a vault shown from its snapshot reads first (`VaultCore.readHomeNotes`).
-    static func sources(index: VaultIndex, state: VaultState, year: Int = Calendar.current.component(.year, from: Date())) -> Set<String> {
+    /// The notes Home is made from: the progress note, and this year's development plan. What a workspace shown from its snapshot reads first (`WorkspaceCore.readHomeNotes`).
+    static func sources(index: WorkspaceIndex, state: WorkspaceState, year: Int = Calendar.current.component(.year, from: Date())) -> Set<String> {
         var ids: Set<String> = [state.goals.progressNote]
         if let plan = state.planNote(in: index, year: year) { ids.insert(plan.id) }
         return ids

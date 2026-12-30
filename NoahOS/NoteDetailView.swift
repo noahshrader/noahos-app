@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct NoteDetailView: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
 
     var body: some View {
         if let editor = store.editor {
@@ -14,7 +14,7 @@ struct NoteDetailView: View {
 
 /// A note's text, under its title, with the alerts of its editor: in the main window and in a note's own window.
 struct NoteEditorPane: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @Environment(\.typography) private var typography
     @Bindable var editor: NoteEditor
     var body: some View {
@@ -64,7 +64,7 @@ struct DetailToolbar: View {
     /// The room right of the header's last icon, in the note's column and in the window's top right corner alike.
     static let trailingInset: CGFloat = 14
 
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     /// The note the controls act on, if there is one.
     let editor: NoteEditor?
 

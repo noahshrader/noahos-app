@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import NoahOSCore
 
-/// The Mac's application of what AI tools added in the cloud, over invented notes in a scratch vault (never the person's own).
+/// The Mac's application of what AI tools added in the cloud, over invented notes in a scratch workspace (never the person's own).
 @Suite struct CloudContributionTests {
     /// A cloud that offers the operations it is given and records every acknowledgement.
     final class Cloud: CloudTransport, @unchecked Sendable {
@@ -35,13 +35,13 @@ import Foundation
                        bodySha: MCPToolbox.bodyHash(text ?? ""), createdAt: Self.created, attempts: 0)
     }
 
-    private func input(_ vault: ScratchVault, _ edit: (inout MCPSettings) -> Void = { _ in }) -> CloudContributionApplier.Input {
+    private func input(_ workspace: ScratchWorkspace, _ edit: (inout MCPSettings) -> Void = { _ in }) -> CloudContributionApplier.Input {
         var s = MCPSettings(); edit(&s)
-        return .init(root: vault.root, settings: s)
+        return .init(root: workspace.root, settings: s)
     }
 
-    private func read(_ vault: ScratchVault, _ path: String) -> String? {
-        NoteWriter.read(vault.root.appendingPathComponent(path)).flatMap { String(data: $0.data, encoding: .utf8) }
+    private func read(_ workspace: ScratchWorkspace, _ path: String) -> String? {
+        NoteWriter.read(workspace.root.appendingPathComponent(path)).flatMap { String(data: $0.data, encoding: .utf8) }
     }
 
     private func run(_ cloud: Cloud, _ input: CloudContributionApplier.Input) async throws -> CloudContributionApplier.Report {
@@ -49,209 +49,209 @@ import Foundation
     }
 
     @Test func aNewNoteIsWrittenAsTheCloudRenderedItAndTheLedgerKnowsIt() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let cloud = Cloud(); cloud.offer(op())
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.applied == 1 && report.total == 1)
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == Self.text)
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == Self.text)
         let ack = try #require(cloud.acks.first)
         #expect(ack.state == "applied" && ack.path == "AI/Inbox/Sleep review.md" && ack.sha == DiskState.hash(Data(Self.text.utf8)) && ack.bodySha == MCPToolbox.bodyHash(Self.text))
-        let ledger = try MCPLedgerFile.load(in: vault.root)
+        let ledger = try MCPLedgerFile.load(in: workspace.root)
         #expect(ledger.entries["k"]?.path == "AI/Inbox/Sleep review.md" && ledger.entries["k"]?.sha == MCPToolbox.bodyHash(Self.text) && ledger.entries["k"]?.tool == "create_note")
     }
 
     @Test func aNameThatIsTakenBecomesNameTwoAndTheAcknowledgementSaysSo() async throws {
-        let vault = ScratchVault()
-        vault.write("AI/Inbox/Sleep review.md", "The person's own note.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("AI/Inbox/Sleep review.md", "The person's own note.\n")
         let cloud = Cloud(); cloud.offer(op())
-        _ = try await run(cloud, input(vault))
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == "The person's own note.\n")
-        #expect(read(vault, "AI/Inbox/Sleep review 2.md") == Self.text)
+        _ = try await run(cloud, input(workspace))
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == "The person's own note.\n")
+        #expect(read(workspace, "AI/Inbox/Sleep review 2.md") == Self.text)
         #expect(cloud.acks.first?.path == "AI/Inbox/Sleep review 2.md")
     }
 
     @Test func aCrashBetweenWritingAndAcknowledgingWritesNothingTwice() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let cloud = Cloud(); cloud.offer(op()); cloud.failAcks = true
-        await #expect(throws: CloudError.self) { _ = try await self.run(cloud, self.input(vault)) }      // written, the acknowledgement was lost
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == Self.text)
+        await #expect(throws: CloudError.self) { _ = try await self.run(cloud, self.input(workspace)) }      // written, the acknowledgement was lost
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == Self.text)
         cloud.failAcks = false
-        let report = try await run(cloud, input(vault))      // offered again
+        let report = try await run(cloud, input(workspace))      // offered again
         #expect(report.applied == 1)
         #expect(cloud.acks.first?.state == "applied" && cloud.acks.first?.path == "AI/Inbox/Sleep review.md")
-        #expect(read(vault, "AI/Inbox/Sleep review 2.md") == nil)      // not a second note
+        #expect(read(workspace, "AI/Inbox/Sleep review 2.md") == nil)      // not a second note
     }
 
     @Test func aNoteWrittenByARunThatStoppedBeforeItsLedgerEntryIsNotMadeAgain() async throws {
-        let vault = ScratchVault()
-        vault.write("AI/Inbox/Sleep review.md", Self.text)      // written, then the app stopped: no ledger entry, no acknowledgement
+        let workspace = ScratchWorkspace()
+        workspace.write("AI/Inbox/Sleep review.md", Self.text)      // written, then the app stopped: no ledger entry, no acknowledgement
         let cloud = Cloud(); cloud.offer(op())
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.applied == 1)
-        #expect(read(vault, "AI/Inbox/Sleep review 2.md") == nil)
+        #expect(read(workspace, "AI/Inbox/Sleep review 2.md") == nil)
         #expect(cloud.acks.first?.state == "applied" && cloud.acks.first?.path == "AI/Inbox/Sleep review.md")
-        #expect(try MCPLedgerFile.load(in: vault.root).entries["k"]?.path == "AI/Inbox/Sleep review.md")
+        #expect(try MCPLedgerFile.load(in: workspace.root).entries["k"]?.path == "AI/Inbox/Sleep review.md")
     }
 
     @Test func anOldContributionCannotBringBackANoteThePersonDeleted() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         // The ledger remembers an earlier create (its note was deleted since): the cloud, which did not know the id, offers it again.
-        _ = try MCPLedgerFile.update(in: vault.root) { $0.record("k", .init(path: "AI/Inbox/Sleep review.md", sha: MCPToolbox.bodyHash(Self.text), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note")) }
+        _ = try MCPLedgerFile.update(in: workspace.root) { $0.record("k", .init(path: "AI/Inbox/Sleep review.md", sha: MCPToolbox.bodyHash(Self.text), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note")) }
         let cloud = Cloud(); cloud.offer(op())
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.skipped == 1 && report.applied == 0)
         #expect(cloud.acks.first?.state == "skipped_duplicate")
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == nil && read(vault, "AI/Inbox/Sleep review 2.md") == nil)
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == nil && read(workspace, "AI/Inbox/Sleep review 2.md") == nil)
         // The same for an addition whose note was deleted, and for a replacement of a deleted note.
         let more = Cloud(); more.offer(op("ap", kind: "append", path: "Areas/Gone.md", section: "## Note from Claude, 2026-12-11\n\nHi.\n"), op("rp", kind: "replace", path: "AI/Inbox/Gone.md", expectBodySha: "x"))
-        let again = try await run(more, input(vault))
+        let again = try await run(more, input(workspace))
         #expect(again.failed == 2 && again.applied == 0)
-        #expect(read(vault, "Areas/Gone.md") == nil && read(vault, "AI/Inbox/Gone.md") == nil)      // nothing is made for a note that is not there
+        #expect(read(workspace, "Areas/Gone.md") == nil && read(workspace, "AI/Inbox/Gone.md") == nil)      // nothing is made for a note that is not there
     }
 
     @Test func whatWasAddedToANoteMadeUnderAnotherNameGoesToThatNote() async throws {
-        let vault = ScratchVault()
-        vault.write("AI/Inbox/Sleep review.md", "The person's own note, from the phone.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("AI/Inbox/Sleep review.md", "The person's own note, from the phone.\n")
         let section = "## Note from Claude, 2026-12-11\n\nAnd once more.\n"
         let cloud = Cloud(); cloud.offer(op(), op("ap", kind: "append", path: "AI/Inbox/Sleep review.md", section: section))
-        _ = try await run(cloud, input(vault))
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == "The person's own note, from the phone.\n")
-        #expect(read(vault, "AI/Inbox/Sleep review 2.md") == Self.text + "\n" + section)
+        _ = try await run(cloud, input(workspace))
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == "The person's own note, from the phone.\n")
+        #expect(read(workspace, "AI/Inbox/Sleep review 2.md") == Self.text + "\n" + section)
         #expect(cloud.acks.map(\.path) == ["AI/Inbox/Sleep review 2.md", "AI/Inbox/Sleep review 2.md"])
     }
 
-    @Test func anAdditionIsNotLedOutOfTheVaultByALink() async throws {
-        let vault = ScratchVault(), outside = ScratchVault()
-        outside.write("Elsewhere.md", "Not in the vault.\n")
-        try FileManager.default.createSymbolicLink(at: vault.root.appendingPathComponent("Linked"), withDestinationURL: outside.root)
+    @Test func anAdditionIsNotLedOutOfTheWorkspaceByALink() async throws {
+        let workspace = ScratchWorkspace(), outside = ScratchWorkspace()
+        outside.write("Elsewhere.md", "Not in the workspace.\n")
+        try FileManager.default.createSymbolicLink(at: workspace.root.appendingPathComponent("Linked"), withDestinationURL: outside.root)
         let cloud = Cloud(); cloud.offer(op("ap", kind: "append", path: "Linked/Elsewhere.md", section: "## Note from Claude, 2026-12-11\n\nHi.\n"))
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.failed == 1)
-        #expect(read(outside, "Elsewhere.md") == "Not in the vault.\n")
+        #expect(read(outside, "Elsewhere.md") == "Not in the workspace.\n")
     }
 
-    @Test func anIdTheVaultAlreadyHasIsNotWrittenAgain() async throws {
-        let vault = ScratchVault()
-        vault.write("Areas/Old.md", "old")
-        try MCPLedgerFile.update(in: vault.root) { $0.record("k", .init(path: "Areas/Old.md", sha: "x", at: Date(timeIntervalSince1970: 1_700_000_000), source: "ChatGPT", tool: "create_note")) }
+    @Test func anIdTheWorkspaceAlreadyHasIsNotWrittenAgain() async throws {
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Old.md", "old")
+        try MCPLedgerFile.update(in: workspace.root) { $0.record("k", .init(path: "Areas/Old.md", sha: "x", at: Date(timeIntervalSince1970: 1_700_000_000), source: "ChatGPT", tool: "create_note")) }
         let cloud = Cloud(); cloud.offer(op())
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.skipped == 1 && cloud.acks.first?.state == "skipped_duplicate")
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == nil)
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == nil)
     }
 
     @Test func aPermissionChangedWhileTheMacWasOffIsHonored() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let cloud = Cloud(); cloud.offer(op(folder: "Areas"))
         // Now the tools may write only in Projects (and the inbox).
-        let report = try await run(cloud, input(vault) { $0.writeAll = false; $0.readAll = true; $0.writeFolders = ["Projects"] })
+        let report = try await run(cloud, input(workspace) { $0.writeAll = false; $0.readAll = true; $0.writeFolders = ["Projects"] })
         #expect(report.failed == 1 && cloud.acks.first?.state == "failed" && cloud.acks.first?.error?.contains("no longer a folder") == true)
-        #expect(read(vault, "Areas/Sleep review.md") == nil)
+        #expect(read(workspace, "Areas/Sleep review.md") == nil)
         // A folder still allowed is written, spelled as the setting spells it.
         cloud.offer(op("j", folder: "projects/Alpha"))
-        _ = try await run(cloud, input(vault) { $0.writeAll = false; $0.readAll = true; $0.writeFolders = ["Projects"] })
-        #expect(read(vault, "Projects/Alpha/Sleep review.md") == Self.text)
+        _ = try await run(cloud, input(workspace) { $0.writeAll = false; $0.readAll = true; $0.writeFolders = ["Projects"] })
+        #expect(read(workspace, "Projects/Alpha/Sleep review.md") == Self.text)
     }
 
     @Test func aTitleNoNoteCanHaveFailsAndAHiddenFolderIsRefused() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let cloud = Cloud(); cloud.offer(op(title: "a/b"))
-        _ = try await run(cloud, input(vault))
+        _ = try await run(cloud, input(workspace))
         #expect(cloud.acks.last?.state == "failed")
         cloud.offer(op("h", folder: ".noahos"))
-        _ = try await run(cloud, input(vault))
-        #expect(cloud.acks.last?.state == "failed" && read(vault, ".noahos/Sleep review.md") == nil)
+        _ = try await run(cloud, input(workspace))
+        #expect(cloud.acks.last?.state == "failed" && read(workspace, ".noahos/Sleep review.md") == nil)
     }
 
     @Test func aSectionIsAddedAtTheEndAndNothingBeforeItChanges() async throws {
-        let vault = ScratchVault()
-        vault.write("Areas/Garden.md", "Tomatoes.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Garden.md", "Tomatoes.\n")
         let section = "## Next Step from Claude, 2026-12-11\n\nWater daily.\n"
         let cloud = Cloud(); cloud.offer(op("ap", kind: "append", path: "Areas/Garden.md", text: nil, section: section, expectedSha: DiskState.hash(Data("Tomatoes.\n".utf8))))
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.applied == 1)
-        #expect(read(vault, "Areas/Garden.md") == "Tomatoes.\n\n" + section)
+        #expect(read(workspace, "Areas/Garden.md") == "Tomatoes.\n\n" + section)
         #expect(cloud.acks.first?.sha == DiskState.hash(Data(("Tomatoes.\n\n" + section).utf8)))
-        #expect(try MCPLedgerFile.load(in: vault.root).entries["ap"]?.tool == "append_to_note")
+        #expect(try MCPLedgerFile.load(in: workspace.root).entries["ap"]?.tool == "append_to_note")
         // Offered again (the acknowledgement was lost): not added twice.
         cloud.offer(op("ap", kind: "append", path: "Areas/Garden.md", text: nil, section: section))
-        _ = try await run(cloud, input(vault))
-        #expect(read(vault, "Areas/Garden.md") == "Tomatoes.\n\n" + section)
+        _ = try await run(cloud, input(workspace))
+        #expect(read(workspace, "Areas/Garden.md") == "Tomatoes.\n\n" + section)
         #expect(cloud.acks.last?.state == "applied")
     }
 
     @Test func aSectionIsNotAddedToANoteThatChangedAfterTheAIReadItButCanBeAddedOnRetry() async throws {
-        let vault = ScratchVault()
-        vault.write("Areas/Garden.md", "Tomatoes, and the person's new line.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Garden.md", "Tomatoes, and the person's new line.\n")
         let section = "## Note from Claude, 2026-12-11\n\nWater daily.\n"
         let cloud = Cloud(); cloud.offer(op("ap", kind: "append", path: "Areas/Garden.md", text: nil, section: section, expectedSha: DiskState.hash(Data("Tomatoes.\n".utf8))))
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.skipped == 1 && cloud.acks.first?.state == "skipped_edited")
-        #expect(read(vault, "Areas/Garden.md") == "Tomatoes, and the person's new line.\n")
+        #expect(read(workspace, "Areas/Garden.md") == "Tomatoes, and the person's new line.\n")
         // Retry, as Settings does, leaves out the version the AI had read.
         cloud.offer(op("ap2", kind: "append", path: "Areas/Garden.md", text: nil, section: section, expectedSha: nil))
-        _ = try await run(cloud, input(vault))
-        #expect(read(vault, "Areas/Garden.md")?.hasSuffix(section) == true)
+        _ = try await run(cloud, input(workspace))
+        #expect(read(workspace, "Areas/Garden.md")?.hasSuffix(section) == true)
     }
 
     @Test func anAdditionThatCannotBeMadeEndsInTheRightState() async throws {
-        let vault = ScratchVault()
-        vault.write("Areas/Garden.md", "Tomatoes.\n\n## Note from Claude, 2026-12-11\n\nWater daily.\n")
-        vault.write("Windows.md", "line one\r\nline two\r\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Garden.md", "Tomatoes.\n\n## Note from Claude, 2026-12-11\n\nWater daily.\n")
+        workspace.write("Windows.md", "line one\r\nline two\r\n")
         let section = "## Note from Claude, 2026-12-11\n\nWater daily.\n"
         func add(_ id: String, _ path: String) async throws -> String? {
             let cloud = Cloud(); cloud.offer(op(id, kind: "append", path: path, text: nil, section: section))
-            _ = try await run(cloud, input(vault) { $0.writeAll = false; $0.readAll = true; $0.writeFolders = ["Areas"] })
+            _ = try await run(cloud, input(workspace) { $0.writeAll = false; $0.readAll = true; $0.writeFolders = ["Areas"] })
             return cloud.acks.last?.state
         }
         #expect(try await add("a", "Areas/Garden.md") == "skipped_duplicate")      // the text is already there
         #expect(try await add("b", "Areas/Gone.md") == "failed")                   // the note is gone
         #expect(try await add("c", "Windows.md") == "failed")                      // not writable at all for the tools
-        vault.write("Areas/Windows.md", "line one\r\nline two\r\n")
+        workspace.write("Areas/Windows.md", "line one\r\nline two\r\n")
         #expect(try await add("d", "Areas/Windows.md") == "failed")                // not editable as text
-        #expect(read(vault, "Areas/Windows.md") == "line one\r\nline two\r\n")
-        let folder = vault.root.appendingPathComponent("Areas")
+        #expect(read(workspace, "Areas/Windows.md") == "line one\r\nline two\r\n")
+        let folder = workspace.root.appendingPathComponent("Areas")
         try Data().write(to: folder.appendingPathComponent(".Away.md.icloud"))
         #expect(try await add("e", "Areas/Away.md") == "retry")                   // an iCloud file not downloaded: tried again later
     }
 
     @Test func theAIsOwnTextIsReplacedOnlyWhileThePersonHasNotEditedIt() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let first = Self.text
         let second = first.replacingOccurrences(of: "Slept badly twice.", with: "Slept badly three times.")
-        vault.write("AI/Inbox/Sleep review.md", first)
+        workspace.write("AI/Inbox/Sleep review.md", first)
         let cloud = Cloud(); cloud.offer(op(kind: "replace", text: second, expectBodySha: MCPToolbox.bodyHash(first)))
-        _ = try await run(cloud, input(vault))
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == second)
+        _ = try await run(cloud, input(workspace))
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == second)
         #expect(cloud.acks.last?.state == "applied" && cloud.acks.last?.bodySha == MCPToolbox.bodyHash(second))
-        #expect(try MCPLedgerFile.load(in: vault.root).entries["k"]?.sha == MCPToolbox.bodyHash(second))
+        #expect(try MCPLedgerFile.load(in: workspace.root).entries["k"]?.sha == MCPToolbox.bodyHash(second))
         // Offered again after a lost acknowledgement: it is already there.
-        _ = try await run(cloud, input(vault))
+        _ = try await run(cloud, input(workspace))
         #expect(cloud.acks.last?.state == "applied")
 
         // The person edits the text: their edit wins.
         let third = second.replacingOccurrences(of: "three times", with: "four times")
-        vault.write("AI/Inbox/Sleep review.md", second + "\nThe person's own line.\n")
+        workspace.write("AI/Inbox/Sleep review.md", second + "\nThe person's own line.\n")
         cloud.offer(op("k2", kind: "replace", text: third, expectBodySha: MCPToolbox.bodyHash(second)))
-        _ = try await run(cloud, input(vault))
+        _ = try await run(cloud, input(workspace))
         #expect(cloud.acks.last?.state == "skipped_edited")
-        #expect(read(vault, "AI/Inbox/Sleep review.md") == second + "\nThe person's own line.\n")
+        #expect(read(workspace, "AI/Inbox/Sleep review.md") == second + "\nThe person's own line.\n")
     }
 
     @Test func anEditToOnlyThePropertiesDoesNotStopAReplacement() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let first = Self.text
         let second = first.replacingOccurrences(of: "Slept badly twice.", with: "Slept badly three times.")
-        vault.write("AI/Inbox/Sleep review.md", first.replacingOccurrences(of: "source:", with: "reviewed: yes\nsource:"))
+        workspace.write("AI/Inbox/Sleep review.md", first.replacingOccurrences(of: "source:", with: "reviewed: yes\nsource:"))
         let cloud = Cloud(); cloud.offer(op(kind: "replace", text: second, expectBodySha: MCPToolbox.bodyHash(first)))
-        _ = try await run(cloud, input(vault))
-        #expect(cloud.acks.last?.state == "applied" && read(vault, "AI/Inbox/Sleep review.md") == second)
+        _ = try await run(cloud, input(workspace))
+        #expect(cloud.acks.last?.state == "applied" && read(workspace, "AI/Inbox/Sleep review.md") == second)
     }
 
     @Test func anOperationTheMacDoesNotKnowFails() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let cloud = Cloud(); cloud.offer(CloudOperation(id: "z", tool: "x", kind: "teleport", source: "s", connection: "c", path: "", bodySha: "", createdAt: Self.created, attempts: 0))
-        let report = try await run(cloud, input(vault))
+        let report = try await run(cloud, input(workspace))
         #expect(report.failed == 1 && cloud.acks.last?.state == "failed")
     }
 }

@@ -1,14 +1,14 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devFeed` (with `-devVault` on a disposable vault whose `Resources` folder holds `Design/Design Summary.md`, `Brand/Brand Summary.md` and
+extension WorkspaceStore {
+    /// Debug builds only. `-devFeed` (with `-devWorkspace` on a disposable workspace whose `Resources` folder holds `Design/Design Summary.md`, `Brand/Brand Summary.md` and
     /// `The Value of Inconvenient Design.md`) checks the Feed's tabs follow the summary notes on disk, and that a
     /// link in a summary opens its note. Launch with `-rightSidebarVisible YES -rightSidebarTab feed -devHold` to look at it.
     func runFeedScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL else { s.check("a vault is open", false); s.finish() }
+            guard let root = workspaceURL else { s.check("a workspace is open", false); s.finish() }
             let folder = root.appending(path: state.feed.folder)
             func reread() async { await refreshIndex(); try? await Task.sleep(for: .milliseconds(200)) }
 

@@ -6,8 +6,8 @@ import AppKit
     LivePreviewModel.parse(tv.string).properties?.properties.count ?? -1
 }
 
-extension VaultStore {
-    /// Debug builds only. `-devProperties` (with `-devVault` and `-devNote` on a disposable note that starts with frontmatter of
+extension WorkspaceStore {
+    /// Debug builds only. `-devProperties` (with `-devWorkspace` and `-devNote` on a disposable note that starts with frontmatter of
     /// properties, a blank line and a line of text, `Notes/Props.md`) checks how the properties are shown and kept: drawn as a box
     /// from the first line of the frontmatter, the lines under it with no height, the caret never in them (a selection can take them in, to copy),
     /// and nothing typed, pasted or deleted in them or against them, Backspace under them going to the title.

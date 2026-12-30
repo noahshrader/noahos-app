@@ -3,7 +3,7 @@ import Foundation
 
 /// Debug builds only. `-devOtherVersion <file>` makes the note that opens report that file's text as a version iCloud kept, as a
 /// change made on two devices at once would leave: it is offered until it is dealt with, and then no more. For seeing and trying the
-/// choice (with `-devVault` and `-devNote` on a disposable vault); real conflicts need two devices.
+/// choice (with `-devWorkspace` and `-devNote` on a disposable workspace); real conflicts need two devices.
 private final class LaunchVersion: NoteVersionStore, @unchecked Sendable {
     private let lock = NSLock()
     private var version: ConflictingVersion?

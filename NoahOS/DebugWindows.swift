@@ -1,14 +1,14 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devWindows` (with `-devVault` on a disposable vault holding `Notes/A.md` and `Notes/B.md`) checks the
+extension WorkspaceStore {
+    /// Debug builds only. `-devWindows` (with `-devWorkspace` on a disposable workspace holding `Notes/A.md` and `Notes/B.md`) checks the
     /// notes that are open in windows of their own: a note has one window, each is saved with the others, a window follows its note
     /// when it is renamed and when its folder is moved, and closes when its note is trashed.
     func runWindowScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard await s.wait(15, { index.notesByID["Notes/A.md"] != nil && index.notesByID["Notes/B.md"] != nil }) else { s.check("the vault was read", false); s.finish() }
+            guard await s.wait(15, { index.notesByID["Notes/A.md"] != nil && index.notesByID["Notes/B.md"] != nil }) else { s.check("the workspace was read", false); s.finish() }
             guard let a = windowToken(for: "Notes/A.md"), let b = windowToken(for: "Notes/B.md") else { s.check("a window is made for a note", false); s.finish() }
             s.check("a note has one window", windowToken(for: "Notes/A.md") == a && a != b && windowEditors.count == 2)
             s.check("its editor loads the note", await s.wait(5) { windowEditors[a]?.status == .ready })
@@ -20,7 +20,7 @@ extension VaultStore {
             s.check("…and the other window is as it was", windowEditors[b]?.noteID == "Notes/B.md")
 
             await noteOperations.settled()               // a folder is not moved while a note is
-            try? FileManager.default.createDirectory(at: vaultURL!.appendingPathComponent("Archive"), withIntermediateDirectories: true)     // the folder to move into
+            try? FileManager.default.createDirectory(at: workspaceURL!.appendingPathComponent("Archive"), withIntermediateDirectories: true)     // the folder to move into
             moveFolder("Notes", into: "Archive")
             s.check("a moved folder's notes' windows follow them", await s.wait(5) { windowEditors[a]?.noteID == "Archive/Notes/Renamed.md" && windowEditors[b]?.noteID == "Archive/Notes/B.md" })
 
@@ -50,14 +50,14 @@ extension VaultStore {
         }
     }
 
-    /// Debug builds only. `-devNoteDoubleClick` (with `-devVault` on a disposable vault holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Notes/Sub/D.md`; the app must
+    /// Debug builds only. `-devNoteDoubleClick` (with `-devWorkspace` on a disposable workspace holding `Notes/A.md`, `Notes/B.md`, `Notes/C.md` and `Notes/Sub/D.md`; the app must
     /// receive synthesized clicks, so not with the screen locked) double clicks rows of the real note list, as a person would: a note that is not selected,
     /// the one that is, one after another quickly, and checks that each opens the note in its own window the first time, and that a single click does not.
     func runNoteDoubleClickScenario() {
         Task { @MainActor in
             let s = Scenario()
             let ids = ["Notes/A.md", "Notes/B.md", "Notes/C.md"]
-            guard await s.wait(15, { ids.allSatisfy { index.notesByID[$0] != nil } }) else { s.check("the vault was read", false); s.finish() }
+            guard await s.wait(15, { ids.allSatisfy { index.notesByID[$0] != nil } }) else { s.check("the workspace was read", false); s.finish() }
             sidebarSelection = .folder("Notes")
             _ = await s.wait(5) { noteGroups.flatMap(\.notes).count == 3 }
             try? await Task.sleep(for: .seconds(1))

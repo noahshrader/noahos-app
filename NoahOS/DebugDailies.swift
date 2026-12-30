@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devDailies` (with `-devVault` on a disposable vault holding `Unsorted/u.md`, `Planner/2025/p.md`,
+extension WorkspaceStore {
+    /// Debug builds only. `-devDailies` (with `-devWorkspace` on a disposable workspace holding `Unsorted/u.md`, `Planner/2025/p.md`,
     /// `Planner/2024/p.md`, `2026/2026-12-16.md` (a year folder left at the top by an older version) and `Resources/Templates/Day Template.md`;
     /// add `-devHold` to look at the Settings window) runs Dailies on the real store and files: the stray year folder gathered into the planner,
     /// today's note made from the template in the planner's year folder and pinned, the day before's unpinned, the year's folder shown apart
@@ -12,7 +12,7 @@ extension VaultStore {
         Task { @MainActor in
             let s = Scenario()
             let check = s.check
-            guard let root = vaultURL, await s.wait(15, { index.notes.count >= 5 }) else { check("vault indexed", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(15, { index.notes.count >= 5 }) else { check("workspace indexed", false); s.finish() }
             func file(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
             func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) }
             var calendar = Calendar.current
@@ -52,7 +52,7 @@ extension VaultStore {
             try? "my notes".write(to: root.appendingPathComponent(plan), atomically: true, encoding: .utf8)
             await dailies.roll(on: today)
             check("…and leaves one that is there as it is", file(plan) == "my notes")
-            check("The Scratchpad was made empty at the top of the vault when the vault was opened, whether or not dailies were on", file("Scratchpad.md") == "")
+            check("The Scratchpad was made empty at the top of the workspace when the workspace was opened, whether or not dailies were on", file("Scratchpad.md") == "")
             try? "kept here".write(to: root.appendingPathComponent("Scratchpad.md"), atomically: true, encoding: .utf8)
             await refreshIndex()
             await ensureScratchpad()

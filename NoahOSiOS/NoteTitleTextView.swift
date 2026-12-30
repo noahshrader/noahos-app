@@ -1,12 +1,12 @@
 import UIKit
 
-/// The note's title field, which shows the placeholder `VaultCore.untitled`, greyed, while it is empty: a note that has no name yet.
+/// The note's title field, which shows the placeholder `WorkspaceCore.untitled`, greyed, while it is empty: a note that has no name yet.
 final class NoteTitleTextView: UITextView {
     private let placeholder = UILabel()
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
-        placeholder.text = VaultCore.untitled
+        placeholder.text = WorkspaceCore.untitled
         placeholder.textColor = .placeholderText
         placeholder.isUserInteractionEnabled = false
         addSubview(placeholder)

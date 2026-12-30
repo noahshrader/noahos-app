@@ -10,16 +10,16 @@ extension NSWindow {
     }
 }
 
-extension VaultStore {
-    /// Debug builds only. `-devVault <path>` opens a folder without the picker (for UI checks and screenshots);
+extension WorkspaceStore {
+    /// Debug builds only. `-devWorkspace <path>` opens a folder without the picker (for UI checks and screenshots);
     /// `-devNote <relative path>` also selects a note, `-devSearch <text>` searches. Compiled out of Release builds.
-    func openDebugLaunchVault() -> Bool {
+    func openDebugLaunchWorkspace() -> Bool {
         let args = CommandLine.arguments
-        guard let path = LaunchArguments.value(after: "-devVault") else { return false }
-        BenchVault.generateIfRequested(at: URL(fileURLWithPath: path))
+        guard let path = LaunchArguments.value(after: "-devWorkspace") else { return false }
+        BenchWorkspace.generateIfRequested(at: URL(fileURLWithPath: path))
         open(URL(fileURLWithPath: path), remembering: false)
         noteSelection = LaunchArguments.value(after: "-devNote")
-        if let folder = LaunchArguments.value(after: "-devFolder") {      // clicked in the sidebar once the vault has been read
+        if let folder = LaunchArguments.value(after: "-devFolder") {      // clicked in the sidebar once the workspace has been read
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 choose(.folder(folder))
@@ -71,7 +71,7 @@ extension VaultStore {
 
     /// Debug builds only. `-devScenario` drives the real editor (and its real NSTextView) through edit, format, save, autosave,
     /// undo, conflict, external-change and deletion cases inside the sandbox, prints PASS/FAIL lines to stderr, and exits.
-    /// Run it with `-devVault` and `-devNote` pointing at a disposable copy: it overwrites that note.
+    /// Run it with `-devWorkspace` and `-devNote` pointing at a disposable copy: it overwrites that note.
     func runDebugScenarioIfRequested() {
         if CommandLine.arguments.contains("-devWorkflow") { runWorkflowScenario(); return }
         if CommandLine.arguments.contains("-devBlankNote") { runBlankNoteScenario(); return }

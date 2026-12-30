@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devTables` (with `-devVault` and `-devNote` on a disposable vault: `Notes/Tables.md`, a note with an
+extension WorkspaceStore {
+    /// Debug builds only. `-devTables` (with `-devWorkspace` and `-devNote` on a disposable workspace: `Notes/Tables.md`, a note with an
     /// Obsidian-style table of three columns and seven rows, a heading, a table with aligned columns and a last line) checks tables:
     /// drawn as a grid whose lines under the first have no height, a cell edited in place and written into the note's text as it is
     /// typed, Tab and Return to go on (and to make a row at the end), one undo step for what was done in a cell, and a table made

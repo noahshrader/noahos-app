@@ -54,7 +54,7 @@ nonisolated enum GranolaTimeRange: String, Codable, CaseIterable, Identifiable, 
     }
 }
 
-/// The Granola settings a person can change. They belong to the vault, so they are kept in its state file; what is private to
+/// The Granola settings a person can change. They belong to the workspace, so they are kept in its state file; what is private to
 /// this Mac (the sign-in) is not here. Everything else about a sync is fixed: meetings someone else recorded are skipped,
 /// attendees are linked to their notes by email, and an automatic sync leaves a note that is already there alone (the Sync
 /// button refreshes it).
@@ -64,7 +64,7 @@ nonisolated struct GranolaSettings: Codable, Equatable, Sendable {
     var enabled = false
     var interval = GranolaSyncInterval.every15Minutes
     var timeRange = GranolaTimeRange.last30Days
-    /// Vault-relative folder each meeting is written to as its own note.
+    /// Workspace-relative folder each meeting is written to as its own note.
     var meetingsFolder = GranolaSettings.defaultFolder
 
     init() {}
@@ -78,7 +78,7 @@ nonisolated struct GranolaSettings: Codable, Equatable, Sendable {
         meetingsFolder = try c.decodeIfPresent(String.self, forKey: .meetingsFolder) ?? meetingsFolder
     }
 
-    /// `meetingsFolder` as a clean vault-relative path: no empty, `.` or `..` parts, so it cannot point outside the vault.
+    /// `meetingsFolder` as a clean workspace-relative path: no empty, `.` or `..` parts, so it cannot point outside the workspace.
     var folderPath: String {
         let parts = meetingsFolder.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "." && $0 != ".." }
         return parts.isEmpty ? Self.defaultFolder : parts.joined(separator: "/")

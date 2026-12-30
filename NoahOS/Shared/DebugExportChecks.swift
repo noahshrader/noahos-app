@@ -4,17 +4,17 @@ import PDFKit
 
 /// Debug builds only. What both apps' `-devExportPDF` scenarios check of the PDF of the fixture note (`Notes/Quarterly Planning Notes.md`: properties, a heading that
 /// repeats its title, every kind of line and inline element, two pictures, a PDF and a missing file embedded, a table, a Mermaid diagram, a web link and several pages of
-/// sections): exported through the real pipeline from the vault (`VaultCore.noteToExport`), it has pages of one sheet of the paper (`NotePDF.paper`), the title first and once, no properties
+/// sections): exported through the real pipeline from the workspace (`WorkspaceCore.noteToExport`), it has pages of one sheet of the paper (`NotePDF.paper`), the title first and once, no properties
 /// and no Markdown marks, every part of the note, the code as written, the diagram drawn, no section's heading last on a page, and the web link to follow.
 @MainActor enum ExportPDFChecks {
     static let noteID = "Notes/Quarterly Planning Notes.md"
 
     /// Exports the fixture note and checks it, keeping the PDF at the path after `-devExportPDF` (to look at).
-    static func run(_ s: Scenario, vault: VaultCore) async {
+    static func run(_ s: Scenario, workspace: WorkspaceCore) async {
         let paper = NotePDF.paper
-        guard let note = vault.noteToExport(noteID) else { s.check("the note is there to export", false); return }
+        guard let note = workspace.noteToExport(noteID) else { s.check("the note is there to export", false); return }
         let started = Date()
-        guard let data = await vault.pdf(of: note) else { s.check("the note was exported", false); return }
+        guard let data = await workspace.pdf(of: note) else { s.check("the note was exported", false); return }
         let seconds = Date().timeIntervalSince(started)
         if let output = LaunchArguments.value(after: "-devExportPDF") { try? data.write(to: URL(fileURLWithPath: output)) }
         guard let pdf = PDFDocument(data: data), pdf.pageCount > 0 else { s.check("the export is a PDF with pages", false); return }

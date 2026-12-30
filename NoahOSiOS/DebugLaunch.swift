@@ -2,24 +2,24 @@
 import SwiftUI
 
 extension View {
-    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devVault`, `-devTyping`, `-devEdit`, `-devScratchpadBar`, `-devCodeCopy`, `-devTapFocus`, `-devPictureMenu`, `-devPhoneOps`, `-devTables`, `-devTableScroll` and `-devExportPDF`), run
+    /// Debug builds only. The scenarios the launch arguments ask for (`-devTaskTitle`, and, with `-devWorkspace`, `-devTyping`, `-devEdit`, `-devScratchpadBar`, `-devCodeCopy`, `-devTapFocus`, `-devPictureMenu`, `-devPhoneOps`, `-devTables`, `-devTableScroll` and `-devExportPDF`), run
     /// once the app is up. `-devNavigation` is run by the tabs (it needs their navigation).
-    func runsDebugScenarios(vault: PhoneVault, tasks: TasksModel) -> some View {
+    func runsDebugScenarios(workspace: PhoneWorkspace, tasks: TasksModel) -> some View {
         task {
             let arguments = ProcessInfo.processInfo.arguments
             if arguments.contains("-devTaskTitle") { await TaskTitleScenario.run(tasks: tasks) }
-            guard let path = LaunchArguments.value(after: "-devVault") else { return }
+            guard let path = LaunchArguments.value(after: "-devWorkspace") else { return }
             let root = URL(fileURLWithPath: path)
-            if arguments.contains("-devTyping") { await TypingScenario.run(vault: vault) }
-            if arguments.contains("-devEdit") { await EditScenario.run(vault: vault, vaultRoot: root) }
+            if arguments.contains("-devTyping") { await TypingScenario.run(workspace: workspace) }
+            if arguments.contains("-devEdit") { await EditScenario.run(workspace: workspace, workspaceRoot: root) }
             if arguments.contains("-devScratchpadBar") { await ScratchpadBarScenario.run() }
             if arguments.contains("-devCodeCopy") { await CodeCopyScenario.run() }
             if arguments.contains("-devTapFocus") { await TapFocusScenario.run() }
-            if arguments.contains("-devPictureMenu") { await PictureMenuScenario.run(vaultRoot: root) }
-            if arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(vault: vault, vaultRoot: root) }
-            if arguments.contains("-devTables") { await TableScenario.run(vaultRoot: root) }
+            if arguments.contains("-devPictureMenu") { await PictureMenuScenario.run(workspaceRoot: root) }
+            if arguments.contains("-devPhoneOps") { await PhoneOperationScenario.run(workspace: workspace, workspaceRoot: root) }
+            if arguments.contains("-devTables") { await TableScenario.run(workspaceRoot: root) }
             if arguments.contains("-devTableScroll") { await TableScrollScenario.run() }
-            if arguments.contains("-devExportPDF") { await ExportScenario.run(vault: vault) }
+            if arguments.contains("-devExportPDF") { await ExportScenario.run(workspace: workspace) }
         }
     }
 
@@ -42,14 +42,14 @@ extension View {
     }
 }
 
-extension PhoneVault {
-    /// Debug builds only. `-devVault <folder>` opens a folder without the picker, and `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox) and
+extension PhoneWorkspace {
+    /// Debug builds only. `-devWorkspace <folder>` opens a folder without the picker, and `-devFolder <path>`, `-devNote <path>` (`-devInboxNote` in the Inbox) and
     /// `-devSearch <text>` (an empty text is the search page, as it is when tapped) start in a place in it, for the simulator. `-devRemember` keeps the folder as the
-    /// vault to open next time. `-devRenameFolder old:new`, `-devMoveNote note:into` and `-devMoveFolder folder:into` (empty for the top level) do that two seconds
+    /// workspace to open next time. `-devRenameFolder old:new`, `-devMoveNote note:into` and `-devMoveFolder folder:into` (empty for the top level) do that two seconds
     /// after launch, as the person would with a tap, and `-devShowSearch` taps the search field then. Compiled out of Release builds.
-    func openDebugLaunchVault() -> Bool {
-        guard let path = LaunchArguments.value(after: "-devVault") else { return false }
-        BenchVault.generateIfRequested(at: URL(fileURLWithPath: path))
+    func openDebugLaunchWorkspace() -> Bool {
+        guard let path = LaunchArguments.value(after: "-devWorkspace") else { return false }
+        BenchWorkspace.generateIfRequested(at: URL(fileURLWithPath: path))
         open(URL(fileURLWithPath: path), scopeStarted: false, remembering: ProcessInfo.processInfo.arguments.contains("-devRemember"))
         if let folder = LaunchArguments.value(after: "-devFolder") { sidebarSelection = .folder(folder) }
         if let note = LaunchArguments.value(after: "-devNote") { noteSelection = note }

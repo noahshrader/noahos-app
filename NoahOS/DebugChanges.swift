@@ -1,14 +1,14 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devChanges` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes 240 notes in it) checks what
+extension WorkspaceStore {
+    /// Debug builds only. `-devChanges` (with `-devWorkspace` on a folder that is empty or not there: `BenchWorkspace` makes 240 notes in it) checks what
     /// `AUDIT-PLAN.md` Phase 2 says: typing in a note, and another device changing, making or removing notes, or changing the settings, reach the
-    /// lists without a scan of the vault, and a change that only a scan can account for (a file that is not a note) still scans.
+    /// lists without a scan of the workspace, and a change that only a scan can account for (a file that is not a note) still scans.
     func runChangesScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(60, { index.notes.count >= 200 && !isIndexing }) else { s.check("the vault was read", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(60, { index.notes.count >= 200 && !isIndexing }) else { s.check("the workspace was read", false); s.finish() }
             let fm = FileManager.default
             func file(_ id: String) -> URL { root.appendingPathComponent(id) }
             func text(_ id: String) -> String? { try? String(contentsOf: file(id), encoding: .utf8) }
@@ -21,7 +21,7 @@ extension VaultStore {
             noteSelection = typed
             s.check("the note opened", await s.wait(10) { editorShows(typed) })
             _ = await s.wait(10) { !isIndexing }
-            try? await Task.sleep(for: .seconds(2))              // the scans the watcher asked for while the vault was made have settled
+            try? await Task.sleep(for: .seconds(2))              // the scans the watcher asked for while the workspace was made have settled
             let scans = scansStarted
 
             // typing: the autosave writes the note every second or so, and the lists show it, with no scan
@@ -34,8 +34,8 @@ extension VaultStore {
             s.check("what is typed reaches the file", await s.wait(10) { text(typed)?.contains("typed13 ") == true })
             s.check("…and the lists, from the save and not from a scan", await s.wait(5) { index.texts[typed]?.contains("typed13 ") == true && index.notesByID[typed] != before })
             try? await Task.sleep(for: .seconds(2.5))             // and what the watcher says of those saves
-            FileHandle.standardError.write(Data("CHANGES scans of the vault started while typing for 5.6 s and the 2.5 s after: \(scansStarted - scans)\n".utf8))
-            s.check("typing for several seconds caused no scan of the vault", scansStarted == scans)
+            FileHandle.standardError.write(Data("CHANGES scans of the workspace started while typing for 5.6 s and the 2.5 s after: \(scansStarted - scans)\n".utf8))
+            s.check("typing for several seconds caused no scan of the workspace", scansStarted == scans)
 
             // another device: a note changed, one made, one removed
             try? Data("Changed elsewhere. See [[\(NotePath.title(of: typed))]] #elsewhere\n".utf8).write(to: file(other))
@@ -52,7 +52,7 @@ extension VaultStore {
 
             // the settings: a pin made on the phone
             let pin = notes[3]
-            _ = try? VaultStateFile.update(in: root) { $0.pins.append(pin) }
+            _ = try? WorkspaceStateFile.update(in: root) { $0.pins.append(pin) }
             s.check("a pin made elsewhere is taken up", await s.wait(5) { isPinned(pin) })
             s.check("…without a scan", scansStarted == scans)
 
@@ -67,7 +67,7 @@ extension VaultStore {
             made = lists.madeCount
             let (started, drawnBeforeScans) = (scansStarted, DebugRows.drawn)
             reload()
-            s.check("a scan of a vault that has not changed is shown", await s.wait(10) { scansStarted > started && !isIndexing })
+            s.check("a scan of a workspace that has not changed is shown", await s.wait(10) { scansStarted > started && !isIndexing })
             made = lists.madeCount      // a note made elsewhere was put last by the patch and is where the scan finds it: that list comes out the same, once
             reload()
             s.check("…a second one makes no list again", await s.wait(10) { scansStarted > started + 1 && !isIndexing } && lists.madeCount == made)

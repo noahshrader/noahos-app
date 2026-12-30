@@ -2,11 +2,11 @@ import Foundation
 import AppKit
 import Observation
 
-/// The cloud copy of the vault, from this Mac: whether it is on (this Mac's choice, off until the person turns it on), where the server is, and when it is brought up
-/// to date. What is copied (all folders, or chosen ones) is the vault's (`MCPSettings.cloudAll`, `cloudFolders`). The copy is made only by `CloudSyncEngine`, which
-/// never writes to the vault. Nothing is sent until the person has turned it on, after seeing what would be copied.
+/// The cloud copy of the workspace, from this Mac: whether it is on (this Mac's choice, off until the person turns it on), where the server is, and when it is brought up
+/// to date. What is copied (all folders, or chosen ones) is the workspace's (`MCPSettings.cloudAll`, `cloudFolders`). The copy is made only by `CloudSyncEngine`, which
+/// never writes to the workspace. Nothing is sent until the person has turned it on, after seeing what would be copied.
 @MainActor @Observable final class CloudModel {
-    let store: VaultStore
+    let store: WorkspaceStore
     private let pairings: any CloudPairingStore
     private let makeTransport: (URL, String) -> any CloudTransport
     @ObservationIgnored private var engine: CloudSyncEngine?
@@ -46,7 +46,7 @@ import Observation
     }
 
     /// The pairing is the Keychain's; a debug check passes its own so that it touches neither the person's Keychain nor their cloud, and a fake cloud.
-    init(store: VaultStore, pairings: any CloudPairingStore = KeychainCloudPairingStore(),
+    init(store: WorkspaceStore, pairings: any CloudPairingStore = KeychainCloudPairingStore(),
          makeTransport: @escaping (URL, String) -> any CloudTransport = { URLSessionCloudTransport(server: $0, token: $1) }) {
         self.store = store
         self.pairings = pairings
@@ -90,7 +90,7 @@ import Observation
     // MARK: What is copied
 
     var settings: MCPSettings { store.state.mcp }
-    var hasVault: Bool { store.vaultURL != nil }
+    var hasWorkspace: Bool { store.workspaceURL != nil }
     var isConfigured: Bool { URLSessionCloudTransport.serverURL(serverAddress) != nil && hasToken }
 
     func setCopiesAll(_ all: Bool) { store.updateState { $0.mcp.cloudAll = all }; syncSoon(after: .seconds(1)) }
@@ -118,7 +118,7 @@ import Observation
         syncSoon(after: .zero)
     }
 
-    /// Stops copying. With `deletingCopy`, also empties the cloud copy (nothing is in scope any more), which takes the next run; the vault is never touched.
+    /// Stops copying. With `deletingCopy`, also empties the cloud copy (nothing is in scope any more), which takes the next run; the workspace is never touched.
     func turnOff(deletingCopy: Bool) {
         pairing.isOn = false
         debounce?.cancel()
@@ -128,7 +128,7 @@ import Observation
 
     // MARK: Running
 
-    func vaultOpened() { syncSoon(after: .seconds(3)) }
+    func workspaceOpened() { syncSoon(after: .seconds(3)) }
     func settingsChanged() { syncSoon(after: .seconds(5)) }
 
     func syncNow(confirmingRemovals: Bool = false) {
@@ -161,7 +161,7 @@ import Observation
         return (engine, applier)
     }
 
-    /// One run: what AI tools added in the cloud is applied to the vault first, then (unless `contributionsOnly`) the copy is brought up to date.
+    /// One run: what AI tools added in the cloud is applied to the workspace first, then (unless `contributionsOnly`) the copy is brought up to date.
     private func run(confirmingRemovals: Bool = false, emptying: Bool = false, contributionsOnly: Bool = false) {
         guard emptying || isEnabled else { return }
         guard isSyncing == false else {      // asked again while a run is under way: done once it ends, deletion and confirmation included
@@ -170,7 +170,7 @@ import Observation
             else { runAgain = true; confirmAgain = confirmAgain || confirmingRemovals }
             return
         }
-        guard let root = store.vaultURL, let (engine, applier) = clients() else { return }
+        guard let root = store.workspaceURL, let (engine, applier) = clients() else { return }
         var settings = store.state.mcp
         if emptying { settings.cloudAll = false; settings.cloudFolders = [] }
         var input = CloudSyncEngine.Input(root: root, index: store.index, settings: settings, scanComplete: !store.isIndexing, confirmRemovals: confirmingRemovals)
@@ -187,7 +187,7 @@ import Observation
                 }
             }
             if !emptying {
-                // What AI tools added while this Mac was off, before the copy is compared with the vault.
+                // What AI tools added while this Mac was off, before the copy is compared with the workspace.
                 var wrote = false
                 do {
                     let done = try await applier.run(.init(root: root, settings: store.state.mcp))
@@ -198,7 +198,7 @@ import Observation
                 } catch is CancellationError {
                 } catch { contributionProblem = error.localizedDescription; wrote = await applier.wroteInLastRun > 0 }      // a run cut short may have written some
                 if wrote {
-                    // The vault is read again before the copy is compared with it: compared with the index from before, a note just made would be missing from it, and the
+                    // The workspace is read again before the copy is compared with it: compared with the index from before, a note just made would be missing from it, and the
                     // cloud would take it out of the copy until the next run.
                     await store.refreshIndex()
                     input.index = store.index

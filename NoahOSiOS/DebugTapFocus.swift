@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-/// Debug builds only. `-devTapFocus` (with `-devVault` on a disposable vault holding a long `Notes/E.md`, `# Long` then `line 0` to `line 119`, and `-devFolder Notes
+/// Debug builds only. `-devTapFocus` (with `-devWorkspace` on a disposable workspace holding a long `Notes/E.md`, `# Long` then `line 0` to `line 119`, and `-devFolder Notes
 /// -devNote Notes/E.md`) does what the first tap into a note that is not being edited does, scrolled far from the caret the note has: the text takes the focus, then
 /// the caret is put at the tap. Neither moves the text under the finger (a line styled again is measured again, and TextKit 2 then moves what is shown).
 /// With `-devTapCode` the note has a code block in it, after `line 39` (``` `swift`, `let a = 1`, `let b = 2`, `let c = 3`, ```), and the taps are on it, which neither scroll the note nor miss the code: on each of its

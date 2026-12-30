@@ -304,9 +304,9 @@ extension LivePreviewStyler {
         NSRange(location: line.textStart, length: max(NSMaxRange(whole) - line.textStart, 0))
     }
 
-    /// Web and mail links open as they are. Anything else is a path to a note or file in the vault, followed like a wiki link.
+    /// Web and mail links open as they are. Anything else is a path to a note or file in the workspace, followed like a wiki link.
     static func url(forHref href: String) -> URL? {
-        if let target = MarkdownLink.vaultTarget(href) { return WikiLinkURL.make(target: target.target, heading: target.heading) }
+        if let target = MarkdownLink.workspaceTarget(href) { return WikiLinkURL.make(target: target.target, heading: target.heading) }
         return URL(string: href)
     }
 }

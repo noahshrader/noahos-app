@@ -9,8 +9,8 @@ extension NoteRecord {
     }
 }
 
-/// A throwaway vault in the temporary directory, removed when the value goes away.
-final class ScratchVault {
+/// A throwaway workspace in the temporary directory, removed when the value goes away.
+final class ScratchWorkspace {
     let root: URL
     init() {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("noahos-scratch-\(UUID().uuidString)")

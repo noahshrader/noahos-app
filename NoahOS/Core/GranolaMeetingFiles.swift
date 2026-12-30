@@ -47,12 +47,12 @@ nonisolated struct GranolaMeetingDate: Equatable, Sendable {
     }
 }
 
-/// The vault's side of a sync: finding the notes already written, writing new and refreshed ones, and keeping screenshots.
+/// The workspace's side of a sync: finding the notes already written, writing new and refreshed ones, and keeping screenshots.
 /// A note that is already there is only replaced if it still holds what was just read (`NoteWriter`), so an edit made in
 /// the meantime is never overwritten; a new note never replaces anything.
 nonisolated struct GranolaMeetingFiles: Sendable {
     let root: URL
-    /// Vault-relative, spelled as the folder is on disk (see `resolvedFolder`).
+    /// Workspace-relative, spelled as the folder is on disk (see `resolvedFolder`).
     let folder: String
 
     init(root: URL, folder: String) {
@@ -60,7 +60,7 @@ nonisolated struct GranolaMeetingFiles: Sendable {
         self.folder = Self.resolvedFolder(folder, in: root)
     }
 
-    /// `path` with each part spelled as the folder on disk is, when one is there under another capitalization: the vault's
+    /// `path` with each part spelled as the folder on disk is, when one is there under another capitalization: the workspace's
     /// notes are known by their path as it is on disk, so a note written under the wrong spelling would not be found.
     static func resolvedFolder(_ path: String, in root: URL) -> String {
         var resolved: [String] = []
@@ -74,7 +74,7 @@ nonisolated struct GranolaMeetingFiles: Sendable {
     }
 
     struct NoteIndex {
-        /// Vault-relative path of the note written for each meeting.
+        /// Workspace-relative path of the note written for each meeting.
         var byMeetingID: [String: String] = [:]
         /// Every note path in the folder, lowercased, to keep a new note from taking an existing one's name.
         var occupied: Set<String> = []
@@ -133,9 +133,9 @@ nonisolated struct GranolaMeetingFiles: Sendable {
 
     struct SavedScreenshot: Equatable, Sendable { var fileName: String; var capturedAt: Double }
 
-    /// The screenshots already in the vault's attachments folder, by the short id in their name.
+    /// The screenshots already in the workspace's attachments folder, by the short id in their name.
     func savedScreenshots() -> [String: SavedScreenshot] {
-        let folder = root.appendingPathComponent(VaultOperations.attachmentFolder)
+        let folder = root.appendingPathComponent(WorkspaceOperations.attachmentFolder)
         var saved: [String: SavedScreenshot] = [:]
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
             if let parsed = GranolaScreenshots.parseFileName(name) { saved[parsed.shortID] = SavedScreenshot(fileName: name, capturedAt: parsed.capturedAt) }
@@ -146,7 +146,7 @@ nonisolated struct GranolaMeetingFiles: Sendable {
     /// Saves a picture under `name` in the attachments folder and returns the name it has: one already there with that name
     /// (the same capture, saved before) is kept.
     func saveScreenshot(_ data: Data, named name: String, capturedAt: Double) throws -> String {
-        let folder = root.appendingPathComponent(VaultOperations.attachmentFolder)
+        let folder = root.appendingPathComponent(WorkspaceOperations.attachmentFolder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name)
         do {

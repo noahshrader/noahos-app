@@ -56,7 +56,7 @@ struct IncomingFiles {
         }
     }
 
-    /// Where the files that are made for a drop or a paste go until they are in the vault.
+    /// Where the files that are made for a drop or a paste go until they are in the workspace.
     static func scratchFolder() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("NoahOS-incoming-\(UUID().uuidString)")
     }

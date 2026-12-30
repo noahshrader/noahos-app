@@ -22,7 +22,7 @@ nonisolated struct GranolaSyncRequest: Sendable {
 }
 
 nonisolated struct GranolaInsertedNote: Equatable, Sendable {
-    /// Vault-relative path.
+    /// Workspace-relative path.
     var path: String
     /// What starts folded in it (`FoldableHeading.key`s).
     var foldedHeadingKeys: [String]

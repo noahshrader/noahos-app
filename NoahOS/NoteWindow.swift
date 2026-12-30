@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// A note in a window of its own: the note's column of the main window and nothing else, with the formatting controls in the top
-/// strip, beside the traffic lights. Its editor is the store's (`VaultStore+Windows`), found by the window's token; the window
-/// closes when its note is trashed or the vault changes, and goes on showing it when it is renamed or moved. A window left open when the app quit comes back with it
-/// (`VaultStore.reopenWindows`; one macOS brings back itself keeps its token, and `restoreWindow` gives it its note again; a second window for a token closes, `claimWindow`).
+/// strip, beside the traffic lights. Its editor is the store's (`WorkspaceStore+Windows`), found by the window's token; the window
+/// closes when its note is trashed or the workspace changes, and goes on showing it when it is renamed or moved. A window left open when the app quit comes back with it
+/// (`WorkspaceStore.reopenWindows`; one macOS brings back itself keeps its token, and `restoreWindow` gives it its note again; a second window for a token closes, `claimWindow`).
 struct NoteWindow: View {
     static let id = "note"
     /// The narrowest the window goes, and the width a new one opens at.
@@ -11,7 +11,7 @@ struct NoteWindow: View {
 
     let token: UUID
 
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     /// This window, as the store tells it from another showing the same token (`claimWindow`); it shows the note once it has the token.
     @State private var window = UUID()
@@ -42,7 +42,7 @@ struct NoteWindow: View {
         .background(TrafficLights())
         .navigationTitle(editor?.title ?? "")
         .focusedSceneValue(\.noteEditor, editor)
-        .showsVaultMessages(of: store)
+        .showsWorkspaceMessages(of: store)
         .usesAppearanceSetting()
         .task {
             hasToken = store.claimWindow(token, as: window) && store.restoreWindow(token)

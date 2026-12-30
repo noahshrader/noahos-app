@@ -20,7 +20,7 @@ nonisolated enum NoteSearch {
 
     /// Notes whose title and text contain every word: title matches first, newest first within each group.
     /// Returns what it has so far when `isCancelled` turns true.
-    static func search(_ query: String, in index: VaultIndex, isCancelled: () -> Bool = { false }) -> [SearchHit] {
+    static func search(_ query: String, in index: WorkspaceIndex, isCancelled: () -> Bool = { false }) -> [SearchHit] {
         let words = words(in: query)
         guard !words.isEmpty else { return [] }
         let needles = words.map { Array(fold($0).utf8) }
@@ -44,7 +44,7 @@ nonisolated enum NoteSearch {
 
     /// The notes a query finds, best match first, and the text around each match by note id. The search runs off the calling task, which
     /// cancelling stops (what has been found is then partial: check `Task.isCancelled` before using it).
-    static func find(_ query: String, in index: VaultIndex) async -> (notes: [NoteRecord], snippets: [String: String]) {
+    static func find(_ query: String, in index: WorkspaceIndex) async -> (notes: [NoteRecord], snippets: [String: String]) {
         let scan = Task.detached(priority: .userInitiated) { search(query, in: index, isCancelled: { Task.isCancelled }) }
         let hits = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
         return (hits.compactMap { index.notesByID[$0.id] },

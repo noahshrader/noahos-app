@@ -1,7 +1,7 @@
 import Foundation
 
 /// A version of a note that iCloud kept when two devices changed it at once: the file itself is the one iCloud chose, and this is
-/// another. Never found by a file's name (a vault is full of notes called "… 2.md"): only iCloud's own record of a conflict counts.
+/// another. Never found by a file's name (a workspace is full of notes called "… 2.md"): only iCloud's own record of a conflict counts.
 nonisolated struct ConflictingVersion: Equatable, Sendable {
     let data: Data
     let modified: Date?

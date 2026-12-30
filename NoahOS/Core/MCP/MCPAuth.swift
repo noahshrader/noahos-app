@@ -1,7 +1,7 @@
 import Foundation
 
 /// The sign-in provider (WorkOS, Auth0, any OAuth server that publishes its keys) that AI tools such as ChatGPT and Claude sign in with, set up in
-/// the vault's settings. The provider only says who someone is; whether that someone may use this vault is `allowedSubjects`, which is the person's
+/// the workspace's settings. The provider only says who someone is; whether that someone may use this workspace is `allowedSubjects`, which is the person's
 /// own list, because a provider that lets anyone sign up would otherwise let anyone in.
 nonisolated struct MCPOAuthSettings: Codable, Equatable, Sendable {
     /// The provider's address, as it names itself in its tokens (`https://example.authkit.app`).
@@ -9,7 +9,7 @@ nonisolated struct MCPOAuthSettings: Codable, Equatable, Sendable {
     /// What the provider puts in its tokens as who they are for, if that is not this server's public address (WorkOS gives a token its environment's
     /// client ID unless the address is registered with it). Tokens for either are taken.
     var audience = ""
-    /// Who may use the vault: the `sub` of a signed-in person, as the provider says it. Empty lets nobody in.
+    /// Who may use the workspace: the `sub` of a signed-in person, as the provider says it. Empty lets nobody in.
     var allowedSubjects: [String] = []
     /// What a signed-in connection may do.
     var scope: MCPScope = .contribute

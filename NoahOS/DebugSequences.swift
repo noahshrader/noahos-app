@@ -1,13 +1,13 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devSequences` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes 240 notes in it) drives the
+extension WorkspaceStore {
+    /// Debug builds only. `-devSequences` (with `-devWorkspace` on a folder that is empty or not there: `BenchWorkspace` makes 240 notes in it) drives the
     /// sequences that `AUDIT-PLAN.md` says Phase 1 changes, through the real store and editor, and prints `SCENARIO` lines to stderr.
     func runSequenceScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(60, { index.notes.count >= 200 && !isIndexing }) else { s.check("the vault was read", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(60, { index.notes.count >= 200 && !isIndexing }) else { s.check("the workspace was read", false); s.finish() }
             let fm = FileManager.default
             func exists(_ id: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(id).path) }
             @MainActor func listed(_ id: String) -> Bool { noteGroups.contains { $0.notes.contains { $0.id == id } } }
@@ -129,7 +129,7 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(500))
             settings.flush()
             s.check("a pin made during a scan is still pinned when the scan has landed", isPinned(pin))
-            s.check("…and is in the file", (try? VaultStateFile.load(from: root))?.state.pins.contains(pin) == true)
+            s.check("…and is in the file", (try? WorkspaceStateFile.load(from: root))?.state.pins.contains(pin) == true)
             s.finish()
         }
     }

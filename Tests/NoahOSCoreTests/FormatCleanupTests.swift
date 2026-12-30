@@ -195,18 +195,18 @@ import Foundation
     // MARK: Files
 
     @Test func aNoteOnDiskIsCleanedAndOneAlreadyCleanIsNotWritten() throws {
-        let vault = ScratchVault()
-        let url = vault.write("Note.md", "\n# Title\n\n* one\n")
+        let workspace = ScratchWorkspace()
+        let url = workspace.write("Note.md", "\n# Title\n\n* one\n")
         #expect(try FormatCleanup.cleanUp(fileAt: url) == .cleaned("### Title\n- one\n"))
-        #expect(vault.read("Note.md") == "### Title\n- one\n")
+        #expect(workspace.read("Note.md") == "### Title\n- one\n")
         #expect(try FormatCleanup.cleanUp(fileAt: url) == .unchanged)
     }
 
     @Test func aNoteThatCannotBeEditedIsLeftAlone() throws {
-        let vault = ScratchVault()
-        let url = vault.write("Windows.md", "# Title\r\n\r\n\r\ntext\r\n")
+        let workspace = ScratchWorkspace()
+        let url = workspace.write("Windows.md", "# Title\r\n\r\n\r\ntext\r\n")
         #expect(throws: OperationError.self) { try FormatCleanup.cleanUp(fileAt: url) }
-        #expect(vault.read("Windows.md") == "# Title\r\n\r\n\r\ntext\r\n")
+        #expect(workspace.read("Windows.md") == "# Title\r\n\r\n\r\ntext\r\n")
     }
 
     // MARK: A change to the text

@@ -21,16 +21,16 @@ nonisolated enum Planner {
     }
 }
 
-nonisolated extension VaultState {
+nonisolated extension WorkspaceState {
     /// The development plan of `year`: the planner folder's note that `GoalsPlan` takes for it (a pinned one before any other, then the year's). What Home
     /// reads its areas from.
-    func planNote(in index: VaultIndex, year: Int) -> NoteRecord? {
+    func planNote(in index: WorkspaceIndex, year: Int) -> NoteRecord? {
         let folder = DailyNote.plannerFolder(goals.plannerFolder)
         return GoalsPlan.note(among: index.notes.filter { $0.folder == folder }, year: year, pinned: Set(pins))
     }
 
     /// The planner's development plan: `planNote` for this year; nil while dailies are not kept, and until there is one.
-    func developmentPlan(in index: VaultIndex) -> NoteRecord? {
+    func developmentPlan(in index: WorkspaceIndex) -> NoteRecord? {
         plannerFolder == nil ? nil : planNote(in: index, year: Calendar.current.component(.year, from: Date()))
     }
 }

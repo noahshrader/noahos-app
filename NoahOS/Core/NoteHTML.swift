@@ -2,12 +2,12 @@ import Foundation
 
 /// A note as a page to print: the Markdown the editor shows, written as one self-contained HTML document with its own print style, which a
 /// web view lays out in pages (`NotePDF`). Read-only and UI-free, over the same parse the editor styles from (`LivePreviewModel`), so a heading,
-/// list, task, quote, code block, table or rule here is what it is there; what the editor draws from the vault (pictures, diagrams) is given in
+/// list, task, quote, code block, table or rule here is what it is there; what the editor draws from the workspace (pictures, diagrams) is given in
 /// `Assets`, already made, so that this stays text in and text out.
 ///
 /// What a printed note leaves out is deliberate: the frontmatter (the properties are for the app, not for a reader), a first heading that
-/// only repeats the title, and anything that is a link inside the vault (a wiki link or a relative link is shown as its words, since the reader
-/// has no vault to follow it in). Web links, which a PDF can follow, stay links.
+/// only repeats the title, and anything that is a link inside the workspace (a wiki link or a relative link is shown as its words, since the reader
+/// has no workspace to follow it in). Web links, which a PDF can follow, stay links.
 nonisolated enum NoteHTML {
     /// What an embedded file is on the page.
     enum Embed: Equatable, Sendable {
@@ -23,7 +23,7 @@ nonisolated enum NoteHTML {
         let width: Int
     }
 
-    /// What the note's files and diagrams are, made by whoever knows the vault.
+    /// What the note's files and diagrams are, made by whoever knows the workspace.
     struct Assets: Equatable, Sendable {
         var embeds: [EmbedRef: Embed] = [:]
         /// By the source written in the note's `mermaid` block (`MermaidBlock.source`).
@@ -31,7 +31,7 @@ nonisolated enum NoteHTML {
         init(embeds: [EmbedRef: Embed] = [:], diagrams: [String: Diagram] = [:]) { self.embeds = embeds; self.diagrams = diagrams }
     }
 
-    /// A note's text, parsed once: what the page needs from the vault is read from it, and then the page.
+    /// A note's text, parsed once: what the page needs from the workspace is read from it, and then the page.
     struct Source: Sendable {
         let text: String
         let model: LivePreviewModel
@@ -438,7 +438,7 @@ nonisolated enum NoteHTML {
             }
         }
 
-        /// A link's address if it is one a PDF can follow (the web, or mail); a vault's own address is no link on paper.
+        /// A link's address if it is one a PDF can follow (the web, or mail); a workspace's own address is no link on paper.
         private static func webAddress(_ written: String) -> String? {
             var h = written.trimmingCharacters(in: .whitespaces)
             if h.hasPrefix("<"), let end = h.firstIndex(of: ">") { h = String(h[h.index(after: h.startIndex)..<end]) }

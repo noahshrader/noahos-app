@@ -96,7 +96,7 @@ private extension LinkChipLook.Destination {
 }
 
 extension EnvironmentValues {
-    /// Whether links in a note are drawn as chips; the window sets it from the vault's settings.
+    /// Whether links in a note are drawn as chips; the window sets it from the workspace's settings.
     @Entry var showsLinkChips = false
 }
 

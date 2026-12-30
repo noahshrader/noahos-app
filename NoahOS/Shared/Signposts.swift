@@ -1,7 +1,7 @@
 import os
 
 /// Signposts around what the person does and waits for (a scan, a rename, a trash, a note opening), so that Instruments' Points of Interest
-/// shows where the time goes in a real vault. They are cheap enough to leave in Release builds. The intervals are named `area.action`.
+/// shows where the time goes in a real workspace. They are cheap enough to leave in Release builds. The intervals are named `area.action`.
 nonisolated enum Signposts {
     private static let signposter = OSSignposter(subsystem: "com.noahshrader.NoahOSNotes", category: .pointsOfInterest)
 

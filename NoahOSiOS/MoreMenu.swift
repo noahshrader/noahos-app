@@ -51,7 +51,7 @@ private struct CountBadge: View {
 /// What the More tab shows: the screen chosen in its menu, each with a navigation stack of its own; while the menu is open from another tab, that tab's screen as it was
 /// (`PhoneNavigation.backdrop`), since the tab bar lights More and so shows this tab.
 struct MoreScreen: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Environment(PhoneNavigation.self) private var navigation
 
     var body: some View {
@@ -63,7 +63,7 @@ struct MoreScreen: View {
         case .inbox?: InboxScreen()
         case .scratchpad?: ScratchpadScreen()
         case .feed?:
-            NavigationStack { if vault.vaultURL == nil { NeedsVault() } else { FeedScreen() } }
+            NavigationStack { if workspace.workspaceURL == nil { NeedsWorkspace() } else { FeedScreen() } }
         }
     }
 }

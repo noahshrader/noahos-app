@@ -6,7 +6,7 @@ import UIKit
 /// in iCloud downloads it first and says so. When the note changes on disk (another device, or iCloud) and has no unsaved edits it is read
 /// again; with unsaved edits it is left, and the person is told.
 struct NoteEditorScreen: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     let note: NoteRecord
     /// The screen's own title, as large as the other screens' and scrolling with the text, in place of the note's name, which is not shown or edited, with the text in
     /// line with it (the Scratchpad's); nil shows the note with its name above its text.
@@ -14,13 +14,13 @@ struct NoteEditorScreen: View {
 
     var body: some View {
         // the screen is the same one through a rename or a move of the note: its text, caret, undo and session stay (`OpenReaders`)
-        let key = vault.readers.key(of: note.id)
+        let key = workspace.readers.key(of: note.id)
         NoteReader(note: note, screenTitle: screenTitle, key: key).id(key)
     }
 }
 
 private struct NoteReader: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Environment(PhoneNavigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
     let note: NoteRecord
@@ -34,7 +34,7 @@ private struct NoteReader: View {
     @State private var pictureToDelete: PictureDeletion?
     /// The note was just made: the caret goes in it once it is shown.
     @State private var focusOnLoad = false
-    /// …in the title, not the text, where the note has no name yet (`VaultCore.blankNotes`).
+    /// …in the title, not the text, where the note has no name yet (`WorkspaceCore.blankNotes`).
     @State private var focusTitleOnLoad = false
 
     var body: some View {
@@ -45,11 +45,11 @@ private struct NoteReader: View {
                 if session.status == .failed {
                     UnreadableNoteView()
                 } else {
-                    NoteTextView(title: screenTitle.map { .screen($0) } ?? .note(vault.displayedTitle(of: note.id)), session: session, formatting: formatting,
-                                 embeds: vault.embedSource(forNoteIn: note.folder),
-                                 focusOnLoad: focusOnLoad, focusTitleOnLoad: focusTitleOnLoad, folds: vault.state.foldedHeadings(in: note.id), foldsChanged: { vault.setFolds($0, in: note.id) },
-                                 openLink: { if let id = vault.follow($0, from: note) { navigation.show(id, in: vault) } },
-                                 askToDeletePicture: { pictureToDelete = $0 }, notice: { vault.addNotice($0) }, rename: { vault.rename(note.id, to: $0) })
+                    NoteTextView(title: screenTitle.map { .screen($0) } ?? .note(workspace.displayedTitle(of: note.id)), session: session, formatting: formatting,
+                                 embeds: workspace.embedSource(forNoteIn: note.folder),
+                                 focusOnLoad: focusOnLoad, focusTitleOnLoad: focusTitleOnLoad, folds: workspace.state.foldedHeadings(in: note.id), foldsChanged: { workspace.setFolds($0, in: note.id) },
+                                 openLink: { if let id = workspace.follow($0, from: note) { navigation.show(id, in: workspace) } },
+                                 askToDeletePicture: { pictureToDelete = $0 }, notice: { workspace.addNotice($0) }, rename: { workspace.rename(note.id, to: $0) })
                         .ignoresSafeArea([.container, .keyboard])   // the text scrolls under the bars, the home indicator and the keyboard with its bar, as in Apple Notes
                         .safeAreaInset(edge: .bottom, spacing: 0) { status(of: session) }
                         .noteSessionAlerts(session)
@@ -70,8 +70,8 @@ private struct NoteReader: View {
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveNow() } }
         .onDisappear {
             session?.close()
-            vault.discardIfBlank(vault.readers.id(of: key) ?? note.id)      // a note made and left with no name and nothing in it
-            vault.readers.closed(key: key)
+            workspace.discardIfBlank(workspace.readers.id(of: key) ?? note.id)      // a note made and left with no name and nothing in it
+            workspace.readers.closed(key: key)
             session = nil      // the text view, and the session it is bound to, are made again if the screen comes back (`.task`)
         }
     }
@@ -81,9 +81,9 @@ private struct NoteReader: View {
     private var noteMenu: some View {
         Menu("Note", systemImage: "ellipsis") {
             NoteMenuItems(propertiesChange: formatting.propertiesChange,
-                          destinations: vault.folderTree.destinations(forMovingNoteIn: note.folder, inbox: vault.state.inbox), move: { vault.moveNote(note.id, into: $0) },
-                          cleanUp: { if let message = formatting.cleanUpFormatting(noteID: note.id) { vault.addNotice(message) } }, changeProperties: formatting.perform,
-                          exportPDF: { vault.exportPDF(of: vault.readers.id(of: key) ?? note.id) })
+                          destinations: workspace.folderTree.destinations(forMovingNoteIn: note.folder, inbox: workspace.state.inbox), move: { workspace.moveNote(note.id, into: $0) },
+                          cleanUp: { if let message = formatting.cleanUpFormatting(noteID: note.id) { workspace.addNotice(message) } }, changeProperties: formatting.perform,
+                          exportPDF: { workspace.exportPDF(of: workspace.readers.id(of: key) ?? note.id) })
         }
     }
 
@@ -104,32 +104,32 @@ private struct NoteReader: View {
     }
 
     private func open() async {
-        guard let root = vault.vaultURL else { return }
+        guard let root = workspace.workspaceURL else { return }
         do {
             // a note being made has no file until it is made, and one being renamed is not yet where it is shown: where it is now is read once they are done
-            let id = vault.readers.id(of: key) ?? note.id
-            await vault.noteOperations.settled(id)
-            let first = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
+            let id = workspace.readers.id(of: key) ?? note.id
+            await workspace.noteOperations.settled(id)
+            let first = root.appendingPathComponent(workspace.readers.id(of: key) ?? id)
             if ICloudFile.availability(of: first) != .local {
                 downloading = true
                 try await ICloudFile.download(first)
-                vault.reload()      // it is on the device now: the list stops marking it
+                workspace.reload()      // it is on the device now: the list stops marking it
             }
             try Task.checkCancellation()      // the note was left while it was made, renamed or downloaded: no session is opened on a screen that has gone
-            let file = root.appendingPathComponent(vault.readers.id(of: key) ?? id)
+            let file = root.appendingPathComponent(workspace.readers.id(of: key) ?? id)
             let opened = NoteFileSession(url: file, permissionMessage:
-                "NoahOS does not have permission to change files in this folder. Choose the vault folder again from the menu on the folders screen.") { vault.addNotice($0) }
+                "NoahOS does not have permission to change files in this folder. Choose the workspace folder again from the menu on the folders screen.") { workspace.addNotice($0) }
             #if DEBUG
             opened.useLaunchVersions()
             #endif
             session = opened
-            let current = vault.readers.id(of: key) ?? note.id
-            opened.didEdit = { vault.noteWasEdited(vault.readers.id(of: key) ?? current) }
-            opened.didSave = { vault.reconcile([vault.readers.id(of: key) ?? current]) }      // the index takes up what was written, without a scan, as the Mac's does
-            focusTitleOnLoad = vault.blankNotes.contains(current)
-            vault.readers.opened(opened, key: key, of: current)
-            if vault.noteToFocus == current { vault.noteToFocus = nil; focusOnLoad = true }
-            opened.load(seededWith: vault.index.texts[current])      // what the index holds is shown at once, and the file read to confirm it
+            let current = workspace.readers.id(of: key) ?? note.id
+            opened.didEdit = { workspace.noteWasEdited(workspace.readers.id(of: key) ?? current) }
+            opened.didSave = { workspace.reconcile([workspace.readers.id(of: key) ?? current]) }      // the index takes up what was written, without a scan, as the Mac's does
+            focusTitleOnLoad = workspace.blankNotes.contains(current)
+            workspace.readers.opened(opened, key: key, of: current)
+            if workspace.noteToFocus == current { workspace.noteToFocus = nil; focusOnLoad = true }
+            opened.load(seededWith: workspace.index.texts[current])      // what the index holds is shown at once, and the file read to confirm it
         } catch is CancellationError {
         } catch {
             failure = error.localizedDescription

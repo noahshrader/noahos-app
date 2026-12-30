@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devInline` (with `-devVault` on a disposable vault holding `Notes/A.md`, `# A` and a line `see text now`,
+extension WorkspaceStore {
+    /// Debug builds only. `-devInline` (with `-devWorkspace` on a disposable workspace holding `Notes/A.md`, `# A` and a line `see text now`,
     /// and `-devNote Notes/A.md`) checks bold, italic, strike and code asked for at an empty caret: nothing is written until something
     /// is typed, which is then written inside the style, and no Markdown shows; and that inline code has its box. It ends with a code
     /// span and, under it, a caret that has inline code pending, to be looked at (`-devHold`).

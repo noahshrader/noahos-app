@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devTopStrip` (with `-devVault` on a vault holding `Notes/A.md`) checks what a click in the window's top strip reaches:
+extension WorkspaceStore {
+    /// Debug builds only. `-devTopStrip` (with `-devWorkspace` on a workspace holding `Notes/A.md`) checks what a click in the window's top strip reaches:
     /// the drag area (`WindowDragArea`) over the sidebar, the list and the note, and still the buttons of the headers.
     func runTopStripScenario() {
         Task { @MainActor in

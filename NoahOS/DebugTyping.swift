@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devTyping` (with `-devVault` on a folder that is empty or not there: `TypingBench` makes three notes in it) opens a note of 5, 50 and 200 KB in the
+extension WorkspaceStore {
+    /// Debug builds only. `-devTyping` (with `-devWorkspace` on a folder that is empty or not there: `TypingBench` makes three notes in it) opens a note of 5, 50 and 200 KB in the
     /// real editor and times what the person waits for (`TypingBench.measure`). A key is timed from the call to the end of what it makes the main thread do: the characters in,
     /// the note styled, and the visible lines laid out. It prints `TYPING` lines to stderr (`AUDIT-2.md`); build with `SWIFT_OPTIMIZATION_LEVEL=-O`.
     func runTypingScenario() {

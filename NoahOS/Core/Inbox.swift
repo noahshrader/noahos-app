@@ -1,7 +1,7 @@
 import Foundation
 
 /// The inbox: the folder that what arrives to be sorted later is put in. The person turns it on and chooses the folder in Settings (Inbox); it is
-/// kept in the vault's state file, so it follows the folder when that is moved or renamed and is the same on every device. While it is on the app
+/// kept in the workspace's state file, so it follows the folder when that is moved or renamed and is the same on every device. While it is on the app
 /// keeps the folder as it is: nothing is added to it, and the folder itself is not renamed, moved or deleted (the notes in it are sorted out as
 /// any notes are).
 nonisolated struct InboxSettings: Codable, Equatable, Sendable {
@@ -19,7 +19,7 @@ nonisolated struct InboxSettings: Codable, Equatable, Sendable {
 }
 
 nonisolated extension InboxSettings {
-    /// The inbox's place in the sidebar and the notes of it, or nil when it is off, or is the vault's top, which has no folder to show.
+    /// The inbox's place in the sidebar and the notes of it, or nil when it is off, or is the workspace's top, which has no folder to show.
     var place: SidebarItem? { enabled && !folder.isEmpty ? .folder(folder) : nil }
 
     /// `path` is the inbox's folder itself, which is not renamed, moved or deleted.
@@ -70,8 +70,8 @@ nonisolated extension Array where Element == FolderNode {
         return (found, others)
     }
 
-    /// The inbox folder as a node, with its folders in it, and the other folders as they were. A folder shows in the vault only once it holds
-    /// a note, so an inbox that has none is an empty node. Nil when the inbox is the vault's top.
+    /// The inbox folder as a node, with its folders in it, and the other folders as they were. A folder shows in the workspace only once it holds
+    /// a note, so an inbox that has none is an empty node. Nil when the inbox is the workspace's top.
     func separatingInbox(_ settings: InboxSettings) -> (inbox: FolderNode?, others: [FolderNode]) {
         guard settings.place != nil else { return (nil, self) }
         let (found, others) = separatingFolder(settings.folder)
@@ -79,9 +79,9 @@ nonisolated extension Array where Element == FolderNode {
     }
 }
 
-nonisolated extension VaultState {
-    /// The vault's folders as the sidebars (the Mac's and the phone's) show them: the inbox's folder, with the folders in it (there before it
-    /// has a note, `separatingInbox`), and the planner's, with the years in it (once it is in the vault, `plannerFolder`), each apart, and all the
+nonisolated extension WorkspaceState {
+    /// The workspace's folders as the sidebars (the Mac's and the phone's) show them: the inbox's folder, with the folders in it (there before it
+    /// has a note, `separatingInbox`), and the planner's, with the years in it (once it is in the workspace, `plannerFolder`), each apart, and all the
     /// others together.
     struct SidebarSections {
         let inbox: FolderNode?

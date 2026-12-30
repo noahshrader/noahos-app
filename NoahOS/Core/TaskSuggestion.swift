@@ -1,7 +1,7 @@
 import Foundation
 
 /// A task the weekly goals check suggests (`GoalsDashboard.suggestedTasks`): a short title that starts with a verb, and notes with the context behind it. The Tasks view
-/// shows the ones not yet added or dismissed (`VaultState.usedSuggestions`) and not already like a reminder (`shown`), at the top, to be put on a day.
+/// shows the ones not yet added or dismissed (`WorkspaceState.usedSuggestions`) and not already like a reminder (`shown`), at the top, to be put on a day.
 nonisolated struct TaskSuggestion: Decodable, Equatable, Hashable, Sendable, Identifiable {
     let title: String
     var notes = ""

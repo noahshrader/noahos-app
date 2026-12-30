@@ -388,16 +388,16 @@ actor Waits {
         #expect(partial.enabled && partial.interval == .every30Minutes && partial.timeRange == .last30Days)
         let odd = try JSONDecoder().decode(GranolaSettings.self, from: Data(#"{"interval": "every-second", "timeRange": 4}"#.utf8))
         #expect(odd == GranolaSettings())
-        var state = VaultState()
+        var state = WorkspaceState()
         state.granola.enabled = true
         state.granola.meetingsFolder = "Work/Calls"
-        let again = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        let again = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
         #expect(again.granola == state.granola)
-        let older = try JSONDecoder().decode(VaultState.self, from: Data(#"{"version": 1, "pins": ["a.md"]}"#.utf8))
+        let older = try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"version": 1, "pins": ["a.md"]}"#.utf8))
         #expect(older.granola == GranolaSettings() && older.pins == ["a.md"])
     }
 
-    @Test func theFolderCannotLeaveTheVault() {
+    @Test func theFolderCannotLeaveTheWorkspace() {
         var s = GranolaSettings()
         s.meetingsFolder = "../../etc//./Calls/"
         #expect(s.folderPath == "etc/Calls")
@@ -406,7 +406,7 @@ actor Waits {
     }
 
     @Test func theFolderFollowsARenamedFolder() {
-        var state = VaultState()
+        var state = WorkspaceState()
         state.granola.meetingsFolder = "Work/Meetings"
         state.movedFolder(from: "Work", to: "Archive/Work")
         #expect(state.granola.meetingsFolder == "Archive/Work/Meetings")
@@ -485,22 +485,22 @@ actor Waits {
     }
 }
 
-// MARK: The vault side and a whole sync
+// MARK: The workspace side and a whole sync
 
 @Suite struct GranolaMeetingFilesTests {
     @Test func findsTheFolderUnderTheSpellingOnDisk() {
-        let vault = ScratchVault()
-        vault.write("Work/Meetings/x.md")
-        #expect(GranolaMeetingFiles.resolvedFolder("work/meetings", in: vault.root) == "Work/Meetings")
-        #expect(GranolaMeetingFiles.resolvedFolder("Work/New", in: vault.root) == "Work/New")
+        let workspace = ScratchWorkspace()
+        workspace.write("Work/Meetings/x.md")
+        #expect(GranolaMeetingFiles.resolvedFolder("work/meetings", in: workspace.root) == "Work/Meetings")
+        #expect(GranolaMeetingFiles.resolvedFolder("Work/New", in: workspace.root) == "Work/New")
     }
 
     @Test func indexesNotesByMeetingAndNamesNewOnesWithoutClashing() {
-        let vault = ScratchVault()
-        vault.write("Meetings/Plan.md", "---\ngranola_id: m1\n---\nbody")
-        vault.write("Meetings/Other.md", "no id")
-        vault.write("Meetings/Sub/Dup.md", "---\ngranola_id: m1\n---\nbody")
-        let files = GranolaMeetingFiles(root: vault.root, folder: "Meetings")
+        let workspace = ScratchWorkspace()
+        workspace.write("Meetings/Plan.md", "---\ngranola_id: m1\n---\nbody")
+        workspace.write("Meetings/Other.md", "no id")
+        workspace.write("Meetings/Sub/Dup.md", "---\ngranola_id: m1\n---\nbody")
+        let files = GranolaMeetingFiles(root: workspace.root, folder: "Meetings")
         var index = files.index()
         #expect(index.byMeetingID.count == 1 && index.byMeetingID["m1"]?.hasPrefix("Meetings/") == true)
         #expect(index.occupied.contains("meetings/plan.md") && index.occupied.contains("meetings/sub/dup.md"))
@@ -511,37 +511,37 @@ actor Waits {
     }
 
     @Test func aNoteEditedSinceItWasReadIsNotOverwritten() throws {
-        let vault = ScratchVault()
-        vault.write("Meetings/Plan.md", "original")
-        let files = GranolaMeetingFiles(root: vault.root, folder: "Meetings")
+        let workspace = ScratchWorkspace()
+        workspace.write("Meetings/Plan.md", "original")
+        let files = GranolaMeetingFiles(root: workspace.root, folder: "Meetings")
         let (text, state) = try #require(files.read("Meetings/Plan.md"))
         #expect(text == "original")
-        vault.write("Meetings/Plan.md", "edited by hand")
+        workspace.write("Meetings/Plan.md", "edited by hand")
         #expect(throws: SaveError.self) { try files.write("synced", to: "Meetings/Plan.md", replacing: state, created: nil) }
-        #expect(vault.read("Meetings/Plan.md") == "edited by hand")
+        #expect(workspace.read("Meetings/Plan.md") == "edited by hand")
         let fresh = try #require(files.read("Meetings/Plan.md"))
         try files.write("synced", to: "Meetings/Plan.md", replacing: fresh.state, created: nil)
-        #expect(vault.read("Meetings/Plan.md") == "synced")
+        #expect(workspace.read("Meetings/Plan.md") == "synced")
     }
 
     @Test func aNewNoteNeverReplacesAFile() throws {
-        let vault = ScratchVault()
-        let files = GranolaMeetingFiles(root: vault.root, folder: "Meetings")
+        let workspace = ScratchWorkspace()
+        let files = GranolaMeetingFiles(root: workspace.root, folder: "Meetings")
         try files.write("one", to: "Meetings/A.md", replacing: nil, created: Date(timeIntervalSince1970: 86_400))
-        #expect(vault.read("Meetings/A.md") == "one")
+        #expect(workspace.read("Meetings/A.md") == "one")
         #expect(throws: (any Error).self) { try files.write("two", to: "Meetings/A.md", replacing: nil, created: nil) }
-        #expect(vault.read("Meetings/A.md") == "one")
-        let created = try FileManager.default.attributesOfItem(atPath: vault.root.appendingPathComponent("Meetings/A.md").path)[.creationDate] as? Date
+        #expect(workspace.read("Meetings/A.md") == "one")
+        let created = try FileManager.default.attributesOfItem(atPath: workspace.root.appendingPathComponent("Meetings/A.md").path)[.creationDate] as? Date
         #expect(created == Date(timeIntervalSince1970: 86_400))
     }
 
     @Test func screenshotsAreKeptOnceAndFoundAgainByTheirName() throws {
-        let vault = ScratchVault()
-        let files = GranolaMeetingFiles(root: vault.root, folder: "Meetings")
+        let workspace = ScratchWorkspace()
+        let files = GranolaMeetingFiles(root: workspace.root, folder: "Meetings")
         let name = GranolaScreenshots.fileName(attachmentID: "abcdef12-0000", capturedAt: 1_800_000_000_000, mimeType: "image/png")
         #expect(try files.saveScreenshot(Data([1, 2, 3]), named: name, capturedAt: 1_800_000_000_000) == name)
         #expect(try files.saveScreenshot(Data([9]), named: name, capturedAt: 1_800_000_000_000) == name)   // the same capture again: kept as it was
-        #expect(try Data(contentsOf: vault.root.appendingPathComponent("_attachments/\(name)")) == Data([1, 2, 3]))
+        #expect(try Data(contentsOf: workspace.root.appendingPathComponent("_attachments/\(name)")) == Data([1, 2, 3]))
         #expect(files.savedScreenshots()["abcdef12"] == GranolaMeetingFiles.SavedScreenshot(fileName: name, capturedAt: 1_800_000_000_000))
     }
 }
@@ -552,8 +552,8 @@ actor Waits {
         return "<meeting id=\"\(id)\" title=\"\(title)\" meeting_at=\"\(at)\"\(captured)><known_participants>\(people)</known_participants><summary>\(summary)</summary>\(attachments)</meeting>"
     }
 
-    private func request(_ vault: ScratchVault, manual: Bool = false, links: [String: String] = [:], identity: GranolaAccountIdentity = GranolaAccountIdentity(email: "noah@example.com", name: "Noah Shrader")) -> GranolaSyncRequest {
-        GranolaSyncRequest(root: vault.root, settings: GranolaSettings(), manual: manual, identity: identity, identityConfirmed: false, attendeeLinks: links)
+    private func request(_ workspace: ScratchWorkspace, manual: Bool = false, links: [String: String] = [:], identity: GranolaAccountIdentity = GranolaAccountIdentity(email: "noah@example.com", name: "Noah Shrader")) -> GranolaSyncRequest {
+        GranolaSyncRequest(root: workspace.root, settings: GranolaSettings(), manual: manual, identity: identity, identityConfirmed: false, attendeeLinks: links)
     }
 
     private func tools(_ meetings: [(id: String, xml: String)]) -> GranolaFixtureTools {
@@ -565,15 +565,15 @@ actor Waits {
     private let engine = { GranolaSyncEngine(pause: { _ in }) }
 
     @Test func writesEachMeetingAsItsOwnNoteWithAttendeesLinkedByEmail() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = tools([("m1", meetingXML("m1", title: "Planning", at: "2026-12-16T15:30:00Z", mine: true))])
         fake.transcripts["m1"] = "[15:30:05] Microphone: Hello\n\n[15:30:20] System audio: Hi there"
-        let outcome = try await engine().sync(request(vault, links: ["ada@example.com": "Ada Lovelace"]), using: fake)
+        let outcome = try await engine().sync(request(workspace, links: ["ada@example.com": "Ada Lovelace"]), using: fake)
 
         #expect(outcome.report.inserted == 1 && outcome.report.failed == 0 && outcome.report.status == .success)
         #expect(outcome.insertedNotes.map(\.path) == ["Meetings/Planning.md"])
         #expect(outcome.identityMatched)
-        let note = try #require(vault.read("Meetings/Planning.md"))
+        let note = try #require(workspace.read("Meetings/Planning.md"))
         #expect(note.hasPrefix("---\ngranola_id: m1\ndate: 2026-12-16\n---\n"))
         #expect(note.contains("- Attendees: Noah Shrader, [[Ada Lovelace]]"))
         #expect(note.contains("#### Transcript\n- Noah: Hello\n- Ada Lovelace: Hi there"))
@@ -581,130 +581,130 @@ actor Waits {
     }
 
     @Test func skipsMeetingsSomeoneElseRecordedWithoutFetchingThem() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = tools([("mine", meetingXML("mine", title: "Mine", at: "2026-12-16T15:30:00Z", mine: true)), ("theirs", meetingXML("theirs", title: "Theirs", at: "2026-12-16T16:30:00Z", mine: false))])
-        let outcome = try await engine().sync(request(vault), using: fake)
+        let outcome = try await engine().sync(request(workspace), using: fake)
         #expect(outcome.report.inserted == 1 && outcome.report.skipped == 1)
-        #expect(vault.exists("Meetings/Mine.md") && !vault.exists("Meetings/Theirs.md"))
+        #expect(workspace.exists("Meetings/Mine.md") && !workspace.exists("Meetings/Theirs.md"))
         #expect(!fake.calls.contains { $0.hasPrefix("meetings:") && $0.contains("theirs") })
     }
 
     @Test func matchesTheCreatorWhenGranolaDoesNotLabelTheMeeting() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let theirs = meetingXML("t", title: "Theirs", at: "2026-12-16T16:30:00Z", people: "Zed <zed@example.com> (note creator), Noah Shrader <noah@example.com>")
         let mine = meetingXML("m", title: "Mine", at: "2026-12-16T15:30:00Z")
-        let outcome = try await engine().sync(request(vault), using: tools([("t", theirs), ("m", mine)]))
-        #expect(vault.exists("Meetings/Mine.md") && !vault.exists("Meetings/Theirs.md"))
+        let outcome = try await engine().sync(request(workspace), using: tools([("t", theirs), ("m", mine)]))
+        #expect(workspace.exists("Meetings/Mine.md") && !workspace.exists("Meetings/Theirs.md"))
         #expect(outcome.report.inserted == 1 && outcome.identityMatched)
     }
 
     @Test func anAccountThatAlreadyHasNotesHereIsNotDistrusted() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let mine = meetingXML("m", title: "Mine", at: "2026-12-16T15:30:00Z")
         let theirs = meetingXML("t", title: "Theirs", at: "2026-12-16T16:30:00Z", people: "Zed <zed@example.com> (note creator)")
         let fake = tools([("m", mine), ("t", theirs)])
-        _ = try await engine().sync(request(vault), using: fake)   // imports "Mine": it is the account's meeting
+        _ = try await engine().sync(request(workspace), using: fake)   // imports "Mine": it is the account's meeting
         // later, with nothing confirmed (a reconnect), an automatic sync skips "Mine" and sees only a stranger's unlabelled meeting
-        let again = try await engine().sync(request(vault), using: fake)
+        let again = try await engine().sync(request(workspace), using: fake)
         #expect(again.report.ownerFilterState == .applied && again.report.status == .success && again.report.inserted == 0)
-        #expect(!vault.exists("Meetings/Theirs.md"))
+        #expect(!workspace.exists("Meetings/Theirs.md"))
     }
 
     @Test func holdsBackUnlabelledMeetingsWhenTheAccountIsUnknown() async throws {
-        let vault = ScratchVault()
-        let outcome = try await engine().sync(request(vault, identity: GranolaAccountIdentity()), using: tools([("m", meetingXML("m", title: "Mine", at: "2026-12-16T15:30:00Z"))]))
+        let workspace = ScratchWorkspace()
+        let outcome = try await engine().sync(request(workspace, identity: GranolaAccountIdentity()), using: tools([("m", meetingXML("m", title: "Mine", at: "2026-12-16T15:30:00Z"))]))
         #expect(outcome.report.inserted == 0 && outcome.report.ownerFilterState == .noIdentity && outcome.report.status == .warning)
-        #expect(!vault.exists("Meetings/Mine.md"))
+        #expect(!workspace.exists("Meetings/Mine.md"))
     }
 
     @Test func anAutomaticSyncLeavesANoteAloneAndTheSyncButtonRefreshesIt() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = tools([("m1", meetingXML("m1", title: "Planning", at: "2026-12-16T15:30:00Z", mine: true))])
-        _ = try await engine().sync(request(vault), using: fake)
-        vault.write("Meetings/Planning.md", try #require(vault.read("Meetings/Planning.md")) + "\nmy own line\n")
+        _ = try await engine().sync(request(workspace), using: fake)
+        workspace.write("Meetings/Planning.md", try #require(workspace.read("Meetings/Planning.md")) + "\nmy own line\n")
 
-        let automatic = try await engine().sync(request(vault), using: fake)
+        let automatic = try await engine().sync(request(workspace), using: fake)
         #expect(automatic.report.skipped == 1 && automatic.report.updated == 0)
-        #expect(vault.read("Meetings/Planning.md")?.contains("my own line") == true)
+        #expect(workspace.read("Meetings/Planning.md")?.contains("my own line") == true)
 
         fake.details["m1"] = meetingXML("m1", title: "Planning", at: "2026-12-16T15:30:00Z", mine: true, summary: "A new summary")
-        let manual = try await engine().sync(request(vault, manual: true), using: fake)
+        let manual = try await engine().sync(request(workspace, manual: true), using: fake)
         #expect(manual.report.updated == 1 && manual.report.inserted == 0)
-        let text = try #require(vault.read("Meetings/Planning.md"))
+        let text = try #require(workspace.read("Meetings/Planning.md"))
         #expect(text.contains("A new summary") && !text.contains("my own line"))
     }
 
     @Test func aMeetingWithNothingInItIsNotImportedAndOneWithoutADateIsCounted() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = tools([
             ("empty", meetingXML("empty", title: "Empty", at: "2026-12-16T15:30:00Z", mine: true, summary: "No summary")),
             ("undated", meetingXML("undated", title: "Undated", at: "", mine: true)),
         ])
-        let outcome = try await engine().sync(request(vault), using: fake)
+        let outcome = try await engine().sync(request(workspace), using: fake)
         #expect(outcome.report.inserted == 0 && outcome.report.undated == 1 && outcome.report.skipped == 2)
         #expect(outcome.report.status == .warning)
     }
 
     @Test func twoMeetingsWithTheSameTitleDoNotOverwriteEachOther() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = tools([("a", meetingXML("a", title: "Standup", at: "2026-12-16T15:30:00Z", mine: true)), ("b", meetingXML("b", title: "Standup", at: "2026-12-17T15:30:00Z", mine: true))])
-        let outcome = try await engine().sync(request(vault), using: fake)
+        let outcome = try await engine().sync(request(workspace), using: fake)
         #expect(outcome.report.inserted == 2)
         #expect(outcome.insertedNotes.map(\.path) == ["Meetings/Standup.md", "Meetings/Standup (2026-12-17).md"])   // oldest first
     }
 
     @Test func savesScreenshotsAndPlacesThemInTheTranscript() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let attachments = "<attachments count=\"2\"><attachment id=\"aaaaaaaa-1\" at=\"0:00\"/><attachment id=\"bbbbbbbb-2\" at=\"0:30\"/></attachments>"
         let fake = tools([("m1", meetingXML("m1", title: "Demo", at: "2026-12-16T15:30:00Z", mine: true, attachments: attachments))])
         fake.transcripts["m1"] = "[15:30:05] Microphone: first\n\n[15:30:40] System audio: second"
         let png = Data([0x89, 0x50, 0x4E, 0x47]).base64EncodedString()
         fake.attachmentBlocks["aaaaaaaa-1"] = [.image(data: png, mimeType: "image/png"), .text("{\"attachment_id\":\"aaaaaaaa-1\",\"captured_at\":\"2026-12-16T15:30:10Z\"}")]
         fake.attachmentBlocks["bbbbbbbb-2"] = [.image(data: png, mimeType: "image/png"), .text("{\"attachment_id\":\"bbbbbbbb-2\",\"captured_at\":\"2026-12-16T15:30:40Z\"}")]
-        _ = try await engine().sync(request(vault), using: fake)
+        _ = try await engine().sync(request(workspace), using: fake)
 
         let first = "granola-20261216T153010Z-aaaaaaaa.png", second = "granola-20261216T153040Z-bbbbbbbb.png"
-        #expect(vault.exists("_attachments/\(first)") && vault.exists("_attachments/\(second)"))
-        let note = try #require(vault.read("Meetings/Demo.md"))
+        #expect(workspace.exists("_attachments/\(first)") && workspace.exists("_attachments/\(second)"))
+        let note = try #require(workspace.read("Meetings/Demo.md"))
         #expect(note.contains("#### Transcript\n- Noah: first\n\n![[\(first)]]\n\n- Ada Lovelace: second\n\n![[\(second)]]"))
         #expect(!note.contains("#### Screenshots"))
 
         // a second sync asks for neither the screenshots nor the transcript again
         fake.calls.removeAll()
-        _ = try await engine().sync(request(vault, manual: true), using: fake)
+        _ = try await engine().sync(request(workspace, manual: true), using: fake)
         #expect(!fake.calls.contains { $0.hasPrefix("attachments:") })
     }
 
     @Test func aTranscriptRefusedByThePlanStopsBeingAskedForInThatSync() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = tools([("a", meetingXML("a", title: "A", at: "2026-12-16T15:30:00Z", mine: true)), ("b", meetingXML("b", title: "B", at: "2026-12-17T15:30:00Z", mine: true))])
         fake.transcriptError = "Transcripts are only available on paid plans. Upgrade your plan."
-        let outcome = try await engine().sync(request(vault), using: fake)
+        let outcome = try await engine().sync(request(workspace), using: fake)
         #expect(outcome.report.inserted == 2)
         #expect(fake.calls.filter { $0.hasPrefix("transcript:") }.count == 1)
-        #expect(vault.read("Meetings/A.md")?.contains("*Transcript not available from Granola.*") == true)
+        #expect(workspace.read("Meetings/A.md")?.contains("*Transcript not available from Granola.*") == true)
     }
 
     @Test func aSignInThatIsNoGoodStopsTheSyncAndIsNotCountedAsAFailedMeeting() async {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = GranolaFixtureTools()
         fake.failListing = GranolaReconnectNeeded(reason: "Reconnect Granola.")
-        await #expect(throws: GranolaReconnectNeeded.self) { try await self.engine().sync(self.request(vault), using: fake) }
+        await #expect(throws: GranolaReconnectNeeded.self) { try await self.engine().sync(self.request(workspace), using: fake) }
     }
 
     @Test func anEmptyListingIsNotAnError() async throws {
-        let outcome = try await engine().sync(request(ScratchVault()), using: tools([]))
+        let outcome = try await engine().sync(request(ScratchWorkspace()), using: tools([]))
         #expect(outcome.report.message == "No meetings found in Granola.")
     }
 
     @Test func detailsAreFetchedInBatchesAndAThrottleStopsTheRunEarly() async throws {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         let fake = GranolaFixtureTools()
         let all = (1...12).map { meetingXML("m\($0)", title: "M\($0)", at: "2026-12-\(String(format: "%02d", $0))T15:00:00Z", mine: true) }
         fake.listing = all.joined(separator: "\n")
         for (i, xml) in all.enumerated() where i < 10 { fake.details["m\(i + 1)"] = xml }   // the second batch gets only a throttle message
         let throttled = ThrottlingTools(base: fake)
-        let outcome = try await GranolaSyncEngine(pause: { _ in }).sync(request(vault), using: throttled)
+        let outcome = try await GranolaSyncEngine(pause: { _ in }).sync(request(workspace), using: throttled)
         #expect(outcome.report.detailsRateLimited && outcome.report.inserted == 10)   // the first batch is kept; later syncs pick up the rest
         #expect(outcome.report.status == .warning)
     }

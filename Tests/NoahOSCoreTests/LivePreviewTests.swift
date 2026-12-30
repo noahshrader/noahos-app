@@ -492,14 +492,14 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
     }
 
     @Test func markdownLinkTargets() {
-        #expect(MarkdownLink.vaultTarget("Notes/Plan%20A.md#Goals")?.target == "Notes/Plan A.md")
-        #expect(MarkdownLink.vaultTarget("Notes/Plan%20A.md#Goals")?.heading == "Goals")
-        #expect(MarkdownLink.vaultTarget("<My Note.md>")?.target == "My Note.md")
-        #expect(MarkdownLink.vaultTarget("pic.png \"title\"")?.target == "pic.png")
-        #expect(MarkdownLink.vaultTarget("#Heading")?.target == "" && MarkdownLink.vaultTarget("#Heading")?.heading == "Heading")
-        #expect(MarkdownLink.vaultTarget("https://example.com") == nil)
-        #expect(MarkdownLink.vaultTarget("mailto:a@b.c") == nil)
-        #expect(MarkdownLink.vaultTarget("") == nil)
+        #expect(MarkdownLink.workspaceTarget("Notes/Plan%20A.md#Goals")?.target == "Notes/Plan A.md")
+        #expect(MarkdownLink.workspaceTarget("Notes/Plan%20A.md#Goals")?.heading == "Goals")
+        #expect(MarkdownLink.workspaceTarget("<My Note.md>")?.target == "My Note.md")
+        #expect(MarkdownLink.workspaceTarget("pic.png \"title\"")?.target == "pic.png")
+        #expect(MarkdownLink.workspaceTarget("#Heading")?.target == "" && MarkdownLink.workspaceTarget("#Heading")?.heading == "Heading")
+        #expect(MarkdownLink.workspaceTarget("https://example.com") == nil)
+        #expect(MarkdownLink.workspaceTarget("mailto:a@b.c") == nil)
+        #expect(MarkdownLink.workspaceTarget("") == nil)
     }
 }
 
@@ -651,27 +651,27 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
 
 @Suite struct ImportAttachmentTests {
     @Test func aFileIsCopiedIntoTheAttachmentsFolder() throws {
-        let v = ScratchVault(), outside = ScratchVault()
+        let v = ScratchWorkspace(), outside = ScratchWorkspace()
         outside.write("photo.jpg", "pixels")
-        let path = try VaultOperations.importAttachment(from: outside.root.appendingPathComponent("photo.jpg"), root: v.root)
+        let path = try WorkspaceOperations.importAttachment(from: outside.root.appendingPathComponent("photo.jpg"), root: v.root)
         #expect(path == "_attachments/photo.jpg" && v.read(path) == "pixels")
         #expect(outside.exists("photo.jpg"))   // copied, not moved
     }
 
     @Test func theSameFileTwiceIsKeptOnceAndAnotherWithTheNameIsNumbered() throws {
-        let v = ScratchVault(), outside = ScratchVault()
+        let v = ScratchWorkspace(), outside = ScratchWorkspace()
         outside.write("a/photo.jpg", "one"); outside.write("b/photo.jpg", "two")
         let one = outside.root.appendingPathComponent("a/photo.jpg"), two = outside.root.appendingPathComponent("b/photo.jpg")
-        #expect(try VaultOperations.importAttachment(from: one, root: v.root) == "_attachments/photo.jpg")
-        #expect(try VaultOperations.importAttachment(from: one, root: v.root) == "_attachments/photo.jpg")
-        #expect(try VaultOperations.importAttachment(from: two, root: v.root) == "_attachments/photo 2.jpg")
+        #expect(try WorkspaceOperations.importAttachment(from: one, root: v.root) == "_attachments/photo.jpg")
+        #expect(try WorkspaceOperations.importAttachment(from: one, root: v.root) == "_attachments/photo.jpg")
+        #expect(try WorkspaceOperations.importAttachment(from: two, root: v.root) == "_attachments/photo 2.jpg")
         #expect(v.read("_attachments/photo.jpg") == "one" && v.read("_attachments/photo 2.jpg") == "two")
     }
 
     @Test func aNameIsMadeFitForALink() throws {
-        let v = ScratchVault(), outside = ScratchVault()
+        let v = ScratchWorkspace(), outside = ScratchWorkspace()
         outside.write("a [b] | c#d^e.png", "x")
-        #expect(try VaultOperations.importAttachment(from: outside.root.appendingPathComponent("a [b] | c#d^e.png"), root: v.root) == "_attachments/a -b- - c-d-e.png")
+        #expect(try WorkspaceOperations.importAttachment(from: outside.root.appendingPathComponent("a [b] | c#d^e.png"), root: v.root) == "_attachments/a -b- - c-d-e.png")
     }
 }
 
@@ -752,7 +752,7 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(link.address(typed: "  ") == nil)
     }
 
-    @Test func aWebLinkToAPathInTheVaultKeepsItsAddress() {
+    @Test func aWebLinkToAPathInTheWorkspaceKeepsItsAddress() {
         #expect(sheet("[f](Folder/file.pdf)", at: 1).address(typed: "Folder/file.pdf") == "Folder/file.pdf")
     }
 

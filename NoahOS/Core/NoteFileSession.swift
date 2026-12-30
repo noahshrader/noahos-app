@@ -59,7 +59,7 @@ import Foundation
 
     // MARK: Loading
 
-    /// Reads the note. `known` is what the caller already holds of the file's text (the vault's index): it is shown at once, as if it had been read,
+    /// Reads the note. `known` is what the caller already holds of the file's text (the workspace's index): it is shown at once, as if it had been read,
     /// and the file is read after it to confirm it (`reload`), so that the note is on the screen at the first frame and not after the read. Text that
     /// could not be edited as it is (it has carriage returns) is not shown that way: it waits for the read.
     func load(seededWith known: String? = nil) {
@@ -326,7 +326,7 @@ import Foundation
 
     // MARK: While the file moves
     //
-    // A rename, a move or a trash of the note is shown at once, and the file follows (`VaultStore`). Until it has, what is typed stays in the
+    // A rename, a move or a trash of the note is shown at once, and the file follows (`WorkspaceStore`). Until it has, what is typed stays in the
     // buffer, nothing is saved of the session's own accord, and the file is not looked at: it is not where it will be.
 
     /// Whether the file is on its way somewhere (`hold`, `release`).
@@ -381,7 +381,7 @@ import Foundation
     // Unsaved edits are never dropped. If the note changed, vanished or could not be written, they go to a new
     // "(my edits)" note instead, and the person is told.
 
-    /// Writes unsaved edits now, before returning. For quitting and for switching vaults, when nothing else can run.
+    /// Writes unsaved edits now, before returning. For quitting and for switching workspaces, when nothing else can run.
     func flush() {
         guard let (data, expected, baseText) = takePendingEdits() else { return }
         if let message = Self.writeOrKeepCopy(data, to: url, expecting: expected, from: baseText) { notify(message) }

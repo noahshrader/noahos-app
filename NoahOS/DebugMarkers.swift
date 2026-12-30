@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devMarkers` (with `-devVault` and `-devNote` on a disposable note holding the lines `- [ ] `, `- [ ] x`,
+extension WorkspaceStore {
+    /// Debug builds only. `-devMarkers` (with `-devWorkspace` and `-devNote` on a disposable note holding the lines `- [ ] `, `- [ ] x`,
     /// `- ` and `- x`) checks that a list item's bullet or checkbox sits at the same height with nothing after the marker as with
     /// text: it must not drop until the first letter is typed.
     func runMarkerScenario() {

@@ -1,15 +1,15 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devCleanup` (with `-devVault` on a disposable vault holding `Notes/Open.md` and `Notes/Closed.md`, each
+extension WorkspaceStore {
+    /// Debug builds only. `-devCleanup` (with `-devWorkspace` on a disposable workspace holding `Notes/Open.md` and `Notes/Closed.md`, each
     /// messy, and `-devNote Notes/Open.md`) checks Clean Up Formatting: in an open note it is one undoable change that keeps the caret
     /// in its text, and in a note that is not open it is written to the file.
     func runCleanupScenario() {
         Task { @MainActor in
             let s = Scenario()
             let messy = "\n# Plan\n\n* one\n* two\n\nClosing words.\n", clean = "### Plan\n- one\n- two\n\nClosing words.\n"
-            guard await s.wait(15, { editor?.status == .ready && editor?.textView?.string == messy }), let editor, let tv = editor.textView, let root = vaultURL else {
+            guard await s.wait(15, { editor?.status == .ready && editor?.textView?.string == messy }), let editor, let tv = editor.textView, let root = workspaceURL else {
                 s.check("the open note loaded", false); s.finish()
             }
             func disk(_ path: String) -> String { (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)) ?? "<unreadable>" }

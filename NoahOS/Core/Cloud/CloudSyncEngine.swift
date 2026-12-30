@@ -1,20 +1,20 @@
 import Foundation
 
-/// One synchronization of the cloud copy with this Mac's vault, and nothing else: the Mac says what it holds (a manifest of the notes in scope, each by the
+/// One synchronization of the cloud copy with this Mac's workspace, and nothing else: the Mac says what it holds (a manifest of the notes in scope, each by the
 /// hash of its file), the cloud says what it lacks, the Mac sends those notes and the links that changed, and notes the Mac no longer has are removed from the
-/// copy. The copy is derived data and the vault is never written here. Every run starts again from the manifest, so an interrupted or repeated run is harmless. The phone runs it
+/// copy. The copy is derived data and the workspace is never written here. Every run starts again from the manifest, so an interrupted or repeated run is harmless. The phone runs it
 /// too, sending only notes (`Input.notesOnly`); a device that sends a note older than the copy's (it has not yet received the other's change) does not replace it (the cloud keeps
 /// the newer), and sends it again once it has.
 actor CloudSyncEngine {
     struct Input: Sendable {
         var root: URL
-        var index: VaultIndex
+        var index: WorkspaceIndex
         var settings: MCPSettings
-        /// The index shows the whole vault as it is now: no scan under way, no scan that was cancelled. Only then may a missing note mean a removed one.
+        /// The index shows the whole workspace as it is now: no scan under way, no scan that was cancelled. Only then may a missing note mean a removed one.
         var scanComplete: Bool
         /// The person agreed to a removal of many notes the cloud held back (`Report.confirmation`).
         var confirmRemovals = false
-        /// Only the notes are sent, as the phone sends them: the Mac keeps the copy's settings, its ledger and what it removes, since the phone's view of the vault (which iCloud brings
+        /// Only the notes are sent, as the phone sends them: the Mac keeps the copy's settings, its ledger and what it removes, since the phone's view of the workspace (which iCloud brings
         /// it later than the Mac's own) is not one to take a note away by.
         var notesOnly = false
     }
@@ -27,7 +27,7 @@ actor CloudSyncEngine {
         var folders: [CloudFolderCount] = []
     }
 
-    /// The folders `paths` are in, by their first two levels ("Areas/Health"; a note at the top of the vault is under ""), the most notes first, then by name.
+    /// The folders `paths` are in, by their first two levels ("Areas/Health"; a note at the top of the workspace is under ""), the most notes first, then by name.
     static func folders(of paths: [String]) -> [CloudFolderCount] {
         let counts = Dictionary(grouping: paths) { path in
             let parts = path.split(separator: "/").dropLast()
@@ -49,7 +49,7 @@ actor CloudSyncEngine {
         var rejected: [CloudNotesAnswer.Rejected] = []
         /// Removals the cloud held back because they are many: the person is asked.
         var confirmation: Confirmation?
-        /// Removals not asked for because the vault may not be fully shown.
+        /// Removals not asked for because the workspace may not be fully shown.
         var removalsHeldBack = false
     }
 
@@ -75,14 +75,14 @@ actor CloudSyncEngine {
 
         let inScope = input.index.notes.filter { scope.includes($0.id) }
 
-        // 1. The cloud learns the settings (permissions, sign-in, what is copied) and drops what fell out of scope. It is told whether it holds every note of the vault, since only then
+        // 1. The cloud learns the settings (permissions, sign-in, what is copied) and drops what fell out of scope. It is told whether it holds every note of the workspace, since only then
         //    can it know that the name of a note is its alone (a note an AI adds links to others by name only then).
         if !input.notesOnly {
             let settings: JSONValue = try .object(["settings": CloudWire.settingsJSON(input.settings, namesComplete: inScope.count == input.index.notes.count)])
             let pushed: CloudSettingsAnswer = try await call("settings", settings)
             report.purged = pushed.purged
 
-            // 1b. What AI tools contributed through this Mac's own MCP (the vault's ledger), so that an id used there is a duplicate in the cloud too, whether or not its note is still
+            // 1b. What AI tools contributed through this Mac's own MCP (the workspace's ledger), so that an id used there is a duplicate in the cloud too, whether or not its note is still
             //     there or in the copy: an old contribution must never bring back a note the person deleted. Only ids and paths go, never text.
             //     Not when nothing is to be copied (the copy turned off and deleted): then nothing at all is sent.
             if input.settings.cloudAll || !input.settings.cloudFolders.isEmpty { try await seedLedger(root: input.root) }
@@ -141,7 +141,7 @@ actor CloudSyncEngine {
             let _: JSONValue = try await call("links", Wrapped(links: Array(linkUploads[start..<min(start + 200, linkUploads.count)])))
         }
 
-        // 6. Notes the Mac no longer has. Only from a vault shown whole: a scan that is under way or was cut short lists fewer notes than there are.
+        // 6. Notes the Mac no longer has. Only from a workspace shown whole: a scan that is under way or was cut short lists fewer notes than there are.
         if !answer.stale.isEmpty, !input.notesOnly {
             if !input.scanComplete || input.index.notes.isEmpty {
                 report.removalsHeldBack = true
@@ -170,7 +170,7 @@ actor CloudSyncEngine {
     }
 
     /// A note as the cloud is sent it: its text as `read_note` gives it, the hash of its file, and who links to it among the notes in scope.
-    static func upload(for note: NoteRecord, data: Data, sha: String, index: VaultIndex, scope: CloudScope) -> CloudNoteUpload {
+    static func upload(for note: NoteRecord, data: Data, sha: String, index: WorkspaceIndex, scope: CloudScope) -> CloudNoteUpload {
         let linked = (index.backlinks[note.id] ?? []).filter(scope.includes)
         return CloudNoteUpload(path: note.id, sha: sha, title: note.title, modified: CloudWire.iso(note.modified), created: CloudWire.iso(note.created),
                                body: text(of: data), linkedFrom: linked, linksHash: CloudWire.linksHash(linked))

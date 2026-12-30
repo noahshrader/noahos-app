@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devTags` (with `-devVault` and `-devNote` on a disposable note holding `Intro`) checks `#tag` as typed in
+extension WorkspaceStore {
+    /// Debug builds only. `-devTags` (with `-devWorkspace` and `-devNote` on a disposable note holding `Intro`) checks `#tag` as typed in
     /// the real text view: while the caret is at the end of the word it is plain text; Space ends it and it takes the accent colour;
     /// moving the caret away ends it too; a heading or a code span is not a tag; and once saved the tag is in the sidebar's list.
     func runTagScenario() {

@@ -11,8 +11,8 @@ import UIKit
 
 /// A note as a PDF, the same on the Mac and the phone: the note is made into a page (`NoteHTML`, with its pictures and diagrams drawn into
 /// it), which a web view lays out and the system's printing cuts into pages (the Mac's print operation, the phone's page renderer), written
-/// to a file's worth of data. Nothing is sent anywhere and nothing is read from the vault but the files the note itself embeds. Which note,
-/// with what text, is the vault's to say (`VaultCore.noteToExport`); where the PDF goes is each app's (a save panel, a share sheet).
+/// to a file's worth of data. Nothing is sent anywhere and nothing is read from the workspace but the files the note itself embeds. Which note,
+/// with what text, is the workspace's to say (`WorkspaceCore.noteToExport`); where the PDF goes is each app's (a save panel, a share sheet).
 @MainActor enum NotePDF {
     /// What a menu calls it: the Mac's asks where to keep the file (so it ends in an ellipsis), the phone's shares it.
     #if os(macOS)
@@ -58,7 +58,7 @@ import UIKit
 
     /// The note's embedded files: each picture as the picture itself (kept to 1600 pixels, so that a page of photographs is not a file of
     /// them at full size), anything else as its name. An embed that is another note, or a file that is still in iCloud (which is not read:
-    /// that would download it), is its name too; one that names nothing the vault has, or more than one, is left for the page to mark.
+    /// that would download it), is its name too; one that names nothing the workspace has, or more than one, is left for the page to mark.
     private static func embeddedFiles(_ refs: [EmbedRef], from source: EmbedSource?) async -> [EmbedRef: NoteHTML.Embed] {
         guard let source else { return [:] }
         var result: [EmbedRef: NoteHTML.Embed] = [:]

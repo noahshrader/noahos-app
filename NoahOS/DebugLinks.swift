@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devLinks` (with `-devVault` on a disposable vault holding `Notes/A.md`, `# A` and a line `see text now`,
+extension WorkspaceStore {
+    /// Debug builds only. `-devLinks` (with `-devWorkspace` on a disposable workspace holding `Notes/A.md`, `# A` and a line `see text now`,
     /// and `-devNote Notes/A.md`) checks the links: the sheet Insert Link opens, filled in with the selection, which makes the link
     /// from what is typed in it; the same command with the caret in the link opens Edit Link, which changes it or takes it away; and an
     /// address at the end of a line, which Return makes a link.

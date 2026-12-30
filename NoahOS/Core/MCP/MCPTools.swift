@@ -1,13 +1,13 @@
 import Foundation
 
-/// What the tools work on: the vault, as the app sees it now. The host (the Mac app) supplies the closures, so Core never reaches for the
+/// What the tools work on: the workspace, as the app sees it now. The host (the Mac app) supplies the closures, so Core never reaches for the
 /// app's state, and tests supply a folder.
-nonisolated struct MCPVault: Sendable {
+nonisolated struct MCPWorkspace: Sendable {
     let root: URL
     /// The index as it is now (a value: it does not change under a tool).
-    let index: @Sendable () async -> VaultIndex
+    let index: @Sendable () async -> WorkspaceIndex
     let settings: @Sendable () async -> MCPSettings
-    /// Told after a note was written, so the app reads the vault again and shows it.
+    /// Told after a note was written, so the app reads the workspace again and shows it.
     let didWrite: @Sendable () async -> Void
     let now: @Sendable () -> Date
 }
@@ -41,7 +41,7 @@ nonisolated struct MCPToolResult: Error, Sendable {
     var isError = false
     /// One line for the log.
     var summary: String
-    /// A note was made or changed, so the app should read the vault again.
+    /// A note was made or changed, so the app should read the workspace again.
     var wroteNote = false
 
     static func failure(_ message: String) -> MCPToolResult { MCPToolResult(value: ["error": .string(message)], isError: true, summary: message) }
@@ -53,11 +53,11 @@ nonisolated enum MCPKind {
 }
 
 /// The tools. A tool sees only what `MCPPolicy` permits, reads notes from their files as they are now, and writes only through the code
-/// the editor writes through (`NoteWriter`, `VaultOperations`), so a write never overwrites what it has not seen.
+/// the editor writes through (`NoteWriter`, `WorkspaceOperations`), so a write never overwrites what it has not seen.
 actor MCPToolbox {
-    let vault: MCPVault
+    let workspace: MCPWorkspace
 
-    init(vault: MCPVault) { self.vault = vault }
+    init(workspace: MCPWorkspace) { self.workspace = workspace }
 
     // MARK: Definitions
 
@@ -138,7 +138,7 @@ actor MCPToolbox {
     // MARK: Calling
 
     func call(_ name: String, _ arguments: JSONValue, as principal: MCPPrincipal) async -> MCPToolResult {
-        let index = await vault.index(), settings = await vault.settings()
+        let index = await workspace.index(), settings = await workspace.settings()
         let policy = MCPPolicy(settings)
         let isWrite = Self.writeTools.contains { $0.name == name }
         guard Self.tools(for: principal.scope).contains(where: { $0.name == name }) else {
@@ -155,32 +155,32 @@ actor MCPToolbox {
         case "append_to_note": result = appendToNote(arguments, index: index, policy: policy, principal: principal)
         default: return .failure("There is no tool called “\(name)”.")
         }
-        if result.wroteNote { await vault.didWrite() }
+        if result.wroteNote { await workspace.didWrite() }
         return result
     }
 
     // MARK: Reading
 
-    private func getInstructions(_ args: JSONValue, index: VaultIndex, settings: MCPSettings) -> MCPToolResult {
+    private func getInstructions(_ args: JSONValue, index: WorkspaceIndex, settings: MCPSettings) -> MCPToolResult {
         let topics = MCPInstructions.topics(in: index, folder: settings.instructionsFolder)
         if let name = args["topic"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            guard let found = MCPInstructions.topic(name, in: index, folder: settings.instructionsFolder, root: vault.root) else {
+            guard let found = MCPInstructions.topic(name, in: index, folder: settings.instructionsFolder, root: workspace.root) else {
                 return .failure("There are no instructions for “\(name)”. The topics are: \(topics.map(\.title).joined(separator: ", ")).")
             }
             return MCPToolResult(value: ["topic": .string(found.title), "instructions": .string(found.text)], summary: "instructions: \(found.title)")
         }
-        let general = MCPInstructions.general(in: index, folder: settings.instructionsFolder, root: vault.root)
+        let general = MCPInstructions.general(in: index, folder: settings.instructionsFolder, root: workspace.root)
         return MCPToolResult(value: ["instructions": .string(general), "topics": .array(topics.map { .string($0.title) })], summary: "instructions")
     }
 
-    private func getContext(index: VaultIndex, settings: MCPSettings, policy: MCPPolicy, principal: MCPPrincipal) -> MCPToolResult {
-        let recent = ((try? MCPLedgerFile.load(in: vault.root)) ?? MCPLedger()).entries
+    private func getContext(index: WorkspaceIndex, settings: MCPSettings, policy: MCPPolicy, principal: MCPPrincipal) -> MCPToolResult {
+        let recent = ((try? MCPLedgerFile.load(in: workspace.root)) ?? MCPLedger()).entries
             .filter { $0.value.tool == "create_note" }.sorted { $0.value.at > $1.value.at }.prefix(10)
             .map { JSONValue.object(["path": .string($0.value.path), "source": .string($0.value.source), "at": .string(Self.timestamp($0.value.at))]) }
         let topics = MCPInstructions.topics(in: index, folder: settings.instructionsFolder).map { JSONValue.string($0.title) }
         let value: JSONValue = [
-            "now": .string(Self.timestamp(vault.now())),
-            "weekday": .string(Self.weekday(vault.now())),
+            "now": .string(Self.timestamp(workspace.now())),
+            "weekday": .string(Self.weekday(workspace.now())),
             "connection": .string(principal.label),
             "can_contribute": .bool(principal.scope == .contribute),
             "read_everything": .bool(policy.readsEverything),
@@ -194,14 +194,14 @@ actor MCPToolbox {
         return MCPToolResult(value: value, summary: "context")
     }
 
-    /// The folders to offer a provider: those chosen, or with everything open the vault's top-level folders.
-    private static func readableList(_ policy: MCPPolicy, _ index: VaultIndex) -> [String] {
+    /// The folders to offer a provider: those chosen, or with everything open the workspace's top-level folders.
+    private static func readableList(_ policy: MCPPolicy, _ index: WorkspaceIndex) -> [String] {
         policy.readsEverything ? topFolders(index) : policy.readableFolders
     }
 
-    private static func topFolders(_ index: VaultIndex) -> [String] { index.folders.map(\.id).sorted() }
+    private static func topFolders(_ index: WorkspaceIndex) -> [String] { index.folders.map(\.id).sorted() }
 
-    private func searchNotes(_ args: JSONValue, index: VaultIndex, policy: MCPPolicy) -> MCPToolResult {
+    private func searchNotes(_ args: JSONValue, index: WorkspaceIndex, policy: MCPPolicy) -> MCPToolResult {
         guard let query = args["query"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else { return .failure("`query` is needed.") }
         let limit = min(max(args["limit"]?.int ?? 10, 1), 25)
         var folder: String?
@@ -220,7 +220,7 @@ actor MCPToolbox {
         return MCPToolResult(value: ["results": .array(found), "count": .int(found.count)], summary: "search “\(query)”: \(found.count)")
     }
 
-    private func listNotes(_ args: JSONValue, index: VaultIndex, policy: MCPPolicy) -> MCPToolResult {
+    private func listNotes(_ args: JSONValue, index: WorkspaceIndex, policy: MCPPolicy) -> MCPToolResult {
         guard let raw = args["folder"]?.string, !raw.isEmpty else {
             let folders = Self.readableList(policy, index).map { folder -> JSONValue in
                 ["path": .string(folder), "notes": .int(index.notes.filter { MCPPolicy.isWithin($0.folder, folder: folder) }.count)]
@@ -236,16 +236,16 @@ actor MCPToolbox {
         return MCPToolResult(value: ["notes": .array(Array(page)), "total": .int(all.count), "offset": .int(offset)], summary: "list \(folder): \(page.count)")
     }
 
-    private func readNote(_ args: JSONValue, index: VaultIndex, policy: MCPPolicy) -> MCPToolResult {
+    private func readNote(_ args: JSONValue, index: WorkspaceIndex, policy: MCPPolicy) -> MCPToolResult {
         guard let path = args["path"]?.string, !path.isEmpty else { return .failure("`path` is needed.") }
         guard let id = Self.resolve(path, in: index), policy.canRead(noteID: id) else { return .failure("There is no note “\(path)” that you may read.") }
-        guard let (data, state) = NoteWriter.read(vault.root.appendingPathComponent(id)) else { return .failure("“\(path)” could not be read.") }
+        guard let (data, state) = NoteWriter.read(workspace.root.appendingPathComponent(id)) else { return .failure("“\(path)” could not be read.") }
         let limit = min(max(args["max_chars"]?.int ?? 40_000, 500), 100_000)
         let (text, cut) = Self.cut(NoteContent.decode(data).text, to: limit)
         let linking = (index.backlinks[id] ?? []).filter(policy.canRead(noteID:))
         // The text is `text`, not `content`: ChatGPT reads a top-level `content` of a tool's JSON as its own wrapper and shows `{}` (the cloud copy says the same).
         let value: JSONValue = [
-            "path": .string(id), "title": .string(index.notesByID[id]?.title ?? ""), "modified": .string(Self.timestamp(index.notesByID[id]?.modified ?? vault.now())),
+            "path": .string(id), "title": .string(index.notesByID[id]?.title ?? ""), "modified": .string(Self.timestamp(index.notesByID[id]?.modified ?? workspace.now())),
             "version": .string(state.sha256), "text": .string(text), "truncated": .bool(cut), "linked_from": .array(linking.map(JSONValue.string)),
         ]
         return MCPToolResult(value: value, summary: "read \(id)")
@@ -280,14 +280,14 @@ actor MCPToolbox {
         return .success(Contribution(source: source, kind: kind, key: key, content: content))
     }
 
-    private func createNote(_ args: JSONValue, index: VaultIndex, policy: MCPPolicy, principal: MCPPrincipal) -> MCPToolResult {
+    private func createNote(_ args: JSONValue, index: WorkspaceIndex, policy: MCPPolicy, principal: MCPPrincipal) -> MCPToolResult {
         let c: Contribution
         switch contribution(args) { case .success(let v): c = v; case .failure(let r): return r }
         let title: String
-        do { title = try VaultOperations.validNoteName(args["title"]?.string ?? "") } catch { return .failure("`title` is not a name a note can have: \(error.localizedDescription)") }
+        do { title = try WorkspaceOperations.validNoteName(args["title"]?.string ?? "") } catch { return .failure("`title` is not a name a note can have: \(error.localizedDescription)") }
         let requested = args["folder"]?.string
         guard let folder = policy.writableFolder(requested, existing: Set(index.notes.map(\.folder)).sorted()) else { return .failure("“\(requested ?? "")” is not a folder you may write in. Leave `folder` out to use the inbox.") }
-        guard Self.staysInVault(folder: folder, root: vault.root) else { return .failure("That folder is not inside the vault.") }
+        guard Self.staysInWorkspace(folder: folder, root: workspace.root) else { return .failure("That folder is not inside the workspace.") }
         let onDuplicate = args["on_duplicate"]?.string ?? "skip"
         guard ["skip", "update"].contains(onDuplicate) else { return .failure("`on_duplicate` must be `skip` or `update`.") }
 
@@ -313,17 +313,17 @@ actor MCPToolbox {
         let digest = DiskState.hash(Data((title + "\n" + c.content).utf8))
         let key = c.key ?? "content:" + digest
         let ledger: MCPLedger
-        do { ledger = try MCPLedgerFile.load(in: vault.root) } catch { return .failure("The record of earlier contributions can’t be read, so nothing was written (so that nothing is written twice).") }
+        do { ledger = try MCPLedgerFile.load(in: workspace.root) } catch { return .failure("The record of earlier contributions can’t be read, so nothing was written (so that nothing is written twice).") }
         if let earlier = ledger.entries[key] {
             return duplicate(of: earlier, key: key, replacing: onDuplicate == "update" && c.key != nil, contribution: c, extra: extra, links: links, principal: principal)
         }
 
-        let text = Self.noteText(contribution: c, connection: principal.label, links: links, extra: extra, now: vault.now(), updated: nil, key: c.key)
+        let text = Self.noteText(contribution: c, connection: principal.label, links: links, extra: extra, now: workspace.now(), updated: nil, key: c.key)
         let id: String
-        do { id = try VaultOperations.createNote(titled: title, inFolder: folder, root: vault.root, contents: Data(text.utf8)) }
+        do { id = try WorkspaceOperations.createNote(titled: title, inFolder: folder, root: workspace.root, contents: Data(text.utf8)) }
         catch { return .failure(error.localizedDescription) }
         let sha = Self.bodyHash(text)
-        do { try MCPLedgerFile.update(in: vault.root) { $0.record(key, .init(path: id, sha: sha, at: vault.now(), source: c.source, tool: "create_note")) } }
+        do { try MCPLedgerFile.update(in: workspace.root) { $0.record(key, .init(path: id, sha: sha, at: workspace.now(), source: c.source, tool: "create_note")) } }
         catch { /* The note is made. If only its record could not be written (the disk is full), a repeat of this call would make it again. */ }
 
         let madeTitle = NotePath.title(of: id)
@@ -337,7 +337,7 @@ actor MCPToolbox {
 
     /// The answer to a contribution that was made before: nothing is written, unless it asked to `update` a note of its own that the person has not edited.
     private func duplicate(of earlier: MCPLedger.Entry, key: String, replacing: Bool, contribution c: Contribution, extra: [(key: String, value: String)], links: [String], principal: MCPPrincipal) -> MCPToolResult {
-        let file = vault.root.appendingPathComponent(earlier.path)
+        let file = workspace.root.appendingPathComponent(earlier.path)
         guard FileManager.default.fileExists(atPath: file.path) || FileManager.default.fileExists(atPath: file.deletingLastPathComponent().appendingPathComponent(ICloudFile.stubName(for: file.lastPathComponent)).path) else {
             return MCPToolResult(value: ["status": "duplicate", "path": .string(earlier.path), "note_deleted": true,
                                          "message": "This was contributed before, and the note has since been removed, so it was not made again."], summary: "duplicate (removed) \(earlier.path)")
@@ -349,28 +349,28 @@ actor MCPToolbox {
             return MCPToolResult(value: ["status": "duplicate", "path": .string(earlier.path), "edited_by_person": true,
                                          "message": "The note has been edited since it was contributed, so it was left as it is."], summary: "duplicate (edited) \(earlier.path)")
         }
-        let text = Self.noteText(contribution: c, connection: principal.label, links: links, extra: extra, now: vault.now(), updated: vault.now(), key: c.key, firstContributed: Self.property("contributed", in: current))
+        let text = Self.noteText(contribution: c, connection: principal.label, links: links, extra: extra, now: workspace.now(), updated: workspace.now(), key: c.key, firstContributed: Self.property("contributed", in: current))
         guard text != current else {
             return MCPToolResult(value: ["status": "duplicate", "path": .string(earlier.path), "message": "This was already contributed, so nothing was written."], summary: "duplicate \(earlier.path)")
         }
         do { _ = try NoteWriter.save(Data(text.utf8), to: file, expecting: state.sha256) }
         catch { return .failure("The note changed while it was being updated, so it was left as it is. Try again.") }
-        _ = try? MCPLedgerFile.update(in: vault.root) { $0.record(key, .init(path: earlier.path, sha: Self.bodyHash(text), at: vault.now(), source: c.source, tool: "create_note")) }
+        _ = try? MCPLedgerFile.update(in: workspace.root) { $0.record(key, .init(path: earlier.path, sha: Self.bodyHash(text), at: workspace.now(), source: c.source, tool: "create_note")) }
         return MCPToolResult(value: ["status": "updated", "path": .string(earlier.path), "version": .string(DiskState.hash(Data(text.utf8)))], summary: "updated \(earlier.path)", wroteNote: true)
     }
 
-    private func appendToNote(_ args: JSONValue, index: VaultIndex, policy: MCPPolicy, principal: MCPPrincipal) -> MCPToolResult {
+    private func appendToNote(_ args: JSONValue, index: WorkspaceIndex, policy: MCPPolicy, principal: MCPPrincipal) -> MCPToolResult {
         let c: Contribution
         switch contribution(args) { case .success(let v): c = v; case .failure(let r): return r }
         guard let path = args["path"]?.string, !path.isEmpty else { return .failure("`path` is needed.") }
         guard let id = Self.resolve(path, in: index), policy.canRead(noteID: id) else { return .failure("There is no note “\(path)” that you may read.") }
         guard policy.canWrite(noteID: id) else { return .failure("You may not add to “\(id)”. Use create_note to put what you have in the inbox.") }
-        let file = vault.root.appendingPathComponent(id)
+        let file = workspace.root.appendingPathComponent(id)
 
         let digest = DiskState.hash(Data((id + "\n" + c.content).utf8))
         let key = c.key ?? "append:" + digest
         let ledger: MCPLedger
-        do { ledger = try MCPLedgerFile.load(in: vault.root) } catch { return .failure("The record of earlier contributions can’t be read, so nothing was written (so that nothing is written twice).") }
+        do { ledger = try MCPLedgerFile.load(in: workspace.root) } catch { return .failure("The record of earlier contributions can’t be read, so nothing was written (so that nothing is written twice).") }
         if let earlier = ledger.entries[key] {
             return MCPToolResult(value: ["status": "duplicate", "path": .string(earlier.path), "message": "This was already added, so nothing was written."], summary: "duplicate \(earlier.path)")
         }
@@ -382,12 +382,12 @@ actor MCPToolbox {
         if current.contains(c.content.trimmingCharacters(in: .whitespacesAndNewlines)) {
             return MCPToolResult(value: ["status": "duplicate", "path": .string(id), "message": "That text is already in the note, so nothing was added."], summary: "duplicate \(id)")
         }
-        let section = Self.section(contribution: c, now: vault.now())
+        let section = Self.section(contribution: c, now: workspace.now())
         let new = current.trimmingCharacters(in: CharacterSet(charactersIn: "\n")) + "\n\n" + section
         do { _ = try NoteWriter.save(Data(new.utf8), to: file, expecting: state.sha256) }
         catch SaveError.conflict { return .failure("The note changed while it was being added to, so it was left as it is. Read it again and try again.") }
         catch { return .failure("The note could not be saved safely, so it was left as it is.") }
-        _ = try? MCPLedgerFile.update(in: vault.root) { $0.record(key, .init(path: id, sha: DiskState.hash(Data(section.utf8)), at: vault.now(), source: c.source, tool: "append_to_note")) }
+        _ = try? MCPLedgerFile.update(in: workspace.root) { $0.record(key, .init(path: id, sha: DiskState.hash(Data(section.utf8)), at: workspace.now(), source: c.source, tool: "append_to_note")) }
         return MCPToolResult(value: ["status": "appended", "path": .string(id), "version": .string(DiskState.hash(Data(new.utf8)))], summary: "appended to \(id)", wroteNote: true)
     }
 
@@ -431,8 +431,8 @@ actor MCPToolbox {
 
     // MARK: Helpers
 
-    /// The note a path, or a name, stands for: its path in the vault, exactly as the index has it.
-    static func resolve(_ path: String, in index: VaultIndex) -> String? {
+    /// The note a path, or a name, stands for: its path in the workspace, exactly as the index has it.
+    static func resolve(_ path: String, in index: WorkspaceIndex) -> String? {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         if index.notesByID[trimmed] != nil { return trimmed }
         if index.notesByID[trimmed + NotePath.suffix] != nil { return trimmed + NotePath.suffix }
@@ -441,13 +441,13 @@ actor MCPToolbox {
     }
 
     /// `[[Name]]` if the name is the note's alone, else its path.
-    static func link(to id: String, in index: VaultIndex) -> String {
+    static func link(to id: String, in index: WorkspaceIndex) -> String {
         let title = index.notesByID[id]?.title ?? NotePath.title(of: id)
         return (index.noteIDsByName[PathKey.normalize(title)] ?? []).count == 1 ? "[[\(title)]]" : "[[\(NotePath.withoutSuffix(id))]]"
     }
 
-    /// Whether `folder` is, or would be, inside the vault once symbolic links are followed (so a link in the vault cannot lead a write out of it).
-    static func staysInVault(folder: String, root: URL) -> Bool {
+    /// Whether `folder` is, or would be, inside the workspace once symbolic links are followed (so a link in the workspace cannot lead a write out of it).
+    static func staysInWorkspace(folder: String, root: URL) -> Bool {
         let rootPath = root.resolvingSymlinksInPath().path
         var url = root.appendingPathComponent(folder)
         while !FileManager.default.fileExists(atPath: url.path), url.path.count > rootPath.count { url = url.deletingLastPathComponent() }

@@ -1,13 +1,13 @@
 #if DEBUG
 import UIKit
 
-/// Debug builds only. `-devNavigation` (with `-devVault` on a folder that is empty or not there: `TypingBench` makes the notes in it) does what a person does to the phone's Notes tab, in the
+/// Debug builds only. `-devNavigation` (with `-devWorkspace` on a folder that is empty or not there: `TypingBench` makes the notes in it) does what a person does to the phone's Notes tab, in the
 /// simulator (a note chosen, the back button, another tab and back, a note opened from a search or a link while another tab is shown), checks what is on the screen after each, and checks
 /// that what is typed in a note after its tab has been left and come back to is saved. It prints PASS/FAIL lines to stderr, and exits (`AUDIT-2.md` N1 to N3, C1).
 enum NavigationScenario {
-    @MainActor static func run(vault: PhoneVault, navigation: PhoneNavigation) async {
+    @MainActor static func run(workspace: PhoneWorkspace, navigation: PhoneNavigation) async {
         let s = Scenario()
-        guard await s.wait(60, { vault.index.notesByID[TypingBench.id(5)] != nil && !vault.isIndexing }) else { s.check("the notes were read", false); s.finish() }
+        guard await s.wait(60, { workspace.index.notesByID[TypingBench.id(5)] != nil && !workspace.isIndexing }) else { s.check("the notes were read", false); s.finish() }
         /// The note's text view, where the person can see it: in a window, with its text.
         func editor(_ kb: Int? = nil) -> NoteUITextView? {
             func search(_ view: UIView) -> NoteUITextView? { (view as? NoteUITextView) ?? view.subviews.lazy.compactMap(search).first }
@@ -27,16 +27,16 @@ enum NavigationScenario {
 
         navigation.place = .notes
         await pause()
-        vault.sidebarSelection = .folder("Typing")
+        workspace.sidebarSelection = .folder("Typing")
         await pause()
-        vault.noteSelection = TypingBench.id(5)
+        workspace.noteSelection = TypingBench.id(5)
         s.check("a note chosen from the list shows", await shows(5))
         await back()
-        s.check("Back takes the note off the screen and closes it", editor(5) == nil && vault.noteSelection == nil)
-        vault.noteSelection = TypingBench.id(50)
+        s.check("Back takes the note off the screen and closes it", editor(5) == nil && workspace.noteSelection == nil)
+        workspace.noteSelection = TypingBench.id(50)
         s.check("another note chosen after Back shows", await shows(50))
         await back()
-        vault.noteSelection = TypingBench.id(50)
+        workspace.noteSelection = TypingBench.id(50)
         s.check("the note just left, chosen again, shows", await shows(50))
         await back()
         navigation.place = .tasks
@@ -45,12 +45,12 @@ enum NavigationScenario {
         s.check("returning to the tab after Back does not bring the note back", !(await shows(50, within: 2)))
         navigation.place = .tasks
         await pause()
-        vault.open(noteID: TypingBench.id(5))      // as a search or a link does, with another tab shown
-        navigation.show(TypingBench.id(5), in: vault)
+        workspace.open(noteID: TypingBench.id(5))      // as a search or a link does, with another tab shown
+        navigation.show(TypingBench.id(5), in: workspace)
         s.check("a note opened from another tab shows, in the Notes tab", await shows(5))
 
         // C1: type, leave by another tab, return, type, and see what reached the file
-        guard let first = editor(5), let root = vault.vaultURL else { s.check("the note is open to type in", false); s.finish() }
+        guard let first = editor(5), let root = workspace.workspaceURL else { s.check("the note is open to type in", false); s.finish() }
         let file = root.appendingPathComponent(TypingBench.id(5))
         func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
         first.typeAtEnd(" typed-before ")

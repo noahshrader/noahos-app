@@ -1,12 +1,12 @@
 import Foundation
 
-/// How providers are told to behave: notes in the vault's instructions folder. `General` is for every provider and every workflow; each
+/// How providers are told to behave: notes in the workspace's instructions folder. `General` is for every provider and every workflow; each
 /// other note is a topic for one workflow (`Goals review`, `Meeting notes`), asked for by name. They are ordinary notes, so they are
-/// edited in the app, sync with the vault and belong to no provider. A new workflow is a new note.
+/// edited in the app, sync with the workspace and belong to no provider. A new workflow is a new note.
 nonisolated enum MCPInstructions {
     static let generalTitle = "General"
 
-    /// What the provider is told when the vault has no `General` note: the principles, and how to use the tools.
+    /// What the provider is told when the workspace has no `General` note: the principles, and how to use the tools.
     static let defaultGeneral = """
     # How to work with NoahOS
 
@@ -39,8 +39,8 @@ nonisolated enum MCPInstructions {
         let id: String
     }
 
-    /// The topics the vault has: its instruction notes other than `General`, by title.
-    static func topics(in index: VaultIndex, folder: String) -> [Topic] {
+    /// The topics the workspace has: its instruction notes other than `General`, by title.
+    static func topics(in index: WorkspaceIndex, folder: String) -> [Topic] {
         guard let folder = MCPPolicy.validFolder(folder) else { return [] }
         return index.notes
             .filter { $0.folder == folder && PathKey.normalize($0.title) != PathKey.normalize(generalTitle) }
@@ -48,8 +48,8 @@ nonisolated enum MCPInstructions {
             .map { Topic(title: $0.title, id: $0.id) }
     }
 
-    /// The general instructions: the vault's `General` note, else the default.
-    static func general(in index: VaultIndex, folder: String, root: URL) -> String {
+    /// The general instructions: the workspace's `General` note, else the default.
+    static func general(in index: WorkspaceIndex, folder: String, root: URL) -> String {
         guard let folder = MCPPolicy.validFolder(folder),
               let note = index.notes.first(where: { $0.folder == folder && PathKey.normalize($0.title) == PathKey.normalize(generalTitle) }),
               let text = body(ofNote: note.id, root: root) else { return defaultGeneral }
@@ -57,7 +57,7 @@ nonisolated enum MCPInstructions {
     }
 
     /// The note for a workflow, matched by its title (case, spaces and hyphens do not matter).
-    static func topic(_ name: String, in index: VaultIndex, folder: String, root: URL) -> (title: String, text: String)? {
+    static func topic(_ name: String, in index: WorkspaceIndex, folder: String, root: URL) -> (title: String, text: String)? {
         func key(_ s: String) -> String { PathKey.normalize(s).replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ") }
         guard let match = topics(in: index, folder: folder).first(where: { key($0.title) == key(name) }),
               let text = body(ofNote: match.id, root: root) else { return nil }

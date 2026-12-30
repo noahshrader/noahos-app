@@ -138,7 +138,7 @@ struct EditorTextView: NSViewRepresentable {
             }
         }
 
-        /// Shows the files the note embeds, from where the editor says they are; and again when the vault's files change.
+        /// Shows the files the note embeds, from where the editor says they are; and again when the workspace's files change.
         /// (A note that is being opened is styled when it is shown.)
         func useEmbeds(of editor: NoteEditor, in tv: NSTextView) {
             showEmbeds(from: editor.embeds, displayScale: NSScreen.main?.backingScaleFactor ?? 2) { [weak tv] in tv?.needsDisplay = true }

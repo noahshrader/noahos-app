@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The cloud copy (Settings): turn it on (after seeing what it would copy), choose all folders or some, and see when it was last brought up to date. The vault is
+/// The cloud copy (Settings): turn it on (after seeing what it would copy), choose all folders or some, and see when it was last brought up to date. The workspace is
 /// the original; the copy is what AI tools read when this Mac is off.
 struct CloudSettingsSection: View {
     @Environment(CloudModel.self) private var model
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @State private var token = ""
     /// The address as it is typed: saved (to the pairing the phone shares) on Return, when the field is left, or when Settings closes, not at each keystroke.
     @State private var server: String?
@@ -18,7 +18,7 @@ struct CloudSettingsSection: View {
             Toggle("Keep a copy of my notes in the cloud", isOn: Binding(get: { model.isEnabled }, set: { on in
                 if on { preview = model.preview(); confirmingOn = true } else { turningOff = true }
             }))
-            .disabled(!model.hasVault || !model.isConfigured)
+            .disabled(!model.hasWorkspace || !model.isConfigured)
             if !model.isConfigured { connection }
             else if model.isEnabled { status }
             scope
@@ -26,7 +26,7 @@ struct CloudSettingsSection: View {
             if model.isEnabled, model.isConfigured { contributionsSection }
             DisclosureGroup("Connection") { connection }
             if !model.isEnabled, model.isConfigured {
-                Text("AI tools can read this copy when your Mac is off. Your vault stays the original, and nothing is copied until you turn this on.")
+                Text("AI tools can read this copy when your Mac is off. Your workspace stays the original, and nothing is copied until you turn this on.")
                     .settingsNote()
             }
         } header: {
@@ -77,7 +77,7 @@ struct CloudSettingsSection: View {
         if let confirmation = model.confirmation {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(confirmation.count) of \(confirmation.total) notes would be removed from the copy.").foregroundStyle(.orange)
-                Text("They are gone from this Mac’s vault as it is shown now. If that is right, remove them from the copy.").settingsNote()
+                Text("They are gone from this Mac’s workspace as it is shown now. If that is right, remove them from the copy.").settingsNote()
                 if !confirmation.folders.isEmpty { Text("In \(CloudFolderCount.list(confirmation.folders, limit: 5)).").settingsNote() }
                 Button("Remove Them from the Copy") { model.syncNow(confirmingRemovals: true) }
             }
@@ -103,7 +103,7 @@ struct CloudSettingsSection: View {
                             Button(folder) { model.setFolders(model.settings.cloudFolders + [folder]) }
                         }
                     }
-                    .fixedSize().disabled(!model.hasVault)
+                    .fixedSize().disabled(!model.hasWorkspace)
                 }
                 ForEach(model.settings.cloudFolders, id: \.self) { folder in
                     HStack {
@@ -139,7 +139,7 @@ struct CloudSettingsSection: View {
         }
         if let problem = model.contributionProblem { Text(problem).settingsNote(.problem) }
         ForEach(model.contributions.items) { item in contributionRow(item) }
-        Text("What AI tools add while this Mac is off is written to your vault when NoahOS next runs here. Nothing is lost: what can’t be added stays listed with the reason.")
+        Text("What AI tools add while this Mac is off is written to your workspace when NoahOS next runs here. Nothing is lost: what can’t be added stays listed with the reason.")
             .settingsNote()
     }
 

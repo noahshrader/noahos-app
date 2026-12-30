@@ -1,7 +1,7 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
+extension WorkspaceStore {
     /// Debug builds only. `-devHitTest`: says which view the window would hand a click at points in the top strip (a click cannot
     /// be sent from outside, and a header control that never receives one is invisible in a screenshot), then exits.
     func runHitTestScenario() {

@@ -60,9 +60,9 @@ import Foundation
 
 @Suite struct FoldStateTests {
     @Test func foldsAreSavedPerNoteAndTravelWithIt() throws {
-        var s = VaultState()
+        var s = WorkspaceState()
         s.setFoldedHeadings(["2|One|0", "2|Two|0"], in: "A.md")
-        let back = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(s))
+        let back = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(s))
         #expect(back.foldedHeadings(in: "A.md") == ["2|One|0", "2|Two|0"])
         var renamed = back
         renamed.renamed("A.md", to: "B.md")
@@ -72,19 +72,19 @@ import Foundation
     }
 
     @Test func aNoteWithNothingFoldedHasNoEntry() {
-        var s = VaultState()
+        var s = WorkspaceState()
         s.setFoldedHeadings(["2|One|0"], in: "A.md")
         s.setFoldedHeadings([], in: "A.md")
         #expect(s.folds.isEmpty)
     }
 
     @Test func aStateFileFromBeforeFoldsStillLoads() throws {
-        let s = try JSONDecoder().decode(VaultState.self, from: Data(#"{"version":1,"pins":["x.md"]}"#.utf8))
+        let s = try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"version":1,"pins":["x.md"]}"#.utf8))
         #expect(s.pins == ["x.md"] && s.folds.isEmpty)
     }
 
     @Test func foldsFollowAMovedFolder() {
-        var s = VaultState()
+        var s = WorkspaceState()
         s.setFoldedHeadings(["2|One|0"], in: "Old/A.md")
         s.movedFolder(from: "Old", to: "New")
         #expect(s.foldedHeadings(in: "New/A.md") == ["2|One|0"])
@@ -104,20 +104,20 @@ import Foundation
 }
 
 @Suite struct ExpandedFolderTests {
-    @Test func openFoldersAreRememberedAndTravelWithTheVault() throws {
-        var s = VaultState()
+    @Test func openFoldersAreRememberedAndTravelWithTheWorkspace() throws {
+        var s = WorkspaceState()
         s.setExpanded("Projects", true); s.setExpanded("Areas/Career", true); s.setExpanded("Projects", true)
         #expect(s.expandedFolders == ["Areas/Career", "Projects"] && s.isExpanded("Projects"))
         s.setExpanded("Projects", false)
         #expect(!s.isExpanded("Projects") && s.isExpanded("Areas/Career"))
-        let back = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(s))
+        let back = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(s))
         #expect(back == s)
         // an older file without the key still loads, with nothing open
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data(#"{"version":1,"pins":["a.md"]}"#.utf8)).expandedFolders.isEmpty)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"version":1,"pins":["a.md"]}"#.utf8)).expandedFolders.isEmpty)
     }
 
     @Test func openFoldersFollowAMovedFolder() {
-        var s = VaultState()
+        var s = WorkspaceState()
         s.setExpanded("Projects", true); s.setExpanded("Projects/Alpha", true); s.setExpanded("Areas", true)
         s.movedFolder(from: "Projects", to: "Areas/Projects")
         #expect(s.expandedFolders == ["Areas", "Areas/Projects", "Areas/Projects/Alpha"])

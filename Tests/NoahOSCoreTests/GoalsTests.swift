@@ -259,7 +259,7 @@ import Foundation
     // MARK: Settings
 
     @Test func theNotesTheViewReadsFollowRenamesAndMoves() throws {
-        var state = VaultState()
+        var state = WorkspaceState()
         #expect(state.goals.progressNote == "Areas/NoahOS/Tasks/Goals Progress.md")
         state.renamed("Areas/NoahOS/Tasks/Goals Progress.md", to: "Areas/NoahOS/Tasks/Goals.md")
         #expect(state.goals.progressNote == "Areas/NoahOS/Tasks/Goals.md")
@@ -267,7 +267,7 @@ import Foundation
         #expect(state.goals.progressNote == "NoahOS/Tasks/Goals.md")
         state.movedFolder(from: "Planner", to: "Plans")
         #expect(state.goals.plannerFolder == "Plans")
-        let decoded = try JSONDecoder().decode(VaultState.self, from: Data(#"{"goals": {"plannerFolder": 3}}"#.utf8))
+        let decoded = try JSONDecoder().decode(WorkspaceState.self, from: Data(#"{"goals": {"plannerFolder": 3}}"#.utf8))
         #expect(decoded.goals == GoalsSettings())   // what cannot be read is the default
     }
 }

@@ -44,10 +44,10 @@ import Foundation
 }
 
 @Suite struct LinkIndexTests {
-    func index(_ files: [String: String]) -> VaultIndex {
-        let v = ScratchVault()
+    func index(_ files: [String: String]) -> WorkspaceIndex {
+        let v = ScratchWorkspace()
         for (p, t) in files { v.write(p, t) }
-        return VaultIndexer.build(root: v.root)
+        return WorkspaceIndexer.build(root: v.root)
     }
 
     @Test func resolutionRules() {
@@ -77,51 +77,51 @@ import Foundation
     }
 
     @Test func unchangedNotesKeepTheirLinksAndText() {
-        let v = ScratchVault()
+        let v = ScratchWorkspace()
         v.write("A.md", "[[B]]"); v.write("B.md", "text")
-        let first = VaultIndexer.build(root: v.root)
-        let second = VaultIndexer.build(root: v.root, previous: first)
+        let first = WorkspaceIndexer.build(root: v.root)
+        let second = WorkspaceIndexer.build(root: v.root, previous: first)
         #expect(second.links["A.md"] == ["B"] && second.texts["B.md"] == "text" && second.backlinks == first.backlinks)
     }
 }
 
 @Suite struct ConflictFlagTests {
-    private func marked() -> (ScratchVault, VaultIndex) {
-        let v = ScratchVault()
+    private func marked() -> (ScratchWorkspace, WorkspaceIndex) {
+        let v = ScratchWorkspace()
         v.write("A.md", "one"); v.write("B.md", "two")
-        // a scratch vault is not in iCloud, so nothing in it has conflicting versions: this note is marked as if it had
-        let first = VaultIndexer.build(root: v.root)
+        // a scratch workspace is not in iCloud, so nothing in it has conflicting versions: this note is marked as if it had
+        let first = WorkspaceIndexer.build(root: v.root)
         return (v, first.applying(conflictFlags: ["A.md": true])!)
     }
 
     @Test func aScanThatChecksOnlyWhatChangedKeepsTheFlagOfANoteThatDidNot() {
         let (v, previous) = marked()
-        let scan = VaultIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly)
+        let scan = WorkspaceIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly)
         #expect(scan.notesByID["A.md"]?.hasConflictingVersions == true && scan.notesByID["B.md"]?.hasConflictingVersions == false)
         #expect(scan.notes.first { $0.id == "A.md" }?.hasConflictingVersions == true)
     }
 
     @Test func aScanThatChecksEverythingAsksAgain() {
         let (v, previous) = marked()
-        #expect(VaultIndexer.build(root: v.root, previous: previous).notesByID["A.md"]?.hasConflictingVersions == false)
+        #expect(WorkspaceIndexer.build(root: v.root, previous: previous).notesByID["A.md"]?.hasConflictingVersions == false)
     }
 
     @Test func aNoteThatChangedIsAskedAboutAgain() {
         let (v, previous) = marked()
         v.write("A.md", "one, and more")
-        #expect(VaultIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly).notesByID["A.md"]?.hasConflictingVersions == false)
+        #expect(WorkspaceIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly).notesByID["A.md"]?.hasConflictingVersions == false)
     }
 
     @Test func aNewNoteIsAskedAbout() {
         let (v, previous) = marked()
         v.write("C.md", "new")
-        let scan = VaultIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly)
+        let scan = WorkspaceIndexer.build(root: v.root, previous: previous, conflicts: .changedOnly)
         #expect(scan.notesByID["C.md"]?.hasConflictingVersions == false && scan.notesByID["A.md"]?.hasConflictingVersions == true)
     }
 
     @Test func theFlagsAreFoundForEveryNoteAndPutInTheIndex() async {
         let (v, previous) = marked()
-        let flags = await VaultIndexer.conflictFlags(root: v.root, notes: previous.notes)
+        let flags = await WorkspaceIndexer.conflictFlags(root: v.root, notes: previous.notes)
         #expect(flags == ["A.md": false, "B.md": false])
         let cleared = previous.applying(conflictFlags: flags)
         #expect(cleared?.notesByID["A.md"]?.hasConflictingVersions == false && cleared?.notes.allSatisfy { !$0.hasConflictingVersions } == true)
@@ -132,20 +132,20 @@ import Foundation
     @Test func aSnapshotKeepsTheFlagsSoALaunchDoesNotAskAgain() {
         let (v, previous) = marked()
         let directory = v.root.appendingPathComponent("snapshots")
-        VaultSnapshot.save(previous, for: v.root, in: directory); VaultSnapshot.flush()
-        let launched = VaultSnapshot.load(for: v.root, in: directory)!
-        #expect(VaultIndexer.build(root: v.root, previous: launched, conflicts: .changedOnly).notesByID["A.md"]?.hasConflictingVersions == true)
+        WorkspaceSnapshot.save(previous, for: v.root, in: directory); WorkspaceSnapshot.flush()
+        let launched = WorkspaceSnapshot.load(for: v.root, in: directory)!
+        #expect(WorkspaceIndexer.build(root: v.root, previous: launched, conflicts: .changedOnly).notesByID["A.md"]?.hasConflictingVersions == true)
     }
 }
 
 @Suite struct SearchTests {
-    func index() -> VaultIndex {
-        let v = ScratchVault()
+    func index() -> WorkspaceIndex {
+        let v = ScratchWorkspace()
         v.write("Roadmap.md", "Quarterly plan\nShip the Café redesign")
         v.write("Notes/Cafe menu.md", "espresso")
         v.write("Meeting.md", "talked about the roadmap and the redesign")
         v.write("Other.md", "unrelated")
-        return VaultIndexer.build(root: v.root)
+        return WorkspaceIndexer.build(root: v.root)
     }
 
     @Test func titleMatchesComeFirstAndEveryWordMustMatch() {
@@ -170,11 +170,11 @@ import Foundation
     }
 }
 
-/// Against the duplicate vault; skipped when it is not there.
-@Suite(.enabled(if: VaultIntegration.present)) struct LinkAndSearchIntegration {
-    @Test func realVaultLinksAndSearchAreFast() {
+/// Against the duplicate workspace; skipped when it is not there.
+@Suite(.enabled(if: WorkspaceIntegration.present)) struct LinkAndSearchIntegration {
+    @Test func realWorkspaceLinksAndSearchAreFast() {
         let t0 = Date()
-        let index = VaultIndexer.build(root: VaultIntegration.vault)
+        let index = WorkspaceIndexer.build(root: WorkspaceIntegration.workspace)
         let indexSeconds = Date().timeIntervalSince(t0)
 
         let resolved = index.links.values.joined().filter { target in
@@ -210,9 +210,9 @@ import Foundation
 
 @MainActor @Suite struct ConflictFlagCheckTests {
     @Test func everyNoteIsAskedAboutOnceInTheIntervalAndAgainAfterAReset() async {
-        let v = ScratchVault()
+        let v = ScratchWorkspace()
         v.write("A.md", "one")
-        let notes = VaultIndexer.build(root: v.root).notes
+        let notes = WorkspaceIndexer.build(root: v.root).notes
         let check = ConflictFlagCheck()
         var given: [[String: Bool]] = []
         func ask() { check.runIfDue(root: v.root, notes: notes) { given.append($0) } }
@@ -224,7 +224,7 @@ import Foundation
         ask()                                                  // not due yet
         try? await Task.sleep(for: .milliseconds(100))
         #expect(given.count == 1)
-        check.reset()                                          // another vault, or the same one opened again
+        check.reset()                                          // another workspace, or the same one opened again
         ask()
         await waitFor(2)
         #expect(given.count == 2)
@@ -232,31 +232,31 @@ import Foundation
 }
 
 @Suite struct IndexContentTests {
-    @Test func aScanThatFoundNothingNewShowsTheVaultAsItWas() {
-        let v = ScratchVault()
+    @Test func aScanThatFoundNothingNewShowsTheWorkspaceAsItWas() {
+        let v = ScratchWorkspace()
         v.write("A.md", "one [[B]] #tag"); v.write("Sub/B.md", "two"); v.write("pic.png", "x")
-        let first = VaultIndexer.build(root: v.root)
-        let again = VaultIndexer.build(root: v.root, previous: first, conflicts: .changedOnly)
+        let first = WorkspaceIndexer.build(root: v.root)
+        let again = WorkspaceIndexer.build(root: v.root, previous: first, conflicts: .changedOnly)
         #expect(again.hasSameContent(as: first))
-        let fresh = VaultIndexer.build(root: v.root)       // read from nothing: new strings, the same vault (and not the same time to make)
+        let fresh = WorkspaceIndexer.build(root: v.root)       // read from nothing: new strings, the same workspace (and not the same time to make)
         #expect(fresh.hasSameContent(as: first))
     }
 
     @Test func anythingTheListsOrSearchShowChangesIt() {
-        let v = ScratchVault()
+        let v = ScratchWorkspace()
         v.write("A.md", "one"); v.write("Sub/B.md", "two")
-        let first = VaultIndexer.build(root: v.root)
+        let first = WorkspaceIndexer.build(root: v.root)
         v.write("A.md", "one, edited")                                   // a text
-        #expect(!VaultIndexer.build(root: v.root, previous: first, conflicts: .changedOnly).hasSameContent(as: first))
+        #expect(!WorkspaceIndexer.build(root: v.root, previous: first, conflicts: .changedOnly).hasSameContent(as: first))
         v.write("A.md", "one")
         v.write("C.md", "three")                                          // a note
-        #expect(!VaultIndexer.build(root: v.root).hasSameContent(as: first))
+        #expect(!WorkspaceIndexer.build(root: v.root).hasSameContent(as: first))
         try? FileManager.default.removeItem(at: v.root.appendingPathComponent("C.md"))
         v.write("Other/pic.png", "x")                                     // a file that is not a note
-        #expect(!VaultIndexer.build(root: v.root).hasSameContent(as: first))
+        #expect(!WorkspaceIndexer.build(root: v.root).hasSameContent(as: first))
     }
 
     @Test func aFolderOutsideICloudHasNoVersionsFromAnotherDeviceToFind() {
-        #expect(!ICloudFile.isInICloud(ScratchVault().root))
+        #expect(!ICloudFile.isInICloud(ScratchWorkspace().root))
     }
 }

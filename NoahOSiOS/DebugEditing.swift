@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-/// Debug builds only. `-devScratchpadBar` (with `-devVault` on a vault that has a Scratchpad, and `-devTab scratchpad`) checks the Scratchpad is plain text with Markdown
+/// Debug builds only. `-devScratchpadBar` (with `-devWorkspace` on a workspace that has a Scratchpad, and `-devTab scratchpad`) checks the Scratchpad is plain text with Markdown
 /// and no formatting bar over its keyboard, prints PASS/FAIL lines to stderr, and exits.
 enum ScratchpadBarScenario {
     @MainActor static func run() async {
@@ -15,13 +15,13 @@ enum ScratchpadBarScenario {
     }
 }
 
-/// Debug builds only. `-devEdit` (with `-devVault` on a disposable vault holding `Notes/E.md`, and `-devFolder Notes -devNote Notes/E.md`)
+/// Debug builds only. `-devEdit` (with `-devWorkspace` on a disposable workspace holding `Notes/E.md`, and `-devFolder Notes -devNote Notes/E.md`)
 /// drives the note's real text view through what typing, the bar above the keyboard and a tap do (the simulator cannot be tapped or typed
 /// in), checks the text and the file after each, prints PASS/FAIL lines to stderr, and exits. It overwrites that note.
 enum EditScenario {
-    @MainActor static func run(vault: PhoneVault, vaultRoot: URL) async {
+    @MainActor static func run(workspace: PhoneWorkspace, workspaceRoot: URL) async {
         let s = Scenario()
-        let file = vaultRoot.appendingPathComponent("Notes/E.md")
+        let file = workspaceRoot.appendingPathComponent("Notes/E.md")
         func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
         guard let tv = await find(s, where: { $0.contains("see text now") }), s.checkNow("the note opened as editable text", tv.isEditable) else { s.finish() }
         _ = tv.becomeFirstResponder()      // as when the person taps into the note: typing goes through the delegate
@@ -197,63 +197,63 @@ enum EditScenario {
         _ = await s.wait(10) { tv.text == "# Plan\n\nsee [[Other]] here\n" }
 
         // new notes and folders, rename (with the links to it) and a refused name
-        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: vaultRoot.appendingPathComponent(path).path) }
-        vault.newNote(inFolder: "Notes")
-        s.check("a new note is made in the folder and opened", await s.wait(10) { exists("Notes/Untitled.md") && vault.noteSelection == "Notes/Untitled.md" })
-        vault.rename("Notes/Other.md", to: "Another")
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: workspaceRoot.appendingPathComponent(path).path) }
+        workspace.newNote(inFolder: "Notes")
+        s.check("a new note is made in the folder and opened", await s.wait(10) { exists("Notes/Untitled.md") && workspace.noteSelection == "Notes/Untitled.md" })
+        workspace.rename("Notes/Other.md", to: "Another")
         s.check("renaming a note renames its file", await s.wait(10) { exists("Notes/Another.md") && !exists("Notes/Other.md") })
         s.check("…and the links to it follow", await s.wait(10) { disk().contains("[[Another]]") && !disk().contains("[[Other]]") })
-        vault.rename("Notes/Another.md", to: "Bad/Name")
+        workspace.rename("Notes/Another.md", to: "Bad/Name")
         try? await Task.sleep(for: .seconds(1))
-        s.check("a name that is not one is refused, and the note stays", exists("Notes/Another.md") && vault.errorMessage != nil)
-        vault.errorMessage = nil
-        vault.newFolder(named: "Fresh", inFolder: "")
+        s.check("a name that is not one is refused, and the note stays", exists("Notes/Another.md") && workspace.errorMessage != nil)
+        workspace.errorMessage = nil
+        workspace.newFolder(named: "Fresh", inFolder: "")
         s.check("a new folder starts with a note", await s.wait(10) { exists("Fresh/Untitled.md") })
         // a pin is written to the settings as they are on disk now, and taken away again
-        var onDisk = VaultState(); onDisk.folderOrder["Notes"] = ["Kept"]
-        try? VaultStateFile.save(onDisk, to: vaultRoot)                       // as if the Mac had written it since the last scan
-        vault.togglePin("Notes/Another.md")
-        s.check("pinning writes the pin and keeps what else the file held", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot).map { $0.pins == ["Notes/Another.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.isPinned("Notes/Another.md") })
-        vault.rename("Notes/Another.md", to: "Renamed")
+        var onDisk = WorkspaceState(); onDisk.folderOrder["Notes"] = ["Kept"]
+        try? WorkspaceStateFile.save(onDisk, to: workspaceRoot)                       // as if the Mac had written it since the last scan
+        workspace.togglePin("Notes/Another.md")
+        s.check("pinning writes the pin and keeps what else the file held", await s.wait(10) { WorkspaceStateFile.onDisk(in: workspaceRoot).map { $0.pins == ["Notes/Another.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && workspace.isPinned("Notes/Another.md") })
+        workspace.rename("Notes/Another.md", to: "Renamed")
         s.check("renaming a pinned note takes its pin along, and keeps what else the file held", await s.wait(10) {
-            exists("Notes/Renamed.md") && VaultStateFile.onDisk(in: vaultRoot).map { $0.pins == ["Notes/Renamed.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.isPinned("Notes/Renamed.md") })
-        vault.rename("Notes/Renamed.md", to: "Another")
-        s.check("…and back", await s.wait(10) { exists("Notes/Another.md") && VaultStateFile.onDisk(in: vaultRoot)?.pins == ["Notes/Another.md"] && vault.isPinned("Notes/Another.md") })
-        vault.togglePin("Notes/Another.md")
-        s.check("pinning again takes it away", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot)?.pins == [] && !vault.isPinned("Notes/Another.md") })
+            exists("Notes/Renamed.md") && WorkspaceStateFile.onDisk(in: workspaceRoot).map { $0.pins == ["Notes/Renamed.md"] && $0.folderOrder["Notes"] == ["Kept"] } == true && workspace.isPinned("Notes/Renamed.md") })
+        workspace.rename("Notes/Renamed.md", to: "Another")
+        s.check("…and back", await s.wait(10) { exists("Notes/Another.md") && WorkspaceStateFile.onDisk(in: workspaceRoot)?.pins == ["Notes/Another.md"] && workspace.isPinned("Notes/Another.md") })
+        workspace.togglePin("Notes/Another.md")
+        s.check("pinning again takes it away", await s.wait(10) { WorkspaceStateFile.onDisk(in: workspaceRoot)?.pins == [] && !workspace.isPinned("Notes/Another.md") })
         // a delete either happens, or is refused and says so (the simulator has no Trash), and never half-happens
-        vault.trash("Notes/Another.md")
-        _ = await s.wait(10) { !exists("Notes/Another.md") || vault.errorMessage != nil }
-        s.check("deleting a note removes it, or says why not and leaves it", !exists("Notes/Another.md") || (exists("Notes/Another.md") && vault.errorMessage != nil))
-        vault.errorMessage = nil
+        workspace.trash("Notes/Another.md")
+        _ = await s.wait(10) { !exists("Notes/Another.md") || workspace.errorMessage != nil }
+        s.check("deleting a note removes it, or says why not and leaves it", !exists("Notes/Another.md") || (exists("Notes/Another.md") && workspace.errorMessage != nil))
+        workspace.errorMessage = nil
         // a folder's sort is written to the settings as they are on disk now, and the list follows it
         onDisk.pins = []
-        try? VaultStateFile.save(onDisk, to: vaultRoot)
-        vault.setSort(.title, for: vault.sidebarSelection)
-        s.check("sorting writes the folder's sort and keeps what else the file held", await s.wait(10) { VaultStateFile.onDisk(in: vaultRoot).map { $0.sort(for: vault.sidebarSelection) == .title && $0.folderOrder["Notes"] == ["Kept"] } == true && vault.sort(for: vault.sidebarSelection) == .title })
-        s.check("…and the list is in that order", vault.noteGroups.flatMap(\.notes).map(\.title) == vault.noteGroups.flatMap(\.notes).map(\.title).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        try? WorkspaceStateFile.save(onDisk, to: workspaceRoot)
+        workspace.setSort(.title, for: workspace.sidebarSelection)
+        s.check("sorting writes the folder's sort and keeps what else the file held", await s.wait(10) { WorkspaceStateFile.onDisk(in: workspaceRoot).map { $0.sort(for: workspace.sidebarSelection) == .title && $0.folderOrder["Notes"] == ["Kept"] } == true && workspace.sort(for: workspace.sidebarSelection) == .title })
+        s.check("…and the list is in that order", workspace.noteGroups.flatMap(\.notes).map(\.title) == workspace.noteGroups.flatMap(\.notes).map(\.title).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         // the title is edited in place, and leaving it renames the note
         // (the note open is the folder's new one, whose text is empty)
-        _ = await s.wait(10) { vault.noteSelection == "Fresh/Untitled.md" }
+        _ = await s.wait(10) { workspace.noteSelection == "Fresh/Untitled.md" }
         try? await Task.sleep(for: .milliseconds(800))
         guard let open = await find(s, where: { $0.isEmpty }) else { s.check("a note is open", false); s.finish() }
         open.noteTitleView.becomeFirstResponder()
         open.noteTitleView.text = "Retitled"
         open.noteTitleView.resignFirstResponder()
         s.check("leaving a changed title renames the note", await s.wait(10) { exists("Fresh/Retitled.md") && !exists("Fresh/Untitled.md") })
-        _ = await s.wait(10) { !vault.isOperating }
+        _ = await s.wait(10) { !workspace.isOperating }
         let reopened = await find(s, where: { _ in true })
-        s.check("the note stays open in the same text view through its rename", reopened === open && vault.noteSelection == "Fresh/Retitled.md")
+        s.check("the note stays open in the same text view through its rename", reopened === open && workspace.noteSelection == "Fresh/Retitled.md")
 
         // what is typed while a rename is on its way is kept, and saved where the note has gone
         _ = open.becomeFirstResponder()
         open.selectedRange = NSRange(location: (open.text as NSString).length, length: 0)
         open.insertText("before ")
-        vault.rename("Fresh/Retitled.md", to: "Again")
-        s.check("the title and the open note change at once, the text is as it was", vault.index.notesByID["Fresh/Again.md"] != nil && vault.noteSelection == "Fresh/Again.md" && open.text.hasSuffix("before "))
+        workspace.rename("Fresh/Retitled.md", to: "Again")
+        s.check("the title and the open note change at once, the text is as it was", workspace.index.notesByID["Fresh/Again.md"] != nil && workspace.noteSelection == "Fresh/Again.md" && open.text.hasSuffix("before "))
         open.insertText("during")
-        s.check("…and what is typed after goes on in the same note", await s.wait(10) { !vault.isOperating && exists("Fresh/Again.md") && !exists("Fresh/Retitled.md") })
-        s.check("…both are saved in the note where it is now", await s.wait(10) { (try? String(contentsOf: vaultRoot.appendingPathComponent("Fresh/Again.md"), encoding: .utf8))?.hasSuffix("before during") == true })
+        s.check("…and what is typed after goes on in the same note", await s.wait(10) { !workspace.isOperating && exists("Fresh/Again.md") && !exists("Fresh/Retitled.md") })
+        s.check("…both are saved in the note where it is now", await s.wait(10) { (try? String(contentsOf: workspaceRoot.appendingPathComponent("Fresh/Again.md"), encoding: .utf8))?.hasSuffix("before during") == true })
         s.finish()
     }
 

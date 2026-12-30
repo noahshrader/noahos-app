@@ -4,7 +4,7 @@ import SwiftUI
 /// and a row for each folder, which opens its notes (`open`), has the menu the folders have (`FolderMenuItems`) held down, and a Delete swipe. What is
 /// added, renamed, moved or deleted is decided by the inbox's rules (`InboxSettings`), as in the sidebar.
 struct ChildFolderSection: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     let childFolders: [FolderNode]
     let open: (_ folder: String) -> Void
     /// Whether the heading is rolled up, and rolls it up or opens it.
@@ -36,10 +36,10 @@ struct ChildFolderSection: View {
                         }
                     }
                     .contextMenu {
-                        FolderMenuItems(folder: folder, tree: vault.folderTree, inbox: inbox,
-                                        newNote: { vault.newNote(inFolder: folder.id) }, newFolder: { newFolderParent = folder.id },
-                                        rename: { folderToRename = folder.id }, move: { vault.moveFolder(folder.id, into: $0) },
-                                        sortFolders: { vault.sortFolders(in: folder.id, names: $0, ascending: $1) }, requestDelete: { folderToDelete = folder.id })
+                        FolderMenuItems(folder: folder, tree: workspace.folderTree, inbox: inbox,
+                                        newNote: { workspace.newNote(inFolder: folder.id) }, newFolder: { newFolderParent = folder.id },
+                                        rename: { folderToRename = folder.id }, move: { workspace.moveFolder(folder.id, into: $0) },
+                                        sortFolders: { workspace.sortFolders(in: folder.id, names: $0, ascending: $1) }, requestDelete: { folderToDelete = folder.id })
                     }
                 }
             }
@@ -50,5 +50,5 @@ struct ChildFolderSection: View {
         }
     }
 
-    private var inbox: InboxSettings { vault.state.inbox }
+    private var inbox: InboxSettings { workspace.state.inbox }
 }

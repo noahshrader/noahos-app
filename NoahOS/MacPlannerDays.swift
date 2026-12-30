@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The planner's days on the Mac (`PlannerDays`), at the top of the list (`NoteListView`): the month where the folder's name starts and Today where the header's last icon ends
-/// (`ListHeader`); a day's note opens in the note view with the folder open staying (`inPlace`: not the year's folder it is in), and a day with no note asks whether to make it (`confirmingDailyNote`, `VaultCore.openDailyNote`: from the day template, in the year's folder, made too where it is not there yet).
+/// (`ListHeader`); a day's note opens in the note view with the folder open staying (`inPlace`: not the year's folder it is in), and a day with no note asks whether to make it (`confirmingDailyNote`, `WorkspaceCore.openDailyNote`: from the day template, in the year's folder, made too where it is not there yet).
 struct MacPlannerDays: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     /// The day without a note that was chosen: the question whether to make it is up.
     @State private var dayToMake: CalendarDay?
 

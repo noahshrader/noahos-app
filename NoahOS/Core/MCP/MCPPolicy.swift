@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rules of what a connection may touch, from the vault's `MCPSettings`. Every path a provider names goes through here, as a path
+/// The rules of what a connection may touch, from the workspace's `MCPSettings`. Every path a provider names goes through here, as a path
 /// and not as text: no `..`, no hidden folder, no way out of a permitted folder by spelling it differently.
 nonisolated struct MCPPolicy: Sendable {
     let settings: MCPSettings
@@ -35,7 +35,7 @@ nonisolated struct MCPPolicy: Sendable {
     }
 
     /// The folder to write in, spelled as the setting spells it, if `requested` is one a provider may write in; nil if not. An empty
-    /// `requested` is the inbox. `existing` are the vault's folders, so that with everything open a different case still names the folder
+    /// `requested` is the inbox. `existing` are the workspace's folders, so that with everything open a different case still names the folder
     /// that is there and does not make a second one.
     func writableFolder(_ requested: String?, existing: [String] = []) -> String? {
         guard let requested, !requested.trimmingCharacters(in: .whitespaces).isEmpty else { return inbox }
@@ -49,7 +49,7 @@ nonisolated struct MCPPolicy: Sendable {
         return nil
     }
 
-    /// Whether `folder` (as the vault lists it) is one a provider may read.
+    /// Whether `folder` (as the workspace lists it) is one a provider may read.
     func canRead(folder: String) -> Bool {
         if readsEverything { return Self.validFolder(folder) != nil }
         let path = Self.clean([folder]).first ?? ""
@@ -63,7 +63,7 @@ nonisolated struct MCPPolicy: Sendable {
     static func validFolder(_ raw: String) -> String? {
         let parts = raw.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty }), parts.count <= 12 else { return nil }
-        for part in parts where (try? VaultOperations.validName(part)) == nil || part == "." || part == ".." { return nil }
+        for part in parts where (try? WorkspaceOperations.validName(part)) == nil || part == "." || part == ".." { return nil }
         return parts.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "/")
     }
 
@@ -85,7 +85,7 @@ nonisolated struct MCPPolicy: Sendable {
         return folders.compactMap { validFolder($0) }.filter { seen.insert(PathKey.normalize($0)).inserted }
     }
 
-    /// A note id's folder, or nil for an id that is not a note path a provider may name (hidden, `..`, not Markdown, or at the vault's root,
+    /// A note id's folder, or nil for an id that is not a note path a provider may name (hidden, `..`, not Markdown, or at the workspace's root,
     /// which no setting can permit).
     static func folder(ofNote id: String) -> String? {
         let parts = id.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
@@ -94,7 +94,7 @@ nonisolated struct MCPPolicy: Sendable {
         return parts.dropLast().joined(separator: "/")
     }
 
-    /// Whether `id` is a Markdown note path a provider may name, anywhere in the vault (also at its root): no hidden or empty component.
+    /// Whether `id` is a Markdown note path a provider may name, anywhere in the workspace (also at its root): no hidden or empty component.
     static func isNotePath(_ id: String) -> Bool {
         let parts = id.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard let last = parts.last, NotePath.isNote(last) else { return false }

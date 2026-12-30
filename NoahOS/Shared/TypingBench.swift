@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 /// Debug builds only: what `-devTyping` (Mac and phone) types into and how it reports. Three notes of 5, 50 and 200 KB, made the same every time
-/// (`makeNotes`, at the `-devVault` path), each with everything the live preview styles (properties, headings, emphasis, links, lists, tasks, a quote,
+/// (`makeNotes`, at the `-devWorkspace` path), each with everything the live preview styles (properties, headings, emphasis, links, lists, tasks, a quote,
 /// a code block, a table), so that a keystroke does the work it does in a real note. The platforms' scenarios (`DebugTyping.swift`) open each note and give `measure` the real text view's
 /// ways to type, which times what the person waits for. `AUDIT-2.md` records the figures: build with `SWIFT_OPTIMIZATION_LEVEL=-O`.
 nonisolated enum TypingBench {

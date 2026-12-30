@@ -1,13 +1,13 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devNewFolder` (with `-devVault` on a disposable vault holding `A/Existing.md`) drives New Folder through the real sidebar: a row to name the folder
+extension WorkspaceStore {
+    /// Debug builds only. `-devNewFolder` (with `-devWorkspace` on a disposable workspace holding `A/Existing.md`) drives New Folder through the real sidebar: a row to name the folder
     /// in is first in the tree with the caret in it; leaving it with a name typed makes the folder, and leaving it with none makes nothing.
     func runNewFolderScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(20, { index.notesByID["A/Existing.md"] != nil }) else { s.check("vault indexed", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(20, { index.notesByID["A/Existing.md"] != nil }) else { s.check("workspace indexed", false); s.finish() }
             func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) }
             func fieldEditor() -> NSTextView? { NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isFieldEditor } }
             func leaveField() { NSApp.windows.forEach { _ = $0.makeFirstResponder(nil) } }

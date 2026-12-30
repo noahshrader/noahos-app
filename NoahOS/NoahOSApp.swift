@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main struct NoahOSApp: App {
-    @State private var store: VaultStore
+    @State private var store: WorkspaceStore
     @State private var tasks = NoahOSApp.makeTasks()
     @State private var granola: GranolaModel
     @State private var dailies: DailiesModel
@@ -20,7 +20,7 @@ import SwiftUI
     }
 
     init() {
-        let store = VaultStore()
+        let store = WorkspaceStore()
         _store = State(initialValue: store)
         _granola = State(initialValue: GranolaModel.makeDefault(store: store))
         _dailies = State(initialValue: DailiesModel(store: store))
@@ -28,9 +28,9 @@ import SwiftUI
         #if DEBUG
         // A cloud check never lets the app's own model reach the person's Keychain or server while it runs.
         if CommandLine.arguments.contains("-devCloudLive"), let live = CloudModel.makeLive(store: store) { _cloud = State(initialValue: live); return }
-        // A disposable vault (`-devVault`) is never copied to the person's cloud, as the phone's is not: its notes would be added to the copy and every note of the vault the person
+        // A disposable workspace (`-devWorkspace`) is never copied to the person's cloud, as the phone's is not: its notes would be added to the copy and every note of the workspace the person
         // keeps would look removed. It gets the in-memory server, as `-devCloud` does.
-        if CommandLine.arguments.contains("-devCloud") || LaunchArguments.value(after: "-devVault") != nil {
+        if CommandLine.arguments.contains("-devCloud") || LaunchArguments.value(after: "-devWorkspace") != nil {
             _cloud = State(initialValue: CloudModel.makeDebug(store: store, server: DebugCloudServer())); return
         }
         #endif
@@ -54,15 +54,15 @@ import SwiftUI
                 .environment(store)
                 .environment(tasks)
                 .environment(granola)
-                .background { TaskSuggestionsFeed(vault: store, tasks: tasks) }
-                .task { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened(); cloud.vaultOpened() }
-                .onChange(of: store.vaultURL) { granola.vaultOpened(); dailies.rollSoon(); mcp.vaultOpened(); cloud.vaultOpened() }
+                .background { TaskSuggestionsFeed(workspace: store, tasks: tasks) }
+                .task { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened() }
+                .onChange(of: store.workspaceURL) { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened() }
                 .onChange(of: store.state.mcp) { mcp.settingsChanged(); cloud.settingsChanged() }
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
 
-        // A note in a window of its own (double-click it in the list), named by the token `VaultStore.windowToken(for:)` made for it.
+        // A note in a window of its own (double-click it in the list), named by the token `WorkspaceStore.windowToken(for:)` made for it.
         WindowGroup("Note", id: NoteWindow.id, for: UUID.self) { $token in
             if let token {
                 NoteWindow(token: token)
@@ -75,21 +75,21 @@ import SwiftUI
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { store.newNote() }
                     .keyboardShortcut("n")
-                    .disabled(store.vaultURL == nil || !store.canAddHere)
+                    .disabled(store.workspaceURL == nil || !store.canAddHere)
                 Button("New Folder") { store.beginNewFolder() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
-                    .disabled(store.vaultURL == nil || !store.canAddFolder)
+                    .disabled(store.workspaceURL == nil || !store.canAddFolder)
                 Button("Open Daily Note") { store.openDailyNote() }
                     .keyboardShortcut("d")
-                    .disabled(store.vaultURL == nil)
+                    .disabled(store.workspaceURL == nil)
                 Divider()
-                Button("Open Vault Folder…") { store.isPickingFolder = true }
+                Button("Open Workspace Folder…") { store.isPickingFolder = true }
                     .keyboardShortcut("o")
-                Button("Reload Vault") { store.reload() }
+                Button("Reload Workspace") { store.reload() }
                     .keyboardShortcut("r")
-                    .disabled(store.vaultURL == nil)
+                    .disabled(store.workspaceURL == nil)
             }
-            // Find in the note being written: the text view's own find bar, which the menu's items open and step through (the vault's search is Note, Search Notes).
+            // Find in the note being written: the text view's own find bar, which the menu's items open and step through (the workspace's search is Note, Search Notes).
             CommandGroup(after: .textEditing) {
                 Menu("Find") {
                     Button("Find…") { find(.showFindInterface) }.keyboardShortcut("f")
@@ -102,10 +102,10 @@ import SwiftUI
             CommandGroup(replacing: .sidebar) {
                 Button(sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { sidebarVisible.toggle() }
                     .keyboardShortcut("s", modifiers: [.command, .control])
-                    .disabled(store.vaultURL == nil)
+                    .disabled(store.workspaceURL == nil)
                 Button(rightSidebarVisible ? "Hide Right Sidebar" : "Show Right Sidebar") { rightSidebarVisible.toggle() }
                     .keyboardShortcut("0", modifiers: [.command, .option])
-                    .disabled(store.vaultURL == nil)
+                    .disabled(store.workspaceURL == nil)
                 Divider()
                 Button("Enter Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }      // the standard item, which a window with no title bar does not get by itself
                     .keyboardShortcut("f", modifiers: [.command, .control])
@@ -120,7 +120,7 @@ import SwiftUI
                 // ⌘S searches, as the Note menu's item does with ⌥⌘F (a note is saved as it is typed; Save here writes it at once)
                 Button("Search Notes") { store.presentSearch() }
                     .keyboardShortcut("s")
-                    .disabled(store.vaultURL == nil)
+                    .disabled(store.workspaceURL == nil)
                 Button("Save") { Task { await focusedEditor?.save() } }
                     .disabled(!canEdit)
                 Divider()
@@ -146,7 +146,7 @@ import SwiftUI
                     .disabled(!canEdit)
                 Button("Search Notes") { store.presentSearch() }
                     .keyboardShortcut("f", modifiers: [.command, .option])
-                    .disabled(store.vaultURL == nil)
+                    .disabled(store.workspaceURL == nil)
             }
             CommandMenu("Format") {
                 FormatMenu(editor: focusedEditor, shortcuts: true)

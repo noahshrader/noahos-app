@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SidebarView: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @Environment(\.openWindow) private var openWindow
     @State private var tagsExpanded = false
     /// The room around the rows of the list under the title (its own above the first and below the last), and what each row of it takes: the distance from one sidebar row to the next,
@@ -13,17 +13,17 @@ struct SidebarView: View {
     private enum Top: Hashable { case home, place(SidebarItem) }
 
     /// The places of the list under the title that are folders: the planner's and the inbox's, which the folders' list under them does not have.
-    private func topPlaces(_ sections: VaultState.SidebarSections) -> [SidebarItem] {
+    private func topPlaces(_ sections: WorkspaceState.SidebarSections) -> [SidebarItem] {
         [sections.plannerRow, sections.inboxRow].compactMap { $0.map { .folder($0.folder.id) } }
     }
 
     /// What is selected of the rows under the title, and of the folders and tags under them. A row that is not in a list is not selected in it, so each shows what is its own.
-    private func topSelection(_ sections: VaultState.SidebarSections) -> Binding<Top?> {
+    private func topSelection(_ sections: WorkspaceState.SidebarSections) -> Binding<Top?> {
         Binding(get: { store.isHomeShown ? .home : store.sidebarSelection.flatMap { topPlaces(sections).contains($0) ? .place($0) : nil } },
                 set: { switch $0 { case .home?: NoteKeyboard.leave(); store.showHome(); case .place(let place)?: NoteKeyboard.leave(); store.choose(place); case nil: break } })
     }
 
-    private func foldersSelection(_ sections: VaultState.SidebarSections) -> Binding<SidebarItem?> {
+    private func foldersSelection(_ sections: WorkspaceState.SidebarSections) -> Binding<SidebarItem?> {
         Binding(get: { store.isHomeShown || store.sidebarSelection.map(topPlaces(sections).contains) == true ? nil : store.sidebarSelection },
                 set: { NoteKeyboard.leave(); store.choose($0) })
     }
@@ -39,7 +39,7 @@ struct SidebarView: View {
                 Spacer()
                 HStack(spacing: HeaderIcon.spacing) {
                     HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
-                        .disabled(Scratchpad.note(in: store.index) == nil)      // the vault makes it when it is opened (`ensureScratchpad`)
+                        .disabled(Scratchpad.note(in: store.index) == nil)      // the workspace makes it when it is opened (`ensureScratchpad`)
                     HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }      // named in a row at the top of the folders
                 }
             }
@@ -60,7 +60,7 @@ struct SidebarView: View {
                 if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out
                     Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }
                 }
-                // The folders at the top of the vault: one that only holds folders is a heading over them, in its saved place among the rows of the others.
+                // The folders at the top of the workspace: one that only holds folders is a heading over them, in its saved place among the rows of the others.
                 if store.newFolderParent == "" { NewFolderRow() }
                 ForEach(sections.others) { folder in
                     if folder.isGroup { FolderGroup(folder: folder) } else { FolderItem(folder: folder, tag: SidebarItem.folder) }
@@ -89,10 +89,10 @@ struct SidebarView: View {
     }
 }
 
-/// A folder at the top of the vault that only holds folders: a heading with a chevron, the system's section header of a sidebar, that opens and closes over the folders in it
-/// (which the vault remembers, as it does for a folder's row). It is not a place to choose, so no note is made in it from the sidebar; a folder is, from its heading's menu.
+/// A folder at the top of the workspace that only holds folders: a heading with a chevron, the system's section header of a sidebar, that opens and closes over the folders in it
+/// (which the workspace remembers, as it does for a folder's row). It is not a place to choose, so no note is made in it from the sidebar; a folder is, from its heading's menu.
 private struct FolderGroup: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     let folder: FolderNode
 
     var body: some View {
@@ -110,7 +110,7 @@ private extension View {
     func sidebarHeadingColor() -> some View { foregroundStyle(.secondary) }
 }
 
-/// A folder being dragged: its path in the vault.
+/// A folder being dragged: its path in the workspace.
 private struct FolderDrag: Codable, Transferable {
     let path: String
     /// JSON, a system type, so the drop needs no type declared in the app's Info.plist; anything that does not decode as a
@@ -118,7 +118,7 @@ private struct FolderDrag: Codable, Transferable {
     static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
 }
 
-private extension VaultStore {
+private extension WorkspaceStore {
     /// Dropped on a folder: moved into it.
     func drop(_ drags: [FolderDrag], into parent: String) -> Bool {
         guard let drag = drags.first else { return false }
@@ -128,9 +128,9 @@ private extension VaultStore {
 
 /// One level of the folder tree. Folders can be dragged into a different order within their level, into another folder
 /// (drop on it), or out to another level (drop between its folders). The order is
-/// saved with the vault; moving into another folder moves it on disk, with links updated.
+/// saved with the workspace; moving into another folder moves it on disk, with links updated.
 private struct FolderRows<Tag: Hashable>: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     let folders: [FolderNode]
     let parent: String
     /// What a folder's row selects in its list, given the folder's path.
@@ -164,7 +164,7 @@ private struct FolderItem<Tag: Hashable>: View {
     /// What the row selects in its list, given the folder's path.
     let tag: (String) -> Tag
     @State private var isTargeted = false
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
 
     /// The planner's row while a folder inside it is open: it is not selected, as its folders are not in the sidebar, but it is where the open folder is.
     private var isOnTrail: Bool { store.isInsidePlanner && store.state.isPlanner(.folder(folder.id)) }
@@ -211,7 +211,7 @@ private struct TrailHighlight: View {
 }
 
 private struct FolderRow: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     let folder: FolderNode
     let systemImage: String
     let isPinned: Bool
@@ -292,9 +292,9 @@ private struct InlineNameField: View {
 }
 
 /// The row a new folder is named in, first among its parent's folders: Return makes the folder, and so does leaving the field with a name typed; Escape, or leaving it with
-/// none, leaves it unmade (`VaultStore.finishNewFolder`). It is not selectable: the folder is chosen once it is made.
+/// none, leaves it unmade (`WorkspaceStore.finishNewFolder`). It is not selectable: the folder is chosen once it is made.
 private struct NewFolderRow: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @State private var name = ""
     @FocusState private var isTyping: Bool
 

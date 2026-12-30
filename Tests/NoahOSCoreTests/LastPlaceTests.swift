@@ -10,9 +10,9 @@ import Foundation
         return defaults
     }
 
-    @Test func aPlaceIsRememberedForEachVaultSeparately() {
+    @Test func aPlaceIsRememberedForEachWorkspaceSeparately() {
         let defaults = defaults()
-        let a = URL(fileURLWithPath: "/tmp/vault-a"), b = URL(fileURLWithPath: "/tmp/vault-b")
+        let a = URL(fileURLWithPath: "/tmp/workspace-a"), b = URL(fileURLWithPath: "/tmp/workspace-b")
         #expect(LastPlace.load(for: a, from: defaults) == nil)
         LastPlace(sidebar: .folder("Projects/Alpha"), note: "Projects/Alpha/Plan.md").save(for: a, to: defaults)
         LastPlace(sidebar: .tag("idea"), note: nil).save(for: b, to: defaults)
@@ -21,7 +21,7 @@ import Foundation
     }
 
     @Test func theNotesOpenInWindowsAreRememberedByTheirTokens() {
-        let defaults = defaults(), root = URL(fileURLWithPath: "/tmp/vault")
+        let defaults = defaults(), root = URL(fileURLWithPath: "/tmp/workspace")
         let a = UUID(), b = UUID()
         let place = LastPlace(sidebar: .folder("Notes"), note: nil, windows: [a: "Notes/A.md", b: "Notes/B.md"])
         place.save(for: root, to: defaults)
@@ -35,20 +35,20 @@ import Foundation
     }
 
     @Test func nothingChosenIsRememberedAsNothingChosen() {
-        let defaults = defaults(), root = URL(fileURLWithPath: "/tmp/vault")
+        let defaults = defaults(), root = URL(fileURLWithPath: "/tmp/workspace")
         LastPlace(sidebar: nil, note: nil).save(for: root, to: defaults)
         #expect(LastPlace.load(for: root, from: defaults) == LastPlace(sidebar: nil, note: nil))
     }
 
-    @Test func aPlaceIsAvailableOnlyIfTheVaultStillHasIt() {
-        let v = ScratchVault()
+    @Test func aPlaceIsAvailableOnlyIfTheWorkspaceStillHasIt() {
+        let v = ScratchWorkspace()
         v.write("Projects/Alpha/Plan.md", "#idea")
         v.write("Top.md", "")
-        let index = VaultIndexer.build(root: v.root)
+        let index = WorkspaceIndexer.build(root: v.root)
         #expect(SidebarItem.folder("Projects").isAvailable(in: index, inbox: InboxSettings()) && SidebarItem.folder("Projects/Alpha").isAvailable(in: index, inbox: InboxSettings()))
         #expect(!SidebarItem.folder("Gone").isAvailable(in: index, inbox: InboxSettings()))
         #expect(SidebarItem.tag("idea").isAvailable(in: index, inbox: InboxSettings()) && !SidebarItem.tag("other").isAvailable(in: index, inbox: InboxSettings()))
-        #expect(!SidebarItem.allNotes.isAvailable(in: index, inbox: InboxSettings()))                        // a vault with folders does not offer it
-        #expect(SidebarItem.allNotes.isAvailable(in: VaultIndexer.listing(of: []), inbox: InboxSettings()))
+        #expect(!SidebarItem.allNotes.isAvailable(in: index, inbox: InboxSettings()))                        // a workspace with folders does not offer it
+        #expect(SidebarItem.allNotes.isAvailable(in: WorkspaceIndexer.listing(of: []), inbox: InboxSettings()))
     }
 }

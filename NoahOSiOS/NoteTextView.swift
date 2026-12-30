@@ -16,7 +16,7 @@ struct NoteTextView: UIViewRepresentable {
     let focusOnLoad: Bool
     /// The caret goes in the title, not the text.
     var focusTitleOnLoad = false
-    /// The headings folded in the note, as the vault has them (they may arrive after the note is shown), and what to tell it when the
+    /// The headings folded in the note, as the workspace has them (they may arrive after the note is shown), and what to tell it when the
     /// person folds or opens one. A heading is folded by a tap in the room to the left of it.
     let folds: Set<String>
     let foldsChanged: (Set<String>) -> Void
@@ -62,9 +62,9 @@ struct NoteTextView: UIViewRepresentable {
         coordinator.focusTitleOnLoad = focusTitleOnLoad
         coordinator.embeds = embeds
         coordinator.foldsChanged = foldsChanged
-        coordinator.vaultFolds = folds
+        coordinator.workspaceFolds = folds
         coordinator.showIfLoaded(in: view)
-        coordinator.adoptVaultFolds(in: view)
+        coordinator.adoptWorkspaceFolds(in: view)
         view.isEditable = session.status == .ready
     }
 
@@ -75,10 +75,10 @@ struct NoteTextView: UIViewRepresentable {
         var focusTitleOnLoad = false
         var embeds: EmbedSource?
         var foldsChanged: (Set<String>) -> Void = { _ in }
-        /// The folds the vault has for the note. They are shown when the note is, and again if they arrive later, until the person folds
-        /// something: after that the person's choices are the ones on the screen (and are on their way to the vault).
-        var vaultFolds: Set<String> = []
-        private var shownVaultFolds: Set<String>?
+        /// The folds the workspace has for the note. They are shown when the note is, and again if they arrive later, until the person folds
+        /// something: after that the person's choices are the ones on the screen (and are on their way to the workspace).
+        var workspaceFolds: Set<String> = []
+        private var shownWorkspaceFolds: Set<String>?
         private var personHasFolded = false
         /// What the title field's delegate is told, which is the text view's: Return and leaving it.
         private(set) lazy var titleDelegate = TitleDelegate(
@@ -168,8 +168,8 @@ struct NoteTextView: UIViewRepresentable {
                 if let view { self?.drawPicturesAgain(in: view) }
             }
             view.cells.close(undoable: false)      // the text is not the one it was in
-            load(from: session, folded: personHasFolded ? nil : vaultFolds)   // nil: as they are
-            if !personHasFolded { shownVaultFolds = vaultFolds }
+            load(from: session, folded: personHasFolded ? nil : workspaceFolds)   // nil: as they are
+            if !personHasFolded { shownWorkspaceFolds = workspaceFolds }
             lastCaret = view.selectedRange.location
             formatting.textChanged(to: session.text)
             showFormat()
@@ -197,11 +197,11 @@ struct NoteTextView: UIViewRepresentable {
 
         // MARK: Folds
 
-        /// The vault's folds for the note arrived after the note was shown (the vault's settings are read with its scan): they are shown now.
-        func adoptVaultFolds(in view: NoteUITextView) {
-            guard appliedLoad != 0, !personHasFolded, vaultFolds != shownVaultFolds, !modelIsStale else { return }
-            shownVaultFolds = vaultFolds
-            styler.setFolds(vaultFolds, in: view.textStorage)
+        /// The workspace's folds for the note arrived after the note was shown (the workspace's settings are read with its scan): they are shown now.
+        func adoptWorkspaceFolds(in view: NoteUITextView) {
+            guard appliedLoad != 0, !personHasFolded, workspaceFolds != shownWorkspaceFolds, !modelIsStale else { return }
+            shownWorkspaceFolds = workspaceFolds
+            styler.setFolds(workspaceFolds, in: view.textStorage)
         }
 
         // MARK: The title

@@ -30,29 +30,29 @@ nonisolated func linkUpdateNotice(done: String, skipped: [(id: String, reason: S
 /// and reported, never overwritten. Only the target part of a link changes: headings, aliases and every other
 /// byte stay as written. Moving a folder (`FolderMover`) uses the same link rewriting.
 nonisolated enum NoteRenamer {
-    static func rename(_ id: String, to newTitle: String, root: URL, index: VaultIndex) throws -> RenameResult {
-        let newID = try VaultOperations.rename(id, to: newTitle, root: root)
+    static func rename(_ id: String, to newTitle: String, root: URL, index: WorkspaceIndex) throws -> RenameResult {
+        let newID = try WorkspaceOperations.rename(id, to: newTitle, root: root)
         guard newID != id else { return RenameResult(newID: id, rewritten: [], skipped: []) }
         let (rewritten, skipped) = rewriteLinks(afterMoving: [id: newID], root: root, index: index)
         return RenameResult(newID: newID, rewritten: rewritten, skipped: skipped)
     }
 
     /// Moves a note into another folder and keeps links to it working, as a rename does.
-    static func move(_ id: String, into folder: String, root: URL, index: VaultIndex) throws -> RenameResult {
-        try followingLinks(of: id, to: VaultOperations.moveNote(id, into: folder, root: root), root: root, index: index)
+    static func move(_ id: String, into folder: String, root: URL, index: WorkspaceIndex) throws -> RenameResult {
+        try followingLinks(of: id, to: WorkspaceOperations.moveNote(id, into: folder, root: root), root: root, index: index)
     }
 
-    private static func followingLinks(of id: String, to newID: String, root: URL, index: VaultIndex) throws -> RenameResult {
+    private static func followingLinks(of id: String, to newID: String, root: URL, index: WorkspaceIndex) throws -> RenameResult {
         guard newID != id else { return RenameResult(newID: id, rewritten: [], skipped: []) }
         let (rewritten, skipped) = rewriteLinks(afterMoving: [id: newID], root: root, index: index)
         return RenameResult(newID: newID, rewritten: rewritten, skipped: skipped)
     }
 
     /// Points links at the notes' new ids. `moves` maps each old id to its new id, the files are already there, and
-    /// `index` describes the vault as it was before. Rewrites the notes that link to a moved note and the moved notes
+    /// `index` describes the workspace as it was before. Rewrites the notes that link to a moved note and the moved notes
     /// themselves (they may link to themselves or to each other). Returns the notes updated, by their id now, and the
     /// ones that could not be.
-    static func rewriteLinks(afterMoving moves: [String: String], root: URL, index: VaultIndex) -> (rewritten: [String], skipped: [(id: String, reason: String)]) {
+    static func rewriteLinks(afterMoving moves: [String: String], root: URL, index: WorkspaceIndex) -> (rewritten: [String], skipped: [(id: String, reason: String)]) {
         var rewritten: [String] = [], skipped: [(id: String, reason: String)] = []
         var linking = Set(moves.keys.flatMap { index.backlinks[$0] ?? [] })
         linking.subtract(moves.keys)
@@ -79,8 +79,8 @@ nonisolated enum NoteRenamer {
     }
 
     /// `text` with every link to a note in `moves` now pointing at its new id, or nil if nothing needs to change.
-    /// `index` describes the vault as it was before the move.
-    static func rewrite(_ text: String, sourceFolder: String, moves: [String: String], index: VaultIndex) -> String? {
+    /// `index` describes the workspace as it was before the move.
+    static func rewrite(_ text: String, sourceFolder: String, moves: [String: String], index: WorkspaceIndex) -> String? {
         let result = NSMutableString(string: text)
         var changed = false
         for link in WikiLinkFinder.find(in: text).reversed() where !link.target.isEmpty {
@@ -94,7 +94,7 @@ nonisolated enum NoteRenamer {
     /// Keeps the style the link was written in: a bare name stays a bare name (unless the new name is shared with another
     /// note, where only a path is unambiguous), a path stays a path, and `.md` stays if it was there. A link that
     /// still names the note at its new place (a bare name when only the folder changed, or the end of the path) is left alone.
-    private static func newTarget(for target: String, from oldID: String, to newID: String, index: VaultIndex) -> String {
+    private static func newTarget(for target: String, from oldID: String, to newID: String, index: WorkspaceIndex) -> String {
         let hadExtension = NotePath.isNote(target)
         let newPath = NotePath.withoutSuffix(newID)
         let newName = FolderPath.name(of: newPath)

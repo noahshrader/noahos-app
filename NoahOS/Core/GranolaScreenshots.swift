@@ -22,7 +22,7 @@ nonisolated struct GranolaToolResult: Equatable, Sendable {
     }
 }
 
-/// A screenshot saved in the vault, ready to embed.
+/// A screenshot saved in the workspace, ready to embed.
 nonisolated struct GranolaScreenshot: Equatable, Sendable {
     var id: String
     /// Milliseconds since 1970.

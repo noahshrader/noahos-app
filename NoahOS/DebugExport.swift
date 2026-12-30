@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devExportPDF <file>` (with `-devVault` and `-devNote Notes/Quarterly Planning Notes.md` on a disposable vault in the app's container, as
+extension WorkspaceStore {
+    /// Debug builds only. `-devExportPDF <file>` (with `-devWorkspace` and `-devNote Notes/Quarterly Planning Notes.md` on a disposable workspace in the app's container, as
     /// `ExportPDFChecks` describes) exports the open note as the File menu does and checks the PDF (`ExportPDFChecks`), an edit not yet saved being
     /// in it; then that the File menu has the item as ⇧⌘E and the text's menu has it. Prints PASS/FAIL lines to stderr and exits.
     func runExportPDFScenario() {
@@ -16,7 +16,7 @@ extension VaultStore {
             tv.textStorage?.append(NSAttributedString(string: "\n\nTyped but not saved."))
             let typed = tv.string
             s.check("what is exported is what is typed", noteToExport(editor.noteID)?.text == typed)
-            await ExportPDFChecks.run(s, vault: self)
+            await ExportPDFChecks.run(s, workspace: self)
             s.check("the note is as it was typed", tv.string == typed)
 
             @MainActor func file() -> NSMenuItem? { NSApp.mainMenu?.items.first { $0.title == "File" }?.submenu?.items.first { $0.title == NotePDF.menuTitle } }

@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import NoahOSCore
 
-/// The Mac's side of the cloud copy, over invented notes in a scratch vault (never the person's own). `CloudSyncServerTests` runs it against the real cloud functions.
+/// The Mac's side of the cloud copy, over invented notes in a scratch workspace (never the person's own). `CloudSyncServerTests` runs it against the real cloud functions.
 @Suite struct CloudScopeTests {
     private func scope(_ edit: (inout MCPSettings) -> Void = { _ in }) -> CloudScope {
         var s = MCPSettings()
@@ -47,9 +47,9 @@ import Foundation
     }
 
     @Test func thePreviewCountsWhatWouldBeCopiedByTopLevelFolder() {
-        let vault = ScratchVault()
-        vault.write("Areas/A.md", "aaa"); vault.write("Areas/B/C.md", "cc"); vault.write("Meetings/M.md", "m"); vault.write("Root.md", "r")
-        let index = VaultIndexer.build(root: vault.root)
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/A.md", "aaa"); workspace.write("Areas/B/C.md", "cc"); workspace.write("Meetings/M.md", "m"); workspace.write("Root.md", "r")
+        let index = WorkspaceIndexer.build(root: workspace.root)
         let all = scope().preview(of: index)
         #expect(all.notes == 4 && all.bytes == 3 + 2 + 1 + 1)
         #expect(all.folders.map(\.name) == ["", "Areas", "Meetings"] && all.folders.map(\.notes) == [1, 2, 1])
@@ -91,16 +91,16 @@ import Foundation
         }
     }
 
-    @Test func removalsWaitForAVaultShownWholeAndAreNeverAskedForAnEmptyOne() async throws {
-        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
-        let index = VaultIndexer.build(root: vault.root)
+    @Test func removalsWaitForAWorkspaceShownWholeAndAreNeverAskedForAnEmptyOne() async throws {
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a")
+        let index = WorkspaceIndexer.build(root: workspace.root)
         let script = Script()
         let engine = CloudSyncEngine(transport: script)
-        let held = try await engine.sync(.init(root: vault.root, index: index, settings: MCPSettings(), scanComplete: false))
+        let held = try await engine.sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: false))
         #expect(held.removalsHeldBack && !script.calls.contains("remove"))
-        let empty = try await engine.sync(.init(root: vault.root, index: .empty, settings: MCPSettings(), scanComplete: true))
+        let empty = try await engine.sync(.init(root: workspace.root, index: .empty, settings: MCPSettings(), scanComplete: true))
         #expect(empty.removalsHeldBack && !script.calls.contains("remove"))
-        let whole = try await engine.sync(.init(root: vault.root, index: index, settings: MCPSettings(), scanComplete: true))
+        let whole = try await engine.sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: true))
         #expect(script.calls.contains("remove") && whole.confirmation == CloudSyncEngine.Confirmation(count: 30, total: 40, folders: [.init(name: "", notes: 1)]) && whole.removed == 0)
     }
 
@@ -113,32 +113,32 @@ import Foundation
     }
 
     @Test func thePhoneSendsOnlyNotesNeverTheSettingsTheLedgerOrARemoval() async throws {
-        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
-        let index = VaultIndexer.build(root: vault.root)
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a")
+        let index = WorkspaceIndexer.build(root: workspace.root)
         let script = Script()
         script.manifest = #"{"need":["Areas/A.md"],"needLinks":[],"stale":["Gone.md"],"unchanged":0,"outOfScope":0}"#
         script.notesAnswer = #"{"stored":1,"rejected":[]}"#
-        let report = try await CloudSyncEngine(transport: script).sync(.init(root: vault.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
+        let report = try await CloudSyncEngine(transport: script).sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
         #expect(script.calls == ["manifest", "notes"])
         #expect(report.uploaded == 1 && report.removed == 0 && !report.removalsHeldBack)
     }
 
     @Test func aNoteTooLargeForTheCopyIsLeftOutAndSaidSo() async throws {
-        let vault = ScratchVault()
-        vault.write("Areas/Small.md", "small")
-        vault.write("Areas/Huge.md", String(repeating: "x", count: CloudSyncEngine.maxNoteBytes + 1))
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Small.md", "small")
+        workspace.write("Areas/Huge.md", String(repeating: "x", count: CloudSyncEngine.maxNoteBytes + 1))
         let script = Script()
         script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":1,"outOfScope":0}"#
-        let report = try await CloudSyncEngine(transport: script).sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: MCPSettings(), scanComplete: true))
+        let report = try await CloudSyncEngine(transport: script).sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: MCPSettings(), scanComplete: true))
         #expect(report.tooLarge == ["Areas/Huge.md"])
         let listed = script.body(of: "manifest")?["entries"]?.array?.compactMap { $0["path"]?.string } ?? []
         #expect(listed == ["Areas/Small.md"])   // not listed, so the cloud drops an older copy of it rather than keep serving it
     }
 
-    @Test func theVaultsLedgerIsToldToTheCloudOnceWhetherOrNotItsNotesAreStillThere() async throws {
-        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
+    @Test func theWorkspacesLedgerIsToldToTheCloudOnceWhetherOrNotItsNotesAreStillThere() async throws {
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a")
         let now = Date()
-        _ = try MCPLedgerFile.update(in: vault.root) {
+        _ = try MCPLedgerFile.update(in: workspace.root) {
             $0.record("in/1", .init(path: "Areas/A.md", sha: String(repeating: "a", count: 64), at: now, source: "Claude", tool: "append_to_note"))
             $0.record("out/1", .init(path: "Private/B.md", sha: String(repeating: "b", count: 64), at: now, source: "Claude", tool: "create_note"))
         }
@@ -146,7 +146,7 @@ import Foundation
         let script = Script()
         script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":1,"outOfScope":0}"#
         let engine = CloudSyncEngine(transport: script)
-        let input = CloudSyncEngine.Input(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: settings, scanComplete: true)
+        let input = CloudSyncEngine.Input(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: settings, scanComplete: true)
         _ = try await engine.sync(input)
         let sent = script.body(of: "ledger")?["entries"]?.array ?? []
         #expect(sent.compactMap { $0["id"]?.string } == ["in/1", "out/1"])      // "Private/B.md" is not in the copy and is not even a note any more: its id still goes
@@ -159,28 +159,28 @@ import Foundation
         let older = CloudSyncEngine(transport: old)
         _ = try await older.sync(input); _ = try await older.sync(input)
         #expect(old.calls.filter { $0 == "ledger" }.count == 2 && old.calls.filter { $0 == "manifest" }.count == 2)
-        let before = try Data(contentsOf: MCPLedgerFile.url(in: vault.root))
+        let before = try Data(contentsOf: MCPLedgerFile.url(in: workspace.root))
         _ = try await engine.sync(input)
-        #expect(try Data(contentsOf: MCPLedgerFile.url(in: vault.root)) == before)      // the vault's ledger is only read
+        #expect(try Data(contentsOf: MCPLedgerFile.url(in: workspace.root)) == before)      // the workspace's ledger is only read
     }
 
     @Test func turningTheCopyOffAndDeletingItSendsNoLedger() async throws {
-        let vault = ScratchVault(); vault.write("Areas/A.md", "a")
-        _ = try MCPLedgerFile.update(in: vault.root) { $0.record("k", .init(path: "Areas/A.md", sha: String(repeating: "a", count: 64), at: Date(), source: "Claude", tool: "create_note")) }
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a")
+        _ = try MCPLedgerFile.update(in: workspace.root) { $0.record("k", .init(path: "Areas/A.md", sha: String(repeating: "a", count: 64), at: Date(), source: "Claude", tool: "create_note")) }
         var nothing = MCPSettings(); nothing.cloudAll = false; nothing.cloudFolders = []
         let script = Script()
         script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":0,"outOfScope":0}"#
-        _ = try await CloudSyncEngine(transport: script).sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: nothing, scanComplete: true))
+        _ = try await CloudSyncEngine(transport: script).sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: nothing, scanComplete: true))
         #expect(script.count("settings") == 1 && script.count("ledger") == 0)
     }
 
     @Test func aNoteTheCloudRefusedIsSaidEachTimeButNotSentAgainUntilThereIsRoom() async throws {
-        let vault = ScratchVault(); vault.write("Areas/Big.md", "big")
+        let workspace = ScratchWorkspace(); workspace.write("Areas/Big.md", "big")
         let script = Script()
         script.manifest = #"{"need":["Areas/Big.md"],"needLinks":[],"stale":[],"unchanged":0,"outOfScope":0}"#
         script.notesAnswer = #"{"stored":0,"rejected":[{"path":"Areas/Big.md","reason":"the cloud copy is full (free storage limit)"}]}"#
         let engine = CloudSyncEngine(transport: script)
-        let input = CloudSyncEngine.Input(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: MCPSettings(), scanComplete: true)
+        let input = CloudSyncEngine.Input(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: MCPSettings(), scanComplete: true)
         let first = try await engine.sync(input)
         #expect(first.rejected.map(\.reason) == ["the cloud copy is full (free storage limit)"] && script.count("notes") == 1)
         let second = try await engine.sync(input)
@@ -188,13 +188,13 @@ import Foundation
         script.settingsAnswer = #"{"ok":true,"purged":3}"#      // the copy shrank: there may be room
         _ = try await engine.sync(input)
         #expect(script.count("notes") == 2)
-        vault.write("Areas/Big.md", "edited")      // an edited note is a new text, and is tried again
+        workspace.write("Areas/Big.md", "edited")      // an edited note is a new text, and is tried again
         script.settingsAnswer = #"{"ok":true,"purged":0}"#
-        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: MCPSettings(), scanComplete: true))
+        _ = try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: MCPSettings(), scanComplete: true))
         #expect(script.count("notes") == 3)
     }
 
-    @Test func theSettingsTheCloudIsToldAreTheVaultsWithNothingSecret() async throws {
+    @Test func theSettingsTheCloudIsToldAreTheWorkspacesWithNothingSecret() async throws {
         var settings = MCPSettings()
         settings.provider = MCPOAuthSettings(issuer: "https://noahos.authkit.app", audience: "client_X", allowedSubjects: ["user_1"], scope: .contribute)
         settings.cloudAll = false; settings.cloudFolders = ["Areas"]
@@ -208,9 +208,9 @@ import Foundation
 
     @Test func aRefusedTokenIsSaidInPlainWords() async throws {
         struct Refusing: CloudTransport { func post(_ operation: String, body: Data) async throws -> (status: Int, data: Data) { (401, Data("{}".utf8)) } }
-        let vault = ScratchVault()
-        await #expect(throws: CloudError.self) { _ = try await CloudSyncEngine(transport: Refusing()).sync(.init(root: vault.root, index: .empty, settings: MCPSettings(), scanComplete: true)) }
-        do { _ = try await CloudSyncEngine(transport: Refusing()).sync(.init(root: vault.root, index: .empty, settings: MCPSettings(), scanComplete: true)) }
+        let workspace = ScratchWorkspace()
+        await #expect(throws: CloudError.self) { _ = try await CloudSyncEngine(transport: Refusing()).sync(.init(root: workspace.root, index: .empty, settings: MCPSettings(), scanComplete: true)) }
+        do { _ = try await CloudSyncEngine(transport: Refusing()).sync(.init(root: workspace.root, index: .empty, settings: MCPSettings(), scanComplete: true)) }
         catch { #expect((error as? CloudError)?.message.contains("device token") == true) }
     }
 
@@ -248,16 +248,16 @@ import Foundation
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NOAHOS_CLOUD_TEST_DEV"] != nil))
     func anIdTheMacsOwnMCPAcceptedBeforeIsADuplicateInTheCloudAfterTheNextSync() async throws {
         let t = transport()
-        let vault = ScratchVault()
-        vault.write("Areas/Garden.md", "Tomatoes.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Garden.md", "Tomatoes.\n")
         let settings = MCPSettings()
-        _ = try MCPLedgerFile.update(in: vault.root) {
+        _ = try MCPLedgerFile.update(in: workspace.root) {
             $0.record("old/1", .init(path: "AI/Inbox/Old.md", sha: String(repeating: "c", count: 64), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note"))
             $0.record("old/2", .init(path: "Areas/Garden.md", sha: String(repeating: "d", count: 64), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "append_to_note"))
             $0.record("content:" + DiskState.hash(Data(("Old\nNo id given.").utf8)), .init(path: "AI/Inbox/Old.md", sha: String(repeating: "c", count: 64), at: Date(timeIntervalSinceNow: -86_400), source: "Claude", tool: "create_note"))
         }
         let engine = CloudSyncEngine(transport: t)
-        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: settings, scanComplete: true))
+        _ = try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: settings, scanComplete: true))
         let again = try await asAnAI("create_note", ["title": "Old", "content": "Made earlier through the Mac.", "source": "Claude", "contribution_id": "old/1"])
         #expect(again["status"]?.string == "duplicate" && again["path"]?.string == "AI/Inbox/Old.md" && again["note_deleted"]?.bool == true)      // the note is not there: deleted, and not made again
         let updated = try await asAnAI("create_note", ["title": "Old", "content": "Changed my mind.", "source": "Claude", "contribution_id": "old/1", "on_duplicate": "update"])
@@ -269,18 +269,18 @@ import Foundation
         let (_, status) = try await t.post("status", body: Data("{}".utf8))
         #expect(JSONValue.parse(status)?["pending"]?.int == 0)
         var off = settings; off.cloudAll = false
-        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: off, scanComplete: true))
+        _ = try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: off, scanComplete: true))
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NOAHOS_CLOUD_TEST_DEV"] != nil))
     func whatAnAIAddsInTheCloudIsReadAtOnceThenAppliedOnTheMacAndTheCopyAgrees() async throws {
         let t = transport()
-        let vault = ScratchVault()
-        vault.write("Areas/Garden.md", "Tomatoes.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Garden.md", "Tomatoes.\n")
         let settings = MCPSettings()
         let engine = CloudSyncEngine(transport: t)
         func sync() async throws -> CloudSyncEngine.Report {
-            try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: settings, scanComplete: true))
+            try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: settings, scanComplete: true))
         }
         let first = try await sync()
         #expect(first.uploaded == 1 && first.rejected.isEmpty)
@@ -294,21 +294,21 @@ import Foundation
         #expect(readBack["text"]?.string?.contains("Slept badly twice.") == true && readBack["linked_from"]?.array?.isEmpty == true)
         let (_, before) = try await t.post("status", body: Data("{}".utf8))
         #expect(JSONValue.parse(before)?["pending"]?.int == 2)
-        #expect(vault.read("AI/Inbox/Sleep review.md") == nil)      // nothing is in the vault until the Mac runs
+        #expect(workspace.read("AI/Inbox/Sleep review.md") == nil)      // nothing is in the workspace until the Mac runs
 
         // The Mac runs: it applies both, and says how each ended.
-        let done = try await CloudContributionApplier(transport: t).run(.init(root: vault.root, settings: settings))
+        let done = try await CloudContributionApplier(transport: t).run(.init(root: workspace.root, settings: settings))
         #expect(done.applied == 2 && done.total == 2)
-        let note = try #require(vault.read("AI/Inbox/Sleep review.md"))
+        let note = try #require(workspace.read("AI/Inbox/Sleep review.md"))
         #expect(note.hasPrefix("---\nsource: \"Claude\"\nkind: observation\n") && note.contains("contribution_id: \"e2e/1\"") && note.hasSuffix("Slept badly twice.\n\n## Related\n\n- [[Garden]]\n"))
-        let garden = try #require(vault.read("Areas/Garden.md"))
+        let garden = try #require(workspace.read("Areas/Garden.md"))
         #expect(garden.hasPrefix("Tomatoes.\n\n## Next Step from Claude, ") && garden.hasSuffix("Water daily.\n"))
         let (_, after) = try await t.post("status", body: Data("{}".utf8))
         #expect(JSONValue.parse(after)?["pending"]?.int == 0)
-        let ledger = try MCPLedgerFile.load(in: vault.root)
+        let ledger = try MCPLedgerFile.load(in: workspace.root)
         #expect(ledger.entries["e2e/1"]?.path == "AI/Inbox/Sleep review.md" && ledger.entries["e2e/2"]?.tool == "append_to_note")
 
-        // The copy agrees with the vault: what the cloud showed is what the Mac wrote, so there is nothing to send.
+        // The copy agrees with the workspace: what the cloud showed is what the Mac wrote, so there is nothing to send.
         let second = try await sync()
         #expect(second.uploaded == 0 && second.rejected.isEmpty && second.removed == 0 && second.inScope == 2)
         let ids = try await serverNotes(t)
@@ -316,24 +316,24 @@ import Foundation
 
         // A repeat of either is a duplicate, whether made again in the cloud or offered to the Mac again.
         #expect(try await asAnAI("create_note", ["title": "Sleep review", "content": "Slept badly twice.", "source": "Claude", "contribution_id": "e2e/1"])["status"]?.string == "duplicate")
-        #expect(try await CloudContributionApplier(transport: t).run(.init(root: vault.root, settings: settings)).total == 0)
+        #expect(try await CloudContributionApplier(transport: t).run(.init(root: workspace.root, settings: settings)).total == 0)
 
         // Cleaning up: nothing is in scope any more.
         var off = settings; off.cloudAll = false
-        _ = try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: off, scanComplete: true))
+        _ = try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: off, scanComplete: true))
     }
 
-    @Test func aWholeVaultIsCopiedThenOnlyWhatChangesAndWhatIsGoneIsRemoved() async throws {
+    @Test func aWholeWorkspaceIsCopiedThenOnlyWhatChangesAndWhatIsGoneIsRemoved() async throws {
         let t = transport()
-        let vault = ScratchVault()
-        vault.write("Areas/Health/Sleep.md", "# Sleep\nBad on Sundays.\n")
-        vault.write("Areas/Health/Running.md", "Training. See [[Sleep]].\n")
-        vault.write("Meetings/Call.md", "Notes from a call, café.\n")
-        vault.write("Scratchpad.md", "Root.\n")
+        let workspace = ScratchWorkspace()
+        workspace.write("Areas/Health/Sleep.md", "# Sleep\nBad on Sundays.\n")
+        workspace.write("Areas/Health/Running.md", "Training. See [[Sleep]].\n")
+        workspace.write("Meetings/Call.md", "Notes from a call, café.\n")
+        workspace.write("Scratchpad.md", "Root.\n")
         var settings = MCPSettings()
         let engine = CloudSyncEngine(transport: t)
         func run(confirm: Bool = false, complete: Bool = true) async throws -> CloudSyncEngine.Report {
-            try await engine.sync(.init(root: vault.root, index: VaultIndexer.build(root: vault.root), settings: settings, scanComplete: complete, confirmRemovals: confirm))
+            try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: settings, scanComplete: complete, confirmRemovals: confirm))
         }
 
         let first = try await run()
@@ -344,12 +344,12 @@ import Foundation
         let again = try await run()
         #expect(again.uploaded == 0 && again.unchanged == 4)
 
-        vault.write("Areas/Health/Sleep.md", "# Sleep\nBetter now.\n")
+        workspace.write("Areas/Health/Sleep.md", "# Sleep\nBetter now.\n")
         let edited = try await run()
         #expect(edited.uploaded == 1 && edited.unchanged == 3)
 
         // A new note that links to Running changes Running's links and nothing of its text.
-        vault.write("Areas/New.md", "About [[Running]].\n")
+        workspace.write("Areas/New.md", "About [[Running]].\n")
         let linked = try await run()
         #expect(linked.uploaded == 1 && linked.unchanged == 3)   // New.md is sent; Running only has its links refreshed
 
@@ -360,8 +360,8 @@ import Foundation
         let afterNarrowing = try await serverNotes(t)
         #expect(afterNarrowing == 3)
 
-        // A note removed from the vault leaves the copy, but not from a scan that is not whole.
-        try FileManager.default.removeItem(at: vault.root.appendingPathComponent("Areas/New.md"))
+        // A note removed from the workspace leaves the copy, but not from a scan that is not whole.
+        try FileManager.default.removeItem(at: workspace.root.appendingPathComponent("Areas/New.md"))
         let held = try await run(complete: false)
         let afterHeld = try await serverNotes(t)
         #expect(held.removed == 0 && held.removalsHeldBack && afterHeld == 3)
@@ -369,8 +369,8 @@ import Foundation
         let afterRemoval = try await serverNotes(t)
         #expect(removed.removed == 1 && afterRemoval == 2)
 
-        // A note the vault shows but cannot read now (an iCloud file not downloaded) is neither sent nor taken for gone.
-        let folder = vault.root.appendingPathComponent("Areas/Health")
+        // A note the workspace shows but cannot read now (an iCloud file not downloaded) is neither sent nor taken for gone.
+        let folder = workspace.root.appendingPathComponent("Areas/Health")
         try FileManager.default.moveItem(at: folder.appendingPathComponent("Sleep.md"), to: folder.appendingPathComponent(".Sleep.md.icloud"))
         let unavailable = try await run()
         let whileAway = try await serverNotes(t)
@@ -387,33 +387,33 @@ import Foundation
     }
 }
 
-/// Writes what the Swift MCP tools answer over an invented vault, with the notes as the cloud is sent them, for `cloud/test/parity.test.ts` to replay
+/// Writes what the Swift MCP tools answer over an invented workspace, with the notes as the cloud is sent them, for `cloud/test/parity.test.ts` to replay
 /// against the cloud copy: `NOAHOS_WRITE_GOLDEN=<path to cloud/test/golden/mcp.json> swift test --filter CloudGolden`. Run it again when a tool's behavior changes.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["NOAHOS_WRITE_GOLDEN"] != nil)) struct CloudGolden {
     private static let longNote = (1...120).map { "Line \($0) of a long note about gardens and sleep." }.joined(separator: "\n") + "\n"
 
-    /// The invented vault every golden scenario starts from, with distinct modification times so that "newest first" has one answer.
-    static func populate(_ vault: ScratchVault) throws {
-        vault.write("Areas/Health/Sleep.md", "---\ntags: [health]\n---\n# Sleep\nThe person sleeps badly on Sundays. See [[Running]].\n")
-        vault.write("Areas/Health/Running.md", "Training for a 10k. Café stops, naïve pacing.\n")
-        vault.write("Areas/Garden.md", Self.longNote)
-        vault.write("Areas/Plan.md", "The area plan, links to [[Health/Sleep]] and [[Projects/Alpha/Plan]].\n")
-        vault.write("Projects/Alpha/Plan.md", "The plan for the sleep project.\n")
-        vault.write("Projects/Beta/Plan.md", "Another plan, about running.\n")
-        vault.write("Private/Diary.md", "A secret about sleep. [[Sleep]]\n")
-        vault.write("Meetings/2026/Weekly Sync.md", "Notes from the weekly sync. Decided: sleep more.\n")
-        vault.write("Scratchpad.md", "Root note. Remember to sleep.\n")
-        vault.write("Ünïcode/Zażółć gęślą.md", "Polish pangram, sleep optional.\n")
-        vault.write("AI/Instructions/General.md", "---\nupdated: today\n---\n\nBe kind. Search before creating.\n")
-        vault.write("AI/Instructions/Goals review.md", "Review the goals each week.\n")
-        vault.write("AI/Instructions/Meeting notes.md", "Summarize meetings.\n")
-        vault.write("AI/Inbox/From AI.md", "Something an AI wrote.\n")
+    /// The invented workspace every golden scenario starts from, with distinct modification times so that "newest first" has one answer.
+    static func populate(_ workspace: ScratchWorkspace) throws {
+        workspace.write("Areas/Health/Sleep.md", "---\ntags: [health]\n---\n# Sleep\nThe person sleeps badly on Sundays. See [[Running]].\n")
+        workspace.write("Areas/Health/Running.md", "Training for a 10k. Café stops, naïve pacing.\n")
+        workspace.write("Areas/Garden.md", Self.longNote)
+        workspace.write("Areas/Plan.md", "The area plan, links to [[Health/Sleep]] and [[Projects/Alpha/Plan]].\n")
+        workspace.write("Projects/Alpha/Plan.md", "The plan for the sleep project.\n")
+        workspace.write("Projects/Beta/Plan.md", "Another plan, about running.\n")
+        workspace.write("Private/Diary.md", "A secret about sleep. [[Sleep]]\n")
+        workspace.write("Meetings/2026/Weekly Sync.md", "Notes from the weekly sync. Decided: sleep more.\n")
+        workspace.write("Scratchpad.md", "Root note. Remember to sleep.\n")
+        workspace.write("Ünïcode/Zażółć gęślą.md", "Polish pangram, sleep optional.\n")
+        workspace.write("AI/Instructions/General.md", "---\nupdated: today\n---\n\nBe kind. Search before creating.\n")
+        workspace.write("AI/Instructions/Goals review.md", "Review the goals each week.\n")
+        workspace.write("AI/Instructions/Meeting notes.md", "Summarize meetings.\n")
+        workspace.write("AI/Inbox/From AI.md", "Something an AI wrote.\n")
         // Distinct modification times, so that "newest first" has one answer.
         var when = Date(timeIntervalSince1970: 1_796_000_000)
         for path in ["Areas/Health/Sleep.md", "Areas/Health/Running.md", "Areas/Garden.md", "Areas/Plan.md", "Projects/Alpha/Plan.md", "Projects/Beta/Plan.md", "Private/Diary.md",
                      "Meetings/2026/Weekly Sync.md", "Scratchpad.md", "Ünïcode/Zażółć gęślą.md", "AI/Instructions/General.md", "AI/Instructions/Goals review.md",
                      "AI/Instructions/Meeting notes.md", "AI/Inbox/From AI.md"] {
-            try FileManager.default.setAttributes([.modificationDate: when], ofItemAtPath: vault.root.appendingPathComponent(path).path)
+            try FileManager.default.setAttributes([.modificationDate: when], ofItemAtPath: workspace.root.appendingPathComponent(path).path)
             when.addTimeInterval(3600)
         }
     }
@@ -421,14 +421,14 @@ import Foundation
     private func scenario(_ name: String, _ edit: (inout MCPSettings) -> Void) async throws -> JSONValue {
         let h = MCPTests.Harness()
         edit(&h.settings)
-        let vault = h.vault
-        try Self.populate(vault)
+        let workspace = h.workspace
+        try Self.populate(workspace)
 
-        let index = VaultIndexer.build(root: vault.root)
+        let index = WorkspaceIndexer.build(root: workspace.root)
         let scope = CloudScope(h.settings)
         var uploads: [JSONValue] = []
         for note in index.notes where scope.includes(note.id) {
-            let (data, state) = NoteWriter.read(vault.root.appendingPathComponent(note.id))!
+            let (data, state) = NoteWriter.read(workspace.root.appendingPathComponent(note.id))!
             let upload = CloudSyncEngine.upload(for: note, data: data, sha: state.sha256, index: index, scope: scope)
             uploads.append(try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(upload)))
         }
@@ -486,25 +486,25 @@ import Foundation
             let text = answer["result"]?["content"]?.array?.first?["text"]?.string ?? ""
             let value = JSONValue.parse(Data(text.utf8)) ?? .null
             var step: [String: JSONValue] = ["op": "call", "name": .string(name), "args": args, "isError": .bool(answer["result"]?["isError"]?.bool ?? false), "value": value]
-            if ["created", "appended", "updated"].contains(value["status"]?.string ?? ""), let path = value["path"]?.string, let note = h.vault.read(path) { step["note"] = .string(note) }
+            if ["created", "appended", "updated"].contains(value["status"]?.string ?? ""), let path = value["path"]?.string, let note = h.workspace.read(path) { step["note"] = .string(note) }
             steps.append(.object(step))
             if ["create_note", "append_to_note"].contains(name) { clock(h.clock.addingTimeInterval(1)) }      // each contribution has a time of its own, so that "newest first" has one answer
             return value
         }
         func clock(_ date: Date) { h.clock = date; steps.append(["op": "clock", "at": .string(ISO8601DateFormatter().string(from: date))]) }
-        func edit(_ path: String, _ text: String) { h.vault.write(path, text); steps.append(["op": "edit", "path": .string(path), "text": .string(text)]) }
-        func remove(_ path: String) { try? FileManager.default.removeItem(at: h.vault.root.appendingPathComponent(path)); steps.append(["op": "remove", "path": .string(path)]) }
+        func edit(_ path: String, _ text: String) { h.workspace.write(path, text); steps.append(["op": "edit", "path": .string(path), "text": .string(text)]) }
+        func remove(_ path: String) { try? FileManager.default.removeItem(at: h.workspace.root.appendingPathComponent(path)); steps.append(["op": "remove", "path": .string(path)]) }
     }
 
     private func writeScenario(_ name: String, _ edit: (inout MCPSettings) -> Void, _ script: (Recorder) async throws -> Void) async throws -> JSONValue {
         let h = MCPTests.Harness()
         edit(&h.settings)
-        try Self.populate(h.vault)
-        let index = VaultIndexer.build(root: h.vault.root)
+        try Self.populate(h.workspace)
+        let index = WorkspaceIndexer.build(root: h.workspace.root)
         let scope = CloudScope(h.settings)
         var uploads: [JSONValue] = []
         for note in index.notes where scope.includes(note.id) {
-            let (data, state) = NoteWriter.read(h.vault.root.appendingPathComponent(note.id))!
+            let (data, state) = NoteWriter.read(h.workspace.root.appendingPathComponent(note.id))!
             uploads.append(try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(CloudSyncEngine.upload(for: note, data: data, sha: state.sha256, index: index, scope: scope))))
         }
         let start = ISO8601DateFormatter().string(from: h.clock)
@@ -524,7 +524,7 @@ import Foundation
             await r.tool("create_note", ["title": "Weekly thoughts", "content": "Café and naïve plans.", "source": "ChatGPT"])
             await r.tool("create_note", ["title": "Sleep review", "content": "Another review.", "source": "Claude", "kind": "next_step", "contribution_id": "review/2"])
             await r.tool("create_note", ["title": "Running", "content": "About running.", "source": "Claude", "folder": "Areas/Health", "contribution_id": "run/1"])
-            await r.tool("create_note", ["title": "Case", "content": "Spelled by the vault.", "source": "Claude", "folder": "areas/health", "contribution_id": "case/1"])
+            await r.tool("create_note", ["title": "Case", "content": "Spelled by the workspace.", "source": "Claude", "folder": "areas/health", "contribution_id": "case/1"])
             await r.tool("create_note", ["title": "Secret", "content": "Private folder.", "source": "Claude", "folder": "Private", "contribution_id": "priv/1"])
             await r.tool("create_note", ["title": "Deep", "content": "A new folder.", "source": "Claude", "folder": "New/Deep/Folder", "contribution_id": "deep/1"])
             await r.tool("create_note", ["title": "Plan.md", "content": "Suffix typed.", "source": "Claude", "contribution_id": "suffix/1"])
@@ -561,7 +561,7 @@ import Foundation
             await r.tool("create_note", ["title": "Not keyed", "content": "Original.", "source": "Claude", "on_duplicate": "update"])
             await r.tool("create_note", ["title": "Fresh", "content": "New.", "source": "Claude", "contribution_id": "fresh/1", "on_duplicate": "update"])
             // The person edits it: their edit wins.
-            if let current = r.h.vault.read("AI/Inbox/Updating.md") { r.edit("AI/Inbox/Updating.md", current + "\nThe person's own line.\n") }
+            if let current = r.h.workspace.read("AI/Inbox/Updating.md") { r.edit("AI/Inbox/Updating.md", current + "\nThe person's own line.\n") }
             await r.tool("create_note", ["title": "Updating", "content": "Changed a third time.", "source": "Claude", "contribution_id": "upd/1", "on_duplicate": "update"])
             // A note the person removed is not made again.
             await r.tool("create_note", ["title": "Gone", "content": "Soon removed.", "source": "Claude", "contribution_id": "gone/1"])

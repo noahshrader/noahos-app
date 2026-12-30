@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devClicks` (with `-devVault` and `-devNote` on a disposable vault: `Notes/Short.md` holding `Intro`, a
+extension WorkspaceStore {
+    /// Debug builds only. `-devClicks` (with `-devWorkspace` and `-devNote` on a disposable workspace: `Notes/Short.md` holding `Intro`, a
     /// blank line and `![[lists.png]]`, with no line break after it, and `_attachments/lists.png`) checks what a click at the end of
     /// a note does: the text view fills the room it is in; a click on a picture that ends the note makes a blank line under it
     /// (leaving the picture selected); a click in the space below the last line, whether it is text, a list or a picture (or the gap

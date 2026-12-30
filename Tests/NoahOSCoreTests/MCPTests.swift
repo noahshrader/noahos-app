@@ -3,11 +3,11 @@ import Foundation
 import Security
 @testable import NoahOSCore
 
-/// The MCP server, driven by JSON-RPC bytes as a provider would drive it, over invented notes in a scratch vault (never the person's own).
+/// The MCP server, driven by JSON-RPC bytes as a provider would drive it, over invented notes in a scratch workspace (never the person's own).
 @Suite struct MCPTests {
-    /// A vault, its settings (changeable), the server on top of them, and what it was told to show.
+    /// A workspace, its settings (changeable), the server on top of them, and what it was told to show.
     final class Harness: @unchecked Sendable {
-        let vault = ScratchVault()
+        let workspace = ScratchWorkspace()
         private let lock = NSLock()
         private var _settings = MCPSettings()
         private var _events: [MCPEvent] = []
@@ -20,13 +20,13 @@ import Security
 
         init() {
             let box = self
-            let mcp = MCPVault(
-                root: vault.root,
-                index: { VaultIndexer.build(root: box.vault.root) },
+            let mcp = MCPWorkspace(
+                root: workspace.root,
+                index: { WorkspaceIndexer.build(root: box.workspace.root) },
                 settings: { box.settings },
                 didWrite: { box.lock.withLock { box._writes += 1 } },
                 now: { box.clock })
-            server = MCPServer(vault: mcp, serverVersion: "test", onEvent: { e in box.lock.withLock { box._events.append(e) } })
+            server = MCPServer(workspace: mcp, serverVersion: "test", onEvent: { e in box.lock.withLock { box._events.append(e) } })
         }
 
         let reader = MCPPrincipal(label: "Reader", scope: .read)
@@ -55,10 +55,10 @@ import Security
         h.settings.writeAll = false
         h.settings.readFolders = read
         h.settings.writeFolders = write
-        h.vault.write("Areas/Health/Sleep.md", "# Sleep\nThe person sleeps badly on Sundays.\n")
-        h.vault.write("Areas/Health/Running.md", "Training for a 10k.\n")
-        h.vault.write("Private/Diary.md", "A secret about sleep.\n")
-        h.vault.write("Projects/Alpha/Plan.md", "The plan for sleep project.\n")
+        h.workspace.write("Areas/Health/Sleep.md", "# Sleep\nThe person sleeps badly on Sundays.\n")
+        h.workspace.write("Areas/Health/Running.md", "Training for a 10k.\n")
+        h.workspace.write("Private/Diary.md", "A secret about sleep.\n")
+        h.workspace.write("Projects/Alpha/Plan.md", "The plan for sleep project.\n")
         return h
     }
 
@@ -66,7 +66,7 @@ import Security
 
     // MARK: Everything open
 
-    @Test func theProviderAndPublicAddressTravelWithTheVaultAndOlderFilesLoadWithoutThem() throws {
+    @Test func theProviderAndPublicAddressTravelWithTheWorkspaceAndOlderFilesLoadWithoutThem() throws {
         var s = MCPSettings()
         s.provider = MCPOAuthSettings(issuer: "https://noahos.authkit.app", audience: "client_X", allowedSubjects: ["user_1"], scope: .contribute)
         s.publicURL = "https://notes.example.com"
@@ -76,14 +76,14 @@ import Security
         let older = try JSONDecoder().decode(MCPSettings.self, from: Data("{\"readAll\":true,\"writeAll\":false}".utf8))
         #expect(older.provider == MCPOAuthSettings() && older.publicURL.isEmpty && older.readAll)
         // Through the whole state file, and a change made on another Mac is taken.
-        var state = VaultState(); state.mcp = s
-        let back = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        var state = WorkspaceState(); state.mcp = s
+        let back = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
         #expect(back.mcp.provider.issuer == "https://noahos.authkit.app")
-        var remote = VaultState(); remote.mcp = s; remote.mcp.provider.allowedSubjects.append("user_2")
-        #expect(VaultState.merged(base: state, local: state, remote: remote).mcp.provider.allowedSubjects == ["user_1", "user_2"])
+        var remote = WorkspaceState(); remote.mcp = s; remote.mcp.provider.allowedSubjects.append("user_2")
+        #expect(WorkspaceState.merged(base: state, local: state, remote: remote).mcp.provider.allowedSubjects == ["user_1", "user_2"])
     }
 
-    @Test func aNewVaultStartsOpenAndAnOlderSettingsFileStaysNarrow() throws {
+    @Test func aNewWorkspaceStartsOpenAndAnOlderSettingsFileStaysNarrow() throws {
         #expect(MCPSettings().readAll && MCPSettings().writeAll)
         // Settings saved before the choice existed had nothing open by default, so they are not opened by the upgrade.
         let older = try JSONDecoder().decode(MCPSettings.self, from: Data("{\"readFolders\":[\"Areas\"]}".utf8))
@@ -96,11 +96,11 @@ import Security
         #expect(round == s && !round.readAll && round.readFolders == ["A"])
     }
 
-    @Test func withEverythingOpenAnyNoteCanBeReadButNothingHiddenOrOutsideTheVault() async {
+    @Test func withEverythingOpenAnyNoteCanBeReadButNothingHiddenOrOutsideTheWorkspace() async {
         let h = harness()
         h.settings.readAll = true
-        h.vault.write("Scratchpad.md", "A note at the root.\n")
-        h.vault.write(".hidden/Secret.md", "No.\n")
+        h.workspace.write("Scratchpad.md", "A note at the root.\n")
+        h.workspace.write(".hidden/Secret.md", "No.\n")
         let diary = await h.tool("read_note", ["path": "Private/Diary.md"])
         #expect(!diary.isError)
         let root = await h.tool("read_note", ["path": "Scratchpad.md"])
@@ -121,7 +121,7 @@ import Security
         h.settings.writeAll = true
         let appended = await h.tool("append_to_note", ["path": "Private/Diary.md", "content": "More.", "source": "ChatGPT"], as: MCPPrincipal(label: "ChatGPT", scope: .contribute))
         #expect(!appended.isError, "\(appended.value)")
-        let text = (try? String(contentsOf: h.vault.root.appendingPathComponent("Private/Diary.md"), encoding: .utf8)) ?? ""
+        let text = (try? String(contentsOf: h.workspace.root.appendingPathComponent("Private/Diary.md"), encoding: .utf8)) ?? ""
         #expect(text.hasPrefix("A secret about sleep.\n") && text.contains("More."))
         // A different case names the folder that is there, and does not make a second one.
         let made = await h.tool("create_note", ["title": "Idea", "content": "x", "source": "ChatGPT", "folder": "projects/alpha"], as: MCPPrincipal(label: "ChatGPT", scope: .contribute))
@@ -178,7 +178,7 @@ import Security
         #expect(write == read + ["create_note", "append_to_note"])
         let refused = await h.tool("create_note", ["title": "x", "content": "y", "source": "z"], as: h.reader)
         #expect(refused.isError)
-        #expect(!h.vault.exists("AI/Inbox/x.md"))
+        #expect(!h.workspace.exists("AI/Inbox/x.md"))
     }
 
     @Test func everyToolSaysWhetherItOnlyReadsAndNoneDeletes() async {
@@ -250,7 +250,7 @@ import Security
         #expect(made.value["status"]?.string == "created")
         #expect(made.value["path"]?.string == "AI/Inbox/Sleep is slipping.md")
         #expect(made.value["unresolved_related"]?.array?.compactMap(\.string) == ["Diary"])   // not readable, so not linked, and not confirmed to exist
-        let text = h.vault.read("AI/Inbox/Sleep is slipping.md") ?? ""
+        let text = h.workspace.read("AI/Inbox/Sleep is slipping.md") ?? ""
         #expect(text.hasPrefix("---\nsource: \"ChatGPT\"\nkind: observation\ncontributed: 2026-"))
         #expect(text.contains("contribution_id: \"goals-review/2026-W50\""))
         #expect(text.contains("connection: \"ChatGPT connection\""))
@@ -260,7 +260,7 @@ import Security
         #expect(NoteProperties.layout(in: text as NSString, frontmatter: MarkdownBlocks.scan(text).frontmatter!) != nil)   // the app can show them as properties
         #expect(h.writes == 1)
         // What it made is the note's own: a link in the inbox note makes a backlink.
-        let index = VaultIndexer.build(root: h.vault.root)
+        let index = WorkspaceIndexer.build(root: h.workspace.root)
         #expect(index.backlinks["Areas/Health/Sleep.md"] == ["AI/Inbox/Sleep is slipping.md"])
     }
 
@@ -272,7 +272,7 @@ import Security
         #expect(first.value["status"]?.string == "created")
         #expect(second.value["status"]?.string == "duplicate")
         #expect(second.value["path"]?.string == first.value["path"]?.string)
-        #expect(!h.vault.exists("AI/Inbox/Weekly review 2.md"))
+        #expect(!h.workspace.exists("AI/Inbox/Weekly review 2.md"))
         #expect(h.writes == 1)
         // Another title but the same id is still the same contribution; another id is another.
         let renamed = await h.tool("create_note", ["title": "Weekly review again", "content": "Progress, reworded.", "source": "Claude", "contribution_id": "weekly/2026-W50"])
@@ -293,11 +293,11 @@ import Security
         let h = harness()
         let args: JSONValue = ["title": "Unwanted", "content": "Noise.", "source": "ChatGPT", "contribution_id": "daily/2026-12-10"]
         let made = await h.tool("create_note", args)
-        try? FileManager.default.removeItem(at: h.vault.root.appendingPathComponent(made.value["path"]?.string ?? "x"))
+        try? FileManager.default.removeItem(at: h.workspace.root.appendingPathComponent(made.value["path"]?.string ?? "x"))
         let again = await h.tool("create_note", args)
         #expect(again.value["status"]?.string == "duplicate")
         #expect(again.value["note_deleted"]?.bool == true)
-        #expect(!h.vault.exists("AI/Inbox/Unwanted.md"))
+        #expect(!h.workspace.exists("AI/Inbox/Unwanted.md"))
     }
 
     @Test func updateReplacesOnlyTheProvidersOwnUneditedText() async {
@@ -307,17 +307,17 @@ import Security
         h.clock.addTimeInterval(3600)
         let updated = await h.tool("create_note", ["title": "Review", "content": "Second draft.", "source": "Claude", "contribution_id": .string(id), "on_duplicate": "update"])
         #expect(updated.value["status"]?.string == "updated")
-        var text = h.vault.read("AI/Inbox/Review.md") ?? ""
+        var text = h.workspace.read("AI/Inbox/Review.md") ?? ""
         #expect(text.contains("Second draft.") && !text.contains("First draft.") && text.contains("updated: "))
         // The same text again changes nothing.
         let same = await h.tool("create_note", ["title": "Review", "content": "Second draft.", "source": "Claude", "contribution_id": .string(id), "on_duplicate": "update"])
         #expect(same.value["status"]?.string == "duplicate")
         // Once the person has edited it, it is theirs.
-        h.vault.write("AI/Inbox/Review.md", text + "\nMy own addition.\n")
+        h.workspace.write("AI/Inbox/Review.md", text + "\nMy own addition.\n")
         let refused = await h.tool("create_note", ["title": "Review", "content": "Third draft.", "source": "Claude", "contribution_id": .string(id), "on_duplicate": "update"])
         #expect(refused.value["status"]?.string == "duplicate")
         #expect(refused.value["edited_by_person"]?.bool == true)
-        text = h.vault.read("AI/Inbox/Review.md") ?? ""
+        text = h.workspace.read("AI/Inbox/Review.md") ?? ""
         #expect(text.contains("My own addition.") && text.contains("Second draft.") && !text.contains("Third draft."))
     }
 
@@ -329,19 +329,19 @@ import Security
         for folder in ["Areas/Health", "Private", "..", "../Escape", "Projects", "Projects/Alpha/../../Private", "/abs", ".noahos", "Projects/.hidden"] as [JSONValue] {
             #expect(await make(folder).isError, "\(folder.string ?? "")")
         }
-        #expect(!h.vault.exists("Escape/T.md") && !h.vault.exists("Private/T.md") && !h.vault.exists("Areas/Health/T.md"))
+        #expect(!h.workspace.exists("Escape/T.md") && !h.workspace.exists("Private/T.md") && !h.workspace.exists("Areas/Health/T.md"))
         #expect(await make("Projects/Alpha").value["path"]?.string == "Projects/Alpha/T.md")
         #expect(await make("projects/alpha/Sub").value["path"]?.string == "Projects/Alpha/Sub/T.md")   // spelled as the setting spells it
         #expect(await make("AI/Inbox").value["path"]?.string == "AI/Inbox/T.md")
     }
 
-    @Test func aLinkInsideTheVaultCannotLeadAWriteOutsideIt() async throws {
+    @Test func aLinkInsideTheWorkspaceCannotLeadAWriteOutsideIt() async throws {
         let h = harness()
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent("noahos-outside-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: outside) }
-        try FileManager.default.createDirectory(at: h.vault.root.appendingPathComponent("AI"), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: h.vault.root.appendingPathComponent("AI/Inbox"), withDestinationURL: outside)
+        try FileManager.default.createDirectory(at: h.workspace.root.appendingPathComponent("AI"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: h.workspace.root.appendingPathComponent("AI/Inbox"), withDestinationURL: outside)
         let made = await h.tool("create_note", ["title": "Escape", "content": "x", "source": "S"])
         #expect(made.isError)
         #expect((try FileManager.default.contentsOfDirectory(atPath: outside.path)).isEmpty)
@@ -369,48 +369,48 @@ import Security
         }
         #expect(results.filter { $0 == "created" }.count == 1)
         #expect(results.filter { $0 == "duplicate" }.count == 19)
-        #expect(try! FileManager.default.contentsOfDirectory(atPath: h.vault.root.appendingPathComponent("AI/Inbox").path).count == 1)
+        #expect(try! FileManager.default.contentsOfDirectory(atPath: h.workspace.root.appendingPathComponent("AI/Inbox").path).count == 1)
     }
 
     // MARK: Adding to a note
 
     @Test func aProviderAddsToANoteOnlyWhereItMayAndNeverChangesWhatIsThere() async {
         let h = harness(read: ["Areas/Health"], write: ["Projects/Alpha"])
-        let before = h.vault.read("Projects/Alpha/Plan.md") ?? ""
+        let before = h.workspace.read("Projects/Alpha/Plan.md") ?? ""
         let added = await h.tool("append_to_note", ["path": "Projects/Alpha/Plan.md", "content": "Decided to start in January.", "source": "ChatGPT", "kind": "decision", "contribution_id": "plan/1"])
         #expect(added.value["status"]?.string == "appended")
-        let after = h.vault.read("Projects/Alpha/Plan.md") ?? ""
+        let after = h.workspace.read("Projects/Alpha/Plan.md") ?? ""
         #expect(after.hasPrefix(before.trimmingCharacters(in: .newlines)))
         #expect(after.contains("## Decision from ChatGPT, 2026-12-"))
         #expect(after.hasSuffix("Decided to start in January.\n"))
         // Repeating it, with the id or with the same words, adds nothing.
         #expect((await h.tool("append_to_note", ["path": "Projects/Alpha/Plan.md", "content": "Decided to start in January.", "source": "ChatGPT", "contribution_id": "plan/1"])).value["status"]?.string == "duplicate")
         #expect((await h.tool("append_to_note", ["path": "Projects/Alpha/Plan.md", "content": "Decided to start in January.", "source": "ChatGPT"])).value["status"]?.string == "duplicate")
-        #expect(h.vault.read("Projects/Alpha/Plan.md") == after)
+        #expect(h.workspace.read("Projects/Alpha/Plan.md") == after)
         // A note that may be read but not written, and one that may not be read, are refused.
         #expect((await h.tool("append_to_note", ["path": "Areas/Health/Sleep.md", "content": "x", "source": "S"])).isError)
         #expect((await h.tool("append_to_note", ["path": "Private/Diary.md", "content": "x", "source": "S"])).isError)
-        #expect(h.vault.read("Areas/Health/Sleep.md") == "# Sleep\nThe person sleeps badly on Sundays.\n")
+        #expect(h.workspace.read("Areas/Health/Sleep.md") == "# Sleep\nThe person sleeps badly on Sundays.\n")
     }
 
     @Test func anAppendToANoteThatChangedSinceItWasReadIsRefused() async {
         let h = harness(write: ["Projects/Alpha"])
         let version = await h.tool("read_note", ["path": "Projects/Alpha/Plan.md"]).value["version"]?.string ?? ""
-        h.vault.write("Projects/Alpha/Plan.md", "The person rewrote the plan.\n")
+        h.workspace.write("Projects/Alpha/Plan.md", "The person rewrote the plan.\n")
         let late = await h.tool("append_to_note", ["path": "Projects/Alpha/Plan.md", "content": "x", "source": "S", "expected_version": .string(version)])
         #expect(late.isError)
-        #expect(h.vault.read("Projects/Alpha/Plan.md") == "The person rewrote the plan.\n")
+        #expect(h.workspace.read("Projects/Alpha/Plan.md") == "The person rewrote the plan.\n")
     }
 
     // MARK: Instructions
 
-    @Test func theInstructionsAreNotesInTheVaultAndTheDefaultIsOnlyAStart() async throws {
+    @Test func theInstructionsAreNotesInTheWorkspaceAndTheDefaultIsOnlyAStart() async throws {
         let h = harness()
         let fallback = await h.tool("get_instructions").value
         #expect(fallback["instructions"]?.string?.contains("Respect what the person wrote") == true)
         #expect(fallback["topics"]?.array?.isEmpty == true)
-        h.vault.write("AI/Instructions/General.md", "---\ntitle: x\n---\nBe brief.\n")
-        h.vault.write("AI/Instructions/Goals review.md", "Weekly: compare with the plan.\n")
+        h.workspace.write("AI/Instructions/General.md", "---\ntitle: x\n---\nBe brief.\n")
+        h.workspace.write("AI/Instructions/Goals review.md", "Weekly: compare with the plan.\n")
         let general = await h.tool("get_instructions").value
         #expect(general["instructions"]?.string == "Be brief.")
         #expect(general["topics"]?.array?.compactMap(\.string) == ["Goals review"])
@@ -435,7 +435,7 @@ import Security
     }
 
     @Test func theSettingsFollowTheirFoldersAndLoadFromAnOlderFile() throws {
-        var state = VaultState()
+        var state = WorkspaceState()
         state.mcp.readFolders = ["Areas/Health"]
         state.mcp.writeFolders = ["Projects/Alpha"]
         state.mcp.inboxFolder = "AI/Inbox"
@@ -443,16 +443,16 @@ import Security
         state.movedFolder(from: "AI", to: "Inbox/AI")
         #expect(state.mcp.readFolders == ["Archive/Health"])
         #expect(state.mcp.inboxFolder == "Inbox/AI/Inbox")
-        let round = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        let round = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
         #expect(round.mcp == state.mcp)
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data("{\"version\":1}".utf8)).mcp == MCPSettings())
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data("{\"version\":1}".utf8)).mcp == MCPSettings())
         // A device that changed nothing here does not undo what another set.
-        var remote = VaultState()
+        var remote = WorkspaceState()
         remote.mcp.readFolders = ["X"]
-        #expect(VaultState.merged(base: VaultState(), local: VaultState(), remote: remote).mcp.readFolders == ["X"])
-        var local = VaultState()
+        #expect(WorkspaceState.merged(base: WorkspaceState(), local: WorkspaceState(), remote: remote).mcp.readFolders == ["X"])
+        var local = WorkspaceState()
         local.mcp.readFolders = ["Y"]
-        #expect(VaultState.merged(base: VaultState(), local: local, remote: remote).mcp.readFolders == ["Y"])
+        #expect(WorkspaceState.merged(base: WorkspaceState(), local: local, remote: remote).mcp.readFolders == ["Y"])
     }
 }
 
@@ -504,13 +504,13 @@ import Security
         #expect(HTTPParse.parse(Data(repeating: 65, count: 20_000)) == .invalid(status: 431, reason: "The headers are too long."))
     }
 
-    private func router() -> (MCPHTTPRouter, ScratchVault) {
-        let vault = ScratchVault()
-        let mcp = MCPVault(root: vault.root, index: { VaultIndexer.build(root: vault.root) }, settings: { MCPSettings() }, didWrite: {}, now: { Date() })
-        let router = MCPHTTPRouter(server: MCPServer(vault: mcp, serverVersion: "t"),
+    private func router() -> (MCPHTTPRouter, ScratchWorkspace) {
+        let workspace = ScratchWorkspace()
+        let mcp = MCPWorkspace(root: workspace.root, index: { WorkspaceIndexer.build(root: workspace.root) }, settings: { MCPSettings() }, didWrite: {}, now: { Date() })
+        let router = MCPHTTPRouter(server: MCPServer(workspace: mcp, serverVersion: "t"),
                                    authenticate: { header in header == "Bearer noahos_good" ? .granted(MCPPrincipal(label: "Test", scope: .contribute))
                                        : .rejected(reason: header == nil ? MCPAuthResult.noToken : "bad", subject: nil, forbidden: false) })
-        return (router, vault)
+        return (router, workspace)
     }
 
     @Test func theEndpointAnswersOnlyAKnownCallerSendingJSONAndNotAWebPage() async {
@@ -725,12 +725,12 @@ import Security
     }
 
     @Test func theRouterTellsAClientWhereToSignInAndRefusesTheOneNobodyAllowed() async {
-        let vault = ScratchVault()
-        let mcp = MCPVault(root: vault.root, index: { VaultIndexer.build(root: vault.root) }, settings: { MCPSettings() }, didWrite: {}, now: { Date() })
+        let workspace = ScratchWorkspace()
+        let mcp = MCPWorkspace(root: workspace.root, index: { WorkspaceIndexer.build(root: workspace.root) }, settings: { MCPSettings() }, didWrite: {}, now: { Date() })
         let info = MCPHTTPRouter.Resource(resource: Self.resource, issuer: Self.issuer)
         let refusals = Box<[String]>([])
         func router(_ result: MCPAuthResult, published: Bool = true) -> MCPHTTPRouter {
-            MCPHTTPRouter(server: MCPServer(vault: mcp, serverVersion: "t"), authenticate: { _ in result }, resource: { published ? info : nil }, onRefusal: { why, subject in refusals.update { $0.append("\(why)|\(subject ?? "")") } })
+            MCPHTTPRouter(server: MCPServer(workspace: mcp, serverVersion: "t"), authenticate: { _ in result }, resource: { published ? info : nil }, onRefusal: { why, subject in refusals.update { $0.append("\(why)|\(subject ?? "")") } })
         }
         func post(_ r: MCPHTTPRouter) async -> HTTPResponse {
             await r.respond(to: HTTPRequest(method: "POST", path: "/mcp", headers: ["content-type": "application/json", "authorization": "Bearer x"], body: Data("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}".utf8)))

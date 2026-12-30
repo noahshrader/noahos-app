@@ -1,14 +1,14 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devWorkflow` (with `-devVault` on a disposable copy) drives search, pins, sort, new notes,
+extension WorkspaceStore {
+    /// Debug builds only. `-devWorkflow` (with `-devWorkspace` on a disposable copy) drives search, pins, sort, new notes,
     /// rename with link updates, link following, trash and the daily note through the real store, inside the sandbox.
     func runWorkflowScenario() {
         Task { @MainActor in
             let s = Scenario()
             let check = s.check, wait = s.wait
-            guard let root = vaultURL, await wait(20, { index.notes.count > 2000 }) else { check("vault indexed", false); s.finish() }
+            guard let root = workspaceURL, await wait(20, { index.notes.count > 2000 }) else { check("workspace indexed", false); s.finish() }
             let fm = FileManager.default
             func file(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
             func exists(_ path: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(path).path) }
@@ -38,13 +38,13 @@ extension VaultStore {
             check("a pin is listed first", await wait(5) { noteGroups.first?.title == "Pinned" && noteGroups.first?.notes.map(\.id) == [pinned] })
             check("everything else is under a Notes section after it", noteGroups.map(\.title) == ["Pinned", "Notes"])
             settings.flush()
-            check("the pin is saved in the vault", file(".noahos/state.json")?.contains(pinned) == true)
+            check("the pin is saved in the workspace", file(".noahos/state.json")?.contains(pinned) == true)
             sort = .title
             sidebarSelection = .folder("Projects")
             check("another folder keeps its own sort", sort == .modified)
             sidebarSelection = .folder("Meetings")
             settings.flush()
-            check("a folder remembers its sort", sort == .title && (try? VaultStateFile.load(from: root))?.state.sort(forFolder: "Meetings") == .title)
+            check("a folder remembers its sort", sort == .title && (try? WorkspaceStateFile.load(from: root))?.state.sort(forFolder: "Meetings") == .title)
             togglePin(pinned)
             check("unpinning removes the section", await wait(5) { noteGroups.first?.title != "Pinned" })
             sort = .modified
@@ -134,17 +134,17 @@ extension VaultStore {
     }
 }
 
-extension VaultStore {
-    /// Debug builds only. `-devSharedState` (with `-devVault` on a disposable vault holding `Notes/A.md` and `Notes/B.md`) checks that the
+extension WorkspaceStore {
+    /// Debug builds only. `-devSharedState` (with `-devWorkspace` on a disposable workspace holding `Notes/A.md` and `Notes/B.md`) checks that the
     /// settings another device wrote to `.noahos/state.json` (a pin made on the phone) are taken up, that a change here and one there made
     /// at the same time both stay, and that the app's own unwritten changes and a file it cannot read are never replaced by them.
     func runSharedStateScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(20, { index.notes.count == 2 }) else { s.check("vault indexed", false); s.finish() }
-            let onDisk = { VaultStateFile.onDisk(in: root) }
+            guard let root = workspaceURL, await s.wait(20, { index.notes.count == 2 }) else { s.check("workspace indexed", false); s.finish() }
+            let onDisk = { WorkspaceStateFile.onDisk(in: root) }
 
-            try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone pins a note
+            try? WorkspaceStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone pins a note
             reload()
             s.check("a pin written by another device is shown", await s.wait(10) { state.pins == ["Notes/A.md"] })
             settings.flush()
@@ -157,12 +157,12 @@ extension VaultStore {
             settings.flush()
             s.check("…and is written", await s.wait(10) { onDisk()?.pins == ["Notes/A.md", "Notes/B.md"] })
 
-            try? VaultStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone unpins the first
+            try? WorkspaceStateFile.update(in: root) { $0.togglePin("Notes/A.md") }                         // the phone unpins the first
             reload()
             s.check("a pin taken away by another device goes", await s.wait(10) { state.pins == ["Notes/B.md"] })
 
             updateState { $0.togglePin("Notes/A.md") }                                                   // a change here …
-            try? VaultStateFile.update(in: root) { $0.setSort(.title, forFolder: "Notes") }              // … and the phone's, whichever is written first
+            try? WorkspaceStateFile.update(in: root) { $0.setSort(.title, forFolder: "Notes") }              // … and the phone's, whichever is written first
             settings.flush()
             s.check("a change here and another device's are both in the file", await s.wait(10) {
                 onDisk().map { $0.pins == ["Notes/B.md", "Notes/A.md"] && $0.sort(forFolder: "Notes") == .title } == true })
@@ -171,33 +171,33 @@ extension VaultStore {
             updateState { $0.togglePin("Notes/A.md") }
             settings.flush()
 
-            try? Data("{ not json".utf8).write(to: VaultStateFile.url(in: root))
+            try? Data("{ not json".utf8).write(to: WorkspaceStateFile.url(in: root))
             reload()
             await refreshIndex()
             s.check("a file that cannot be read is not used, and is left as it is", state.pins == ["Notes/B.md"]
-                    && (try? Data(contentsOf: VaultStateFile.url(in: root))) == Data("{ not json".utf8))
+                    && (try? Data(contentsOf: WorkspaceStateFile.url(in: root))) == Data("{ not json".utf8))
             s.finish()
         }
     }
 }
 
-extension VaultStore {
-    /// Debug builds only. `-devRemember` (with `-devVault` on a disposable vault holding `Notes/A.md`, `Notes/B.md` and `Other/C.md`) checks
-    /// that a vault opens where it was left (the folder, and the note open in it), that it shows what it had when it was last scanned
+extension WorkspaceStore {
+    /// Debug builds only. `-devRemember` (with `-devWorkspace` on a disposable workspace holding `Notes/A.md`, `Notes/B.md` and `Other/C.md`) checks
+    /// that a workspace opens where it was left (the folder, and the note open in it), that it shows what it had when it was last scanned
     /// before it is scanned again, and that a place that is gone falls back to the first folder.
     func runRememberScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(20, { index.notes.count == 3 }) else { s.check("vault indexed", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(20, { index.notes.count == 3 }) else { s.check("workspace indexed", false); s.finish() }
             let scanned = index
-            VaultSnapshot.save(scanned, for: root)
-            VaultSnapshot.flush()
+            WorkspaceSnapshot.save(scanned, for: root)
+            WorkspaceSnapshot.flush()
 
             saveLastPlace()                                  // what the last step left to be kept is kept before this place is
             LastPlace(sidebar: .folder("Other"), note: "Other/C.md").save(for: root)
             open(root)
             // the snapshot is read off the main actor, and shown as soon as it is; it has no texts, which the scan that follows has
-            s.check("a vault shows what it had when it was last scanned, before it is scanned again", await s.waitClosely(5) { index.notes.count == 3 } && index.texts.isEmpty && isIndexing)
+            s.check("a workspace shows what it had when it was last scanned, before it is scanned again", await s.waitClosely(5) { index.notes.count == 3 } && index.texts.isEmpty && isIndexing)
             s.check("…and is where it was left, with the note open", sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
             s.check("…and stays there when the scan comes", await s.wait(10) { !isIndexing } && sidebarSelection == .folder("Other") && noteSelection == "Other/C.md")
 
@@ -223,10 +223,10 @@ extension VaultStore {
     }
 }
 
-extension VaultStore {
-    /// Debug builds only. `-devFolds` (with `-devVault` and `-devNote Notes/H.md` on a disposable vault whose `Notes/H.md` is `## One`, two
+extension WorkspaceStore {
+    /// Debug builds only. `-devFolds` (with `-devWorkspace` and `-devNote Notes/H.md` on a disposable workspace whose `Notes/H.md` is `## One`, two
     /// lines of text, a blank line, `## Two` and two more lines) checks that a chevron's click folds a heading and saves it with the
-    /// vault's settings, that a second click opens it, that a caret left in what is folded goes to the end of its heading, and that a
+    /// workspace's settings, that a second click opens it, that a caret left in what is folded goes to the end of its heading, and that a
     /// caret that arrives in what is folded opens it.
     func runFoldScenario() {
         Task { @MainActor in
@@ -238,7 +238,7 @@ extension VaultStore {
 
             tv.onToggleFold?(key)
             s.check("a click on the chevron folds the heading", editor.folds == [key])
-            s.check("…and the vault's settings have it", state.foldedHeadings(in: note) == [key])
+            s.check("…and the workspace's settings have it", state.foldedHeadings(in: note) == [key])
             tv.onToggleFold?(key)
             s.check("a second click opens it", editor.folds.isEmpty && state.foldedHeadings(in: note).isEmpty)
 

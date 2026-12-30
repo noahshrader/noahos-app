@@ -8,7 +8,7 @@ nonisolated struct KeychainError: LocalizedError {
     }
 }
 
-/// The Granola sign-in, kept in this Mac's Keychain: never in the vault (which iCloud copies to other devices, along with
+/// The Granola sign-in, kept in this Mac's Keychain: never in the workspace (which iCloud copies to other devices, along with
 /// whatever stale sign-in is in it), never in a file the app writes, and never printed.
 nonisolated final class KeychainGranolaCredentialStore: GranolaCredentialStore, @unchecked Sendable {
     private let service: String

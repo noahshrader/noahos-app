@@ -7,12 +7,12 @@ import SwiftUI
 /// one that has none does what `chooseMissing` does (both apps ask whether to make it, `confirmingDailyNote`), and nothing where there is none.
 struct PlannerDays: View {
     @Environment(\.typography) private var typography
-    let index: VaultIndex
+    let index: WorkspaceIndex
     /// The planner folder as the settings name it (`GoalsSettings.plannerFolder`).
     let planner: String
     /// The note open, whose day (if it is a day's note) is the one in the tint.
     let openNoteID: String?
-    /// Opens a day's note: where the days are, the folder open staying (`VaultCore.open`'s `inPlace`).
+    /// Opens a day's note: where the days are, the folder open staying (`WorkspaceCore.open`'s `inPlace`).
     let open: (_ noteID: String) -> Void
     /// What choosing a day with no note does; nil where nothing is done.
     var chooseMissing: ((CalendarDay) -> Void)?

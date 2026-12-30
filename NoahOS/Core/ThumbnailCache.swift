@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// The small pictures shown in the note list, kept on disk between launches so that they are not decoded from the full-size file each
 /// time (a photo can take a moment to decode, and a picture that has been moved out of this device by iCloud cannot be read at all).
-/// Kept in the app's own caches, never in the vault; a picture that cannot be read back is as if it had not been kept. A file is named
+/// Kept in the app's own caches, never in the workspace; a picture that cannot be read back is as if it had not been kept. A file is named
 /// for the picture it came from (its path, its date and the size asked for), so a picture that was replaced is not found under the old one.
 nonisolated enum ThumbnailCache {
     static let defaultDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Thumbnails")

@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devBottom` (with `-devVault` and `-devNote` on a disposable vault: `Notes/Long.md`, a note several
+extension WorkspaceStore {
+    /// Debug builds only. `-devBottom` (with `-devWorkspace` and `-devNote` on a disposable workspace: `Notes/Long.md`, a note several
     /// screens long with properties and many headings, that ends with a bulleted list, a blank line, a picture on a line of its own and a line break, with the picture
     /// in `_attachments`, and `Notes/Other.md`, a short note) checks the end of a long note: however it was reached (a jump, scrolling,
     /// a window made wider or narrower, another note and back), there is only the bottom margin under the last line, and the empty

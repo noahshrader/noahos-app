@@ -4,7 +4,7 @@ import SwiftUI
 /// summary note of that name (`<Topic> Summary`) in the feed's folder, which an agent keeps up to date. Nothing is written here;
 /// a `[[link]]` in a summary opens its note.
 struct FeedView: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     @AppStorage(WindowLayout.feedTopic) private var storedTopic = ""
 
     var body: some View {

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Home on the Mac, in the place of the note list and the note (`VaultStore.showHome`): the greeting with the day and the Timeline's dots under it, and under them the goals check's briefing (`HomeDashboard`), in one column that scrolls,
+/// Home on the Mac, in the place of the note list and the note (`WorkspaceStore.showHome`): the greeting with the day and the Timeline's dots under it, and under them the goals check's briefing (`HomeDashboard`), in one column that scrolls,
 /// centered at `HomeLayout.maxWidth` in the room it has.
 struct HomePage: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
     /// The room between the column and the sidebars on either side: more than the sidebars' own insets, since the page is the one to read.
     private static let sideInset: CGFloat = 36
 

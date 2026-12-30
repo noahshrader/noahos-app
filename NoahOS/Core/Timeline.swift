@@ -4,7 +4,7 @@ import Foundation
 /// drawing: the settings, and the life's markers.
 
 /// What the Timeline needs of the person: when they were born and how old they mean to get, for the dots that show how much of their life is behind them.
-/// Kept in the vault's state, so that the Mac and the phone have the same.
+/// Kept in the workspace's state, so that the Mac and the phone have the same.
 nonisolated struct TimelineSettings: Codable, Equatable, Sendable {
     static let defaultEndingAge = 80
     /// The ages the person can say they mean to get to.

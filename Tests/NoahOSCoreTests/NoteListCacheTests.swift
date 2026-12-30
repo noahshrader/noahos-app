@@ -11,8 +11,8 @@ import Foundation
         return n
     }
 
-    private func index(_ notes: [NoteRecord]) -> VaultIndex {
-        var index = VaultIndex()
+    private func index(_ notes: [NoteRecord]) -> WorkspaceIndex {
+        var index = WorkspaceIndex()
         index.notes = notes
         index.notesByID = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
         return index
@@ -76,7 +76,7 @@ import Foundation
     // MARK: Made again only when it has changed
 
     @Test func aListIsMadeOnceForTheSameInputs() {
-        let cache = NoteListCache(), idx = index([note("A/a.md"), note("A/b.md", modified: 1_700_000_000)]), state = VaultState()
+        let cache = NoteListCache(), idx = index([note("A/a.md"), note("A/b.md", modified: 1_700_000_000)]), state = WorkspaceState()
         let first = cache.groups(in: idx, place: .folder("A"), state: state)
         #expect(cache.groups(in: idx, place: .folder("A"), state: state) == first && cache.madeCount == 1)
         #expect(cache.groups(in: idx, place: .allNotes, state: state).flatMap(\.notes).count == 2 && cache.madeCount == 2)      // another place has its own
@@ -85,7 +85,7 @@ import Foundation
 
     @Test func aSettingTheListDoesNotReadDoesNotMakeItAgain() {
         let cache = NoteListCache(), idx = index([note("A/a.md"), note("A/b.md")])
-        var state = VaultState()
+        var state = WorkspaceState()
         _ = cache.groups(in: idx, place: .folder("A"), state: state)
         state.setExpanded("A", true)
         state.setSort(.title, forFolder: "B")                    // another folder's
@@ -96,7 +96,7 @@ import Foundation
 
     @Test func whatTheListIsMadeOfMakesItAgain() {
         let cache = NoteListCache(), idx = index([note("A/a.md"), note("A/b.md", modified: 1_700_000_000)])
-        var state = VaultState()
+        var state = WorkspaceState()
         _ = cache.groups(in: idx, place: .folder("A"), state: state)
         state.pins = ["A/b.md"]
         let pinned = cache.groups(in: idx, place: .folder("A"), state: state)
@@ -115,7 +115,7 @@ import Foundation
 
     @Test func aCachedListIsTheOneThatIsMadeFromScratch() {
         let cache = NoteListCache()
-        var state = VaultState()
+        var state = WorkspaceState()
         state.pins = ["A/c.md"]
         let notes = (0..<30).map { note("A/n\($0).md", modified: 1_800_000_000 - Double($0) * 90_000, title: "Note \(($0 * 7) % 30)") } + [note("A/c.md", modified: 1_700_000_000)]
         let idx = index(notes)

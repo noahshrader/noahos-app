@@ -34,7 +34,7 @@ import Observation
     var draft: Draft?
     /// What went wrong with the last change or sync, until the next one succeeds or the person dismisses it.
     var message: String?
-    /// The tasks the goals check suggests, not yet used (`VaultCore.taskSuggestions`), and what is told when one is added or dismissed (`VaultCore.useSuggestion`): both
+    /// The tasks the goals check suggests, not yet used (`WorkspaceCore.taskSuggestions`), and what is told when one is added or dismissed (`WorkspaceCore.useSuggestion`): both
     /// set by `TaskSuggestionsFeed`.
     var suggestions: [TaskSuggestion] = []
     var suggestionUsed: (String) -> Void = { _ in }

@@ -18,11 +18,11 @@ import Foundation
         #expect(set.birthDay == day("1990-05-05") && set.endingAge == 90)
         let odd = try JSONDecoder().decode(TimelineSettings.self, from: Data(#"{"birthday":"someday","endingAge":0}"#.utf8))
         #expect(odd.birthDay == nil && odd.endingAge == 80)
-        var state = VaultState()
+        var state = WorkspaceState()
         state.timeline.birthday = "1990-05-05"
-        let again = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        let again = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
         #expect(again.timeline == state.timeline)
-        let older = try JSONDecoder().decode(VaultState.self, from: Data("{}".utf8))
+        let older = try JSONDecoder().decode(WorkspaceState.self, from: Data("{}".utf8))
         #expect(older.timeline == TimelineSettings())      // an older file has none
     }
 

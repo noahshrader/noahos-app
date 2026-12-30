@@ -1,15 +1,15 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devBench` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes about 2,000 notes in it, the same
+extension WorkspaceStore {
+    /// Debug builds only. `-devBench` (with `-devWorkspace` on a folder that is empty or not there: `BenchWorkspace` makes about 2,000 notes in it, the same
     /// every time) times what the person waits for, from the call to the moment its result is what the screen shows, three times each, and
     /// prints `BENCH` lines (median, worst, and the longest the main thread did not answer meanwhile) to stderr. They are the figures in
     /// `AUDIT-PLAN.md`: build with `SWIFT_OPTIMIZATION_LEVEL=-O` so that they are not those of an unoptimised build.
     func runBenchScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(180, { index.notes.count >= 1500 && !isIndexing }) else { s.check("the benchmark vault was read", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(180, { index.notes.count >= 1500 && !isIndexing }) else { s.check("the benchmark workspace was read", false); s.finish() }
             let clock = ContinuousClock()
             func milliseconds(_ d: Duration) -> Double { Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15 }
             @MainActor func until(_ done: () -> Bool) async -> Bool { await s.waitClosely(60, done) }
@@ -37,9 +37,9 @@ extension VaultStore {
                                                            name, sorted[sorted.count / 2], sorted.last ?? 0, stall, runs, ok ? "" : ", NOT FINISHED").utf8))
             }
             let notes = index.notes.count
-            FileHandle.standardError.write(Data("BENCH vault: \(notes) notes, \(index.folders.paths.count) folders, \(state.pins.count) pins\n".utf8))
+            FileHandle.standardError.write(Data("BENCH workspace: \(notes) notes, \(index.folders.paths.count) folders, \(state.pins.count) pins\n".utf8))
 
-            // opening the vault, from the call: how long the call itself takes (it blocks the main thread), when the notes are shown, and when the scan is done
+            // opening the workspace, from the call: how long the call itself takes (it blocks the main thread), when the notes are shown, and when the scan is done
             @MainActor func opening(_ name: String, remembering: Bool) async {
                 let start = clock.now
                 open(root, remembering: remembering)
@@ -48,8 +48,8 @@ extension VaultStore {
                 let shown = milliseconds(clock.now - start)
                 _ = await until { !isIndexing }
                 let scanned = milliseconds(clock.now - start)
-                FileHandle.standardError.write(Data(String(format: "BENCH open vault, %@: call returns after %.0f ms, notes shown after %.0f ms, scan finished after %.0f ms\n", name, blocked, shown, scanned).utf8))
-                snapshots.flush()      // the snapshot is written on a quiet timer, and opening the vault again would drop the write that is waiting
+                FileHandle.standardError.write(Data(String(format: "BENCH open workspace, %@: call returns after %.0f ms, notes shown after %.0f ms, scan finished after %.0f ms\n", name, blocked, shown, scanned).utf8))
+                snapshots.flush()      // the snapshot is written on a quiet timer, and opening the workspace again would drop the write that is waiting
                 try? await Task.sleep(for: .seconds(1))
             }
             await opening("cold (no snapshot)", remembering: false)

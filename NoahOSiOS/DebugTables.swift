@@ -2,15 +2,15 @@
 import SwiftUI
 import UIKit
 
-/// Debug builds only. `-devTables` (with `-devVault` on a disposable vault holding `Notes/T.md`, a heading, a table of two columns and three rows
+/// Debug builds only. `-devTables` (with `-devWorkspace` on a disposable workspace holding `Notes/T.md`, a heading, a table of two columns and three rows
 /// (`| Name | Qty |`), and a last line, and `-devFolder Notes -devNote Notes/T.md`) drives the note's real text view through a table's cells: a tap on a
 /// cell is for the cell, the text view over it is where the cell is and as high as its row, what is typed there is written into the note at once, Return goes
 /// on (and makes a row at the end), what was done in a cell is one undo step, the table button has the row's and the column's menu while a cell is edited,
 /// and a table can be deleted (`-devHold` waits a while with a cell open, to look at it). Prints PASS/FAIL lines to stderr and exits. It overwrites that note.
 enum TableScenario {
-    @MainActor static func run(vaultRoot: URL) async {
+    @MainActor static func run(workspaceRoot: URL) async {
         let s = Scenario()
-        let file = vaultRoot.appendingPathComponent("Notes/T.md")
+        let file = workspaceRoot.appendingPathComponent("Notes/T.md")
         func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
         guard let tv = await EditScenario.find(s, where: { $0.contains("| Name") }), s.checkNow("the note opened as editable text", tv.isEditable) else { s.finish() }
         let original = tv.text ?? ""
@@ -144,7 +144,7 @@ enum TableScenario {
     }
 }
 
-/// Debug builds only. `-devTableScroll` (with `-devVault` on a disposable vault holding `Notes/Long.md`, a heading and a table of 80 rows with a line
+/// Debug builds only. `-devTableScroll` (with `-devWorkspace` on a disposable workspace holding `Notes/Long.md`, a heading and a table of 80 rows with a line
 /// after it, and `-devFolder Notes -devNote Notes/Long.md`) scrolls the note's real text view down the table and back, as a finger does (a step a
 /// frame, from the display link), and times the frames: what the person feels as friction is a frame that takes the main thread longer than the
 /// screen's refresh. Prints the figures and PASS/FAIL lines to stderr and exits.

@@ -328,7 +328,7 @@ nonisolated enum Formatting {
 
     // MARK: Embedded files
 
-    /// Embeds of files (as paths in the vault), each on a line of its own, at `index`: a line break first unless it is at the start
+    /// Embeds of files (as paths in the workspace), each on a line of its own, at `index`: a line break first unless it is at the start
     /// of a line, and one after unless it is at the end of one. The caret ends at the end of the last embed.
     static func insertingEmbeds(of paths: [String], in text: String, at index: Int) -> TextEdit {
         let ns = text as NSString
@@ -485,7 +485,7 @@ nonisolated enum Formatting {
         /// The whole link, markers included.
         let range: NSRange
         let kind: Kind
-        /// Where it goes: a web address (or a path in the vault) for `[name](address)`, the note for `[[note#Heading|name]]`.
+        /// Where it goes: a web address (or a path in the workspace) for `[name](address)`, the note for `[[note#Heading|name]]`.
         let address: String
         /// What it shows. A link to a note that has no name of its own (`[[note]]`) has none here, and shows its note's.
         let name: String
@@ -535,7 +535,7 @@ nonisolated enum Formatting {
 
         var isEditing: Bool { link != nil }
 
-        /// The address what is typed in Link To makes, as it is written: for a web link, the one it has if that is what was typed (a path in the vault is not a web address), else a web
+        /// The address what is typed in Link To makes, as it is written: for a web link, the one it has if that is what was typed (a path in the workspace is not a web address), else a web
         /// address (`linkAddress`); for a link to a note, the note, with nothing in it that would end the link. Nil where it is no use, and OK waits for one.
         func address(typed: String) -> String? {
             let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)

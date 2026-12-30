@@ -12,7 +12,7 @@ struct MoveMenu: View {
             Menu {
                 if destinations.topLevel { Button(.topLevel) { move("") } }
                 MoveDestinations(places: destinations.folders, move: move)
-            } label: { VaultMenuActionLabel(action: .moveTo) }
+            } label: { WorkspaceMenuActionLabel(action: .moveTo) }
         }
     }
 }

@@ -37,11 +37,11 @@ import Foundation
         #expect(!TaskSuggestion.isLike("Plan the trip", "Write the plan"))
     }
 
-    @Test func usedSuggestionsAreKeptInTheVaultsSettings() throws {
-        var state = VaultState()
+    @Test func usedSuggestionsAreKeptInTheWorkspacesSettings() throws {
+        var state = WorkspaceState()
         state.usedSuggestions = ["call sam"]
-        let decoded = try JSONDecoder().decode(VaultState.self, from: JSONEncoder().encode(state))
+        let decoded = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
         #expect(decoded.usedSuggestions == ["call sam"])
-        #expect(try JSONDecoder().decode(VaultState.self, from: Data("{}".utf8)).usedSuggestions.isEmpty)
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: Data("{}".utf8)).usedSuggestions.isEmpty)
     }
 }

@@ -34,7 +34,7 @@ import UIKit
         }
 
         /// Whether the tab is in the bar: the planner's while dailies are kept.
-        func isShown(in state: VaultState) -> Bool {
+        func isShown(in state: WorkspaceState) -> Bool {
             switch self {
             case .planner: state.plannerFolder != nil
             case .home, .notes, .tasks, .more: true
@@ -63,7 +63,7 @@ import UIKit
         }
 
         /// Whether the menu offers it: the inbox while it is on in Settings.
-        func isShown(in state: VaultState) -> Bool {
+        func isShown(in state: WorkspaceState) -> Bool {
             switch self {
             case .inbox: state.inbox.enabled
             case .scratchpad, .feed: true
@@ -78,22 +78,22 @@ import UIKit
     /// once the menu is closed.
     var backdrop: UIImage?
 
-    /// A note was opened (`PhoneVault.open`): it is read in the tab it belongs to, the Scratchpad and the inbox's in More.
-    func show(_ noteID: String, in vault: PhoneVault) {
-        if vault.isScratchpad(noteID) {
+    /// A note was opened (`PhoneWorkspace.open`): it is read in the tab it belongs to, the Scratchpad and the inbox's in More.
+    func show(_ noteID: String, in workspace: PhoneWorkspace) {
+        if workspace.isScratchpad(noteID) {
             place = .more; moreItem = .scratchpad
-        } else if vault.isInInbox(noteID) {
+        } else if workspace.isInInbox(noteID) {
             place = .more; moreItem = .inbox
         } else {
-            place = vault.isInPlanner(noteID) ? .planner : .notes
+            place = workspace.isInPlanner(noteID) ? .planner : .notes
         }
     }
 
     #if DEBUG
     init() {
-        // Debug builds: `-devTab home|planner|tasks|notes|feed|inbox|scratchpad` starts on that tab (the last three in More), for the simulator; a launch on a vault of its own (`-devVault`, the scenarios')
+        // Debug builds: `-devTab home|planner|tasks|notes|feed|inbox|scratchpad` starts on that tab (the last three in More), for the simulator; a launch on a workspace of its own (`-devWorkspace`, the scenarios')
         // starts on Notes, where they drive the lists and the notes.
-        if LaunchArguments.value(after: "-devVault") != nil { place = .notes }
+        if LaunchArguments.value(after: "-devWorkspace") != nil { place = .notes }
         if let name = LaunchArguments.value(after: "-devTab") {
             switch name {
             case "home": place = .home
@@ -114,7 +114,7 @@ import UIKit
 /// notes, the folder and note open) while another is shown, and is made when first chosen, so Reminders access is asked for when Tasks is opened,
 /// not at launch. The bar is on every view: a note being read and the search page too.
 struct PhoneTabs: View {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TasksModel.self) private var tasks
     @State private var navigation = PhoneNavigation()
@@ -122,35 +122,35 @@ struct PhoneTabs: View {
     @State private var moreMenuAnchor: CGRect?
 
     var body: some View {
-        @Bindable var vault = vault
+        @Bindable var workspace = workspace
         TabView(selection: shownPlace) {
             Tab(value: PhoneNavigation.Place.home) { HomeScreen().searchPage() } label: { tabLabel(.home) }
             if isShown(.planner) {      // while dailies are kept
                 Tab(value: PhoneNavigation.Place.planner) { PlannerScreen().searchPage() } label: { tabLabel(.planner) }
             }
-            Tab(value: PhoneNavigation.Place.notes) { VaultRootView().searchPage() } label: { tabLabel(.notes) }
+            Tab(value: PhoneNavigation.Place.notes) { WorkspaceRootView().searchPage() } label: { tabLabel(.notes) }
             Tab(value: PhoneNavigation.Place.tasks) { TasksScreen().searchPage() } label: { tabLabel(.tasks) }
                 .badge(tasks.remainingToday)
             Tab(value: PhoneNavigation.Place.more) { MoreScreen().searchPage() } label: { tabLabel(.more) }
         }
         .overlay { moreMenu }
-        .onChange(of: navigation.place) { vault.endSearch() }
-        .showsVaultMessages(of: vault)      // over any tab: a refused rename, a copy kept of edits and the like, wherever the person is
-        .fileImporter(isPresented: $vault.isChoosingFolder, allowedContentTypes: [.folder]) { vault.choose($0) }      // over any tab: the Settings app's switch can ask from any
-        .task { vault.takeFolderRequestFromSettings() }
+        .onChange(of: navigation.place) { workspace.endSearch() }
+        .showsWorkspaceMessages(of: workspace)      // over any tab: a refused rename, a copy kept of edits and the like, wherever the person is
+        .fileImporter(isPresented: $workspace.isChoosingFolder, allowedContentTypes: [.folder]) { workspace.choose($0) }      // over any tab: the Settings app's switch can ask from any
+        .task { workspace.takeFolderRequestFromSettings() }
         .task { await tasks.startIfAllowed() }      // for the Tasks tab's badge; Reminders access is asked for when the tab is opened
         .onChange(of: scenePhase) {
             if scenePhase == .active {
-                vault.takeFolderRequestFromSettings()
-                vault.reconcileSystemSettings()      // what was changed in the Settings app
+                workspace.takeFolderRequestFromSettings()
+                workspace.reconcileSystemSettings()      // what was changed in the Settings app
             }
         }
-        .task(id: vault.settings.isLoading) { vault.reconcileSystemSettings() }      // a vault's settings have been read (or were): what the page shows is those
-        .onChange(of: vault.state) { if scenePhase == .active { vault.reconcileSystemSettings() } }      // not while away: the person may be changing the page
+        .task(id: workspace.settings.isLoading) { workspace.reconcileSystemSettings() }      // a workspace's settings have been read (or were): what the page shows is those
+        .onChange(of: workspace.state) { if scenePhase == .active { workspace.reconcileSystemSettings() } }      // not while away: the person may be changing the page
         .environment(navigation)
         #if DEBUG
         .task { if ProcessInfo.processInfo.arguments.contains("-devMoreMenu") { try? await Task.sleep(for: .seconds(2)); openMoreMenu() } }      // More's menu up, for a screenshot
-        .task { if ProcessInfo.processInfo.arguments.contains("-devNavigation") { await NavigationScenario.run(vault: vault, navigation: navigation) } }
+        .task { if ProcessInfo.processInfo.arguments.contains("-devNavigation") { await NavigationScenario.run(workspace: workspace, navigation: navigation) } }
         #endif
     }
 
@@ -171,8 +171,8 @@ struct PhoneTabs: View {
     }
 
     private func isShown(_ place: PhoneNavigation.Place) -> Bool {
-        guard place.isShown(in: vault.state) else { return false }
-        return place != .more || navigation.moreItem?.isShown(in: vault.state) == true
+        guard place.isShown(in: workspace.state) else { return false }
+        return place != .more || navigation.moreItem?.isShown(in: workspace.state) == true
     }
 
     private func openMoreMenu() {
@@ -194,7 +194,7 @@ struct PhoneTabs: View {
             Color.clear
                 .frame(width: anchor.width, height: anchor.height)
                 .popover(isPresented: isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: anchor.midY > window.size.height / 2 ? .bottom : .top) {      // the bar below, or above on an iPad
-                    MoreMenu(items: PhoneNavigation.MoreItem.allCases.filter { $0.isShown(in: vault.state) }, inboxCount: vault.inboxFolderNode?.ownCount ?? 0) { item in
+                    MoreMenu(items: PhoneNavigation.MoreItem.allCases.filter { $0.isShown(in: workspace.state) }, inboxCount: workspace.inboxFolderNode?.ownCount ?? 0) { item in
                         closeMoreMenu()
                         navigation.moreItem = item
                         navigation.place = .more
@@ -219,12 +219,12 @@ private extension View {
 }
 
 private struct SearchPageOverlay: ViewModifier {
-    @Environment(PhoneVault.self) private var vault
+    @Environment(PhoneWorkspace.self) private var workspace
 
     func body(content: Content) -> some View {
         content
-            .overlay { if vault.isSearchActive { SearchScreen().transition(.opacity) } }
-            .animation(.default, value: vault.isSearchActive)
+            .overlay { if workspace.isSearchActive { SearchScreen().transition(.opacity) } }
+            .animation(.default, value: workspace.isSearchActive)
     }
 }
 

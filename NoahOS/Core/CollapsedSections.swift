@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which headings of a list the person has rolled up (the Tasks view's days, a folder's note groups and its Folders heading, the sections of the Feed), kept on the
-/// device they did it on (nothing is written to the vault for it). Each list keeps its own (`Store`).
+/// device they did it on (nothing is written to the workspace for it). Each list keeps its own (`Store`).
 ///
 /// In Tasks, Today, Tomorrow, Past Due and Later keep their state from day to day; a weekday or a month is named by its date, and is
 /// forgotten once it is gone from the view. A folder's groups are named by the folder and the group's name and are kept: the view shows

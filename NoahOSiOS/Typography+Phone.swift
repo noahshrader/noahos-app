@@ -2,29 +2,29 @@ import SwiftUI
 import UIKit
 
 extension Typography {
-    /// The type scale on the phone: the system's body size, as the person's text size setting makes it (as at the time it is read), in the vault's theme.
+    /// The type scale on the phone: the system's body size, as the person's text size setting makes it (as at the time it is read), in the workspace's theme.
     static func phone(theme: Theme = .standard) -> Typography { Typography(base: UIFontMetrics.default.scaledValue(for: 17), theme: theme) }
 }
 
 /// How the phone's screens are dressed: the type scale, set again when the person changes the text size (which the scale is worked out from) or the theme, whether links are chips,
 /// and the system's own bars (`PhoneChrome`).
 private struct PhoneAppearanceSetting: ViewModifier {
-    let vault: PhoneVault
+    let workspace: PhoneWorkspace
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
         _ = textSize      // read, so that the scale follows it
-        let typography = Typography.phone(theme: vault.state.theme)
+        let typography = Typography.phone(theme: workspace.state.theme)
         return content
             .environment(\.typography, typography)
-            .environment(\.showsLinkChips, vault.state.linkChips)
+            .environment(\.showsLinkChips, workspace.state.linkChips)
             .font(typography.screenFont)
             .task(id: typography) { PhoneChrome.apply(typography) }
     }
 }
 
 extension View {
-    func usesPhoneAppearance(of vault: PhoneVault) -> some View { modifier(PhoneAppearanceSetting(vault: vault)) }
+    func usesPhoneAppearance(of workspace: PhoneWorkspace) -> some View { modifier(PhoneAppearanceSetting(workspace: workspace)) }
 }
 
 /// What the phone's screens share between them.

@@ -1,44 +1,44 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devLaunch` (with `-devVault` on a folder that is empty or not there: `BenchVault` makes 240 notes in it) checks what
-    /// `AUDIT-PLAN.md` Phase 3 says: a vault opens showing the settings the last scan kept, and the settings file is read behind them (a change
+extension WorkspaceStore {
+    /// Debug builds only. `-devLaunch` (with `-devWorkspace` on a folder that is empty or not there: `BenchWorkspace` makes 240 notes in it) checks what
+    /// `AUDIT-PLAN.md` Phase 3 says: a workspace opens showing the settings the last scan kept, and the settings file is read behind them (a change
     /// made before it is read is made again over it, and nothing is written over what it holds); and a note that is in the lists shows its text
     /// on the first frame, with the file read behind it.
     func runLaunchScenario() {
         Task { @MainActor in
             let s = Scenario()
-            guard let root = vaultURL, await s.wait(60, { index.notes.count >= 200 && !isIndexing }) else { s.check("the vault was read", false); s.finish() }
+            guard let root = workspaceURL, await s.wait(60, { index.notes.count >= 200 && !isIndexing }) else { s.check("the workspace was read", false); s.finish() }
             let ids = index.notes.map(\.id).sorted()
-            guard ids.count >= 6 else { s.check("the vault has notes", false); s.finish() }
+            guard ids.count >= 6 else { s.check("the workspace has notes", false); s.finish() }
             let (cached, inFile, madeMeanwhile) = (ids[0], ids[1], ids[2])
             func file(_ id: String) -> URL { root.appendingPathComponent(id) }
 
             // the settings: the cache first, the file behind it
-            var shown = VaultState(); shown.pins = [cached]
-            VaultSnapshot.saveSettings(shown, for: root)
-            VaultSnapshot.flush()
-            _ = try? VaultStateFile.update(in: root) { $0.pins = [inFile] }
+            var shown = WorkspaceState(); shown.pins = [cached]
+            WorkspaceSnapshot.saveSettings(shown, for: root)
+            WorkspaceSnapshot.flush()
+            _ = try? WorkspaceStateFile.update(in: root) { $0.pins = [inFile] }
             open(root, remembering: true)
-            s.check("a vault opens with the settings the last scan kept, before the file is read", settings.isLoading && isPinned(cached) && !isPinned(inFile))
+            s.check("a workspace opens with the settings the last scan kept, before the file is read", settings.isLoading && isPinned(cached) && !isPinned(inFile))
             togglePin(madeMeanwhile)
             s.check("a pin made before the file is read shows", isPinned(madeMeanwhile))
             s.check("…then the file's settings replace the copy", await s.wait(10) { !settings.isLoading && isPinned(inFile) && !isPinned(cached) })
             s.check("…and the pin made meanwhile is made again over them", isPinned(madeMeanwhile))
-            s.check("…and saved with them", await s.wait(10) { (try? VaultStateFile.load(from: root))?.state.pins.sorted() == [inFile, madeMeanwhile].sorted() })
+            s.check("…and saved with them", await s.wait(10) { (try? WorkspaceStateFile.load(from: root))?.state.pins.sorted() == [inFile, madeMeanwhile].sorted() })
 
             // with no change meanwhile nothing is written back
             let written = (try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(".noahos/state.json").path)[.modificationDate]) as? Date
             open(root, remembering: true)
-            s.check("…a reopened vault is shown the copy", settings.isLoading)
+            s.check("…a reopened workspace is shown the copy", settings.isLoading)
             _ = await s.wait(10) { !settings.isLoading }
             try? await Task.sleep(for: .seconds(1.5))
             let after = (try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(".noahos/state.json").path)[.modificationDate]) as? Date
             s.check("what was read is not written back", written == after)
 
             // a note in the lists is shown with its text on the first frame
-            guard await s.wait(30, { !isIndexing }) else { s.check("the vault was scanned again", false); s.finish() }
+            guard await s.wait(30, { !isIndexing }) else { s.check("the workspace was scanned again", false); s.finish() }
             let (a, b) = (ids[3], ids[4])
             noteSelection = a
             if let editor, editor.noteID == a {

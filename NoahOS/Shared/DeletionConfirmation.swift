@@ -5,9 +5,9 @@ enum DeletionKind {
     case note, folder, picture
 
     /// A picture is taken out of a note; its file is not touched.
-    private static let pictureConsequence = "It is taken out of the note. The picture’s file stays in the vault."
+    private static let pictureConsequence = "It is taken out of the note. The picture’s file stays in the workspace."
 
-    /// What the question says will happen: on the Mac the Trash, on the phone the vault's own deletion (the system's Recently Deleted for a file
+    /// What the question says will happen: on the Mac the Trash, on the phone the workspace's own deletion (the system's Recently Deleted for a file
     /// in iCloud Drive).
     fileprivate var consequence: String {
         #if os(macOS)
@@ -18,8 +18,8 @@ enum DeletionKind {
         }
         #else
         switch self {
-        case .note: "It is deleted from the vault, on every device."
-        case .folder: "The folder and everything in it is deleted from the vault, on every device."
+        case .note: "It is deleted from the workspace, on every device."
+        case .folder: "The folder and everything in it is deleted from the workspace, on every device."
         case .picture: Self.pictureConsequence
         }
         #endif
@@ -46,16 +46,16 @@ extension View {
 }
 
 extension View {
-    /// `confirmingDeletion` for a note, with the files only it uses (`VaultIndex.attachmentsOnlyUsed`) offered: when there are any, the question has a box, checked, to delete them
+    /// `confirmingDeletion` for a note, with the files only it uses (`WorkspaceIndex.attachmentsOnlyUsed`) offered: when there are any, the question has a box, checked, to delete them
     /// with the note, and is a sheet, since neither platform's alert can hold one; with none it is the alert, as it is for a folder.
-    func confirmingNoteDeletion(of note: Binding<NoteRecord?>, in vault: VaultCore) -> some View {
-        modifier(NoteDeletion(note: note, vault: vault))
+    func confirmingNoteDeletion(of note: Binding<NoteRecord?>, in workspace: WorkspaceCore) -> some View {
+        modifier(NoteDeletion(note: note, workspace: workspace))
     }
 }
 
 private struct NoteDeletion: ViewModifier {
     @Binding var note: NoteRecord?
-    let vault: VaultCore
+    let workspace: WorkspaceCore
     /// How many files go with the note asked about, counted once as it is asked (the index loses the note as soon as it is deleted, and every file with it, while
     /// the question is still being put away); nil until it is counted.
     @State private var counted: (note: String, files: Int)?
@@ -63,10 +63,10 @@ private struct NoteDeletion: ViewModifier {
     func body(content: Content) -> some View {
         let files = counted.flatMap { $0.note == note?.id ? $0.files : nil }
         content
-            .onChange(of: note?.id) { _, id in counted = id.map { ($0, vault.index.attachmentsOnlyUsed(by: $0).count) } }
-            .confirmingDeletion(of: shown(files == 0), kind: .note, named: \.title) { vault.trash($0.id) }
+            .onChange(of: note?.id) { _, id in counted = id.map { ($0, workspace.index.attachmentsOnlyUsed(by: $0).count) } }
+            .confirmingDeletion(of: shown(files == 0), kind: .note, named: \.title) { workspace.trash($0.id) }
             .sheet(item: shown((files ?? 0) > 0)) { note in
-                NoteDeletionSheet(title: note.title, files: files ?? 0) { removingFiles in vault.trash(note.id, removingAttachments: removingFiles) }
+                NoteDeletionSheet(title: note.title, files: files ?? 0) { removingFiles in workspace.trash(note.id, removingAttachments: removingFiles) }
             }
     }
 

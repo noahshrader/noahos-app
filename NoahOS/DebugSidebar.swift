@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devSidebar` (with `-devVault` on a fresh disposable vault holding `Projects/Alpha/a.md`,
+extension WorkspaceStore {
+    /// Debug builds only. `-devSidebar` (with `-devWorkspace` on a fresh disposable workspace holding `Projects/Alpha/a.md`,
     /// `Projects/Beta/b.md`, `Areas/c.md`, `Archive/d.md` and `Resources/e.md`) checks the sidebar's folder tree in the real outline view: that rows select, that the list
     /// takes drags, that a saved order changes what is shown, that a folder is moved by a drop, and that a folder is renamed in place: a click selects at once, a double click opens the name, Return keeps what is typed (the folder is renamed on disk) and Escape leaves it.
     func runSidebarScenario() {
@@ -11,7 +11,7 @@ extension VaultStore {
             let check = s.check
             _ = await s.wait(15) { !index.folders.isEmpty }
             try? await Task.sleep(for: .milliseconds(500))
-            check("a vault just opened shows its first folder with that folder's first note open", sidebarSelection == .folder("Archive") && noteSelection == "Archive/d.md")
+            check("a workspace just opened shows its first folder with that folder's first note open", sidebarSelection == .folder("Archive") && noteSelection == "Archive/d.md")
             // the window has an outline view per list (the pinned folders, the folders, the note list): the folders' is the leftmost with the most rows
             guard let outline = NSApp.windows.compactMap({ $0.contentView }).flatMap(Self.outlineViews(in:))
                 .min(by: { ($0.convert($0.bounds, to: nil).minX, -$0.numberOfRows) < ($1.convert($1.bounds, to: nil).minX, -$1.numberOfRows) }) else {
@@ -66,11 +66,11 @@ extension VaultStore {
             try? await Task.sleep(for: .milliseconds(500))
             check("and Z to A", await rows().map(\.item) == reordered)
             settings.flush()
-            check("and is kept in the vault's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
-                  && FileManager.default.fileExists(atPath: VaultStateFile.url(in: vaultURL!).path))
+            check("and is kept in the workspace's state", state.folderOrder[""] == ["Resources", "Archive", "Areas", "Projects"]
+                  && FileManager.default.fileExists(atPath: WorkspaceStateFile.url(in: workspaceURL!).path))
 
             // a folder dragged into another folder: the drop calls `moveFolder`, which is what this drives (a scenario cannot drag)
-            @MainActor func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: vaultURL!.appendingPathComponent(path).path) }
+            @MainActor func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: workspaceURL!.appendingPathComponent(path).path) }
             if let archive = await rows().first(where: { $0.item == "Archive" }) { outline.selectRowIndexes([archive.row], byExtendingSelection: false) }   // clicked, as a person does
             try? await Task.sleep(for: .milliseconds(100))
             moveFolder("Archive", into: "Areas")
@@ -138,7 +138,7 @@ extension VaultStore {
             let shownAtOnce = await s.wait(1) { folderTree.firstIndex { $0.name == "Zone" } == placeBefore }
             let shownAfter = Date().timeIntervalSince(returnedAt)
             check("the new name shows at once, in the folder's place, still selected (\(Int(shownAfter * 1000)) ms)",
-                  shownAtOnce && shownAfter < 0.1 && [.folder("Areas"), .folder("Zone")].contains(sidebarSelection) && renamingFolder == nil)      // on a vault this small the disk may be done already
+                  shownAtOnce && shownAfter < 0.1 && [.folder("Areas"), .folder("Zone")].contains(sidebarSelection) && renamingFolder == nil)      // on a workspace this small the disk may be done already
             check("Return renames it on disk and the field closes", await s.wait(10) { exists("Zone/c.md") } && !exists("Areas") && renamingFolder == nil)
             check("and the sidebar follows it, in the same place, still selected", await s.wait(5) { pendingFolderMove == nil }
                   && folderTree.firstIndex { $0.id == "Zone" } == placeBefore && !folderTree.map(\.name).contains("Areas") && sidebarSelection == .folder("Zone"))
@@ -168,7 +168,7 @@ extension VaultStore {
         }
     }
 
-    /// `-devMoveTiming <folder> <into>` (with `-devVault` on a disposable copy of a real vault): how long a move takes from the
+    /// `-devMoveTiming <folder> <into>` (with `-devWorkspace` on a disposable copy of a real workspace): how long a move takes from the
     /// drop to the end, and the longest the main thread was unresponsive meanwhile.
     func runMoveTimingScenario() {
         Task { @MainActor in

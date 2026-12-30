@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devPreview` (with `-devVault` and `-devNote` on a disposable vault holding the preview test
+extension WorkspaceStore {
+    /// Debug builds only. `-devPreview` (with `-devWorkspace` and `-devNote` on a disposable workspace holding the preview test
     /// note) drives the live-preview editor in the real text view: which markers show, that hidden markers take no
     /// room, that the text itself is never touched, and what typing, formatting and the keyboard do.
     func runPreviewScenario() {

@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devEmbeds` (with `-devVault` and `-devNote` on a disposable vault: `Notes/Embeds.md` holding, one to a
+extension WorkspaceStore {
+    /// Debug builds only. `-devEmbeds` (with `-devWorkspace` and `-devNote` on a disposable workspace: `Notes/Embeds.md` holding, one to a
     /// line, `![[lists.png]]`, `![[nothing.jpg]]`, `![[ENERGY STAR.pdf]]`, a long `![[…]]` name and `text ![[lists.png]]`, and
     /// `_attachments` holding a wide `lists.png` and the PDF) checks how embedded files are laid out in the real text view:
     /// a picture's line is as tall as the picture, a click selects it whole (ringed, caret not drawn, no Markdown shown, nothing
@@ -14,7 +14,7 @@ extension VaultStore {
                   let editor, let tv = editor.textView, let layout = tv.textLayoutManager, let content = tv.textContentStorage, let scroll = tv.enclosingScrollView else {
                 s.check("editor became ready", false); s.finish()
             }
-            guard let embeds = editor.embeds else { s.check("the editor knows where the vault's files are", false); s.finish() }
+            guard let embeds = editor.embeds else { s.check("the editor knows where the workspace's files are", false); s.finish() }
             let original = tv.string, ns = original as NSString
             func fragment(startingWith text: String) -> PreviewFragment? {
                 let at = (tv.string as NSString).range(of: text).location   // the text as it is now
@@ -70,7 +70,7 @@ extension VaultStore {
             tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))); await settle()   // as the key does, through the editor
             s.check("Backspace on a selected picture deletes it whole, with its line", tv.string == ns.replacingCharacters(in: ns.lineRange(for: NSRange(location: ns.range(of: "![[lists.png]]").location, length: 0)), with: ""))
 
-            // a file dropped on the note is copied into the vault and embedded where it was dropped, not written as its path
+            // a file dropped on the note is copied into the workspace and embedded where it was dropped, not written as its path
             let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("embed-scenario-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
             let dropped = scratch.appendingPathComponent("Dropped photo.png")
@@ -99,8 +99,8 @@ extension VaultStore {
                 let embedded = "![[_attachments/Dropped photo.png]]"
                 s.check("the drop writes an embed of the copy and not the file's path", await s.wait(10) { tv.string.contains(embedded) } && !tv.string.contains(scratch.path))
                 s.check("…on a line of its own, where it was dropped", tv.string.components(separatedBy: "\n").contains(embedded) && (tv.string as NSString).range(of: embedded).location >= target - 1)
-                s.check("…the file is in the vault", FileManager.default.fileExists(atPath: embeds.root.appendingPathComponent("_attachments/Dropped photo.png").path))
-                s.check("…and it shows as the picture once the vault has found it", await s.wait(10) {
+                s.check("…the file is in the workspace", FileManager.default.fileExists(atPath: embeds.root.appendingPathComponent("_attachments/Dropped photo.png").path))
+                s.check("…and it shows as the picture once the workspace has found it", await s.wait(10) {
                     layout.ensureLayout(for: layout.documentRange)
                     if case .picture? = fragment(startingWith: embedded)?.embedLook?.content { return true } else { return false }
                 })

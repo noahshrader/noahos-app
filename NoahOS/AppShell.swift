@@ -4,7 +4,7 @@ import SwiftUI
 /// list and the open note. The surface runs on behind the panel's rounded corners, so the sidebar and the margin around the
 /// panel are the same surface, with no line between them.
 struct AppShell: View {
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
 
     static let sidebarWidths: ClosedRange<Double> = 200...360
 
@@ -211,10 +211,10 @@ extension FocusedValues {
     @Entry var noteEditor: NoteEditor?
 }
 
-/// How the person has the app dressed, for a window to lay itself out with: the type scale (its size is this Mac's own, its typefaces the vault's theme) and whether links are chips.
+/// How the person has the app dressed, for a window to lay itself out with: the type scale (its size is this Mac's own, its typefaces the workspace's theme) and whether links are chips.
 private struct AppearanceSetting: ViewModifier {
     @AppStorage(Typography.storageKey) private var baseSize = Double(Typography.defaultBase)
-    @Environment(VaultStore.self) private var store
+    @Environment(WorkspaceStore.self) private var store
 
     func body(content: Content) -> some View {
         content

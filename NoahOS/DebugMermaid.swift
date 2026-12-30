@@ -1,8 +1,8 @@
 #if DEBUG
 import AppKit
 
-extension VaultStore {
-    /// Debug builds only. `-devMermaid` (with `-devVault` and `-devNote` on a disposable vault: `Notes/Mermaid.md`, a note with a flowchart
+extension WorkspaceStore {
+    /// Debug builds only. `-devMermaid` (with `-devWorkspace` and `-devNote` on a disposable workspace: `Notes/Mermaid.md`, a note with a flowchart
     /// in a `mermaid` code block, a sequence diagram in another, a `mermaid` block that Mermaid cannot read, and a Swift code block)
     /// checks diagrams: a code block of the language `mermaid` is drawn as the diagram, as wide as the text, with its other lines at no
     /// height; the caret going into it shows the code, and out of it the diagram again; one Mermaid cannot read, and other code, stay

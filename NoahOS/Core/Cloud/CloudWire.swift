@@ -64,7 +64,7 @@ nonisolated enum CloudWire {
         return formatter.string(from: date)
     }
 
-    /// The settings the cloud is told: the vault's MCP settings as they are written in its state file, with what the server cannot know.
+    /// The settings the cloud is told: the workspace's MCP settings as they are written in its state file, with what the server cannot know.
     static func settingsJSON(_ settings: MCPSettings, timeZone: String = TimeZone.current.identifier, namesComplete: Bool = false) throws -> JSONValue {
         let encoder = JSONEncoder()
         guard case .object(var object) = try JSONDecoder().decode(JSONValue.self, from: encoder.encode(settings)) else { return .null }
@@ -75,7 +75,7 @@ nonisolated enum CloudWire {
     }
 }
 
-/// One entry of the vault's ledger, as the cloud is told of it.
+/// One entry of the workspace's ledger, as the cloud is told of it.
 nonisolated struct CloudLedgerEntry: Codable, Equatable, Sendable {
     var id: String
     var tool: String

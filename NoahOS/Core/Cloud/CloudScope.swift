@@ -27,11 +27,11 @@ nonisolated struct CloudScope: Sendable {
     struct Preview: Equatable, Sendable {
         var notes = 0
         var bytes = 0
-        /// Top-level folders (the vault's root as "") in name order, with their notes.
+        /// Top-level folders (the workspace's root as "") in name order, with their notes.
         var folders: [CloudFolderCount] = []
     }
 
-    func preview(of index: VaultIndex) -> Preview {
+    func preview(of index: WorkspaceIndex) -> Preview {
         var result = Preview()
         var counts: [String: Int] = [:]
         for note in index.notes where includes(note.id) {
@@ -44,7 +44,7 @@ nonisolated struct CloudScope: Sendable {
     }
 }
 
-/// A folder of the vault (its top as "") and how many notes of the copy are in it, as the person is shown it: what turning the copy on would copy (`CloudScope.Preview`), and
+/// A folder of the workspace (its top as "") and how many notes of the copy are in it, as the person is shown it: what turning the copy on would copy (`CloudScope.Preview`), and
 /// what a removal the cloud held back would take away (`CloudSyncEngine.Confirmation`).
 nonisolated struct CloudFolderCount: Equatable, Sendable {
     let name: String

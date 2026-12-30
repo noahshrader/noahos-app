@@ -58,8 +58,8 @@ import AppKit
 }
 
 extension GranolaModel {
-    /// `-devGranola`: a model on a fake account, with the scenario started once the vault is up.
-    static func makeScenarioModel(store: VaultStore) -> GranolaModel {
+    /// `-devGranola`: a model on a fake account, with the scenario started once the workspace is up.
+    static func makeScenarioModel(store: WorkspaceStore) -> GranolaModel {
         let fake = FakeGranola()
         fake.seedMeetings()
         let model = GranolaModel(store: store, backend: fake)
@@ -67,12 +67,12 @@ extension GranolaModel {
         return model
     }
 
-    /// Drives the real model, engine, files and settings against the fake account, inside the sandbox. Run it with `-devVault`
-    /// on a disposable vault; it writes notes into it.
+    /// Drives the real model, engine, files and settings against the fake account, inside the sandbox. Run it with `-devWorkspace`
+    /// on a disposable workspace; it writes notes into it.
     private func runScenario(_ fake: FakeGranola) async {
         let scenario = Scenario()
         let check = scenario.check, wait = scenario.wait
-        guard await wait(15, { hasVault }), let root = store.vaultURL else { check("a vault is open", false); exit(1) }
+        guard await wait(15, { hasWorkspace }), let root = store.workspaceURL else { check("a workspace is open", false); exit(1) }
         let fm = FileManager.default
         func read(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
         let weekly = "Meetings/Weekly Sync.md"
@@ -104,7 +104,7 @@ extension GranolaModel {
         check("the recorder is named in the transcript", note.contains("- Noah: Let's start with the roadmap."))
         check("screenshots sit in the transcript where they were taken", note.contains("![[granola-20261216T153015Z-aaaaaaaa.png]]") && note.contains("![[granola-20261216T153115Z-bbbbbbbb.png]]"))
         check("screenshots are saved in the attachments folder", fm.fileExists(atPath: root.appendingPathComponent("_attachments/granola-20261216T153015Z-aaaaaaaa.png").path))
-        check("the vault's index knows the new notes", store.index.notesByID[weekly] != nil)
+        check("the workspace's index knows the new notes", store.index.notesByID[weekly] != nil)
         check("the transcript starts folded", store.state.folds[weekly] == ["4|Transcript|0"])
         check("an account that matched a meeting is trusted from then on", fake.credentials?.identityConfirmed == true)
 
@@ -117,13 +117,13 @@ extension GranolaModel {
         check("the Sync button refreshes the note", read(weekly)?.contains("My own line.") == false)
         check("it says it updated them", lastSync?.message.contains("updated") == true)
 
-        // settings are the vault's: they are in its state file, and a later launch finds them
+        // settings are the workspace's: they are in its state file, and a later launch finds them
         setInterval(.every60Minutes); setTimeRange(.lastWeek); setMeetingsFolder("Work/Calls")
         store.settings.flush()
-        let saved = (try? String(contentsOf: VaultStateFile.url(in: root), encoding: .utf8)) ?? ""
-        check("the choices are saved in the vault's state file", saved.contains("\"60m\"") && saved.contains("\"last_week\"") && saved.contains("Work/Calls"))
+        let saved = (try? String(contentsOf: WorkspaceStateFile.url(in: root), encoding: .utf8)) ?? ""
+        check("the choices are saved in the workspace's state file", saved.contains("\"60m\"") && saved.contains("\"last_week\"") && saved.contains("Work/Calls"))
         check("a folder that does not exist yet is still the one chosen", chosenFolder == "Work/Calls" && folderChoices.contains("Work/Calls"))
-        check("the sign-in is not in the vault's state file", !saved.contains("fake-access") && !saved.contains("fake-refresh"))
+        check("the sign-in is not in the workspace's state file", !saved.contains("fake-access") && !saved.contains("fake-refresh"))
         setInterval(.every15Minutes); setTimeRange(.last30Days); setMeetingsFolder("Meetings")
 
         // an account Granola no longer accepts
