@@ -79,37 +79,6 @@ extension VaultStore {
     /// Whether a folder may be added at the top of the vault, where the New Folder buttons add one.
     var canAddFolder: Bool { state.inbox.allowsAdding(to: "") }
 
-    func openDailyNote(on date: Date = Date(), inPlace: Bool = false) {
-        Task { if let note = await ensureDailyNote(for: date) { open(noteID: note.path, focus: note.isNew, inPlace: inPlace) } }
-    }
-
-    /// What a new daily note starts with: the text of the template note, or nothing where there is none, it is missing or it leads out of the vault.
-    func dailyNoteTemplate() async -> Data {
-        guard let root = vaultURL else { return Data() }
-        let path = state.dailyNote.template
-        return await offMain { DailyNote.template(at: path, in: root) }
-    }
-
-    /// The daily note of `date`: the one it has (`DailyNote.note`), or one made from the template, in the year's folder (made too, where it is not there yet), if it has none (a template
-    /// that is missing or leads out of the vault means a blank note). Nil if it could not be made, which the person has been told.
-    func ensureDailyNote(for date: Date = Date()) async -> (path: String, isNew: Bool)? {
-        guard let root = vaultURL else { return nil }
-        if let note = DailyNote.note(on: DailyNote.day(for: date), planner: state.goals.plannerFolder, in: index) { return (note.id, false) }
-        let path = state.dailyNotePath(on: date)
-        let isThere = await offMain { FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) }
-        if isThere {
-            if index.notesByID[path] == nil { await refreshIndex() }
-            return (path, false)
-        }
-        let template = await dailyNoteTemplate()
-        let folder = FolderPath.parent(of: path), name = DailyNote.name(for: date)
-        let made = await perform("“\(name)” could not be created") { root in
-            do { return Outcome(id: try VaultOperations.createNote(titled: name, inFolder: folder, root: root, contents: template, uniquely: false)) }
-            catch OperationError.alreadyExists { return Outcome(id: path) }    // made by someone else a moment ago: that one
-        }
-        return made.map { ($0, true) }
-    }
-
     /// The development plan the planner keeps in its folder, made empty if there is none (one there is left as it is). Nothing while dailies are not kept.
     func ensurePlannerNotes() async {
         guard let planner = state.plannerFolder, state.developmentPlan(in: index) == nil else { return }

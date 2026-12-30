@@ -18,6 +18,8 @@ struct NoteListScreen: View {
     @State private var folderToRename: String?
     @State private var folderToDelete: String?
     @State private var noteToDelete: NoteRecord?
+    /// The day without a note that was chosen: the question whether to make it is up.
+    @State private var dayToMake: CalendarDay?
     /// The planner's days' height, which the list leaves above its notes for them (`plannerDays`).
     @State private var daysHeight: CGFloat = 0
     /// Where the top of the list's content is, in the list's frame (its offset and insets, `ScrollGeometry`), which the planner's days follow.
@@ -64,6 +66,7 @@ struct NoteListScreen: View {
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
         .confirmingNoteDeletion(of: $noteToDelete, in: vault)
+        .confirmingDailyNote(for: $dayToMake, in: vault)
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {
@@ -106,8 +109,8 @@ struct NoteListScreen: View {
     /// back), and stay at the top, under the bar, once the notes are scrolled up past them, as a list's section heading does. Drawn over the list, not in it, so that they are
     /// one view whose row of days keeps where it is scrolled to; the list's top margin is their height, so its headings stick under them.
     private var plannerDays: some View {
-        PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) },
-                    insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false, boxPadding: 10)      // in line with the rows; Today only brings today back; the phone makes no daily note, so a day with none is not a button
+        PlannerDays(index: vault.index, planner: vault.state.goals.plannerFolder, openNoteID: vault.plannerTab.note, open: { vault.open(noteID: $0, inPlace: true) }, chooseMissing: { dayToMake = $0 },
+                    insets: .init(edge: EdgeInsets.listRowSides.leading), todayChoosesIt: false, boxPadding: 10)      // in line with the rows; Today only brings today back; a day with none asks whether to make it, as on the Mac
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { daysHeight = $0 }
             .offset(y: contentTop.top(ofRoom: daysHeight))
             .ignoresSafeArea(edges: .top)

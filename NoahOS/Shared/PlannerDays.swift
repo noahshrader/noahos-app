@@ -4,7 +4,7 @@ import SwiftUI
 /// notes scroll under it: the month of the day in the middle, at the left, and at the right, while today is out of view, Today, which brings it back (and, on the Mac, chooses it); under them the days in a row
 /// that scrolls sideways, a day at a time, five in view. The open note's day, while the open note is a day's note, is in the accent's tint (no day is otherwise), and is brought to the
 /// middle when its note is opened. A day that has a note (`DailyNote.days(withNotesIn:)`) is outlined and in the text's colour; one that has none is neither, and grey. Choosing a day opens its note;
-/// one that has none does what `chooseMissing` does (the Mac asks whether to make it), and nothing where there is none (the phone, which makes no daily note).
+/// one that has none does what `chooseMissing` does (both apps ask whether to make it, `confirmingDailyNote`), and nothing where there is none.
 struct PlannerDays: View {
     @Environment(\.typography) private var typography
     let index: VaultIndex
