@@ -518,8 +518,21 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         if let hidden = line.hiddenPrefix, hidden.length > 0, caret == NSMaxRange(hidden) {
             return TextEdit(range: hidden, replacement: "", selection: NSRange(location: hidden.location, length: 0))
         }
+        // after a link drawn as a chip (`elidesLinks`) the chip is one thing, not a name that is trimmed a character at a time: Backspace selects all of it, and a second one deletes it
+        if let chip = chipEnding(at: caret, in: line) { return TextEdit(range: NSRange(location: caret, length: 0), replacement: "", selection: chip.range) }
         guard caret > 0 else { return nil }
         return deletion(of: caret - 1, line: lines[lineIndex(at: caret - 1)], caret: caret, in: text)
+    }
+
+    /// The link, drawn as a chip, that ends where `caret` is in `line`: nil while links are not chips (`elidesLinks`), and for what is not a link.
+    private func chipEnding(at caret: Int, in line: PreviewLine) -> PreviewInline? {
+        guard elidesLinks else { return nil }
+        return line.hiddenMarkerInlines.first { inline in
+            switch inline.kind {
+            case .link, .wikiLink: NSMaxRange(inline.range) == caret && inline.content.length > 0
+            default: false
+            }
+        }
     }
 
     /// Deleting an object takes all its lines and one line break, so no empty line is left where it was.

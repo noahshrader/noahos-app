@@ -810,12 +810,25 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(model.restingCaret(cut.location + 3, from: cut.location + 4) == cut.location - 1)
     }
 
-    @Test func deletingAfterACutNameTakesTheLastCharacterShown() throws {
-        let text = "[\(long)](u)"
+    @Test func backspaceAfterAChipSelectsItAndTheNextOneDeletesIt() throws {
+        for text in ["see [a link](https://example.com)", "see [[A Note]]", "[\(long)](u)"] {
+            var model = LivePreviewModel.parse(text)
+            let inline = try #require(model.lines[0].inlines.first)
+            let end = NSMaxRange(inline.range)
+            #expect(model.backspace(at: end, in: text)?.selection != inline.range)      // not chips yet: a character goes, as it does from any text
+            model.elidesLinks = true
+            let edit = try #require(model.backspace(at: end, in: text))
+            #expect(edit.replacement.isEmpty && edit.range.length == 0)      // nothing is taken away yet
+            #expect(edit.selection == inline.range)      // the whole link, markers and all, is selected: the next Backspace deletes it as any selection
+        }
+    }
+
+    @Test func backspaceElsewhereIsNotAffectedByChips() throws {
+        let text = "[a link](u) and **bold**"
         var model = LivePreviewModel.parse(text)
         model.elidesLinks = true
-        let cut = try #require(model.lines[0].inlines[0].elision)
-        let edit = try #require(model.backspace(at: NSMaxRange(model.lines[0].inlines[0].range), in: text))
-        #expect(edit.range == NSRange(location: cut.location - 1, length: 1))
+        let bold = try #require(model.lines[0].inlines.last)
+        #expect(model.backspace(at: NSMaxRange(bold.range), in: text)?.selection != bold.range)      // only a link is a chip
+        #expect(model.backspace(at: 3, in: text) == nil)      // inside the name, as before
     }
 }
