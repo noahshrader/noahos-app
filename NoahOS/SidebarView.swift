@@ -117,7 +117,17 @@ private extension View {
 
     /// A sidebar row's text, in the theme's text typeface at the system's own size. A list in the sidebar style sets the font of its rows itself, which neither the window's font nor the
     /// list's reaches, so each row's text names it; this is the one place that does.
-    func sidebarRowFont() -> some View { themedFont(.body) }
+    func sidebarRowFont() -> some View { themedFont(.body).modifier(SidebarRowInk()) }
+}
+
+/// A sidebar row's text colour: the window's text style (the theme's ink) on a row that is not chosen, and white on the chosen one's accent. The system sets a chosen row's text itself, but not
+/// over a text style the window names (`accented(by:)`), so the row says it, as its icon (`SidebarIcon`) and its count (`CountBadge`) do.
+private struct SidebarRowInk: ViewModifier {
+    @Environment(\.backgroundProminence) private var prominence
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(prominence == .increased ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+    }
 }
 
 /// A folder being dragged: its path in the workspace.
