@@ -123,6 +123,56 @@ import Foundation
         #expect(report.uploaded == 1 && report.removed == 0 && !report.removalsHeldBack)
     }
 
+    /// The phone lists only what changed since the cloud last had it, asks nothing when nothing did, and lists every note again on its first run and at least hourly.
+    @Test func thePhoneListsOnlyWhatChangedAndAsksNothingWhenNothingDid() async throws {
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a"); workspace.write("Areas/B.md", "b")
+        let script = Script()
+        script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":2,"outOfScope":0}"#
+        final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_000_000) }
+        let clock = Clock()
+        let engine = CloudSyncEngine(transport: script, now: { clock.now })
+        func run() async throws { _ = try await engine.sync(.init(root: workspace.root, index: WorkspaceIndexer.build(root: workspace.root), settings: MCPSettings(), scanComplete: true, notesOnly: true)) }
+        func listedPaths() -> [String] { script.body(of: "manifest")?["entries"]?.array?.compactMap { $0["path"]?.string }.sorted() ?? [] }
+
+        try await run()
+        #expect(listedPaths() == ["Areas/A.md", "Areas/B.md"])      // the first run lists every note
+        try await run()
+        #expect(script.count("manifest") == 1)      // nothing changed: nothing asked
+        workspace.write("Areas/B.md", "b, longer now")
+        try await run()
+        #expect(script.count("manifest") == 2 && listedPaths() == ["Areas/B.md"])
+        clock.now += CloudSyncEngine.wholeListingInterval
+        try await run()
+        #expect(script.count("manifest") == 3 && listedPaths() == ["Areas/A.md", "Areas/B.md"])
+    }
+
+    /// A note not on the phone (an iCloud stub) is said in a whole listing, but does not make every later run ask the cloud for nothing.
+    @Test func aNoteNotOnThePhoneDoesNotMakeEveryRunAsk() async throws {
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a"); workspace.write("Areas/.B.md.icloud", "stub")
+        let script = Script()
+        script.manifest = #"{"need":[],"needLinks":[],"stale":[],"unchanged":1,"outOfScope":0}"#
+        let engine = CloudSyncEngine(transport: script)
+        let index = WorkspaceIndexer.build(root: workspace.root)
+        #expect(index.notesByID["Areas/B.md"]?.contentSkipped == true)
+        _ = try await engine.sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
+        #expect(script.body(of: "manifest")?["entries"]?.array?.count == 2)
+        let again = try await engine.sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
+        #expect(script.count("manifest") == 1 && again.unavailable == 1)
+    }
+
+    /// A note the cloud asked for and was not sent (here, one it refused) is listed again on the phone's next run, so it is said each time and sent once there is room.
+    @Test func aNoteNotTakenIsListedAgainOnThePhone() async throws {
+        let workspace = ScratchWorkspace(); workspace.write("Areas/A.md", "a")
+        let script = Script()
+        script.manifest = #"{"need":["Areas/A.md"],"needLinks":[],"stale":[],"unchanged":0,"outOfScope":0}"#
+        script.notesAnswer = #"{"stored":0,"rejected":[{"path":"Areas/A.md","reason":"the cloud copy is full (free storage limit)"}]}"#
+        let engine = CloudSyncEngine(transport: script)
+        let index = WorkspaceIndexer.build(root: workspace.root)
+        _ = try await engine.sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
+        let again = try await engine.sync(.init(root: workspace.root, index: index, settings: MCPSettings(), scanComplete: true, notesOnly: true))
+        #expect(script.count("manifest") == 2 && again.rejected.map(\.path) == ["Areas/A.md"])
+    }
+
     @Test func aNoteTooLargeForTheCopyIsLeftOutAndSaidSo() async throws {
         let workspace = ScratchWorkspace()
         workspace.write("Areas/Small.md", "small")

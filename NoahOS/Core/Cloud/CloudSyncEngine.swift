@@ -3,7 +3,7 @@ import Foundation
 /// One synchronization of the cloud copy with this Mac's workspace, and nothing else: the Mac says what it holds (a manifest of the notes in scope, each by the
 /// hash of its file), the cloud says what it lacks, the Mac sends those notes and the links that changed, and notes the Mac no longer has are removed from the
 /// copy. The copy is derived data and the workspace is never written here. Every run starts again from the manifest, so an interrupted or repeated run is harmless. The phone runs it
-/// too, sending only notes (`Input.notesOnly`); a device that sends a note older than the copy's (it has not yet received the other's change) does not replace it (the cloud keeps
+/// too, sending only notes (`Input.notesOnly`) and listing only those that changed since the cloud last had them (`listed`); a device that sends a note older than the copy's (it has not yet received the other's change) does not replace it (the cloud keeps
 /// the newer), and sends it again once it has.
 actor CloudSyncEngine {
     struct Input: Sendable {
@@ -67,7 +67,18 @@ actor CloudSyncEngine {
     /// Notes the cloud refused (the copy is full), with the hash refused: not sent again unchanged until the copy has room again, and still reported each time.
     private var refused: [String: (sha: String, reason: String)] = [:]
 
-    init(transport: CloudTransport) { self.transport = transport }
+    /// What the cloud is known to hold of each note, as the phone last listed it (`Input.notesOnly`): the note's record (modified date and size) and its links hash, as they were when a run that
+    /// listed them succeeded. A phone run lists only the notes whose record or links differ from this, so after an edit it checks and sends one note, and with nothing changed it asks nothing of the
+    /// cloud at all. The Mac always lists every note: what it does not list, the cloud takes as removed.
+    private struct Listed: Equatable { var modified: Date; var size: Int; var links: String }
+    private var listed: [String: Listed] = [:]
+    /// When a phone run last listed every note in scope: one does again at least this often (and on the first run, when nothing is known), so whatever the cloud lost meanwhile (a copy made
+    /// again, a note the Mac removed and the phone still has) is sent again.
+    private var listedWhole: Date?
+    static let wholeListingInterval: TimeInterval = 60 * 60
+    private let now: @Sendable () -> Date
+
+    init(transport: CloudTransport, now: @escaping @Sendable () -> Date = Date.init) { self.transport = transport; self.now = now }
 
     func sync(_ input: Input) async throws -> Report {
         var report = Report()
@@ -89,23 +100,31 @@ actor CloudSyncEngine {
             if pushed.purged > 0 { refused = [:] }
         }
 
-        // 2. What this Mac holds.
+        // 2. What this Mac holds: every note, or on the phone those that changed since the cloud last had them (`listed`).
+        let whole = !input.notesOnly || listedWhole.map { now().timeIntervalSince($0) >= Self.wholeListingInterval } ?? true
         var entries: [CloudManifestEntry] = []
         var hashes: [String: String] = [:]      // the links hash of each listed note
+        var listing: [String: Listed] = [:]      // what each note listed with a hash is, to be kept once the run has succeeded
         for note in inScope {
             try Task.checkCancellation()
             let linked = (input.index.backlinks[note.id] ?? []).filter(scope.includes)
             let links = CloudWire.linksHash(linked)
             if note.byteCount > Self.maxNoteBytes { report.tooLarge.append(note.id); continue }
+            let record = Listed(modified: note.modified, size: note.byteCount, links: links)
+            if !whole, listed[note.id] == record { continue }      // as the cloud last had it: not checked, not listed
             guard let sha = sha(of: note, root: input.root) else {
                 report.unavailable += 1
-                entries.append(CloudManifestEntry(path: note.id, sha: nil, links: links))
+                // Listed without a hash, the cloud keeps what it has: said in a whole listing, and not again in a partial one, which would otherwise ask the cloud for nothing on
+                // every run for each note not on the phone. It is listed with its hash once it is here.
+                if whole { entries.append(CloudManifestEntry(path: note.id, sha: nil, links: links)) }
                 continue
             }
             entries.append(CloudManifestEntry(path: note.id, sha: sha, links: links))
             hashes[note.id] = links
+            listing[note.id] = record
         }
         report.inScope = inScope.count
+        if !whole, entries.isEmpty { return report }      // nothing changed: nothing asked of the cloud
 
         // 3. What the cloud lacks.
         let answer: CloudManifestAnswer = try await call("manifest", Wrapped(entries: entries))
@@ -113,11 +132,14 @@ actor CloudSyncEngine {
 
         // 4. Notes it needs, in batches. A note read now that is not as the manifest said is sent as it is (its hash goes with it).
         var batch: [CloudNoteUpload] = [], batchSize = 0
+        var unsent = Set(answer.need)      // what the cloud asked for and has not been sent: not kept as the cloud's
         func flush() async throws {
             guard !batch.isEmpty else { return }
             let sent: CloudNotesAnswer = try await call("notes", Wrapped(notes: batch))
             report.uploaded += sent.stored
             report.rejected += sent.rejected
+            unsent.subtract(batch.map(\.path))
+            unsent.formUnion(sent.rejected.map(\.path))
             let sha = Dictionary(batch.map { ($0.path, $0.sha) }, uniquingKeysWith: { a, _ in a })
             for r in sent.rejected { if let h = sha[r.path] { refused[r.path] = (h, r.reason) } }
             batch = []; batchSize = 0
@@ -139,6 +161,12 @@ actor CloudSyncEngine {
         }
         for start in stride(from: 0, to: linkUploads.count, by: 200) {
             let _: JSONValue = try await call("links", Wrapped(links: Array(linkUploads[start..<min(start + 200, linkUploads.count)])))
+        }
+
+        // The cloud now has what was listed, but what it asked for and did not get (unreadable, refused, the copy full): those are listed again next time.
+        if input.notesOnly {
+            if whole { listed = [:]; listedWhole = now() }
+            for (id, record) in listing where !unsent.contains(id) { listed[id] = record }
         }
 
         // 6. Notes the Mac no longer has. Only from a workspace shown whole: a scan that is under way or was cut short lists fewer notes than there are.
