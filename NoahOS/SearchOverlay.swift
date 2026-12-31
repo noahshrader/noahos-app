@@ -36,7 +36,7 @@ struct SearchOverlay: View {
             }
             .frame(width: Self.width)
             .background(.regularMaterial, in: RoundedRectangle(radius: Radius.overlay))
-            .overlay(RoundedRectangle(radius: Radius.overlay).strokeBorder(.separator, lineWidth: 0.5))
+            .overlay(RoundedRectangle(radius: Radius.overlay).strokeBorder(Color(Palette.hairline), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
             .padding(.top, 90)
         }

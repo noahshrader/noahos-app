@@ -48,6 +48,16 @@ enum Palette {
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
     static var page: PlatformColor { .systemBackground }
     #endif
+    /// The line of a frame or a divider that is not content (a card's outline, the panel's edges, the sidebar's rule): the system's separator, and, in the dark appearance, a fainter one (white at 6%; the
+    /// system's is too pronounced round cards on the dark surfaces).
+    static var hairline: PlatformColor {
+        let soft = PlatformColor(white: 1, alpha: 0.06)
+        #if canImport(AppKit)
+        return PlatformColor(name: nil) { appearance in appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? soft : .separatorColor }
+        #else
+        return PlatformColor { $0.userInterfaceStyle == .dark ? soft : .separator }
+        #endif
+    }
     /// A link's colour, wherever one is drawn: the accent.
     static var link: PlatformColor { accent }
     #if canImport(AppKit)

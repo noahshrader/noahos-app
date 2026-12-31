@@ -47,7 +47,7 @@ enum SectionCard {
     static let panel = Color(nsColor: .quaternarySystemFill)
     #endif
     /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
-    static var outline: Color { Color(Palette.separator) }
+    static var outline: Color { Color(Palette.hairline) }
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// What a card of the Noah Shrader theme's paper (`PaperCard`) has more room inside than that, all round: the site's cards are roomier.

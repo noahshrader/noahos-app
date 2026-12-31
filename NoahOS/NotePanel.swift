@@ -34,14 +34,14 @@ struct NotePanel: View {
             } else {
                 NoteListView()   // runs up behind the header, and keeps its first note clear of it
                     .frame(width: listColumnWidth)
-                Rectangle().fill(.separator).frame(width: EdgeLine.width)
+                Rectangle().fill(Color(Palette.hairline)).frame(width: EdgeLine.width)
                     .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
                 NoteDetailView()   // runs up behind the header too, and starts below it
                     .frame(maxWidth: .infinity)
             }
             if rightSidebarVisible {
                 HStack(spacing: 0) {
-                    Rectangle().fill(.separator).frame(width: EdgeLine.width)
+                    Rectangle().fill(Color(Palette.hairline)).frame(width: EdgeLine.width)
                         .overlay { ResizeHandle(width: $rightSidebarWidth, range: Self.rightSidebarWidths, resizesTrailing: true) }
                     RightSidebarView()
                         .frame(width: rightColumnWidth)
@@ -62,7 +62,7 @@ struct NotePanel: View {
         .windowDragStrip()      // over what scrolls under the strip, under the headers that follow
         .overlay {
             // The hairline along the panel's leading edge, round both corners and down the side, drawn over the content.
-            LeadingEdge(radius: Radius.panel).stroke(.separator, lineWidth: EdgeLine.width)
+            LeadingEdge(radius: Radius.panel).stroke(Color(Palette.hairline), lineWidth: EdgeLine.width)
                 .mask {   // two hairlines laid over each other, this one and the window's edge, would show darker
                     VStack(spacing: 0) {
                         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.edgeFade)

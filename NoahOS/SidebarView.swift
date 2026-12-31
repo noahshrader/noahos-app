@@ -65,7 +65,7 @@ struct SidebarView: View {
             .scrollDisabled(true)
             .background(SidebarSelectionTint(accent: typography.accent))
             .frame(height: Self.topRoom + Self.topRowHeight * CGFloat(2 + topPlaces(sections).count))
-            Divider()
+            Rectangle().fill(Color(Palette.hairline)).frame(height: 1)      // as the panel's lines are
             List(selection: foldersSelection(sections)) {
                 if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out
                     Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }

@@ -61,7 +61,7 @@ struct NoteThumbnail: View {
         content
             .frame(width: Self.side, height: Self.side)
             .clipShape(RoundedRectangle(radius: Radius.small))
-            .overlay(RoundedRectangle(radius: Radius.small).strokeBorder(.separator, lineWidth: 0.5))
+            .overlay(RoundedRectangle(radius: Radius.small).strokeBorder(Color(Palette.hairline), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 
