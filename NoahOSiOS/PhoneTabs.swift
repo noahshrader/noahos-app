@@ -44,7 +44,7 @@ import UIKit
 
     /// What More shows: the screen chosen in its menu (`MoreMenu`), which stays until another is.
     enum MoreItem: Hashable, CaseIterable {
-        case inbox, scratchpad, feed      // in the order of More's menu
+        case inbox, feed, scratchpad      // in the order of More's menu
 
         var title: String {
             switch self {
