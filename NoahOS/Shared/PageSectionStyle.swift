@@ -30,16 +30,16 @@ extension PageSectionStyle {
 enum SectionCard {
     /// How a section's card is drawn: an outline and no fill, or the grey panel (a card inside a card).
     enum Look { case outlined, panel }
-    /// A fill of the accent colour (the blue) faintly, on both platforms: `light` of it in the light appearance, and `dark` in the dark, where the same share is washed out against the near-black page.
+    /// A fill of the accent colour faintly, on both platforms: `light` of it in the light appearance, and `dark` in the dark, where the same share is washed out against the near-black page.
     struct Tint: ShapeStyle {
         var light: Double
         var dark: Double
-        func resolve(in environment: EnvironmentValues) -> Color { Color.accentColor.opacity(environment.colorScheme == .dark ? dark : light) }
+        func resolve(in environment: EnvironmentValues) -> Color { environment.accentTint.opacity(environment.colorScheme == .dark ? dark : light) }
     }
     /// The tint (the phone's Tasks' card of pinned notes): 10% of the accent, and 18% in the dark.
     static let tint = Tint(light: 0.10, dark: 0.18)
-    /// The tint on the Noah Shrader theme's paper (`PaperCard`): stronger, since the paper's wash is over it and lifts it (the blue would be washed out at the tint's own share).
-    static let paperTint = Color.accentColor.opacity(0.15)
+    /// The tint on the Noah Shrader theme's paper (`PaperCard`): stronger, since the paper's wash is over it and lifts it (the accent would be washed out at the tint's own share).
+    static let paperTint = Tint(light: 0.15, dark: 0.15)
     /// The grey panel: the system's own for a panel on a plain background, which Home's cards are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)

@@ -30,7 +30,7 @@ extension Typography {
     /// A checkbox's symbol: the editor draws it and the Tasks view shows it, so that the two are one picture.
     func checkboxImage(checked: Bool) -> PlatformImage? {
         PlatformImage.symbol(checked ? "checkmark.circle.fill" : "circle", pointSize: checkboxSide, weight: checkboxWeight,
-                             colors: checked ? [.white, Palette.accent] : [Palette.secondaryLabel], description: checked ? "Checked" : "Unchecked")
+                             colors: checked ? [.white, AccentTheme.solid] : [Palette.secondaryLabel], description: checked ? "Checked" : "Unchecked")
     }
 
     func font(_ role: Role, weight: Weight? = nil) -> Font {

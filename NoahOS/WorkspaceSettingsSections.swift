@@ -8,6 +8,7 @@ struct GeneralSettingsSection: View {
     let workspace: WorkspaceCore
 
     private var theme: Binding<Theme> { Binding(get: { workspace.state.theme }, set: { theme in workspace.updateState { $0.theme = theme } }) }
+    private var accent: Binding<AccentChoice> { Binding(get: { workspace.state.accent }, set: { accent in workspace.updateState { $0.accent = accent } }) }
     private var sort: Binding<NoteSort> { Binding(get: { workspace.state.defaultSort }, set: { sort in workspace.updateState { $0.defaultSort = sort } }) }
     private var linkChips: Binding<Bool> { Binding(get: { workspace.state.linkChips }, set: { on in workspace.updateState { $0.linkChips = on } }) }
 
@@ -15,6 +16,9 @@ struct GeneralSettingsSection: View {
         Section {
             Picker("Theme", selection: theme) {
                 ForEach(Theme.allCases) { Text($0.label).tag($0) }
+            }
+            if workspace.state.theme.hasAccentChoice {      // the default theme is the system's blue; the choice is kept for when the theme is chosen again
+                LabeledContent("Accent Color") { AccentSwatches(selection: accent) }
             }
             Picker("Default sort", selection: sort.field) {
                 ForEach(NoteSortField.allCases) { Text($0.label).tag($0) }
@@ -26,9 +30,32 @@ struct GeneralSettingsSection: View {
         } header: {
             Text("General")
         } footer: {
-            Text("The theme sets the typefaces the app is dressed in, on the Mac and the phone. The sort is how notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header; sorting All Notes or a tag changes this too. Link chips show a note’s links as small rounded chips with their site’s icon, which is asked of the site itself, once, when its link is first in view; a long name is cut short.")
+            Text("The theme sets the typefaces the app is dressed in, on the Mac and the phone. The accent colour is the Noah Shrader theme’s, one of the colours of the site; the default theme keeps the system’s blue. The sort is how notes are listed in every folder, except those you sorted yourself with Sort By in the list’s header; sorting All Notes or a tag changes this too. Link chips show a note’s links as small rounded chips with their site’s icon, which is asked of the site itself, once, when its link is first in view; a long name is cut short.")
         }
         .disabled(workspace.workspaceURL == nil)
+    }
+}
+
+/// The accent colours as bubbles in a row, the chosen one ringed: the brand's own colours (`AccentChoice.fill`), whatever the page.
+private struct AccentSwatches: View {
+    @Binding var selection: AccentChoice
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(AccentChoice.allCases) { choice in
+                Button { selection = choice } label: {
+                    Circle()
+                        .fill(Color(red: choice.fill.red, green: choice.fill.green, blue: choice.fill.blue))
+                        .frame(width: 15, height: 15)
+                        .padding(2)
+                        .overlay { if choice == selection { Circle().strokeBorder(Color.primary.opacity(0.7), lineWidth: 1.25) } }
+                }
+                .buttonStyle(.plain)
+                .help(choice.label)
+                .accessibilityLabel(choice.label)
+                .accessibilityAddTraits(choice == selection ? .isSelected : [])
+            }
+        }
     }
 }
 

@@ -45,6 +45,7 @@ private struct PanelCardRow: ViewModifier {
     var tint: SectionCard.Tint?
     @Environment(\.typography) private var typography
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.self) private var environment
 
     @ViewBuilder func body(content: Content) -> some View {
         if isCard, typography.showsPaper(in: colorScheme) {
@@ -53,7 +54,7 @@ private struct PanelCardRow: ViewModifier {
                 .padding(.horizontal, SectionCard.inset + SectionCard.paperExtraInset)
                 .padding(.top, index == 0 ? SectionCard.paperExtraInset : 0)      // the paper card's roomier inside, at its top and bottom as at its sides
                 .padding(.bottom, index == count - 1 ? SectionCard.paperExtraInset : 0)
-                .listRowBackground(PaperCard(isTop: index == 0, isBottom: index == count - 1, tint: tint == nil ? nil : SectionCard.paperTint).padding(.horizontal, SectionCard.inset))
+                .listRowBackground(PaperCard(isTop: index == 0, isBottom: index == count - 1, tint: tint == nil ? nil : SectionCard.paperTint.resolve(in: environment)).padding(.horizontal, SectionCard.inset))
                 .listRowSeparator(.hidden, edges: index == 0 ? .top : [])
                 .endsSection(index == count - 1)
         } else {

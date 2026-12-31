@@ -33,7 +33,7 @@ import UIKit
         appearance.configureWithDefaultBackground()
         let label = typography.themedPlatformFont(.caption2, weight: .semibold)
         for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
-            layout.normal.badgeBackgroundColor = Palette.accent
+            layout.normal.badgeBackgroundColor = AccentTheme.solid
             layout.normal.badgeTextAttributes = [.foregroundColor: UIColor.white]
             if typography.theme.face(for: .body) != nil {
                 layout.normal.titleTextAttributes = [.font: label]

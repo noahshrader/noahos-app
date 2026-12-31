@@ -3,7 +3,7 @@ import UIKit
 
 extension Typography {
     /// The type scale on the phone: the system's body size, as the person's text size setting makes it (as at the time it is read), in the workspace's theme.
-    static func phone(theme: Theme = .standard) -> Typography { Typography(base: UIFontMetrics.default.scaledValue(for: 17), theme: theme) }
+    static func phone(theme: Theme = .standard, accent: AccentChoice = .standard) -> Typography { Typography(base: UIFontMetrics.default.scaledValue(for: 17), theme: theme, accent: accent) }
 }
 
 /// How the phone's screens are dressed: the type scale, set again when the person changes the text size (which the scale is worked out from) or the theme, whether links are chips,
@@ -14,10 +14,11 @@ private struct PhoneAppearanceSetting: ViewModifier {
 
     func body(content: Content) -> some View {
         _ = textSize      // read, so that the scale follows it
-        let typography = Typography.phone(theme: workspace.state.theme)
+        let typography = Typography.phone(theme: workspace.state.theme, accent: workspace.state.accent)
         return content
             .environment(\.typography, typography)
             .environment(\.showsLinkChips, workspace.state.linkChips)
+            .accented(by: typography)
             .font(typography.screenFont)
             .task(id: typography) { PhoneChrome.apply(typography) }
     }

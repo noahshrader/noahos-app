@@ -33,6 +33,7 @@ struct HomeLifeAreasSection: View {
 /// Where the plan puts its weight (a priority, never progress), on the page with no card or title of its own: a row for each area, in the plan's order: its symbol, its name and a bar across as long as its weight is of the largest, in one colour, stronger as the weight is.
 struct LifeAreaPriorityChart: View {
     let areas: [GoalsDashboard.Area]
+    @Environment(\.accentTint) private var accentTint
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: HomeLayout.markerGap, verticalSpacing: 8) {
@@ -56,7 +57,7 @@ struct LifeAreaPriorityChart: View {
 
     private var maxWeight: Double { Double(max(areas.map(\.weight).max() ?? 1, 1)) }
     private func share(_ area: GoalsDashboard.Area) -> Double { max(Double(area.weight), 0) / maxWeight }
-    private func fill(_ area: GoalsDashboard.Area) -> Color { Color.accentColor.opacity(0.35 + 0.55 * share(area)) }
+    private func fill(_ area: GoalsDashboard.Area) -> Color { accentTint.opacity(0.35 + 0.55 * share(area)) }
 }
 
 /// An area's symbol (`Planner.areaSymbol`) in a soft square of `side`, in the text's colour: one size and weight for every area, so that they sit together.

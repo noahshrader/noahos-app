@@ -7,6 +7,7 @@ import SwiftUI
 /// a day that has none does what `chooseMissing` does (both apps ask whether to make it, `confirmingDailyNote`), and nothing where there is none.
 struct PlannerDays: View {
     @Environment(\.typography) private var typography
+    @Environment(\.accentTint) private var accentTint
     let index: WorkspaceIndex
     /// The planner folder as the settings name it (`GoalsSettings.plannerFolder`).
     let planner: String
@@ -69,7 +70,7 @@ struct PlannerDays: View {
                         if todayChoosesIt { action(for: today, hasNote: noted.contains(today))?() }
                     }
                         .buttonStyle(.plain)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(accentTint)
                         .transition(.opacity)
                 }
             }
@@ -153,8 +154,10 @@ private struct DayButton: View {
     /// What a double click does, nil for nothing: the click's own action has been done by its first click, as a note's row is chosen by it.
     var doubleAction: (() -> Void)?
     @Environment(\.typography) private var typography
+    @Environment(\.accentTint) private var accentTint
+    @Environment(\.accentSolid) private var accentSolid
 
-    private var color: Color { isSelected ? .white : isToday ? .accentColor : hasNote ? .primary : .secondary }
+    private var color: Color { isSelected ? .white : isToday ? accentTint : hasNote ? .primary : .secondary }
 
     var body: some View {
         Button { action?() } label: {
@@ -167,7 +170,7 @@ private struct DayButton: View {
             .padding(.vertical, padding)
             .background {
                 let shape = RoundedRectangle(radius: Radius.row)
-                if isSelected { shape.fill(Color.accentColor) }
+                if isSelected { shape.fill(accentSolid) }
                 else {
                     if let fill { shape.fill(fill) }
                     if isToday { shape.fill(SectionCard.tint) }

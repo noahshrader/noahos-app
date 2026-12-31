@@ -32,7 +32,7 @@ final class TableGrip: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.thickness / 2, yRadius: Self.thickness / 2)
-        (isDragging ? NSColor.controlAccentColor : isHovered ? NSColor.controlColor : NSColor.windowBackgroundColor).setFill()
+        (isDragging ? Palette.accent : isHovered ? NSColor.controlColor : NSColor.windowBackgroundColor).setFill()
         shape.fill()
         NSColor.separatorColor.setStroke()
         shape.lineWidth = 1
@@ -80,13 +80,13 @@ final class TableDropLine: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        layer?.backgroundColor = Palette.accent.cgColor
         layer?.cornerRadius = 1.5
         isHidden = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override func updateLayer() { layer?.backgroundColor = NSColor.controlAccentColor.cgColor }
+    override func updateLayer() { layer?.backgroundColor = Palette.accent.cgColor }
     override var wantsUpdateLayer: Bool { true }
 }

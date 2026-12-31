@@ -25,6 +25,7 @@ struct TasksScreen: View {
 
 private struct TaskList: View {
     @Environment(TasksModel.self) private var tasks
+    @Environment(\.accentSolid) private var accentSolid
     /// The reminder whose details are up.
     @State private var editing: Reminder?
     /// The title being written in place, and whose it is: kept here, not in the row, so that the details can be brought up with it kept.
@@ -65,7 +66,7 @@ private struct TaskList: View {
                     SuggestionRow(suggestion: suggestion)
                         .noRowFill()
                         .swipeActions(edge: .leading) {
-                            Button("Today", systemImage: "plus") { tasks.add(suggestion, on: tasks.today) }.tint(.accentColor)
+                            Button("Today", systemImage: "plus") { tasks.add(suggestion, on: tasks.today) }.tint(accentSolid)
                         }
                         .swipeActions(edge: .trailing) {
                             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
@@ -346,6 +347,7 @@ private struct TaskRow: View {
     let end: () -> Void
     @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
+    @Environment(\.accentTint) private var accentTint
 
     private var isSaving: Bool { tasks.savingIDs.contains(reminder.id) }
 
@@ -354,7 +356,7 @@ private struct TaskRow: View {
             Button { tasks.toggle(reminder.id) } label: {
                 Image(systemName: reminder.isCompleted ? "checkmark.circle.fill" : "circle")
                     .font(.title3.weight(typography.checkboxWeight.swiftUIWeight))
-                    .foregroundStyle(reminder.isCompleted ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(reminder.isCompleted ? accentTint : Color.secondary)
             }
             .buttonStyle(.plain)
             .centredOnTitleLine()

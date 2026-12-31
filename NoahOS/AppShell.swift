@@ -246,10 +246,11 @@ private struct AppearanceSetting: ViewModifier {
     @Environment(WorkspaceStore.self) private var store
 
     func body(content: Content) -> some View {
-        let typography = Typography(base: CGFloat(baseSize), theme: store.state.theme)
+        let typography = Typography(base: CGFloat(baseSize), theme: store.state.theme, accent: store.state.accent)
         return content
             .environment(\.typography, typography)
             .environment(\.showsLinkChips, store.state.linkChips)
+            .accented(by: typography)
             .font(typography.screenFont)
     }
 }

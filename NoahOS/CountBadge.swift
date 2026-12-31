@@ -5,6 +5,7 @@ import SwiftUI
 /// seen. Nothing for none.
 struct CountBadge: View {
     @Environment(\.backgroundProminence) private var prominence
+    @Environment(\.accentSolid) private var accentSolid
     let count: Int
 
     /// The circle's side, which is also the capsule's height.
@@ -15,10 +16,10 @@ struct CountBadge: View {
             let onHighlight = prominence == .increased
             Text(count, format: .number)
                 .themedFont(.caption, weight: .semibold).monospacedDigit()
-                .foregroundStyle(onHighlight ? Color.accentColor : Color.white)
+                .foregroundStyle(onHighlight ? accentSolid : Color.white)
                 .padding(.horizontal, 5)
                 .frame(minWidth: Self.side, minHeight: Self.side)
-                .background(Capsule().fill(onHighlight ? Color.white : Color.accentColor))
+                .background(Capsule().fill(onHighlight ? Color.white : accentSolid))
                 .accessibilityLabel("\(count)")
         }
     }

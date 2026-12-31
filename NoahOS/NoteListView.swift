@@ -192,11 +192,14 @@ private struct NoteRow: View, Equatable {
     /// The selection has the corners the list's own had.
     static let highlightRadius = Radius.row
     /// The selection's shape: the accent, or, when the note's text has the keyboard, the gray the list's own selection has in a window that is not the one typed in.
-    private static func highlightShape(accented: Bool) -> some View {
-        RoundedRectangle(radius: highlightRadius).fill(accented ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+    private static func highlightShape(accented: Bool, accent: Color) -> some View {
+        RoundedRectangle(radius: highlightRadius).fill(accented ? accent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
     }
 
+    @Environment(\.accentSolid) private var accentSolid
     let model: NoteRowModel
+    /// Rows are the same when their models are (the accent is read from the environment, which draws the row again when it changes).
+    static func == (lhs: NoteRow, rhs: NoteRow) -> Bool { lhs.model == rhs.model }
     private var note: NoteRecord { model.content.note }
     private var typography: Typography { model.typography }
     private var colors: RowTextColors { RowTextColors(onAccent: model.onAccent) }
@@ -230,7 +233,7 @@ private struct NoteRow: View, Equatable {
     /// moves it with the row, and the Delete button shows beside it, as in Apple Notes. The row is held in from the selection's edges (see above): the text by `textInset` from its
     /// leading edge, the picture and the rows' top and bottom by `inset` from the others, so the selection reaches out past the content by those (the content is not clipped there).
     private var highlight: some View {
-        Self.highlightShape(accented: model.onAccent)
+        Self.highlightShape(accented: model.onAccent, accent: accentSolid)
             .padding(.leading, -Self.textInset)
             .padding(.trailing, -Self.inset)
             .padding(.vertical, -Self.inset)

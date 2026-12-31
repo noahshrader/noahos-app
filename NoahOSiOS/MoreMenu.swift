@@ -36,6 +36,7 @@ struct MoreMenu: View {
 
 /// A number in the accent colour with white text, as the tab bar draws its badges (`PhoneChrome`).
 private struct CountBadge: View {
+    @Environment(\.accentSolid) private var accentSolid
     let count: Int
 
     var body: some View {
@@ -44,7 +45,7 @@ private struct CountBadge: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .frame(minWidth: 22, minHeight: 22)
-            .background(Color(Palette.accent), in: Capsule())
+            .background(accentSolid, in: Capsule())
     }
 }
 

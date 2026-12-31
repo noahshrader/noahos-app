@@ -55,6 +55,7 @@ struct SidebarView: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .scrollDisabled(true)
+            .background(SidebarSelectionTint(accent: typography.accent))
             .frame(height: Self.topRoom + Self.topRowHeight * CGFloat(1 + top.count))
             Divider()
             List(selection: foldersSelection(sections)) {
@@ -84,6 +85,7 @@ struct SidebarView: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)         // the window's own surface shows through
             .background(SidebarDropGuard())
+            .background(SidebarSelectionTint(accent: typography.accent))
             .background(RowDoubleClick {      // the first click of it selected the row: a folder's name can be edited
                 if case .folder(let path)? = store.sidebarSelection { store.beginRenameFolder(path) }
             })
@@ -200,10 +202,12 @@ private extension View {
 private let highlightInset: CGFloat = 10
 
 private struct DropHighlight: View {
+    @Environment(\.accentTint) private var accentTint
+
     var body: some View {
         RoundedRectangle(radius: Radius.row)
-            .fill(Color.accentColor.opacity(0.25))
-            .overlay(RoundedRectangle(radius: Radius.row).strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5))
+            .fill(accentTint.opacity(0.25))
+            .overlay(RoundedRectangle(radius: Radius.row).strokeBorder(accentTint.opacity(0.9), lineWidth: 1.5))
             .padding(.horizontal, highlightInset)
     }
 }
