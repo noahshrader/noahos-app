@@ -32,7 +32,7 @@ struct HomeDashboard: View {
 enum HomeLayout {
     /// The widest the page is, which it is centered at on the Mac: two area cards across, each at a comfortable measure.
     static let maxWidth: CGFloat = 960
-    /// The room at the page's left and right: on the Mac, between the column and the sidebars on either side (more than the sidebars' own insets, since the page is the one to read); on the phone, between it and the screen's edges.
+    /// The room at the page's left and right, and below its last section (the page ends as far from the cards' edge as the screen's side does): on the Mac, between the column and the sidebars on either side (more than the sidebars' own insets, since the page is the one to read); on the phone, between it and the screen's edges.
     static let sideInsetMac: CGFloat = 44
     static let sideInsetPhone: CGFloat = 22
     /// The room between one section and the next.

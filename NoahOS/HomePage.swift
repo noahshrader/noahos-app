@@ -14,7 +14,7 @@ struct HomePage: View {
             }
             .frame(maxWidth: HomeLayout.maxWidth)
             .padding(.horizontal, HomeLayout.sideInsetMac)
-            .padding(.bottom, HomeLayout.sectionGap)
+            .padding(.bottom, HomeLayout.sideInsetMac)
             .frame(maxWidth: .infinity)      // centered, in the room the column has
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)      // what scrolls starts below the window's top strip

@@ -25,7 +25,7 @@ struct HomeScreen: View {
                 HomeDashboard(content: workspace.goalsContent, progressNote: workspace.state.goals.progressNote)
             }
             .padding(.horizontal, HomeLayout.sideInsetPhone)
-            .padding(.bottom, HomeLayout.sectionGap)
+            .padding(.bottom, HomeLayout.sideInsetPhone)
         }
         #if DEBUG
         .scrollPosition($debugPosition)
