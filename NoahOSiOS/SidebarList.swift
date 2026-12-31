@@ -46,7 +46,8 @@ struct FolderActions {
     let requestDelete: (_ folder: String) -> Void
 }
 
-/// One line of the list: a heading, a folder or a tag.
+/// One line of the list: a folder or a tag; and a heading, which is not a line but the header of its section (it sticks at the top while the section is under it), kept as an `Entry` for
+/// its name and for the key its open and shut state is kept under.
 private nonisolated struct Entry: Hashable, Sendable {
     enum Kind { case heading, folder, tag }
     let kind: Kind
@@ -68,6 +69,8 @@ final class SidebarController: UICollectionViewController {
     private nonisolated enum Section: Hashable, Sendable { case folders, group(String), tags }
     /// The top folders that are sections now (their paths), in order.
     private var groupSections: [String] = []
+    /// What each section shows when it is open, kept to show again when its heading is rolled open or shut.
+    private var lines: [Section: NSDiffableDataSourceSectionSnapshot<Entry>] = [:]
 
     var onOpen: (SidebarItem) -> Void = { _ in }
     var onExpansionChange: (Set<String>) -> Void = { _ in }
@@ -103,12 +106,14 @@ final class SidebarController: UICollectionViewController {
             var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
             if self?.showsPaper == true { configuration.backgroundColor = .clear }      // the list's own page is the system's white
             configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
-            if self?.dataSource.sectionIdentifier(for: section) != .folders {
-                configuration.headerMode = .firstItemInSection
+            let identifier = self?.dataSource.sectionIdentifier(for: section)
+            let headings = self?.headings ?? [:]
+            if identifier != .folders {
+                configuration.headerMode = identifier.flatMap { headings[$0] } == nil ? .none : .supplementary      // a heading sticks at the top while its section is under it; no tags, no heading
                 // with the heading's own margin above its text, the room above a heading that every list of the phone leaves (`PhoneLayout.sectionGap`) after a section before it; the first
                 // heading of the list, straight under the title, has the heading's own margin only, as the Inbox's first heading has
                 let snapshot = self?.dataSource.snapshot()
-                let hasSectionBefore = snapshot.map { snapshot in snapshot.sectionIdentifiers.prefix(section).contains { snapshot.numberOfItems(inSection: $0) > 0 } } ?? false
+                let hasSectionBefore = snapshot.map { snapshot in snapshot.sectionIdentifiers.prefix(section).contains { snapshot.numberOfItems(inSection: $0) > 0 || headings[$0] != nil } } ?? false      // one rolled shut still has its heading
                 configuration.headerTopPadding = hasSectionBefore ? HeadingRowRoom.afterSection : 0
             } else {      // the folders' own rows have no heading, and no line over the first, under the title, as no other list of the phone has
                 configuration.itemSeparatorHandler = { indexPath, separator in
@@ -123,10 +128,7 @@ final class SidebarController: UICollectionViewController {
             var content: UIListContentConfiguration
             switch entry.kind {
             case .heading:
-                content = .prominentInsetGroupedHeader()
-                content.text = entry.title
-                content.textProperties.font = self.typography.sidebarHeadingUIFont
-                cell.accessories = [.outlineDisclosure(options: .init(style: .header))]
+                return      // a heading is its section's header (`headerRegistration`), not a line
             case .folder, .tag:
                 content = .cell()
                 content.text = entry.title
@@ -149,6 +151,13 @@ final class SidebarController: UICollectionViewController {
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, entry in
             view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)
         }
+        let headerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { [unowned self] header, _, indexPath in
+            guard let section = self.dataSource.sectionIdentifier(for: indexPath.section), let heading = self.headings[section] else { return }
+            self.configure(header, as: heading)
+        }
+        dataSource.supplementaryViewProvider = { view, kind, indexPath in
+            view.dequeueConfiguredReusableSupplementary(using: headerRegistration, for: indexPath)
+        }
         var sections = NSDiffableDataSourceSnapshot<Section, Entry>()
         sections.appendSections([.folders, .tags])      // in this order, whichever is filled first
         dataSource.apply(sections, animatingDifferences: false)
@@ -168,25 +177,23 @@ final class SidebarController: UICollectionViewController {
         let groups = folders.filter(\.isGroup), plain = folders.filter { !$0.isGroup }
         var folderLines = NSDiffableDataSourceSectionSnapshot<Entry>()
         add(plain, to: nil, in: &folderLines)
+        let headingsBefore = headings
+        headings = Dictionary(uniqueKeysWithValues: groups.map { (Section.group($0.id), Entry(kind: .heading, value: $0.id, title: $0.name, count: 0, hasChildren: true)) })
+        headings[.tags] = tags.isEmpty ? nil : Entry.heading("Tags")      // before the sections are made, whose headers are asked for then
+        for group in groups { openFirstTime(headings[.group(group.id)]!) }
         setGroupSections(groups.map(\.id))
         var groupLines: [(Section, NSDiffableDataSourceSectionSnapshot<Entry>)] = []
         for group in groups {
-            let heading = Entry(kind: .heading, value: group.id, title: group.name, count: 0, hasChildren: true)
-            openFirstTime(heading)
             var lines = NSDiffableDataSourceSectionSnapshot<Entry>()
-            lines.append([heading])
-            add(group.children ?? [], to: heading, in: &lines)
+            add(group.children ?? [], to: nil, in: &lines)
             groupLines.append((.group(group.id), lines))
         }
         var tagLines = NSDiffableDataSourceSectionSnapshot<Entry>()
-        if !tags.isEmpty {
-            let heading = Entry.heading("Tags")
-            tagLines.append([heading])
-            tagLines.append(tags.map { Entry(kind: .tag, value: $0.name, title: $0.name, count: $0.count, hasChildren: false) }, to: heading)
-        }
+        tagLines.append(tags.map { Entry(kind: .tag, value: $0.name, title: $0.name, count: $0.count, hasChildren: false) })
         apply(folderLines, to: .folders)
         for (section, lines) in groupLines { apply(lines, to: section) }
         apply(tagLines, to: .tags)
+        if headings != headingsBefore { refreshHeaders() }
     }
 
     /// A section for each of `paths` between the folders' and the tags', as they come: made, or taken away, only when the set of them changes.
@@ -213,11 +220,89 @@ final class SidebarController: UICollectionViewController {
         onExpansionChange(expanded)
     }
 
-    /// Opens the lines that were open, and shows the list: rolling, if it is on screen.
+    /// Opens the lines that were open, and shows the list: rolling, if it is on screen. A section under a heading that is shut shows none.
     private func apply(_ lines: NSDiffableDataSourceSectionSnapshot<Entry>, to section: Section) {
-        var lines = lines
-        lines.expand(lines.items.filter { expanded.contains($0.id) })
-        dataSource.apply(lines, to: section, animatingDifferences: view.window != nil)
+        self.lines[section] = lines
+        show(section)
+    }
+
+    private func show(_ section: Section) {
+        var shown = lines[section] ?? NSDiffableDataSourceSectionSnapshot<Entry>()
+        if let heading = headings[section], !expanded.contains(heading.id) { shown = NSDiffableDataSourceSectionSnapshot<Entry>() }
+        shown.expand(shown.items.filter { expanded.contains($0.id) })
+        dataSource.apply(shown, to: section, animatingDifferences: view.window != nil)
+    }
+
+    // MARK: Headings
+
+    /// The heading of each section that has one: the groups' folders, and the tags.
+    private var headings: [Section: Entry] = [:]
+    /// The chevron of each heading's header on screen, which turns as the heading is rolled open or shut.
+    private var chevrons: [Entry: UIImageView] = [:]
+
+    /// A section's header: its heading in the sidebar's heading type, with the chevron that rolls its rows open and shut at the right, as the system's own outline header has; a tap
+    /// anywhere on it does the same.
+    private func configure(_ header: UICollectionViewListCell, as heading: Entry) {
+        var content = UIListContentConfiguration.prominentInsetGroupedHeader()
+        content.text = heading.title
+        content.textProperties.font = typography.sidebarHeadingUIFont
+        header.contentConfiguration = content
+        header.alpha = 1      // a header reused was faded going under the bar (`scrollViewDidScroll`)
+        if showsPaper {      // over the paper the header has no page of its own, so what scrolls under it is blurred, not shown through
+            var background = UIBackgroundConfiguration.clear()
+            background.customView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+            header.backgroundConfiguration = background
+        } else {
+            header.backgroundConfiguration = .listPlainHeaderFooter()
+        }
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
+        chevron.tintColor = .secondaryLabel
+        chevron.contentMode = .center
+        chevron.frame.size = CGSize(width: 44, height: 44)
+        chevron.transform = chevronTurn(for: heading)
+        chevrons[heading] = chevron
+        header.accessories = [.customView(configuration: .init(customView: chevron, placement: .trailing(), reservedLayoutWidth: .custom(44)))]
+        header.gestureRecognizers?.filter { $0 is ClosureTap }.forEach(header.removeGestureRecognizer)      // the tap of the heading it showed before it was reused
+        header.addGestureRecognizer(ClosureTap { [weak self] in self?.toggle(heading) })
+        header.accessibilityTraits = [.header, .button]
+        header.accessibilityValue = expanded.contains(heading.id) ? String(localized: "Expanded") : String(localized: "Collapsed")
+    }
+
+    /// The headers on screen drawn again, and the layout asked again which sections have one: a heading renamed, or the Tags heading come or gone.
+    private func refreshHeaders() {
+        collectionView.collectionViewLayout.invalidateLayout()
+        for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: UICollectionView.elementKindSectionHeader) {
+            guard let header = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: indexPath) as? UICollectionViewListCell,
+                  let section = dataSource.sectionIdentifier(for: indexPath.section), let heading = headings[section] else { continue }
+            configure(header, as: heading)
+        }
+    }
+
+    /// Down when the heading is open, right when it is shut, as the system's outline chevron.
+    private func chevronTurn(for heading: Entry) -> CGAffineTransform {
+        expanded.contains(heading.id) ? .identity : CGAffineTransform(rotationAngle: -.pi / 2)
+    }
+
+    /// A header the next one is pushing up out of the top fades as it goes, until it is gone when it is wholly above where headers stick: the list draws a header over its bars and their
+    /// blur, so it would cross them whole and crisp; faded, it goes under them (as a heading of the SwiftUI lists does: `fadesHeadingsUnderBar`).
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        let pinTop = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        for header in collectionView.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionHeader) {
+            let height = header.frame.height
+            header.alpha = height > 0 ? 1 - min(max((pinTop - header.frame.minY) / height, 0), 1) : 1
+        }
+    }
+
+    /// Rolls the section under `heading` open or shut, as the person left it next time (`expanded`).
+    private func toggle(_ heading: Entry) {
+        setExpanded(heading, !expanded.contains(heading.id))
+        guard let section = headings.first(where: { $0.value == heading })?.key else { return }
+        show(section)
+        if let chevron = chevrons[heading] { UIView.animate(withDuration: 0.25) { chevron.transform = self.chevronTurn(for: heading) } }
+        if let index = dataSource.snapshot().indexOfSection(section),
+           let header = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: index)) {
+            header.accessibilityValue = expanded.contains(heading.id) ? String(localized: "Expanded") : String(localized: "Collapsed")
+        }
     }
 
     /// A folder, held down, has the Mac's menu on a folder.
@@ -294,6 +379,19 @@ final class SidebarController: UICollectionViewController {
         case .tag: onOpen(.tag(entry.value))
         }
     }
+}
+
+/// A tap that runs a closure.
+private final class ClosureTap: UITapGestureRecognizer {
+    private let handler: () -> Void
+
+    init(_ handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(fire))
+    }
+
+    @objc private func fire() { handler() }
 }
 
 extension UIAction {

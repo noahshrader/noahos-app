@@ -10,6 +10,47 @@ private enum Metrics {
     static let chevronWidth = UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: chevronSize, weight: .semibold))?.size.width ?? chevronSize
 }
 
+extension EnvironmentValues {
+    /// Where a list's headings stick: its top inset (the bars, and any room kept over the rows), in the list's own frame (`View.fadesHeadingsUnderBar`); nil where the list does not say, and its headings are drawn as they are.
+    @Entry var headingPinTop: CGFloat?
+}
+
+extension View {
+    /// Has the headings of this list go under the bars over it (the navigation bar, the planner's days) as the next heading pushes one up out of the list: a heading that sticks is the list's own,
+    /// which the system draws over its bars and their blur, so it would cross them whole and crisp; here it is faded and blurred as it passes the place it sticks at, so it goes under them.
+    /// Applied to the list itself: the place is the list's top inset, where the system sticks them, read from its scroll geometry (it changes only as a large title folds).
+    func fadesHeadingsUnderBar() -> some View {
+        modifier(HeadingPinReader())
+    }
+}
+
+private struct HeadingPinReader: ViewModifier {
+    @State private var pinTop: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.headingPinTop, pinTop)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { pinTop = $1 }
+    }
+}
+
+/// Fades and blurs a heading as it is pushed above `pinTop`, the more the further, until it is gone when it is wholly above. A heading resting at or below it is untouched.
+private struct GoesUnderBar: ViewModifier {
+    @Environment(\.headingPinTop) private var pinTop
+    @State private var covered: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(1 - covered)
+            .blur(radius: covered * 6)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                guard let pinTop else { return 0 }
+                let frame = proxy.frame(in: .scrollView)      // in the list's frame, where its top inset is measured
+                return frame.height > 0 ? min(max((pinTop - frame.minY) / frame.height, 0), 1) : 0
+            } action: { covered = $0 }
+    }
+}
+
 /// The heading of a section of a phone list or page: the sidebar's own heading style, flush with the title above, and at the far right a chevron
 /// that rolls the section up or opens it. Tapping the heading itself does `tap`. A list sets the room around it itself, as the system does; a
 /// page sets it with `EdgeInsets.sectionHeading`, which is the same room.
@@ -27,6 +68,10 @@ struct FoldableHeader<Label: View>: View {
     @ViewBuilder let label: Label
 
     var body: some View {
+        row.modifier(GoesUnderBar())
+    }
+
+    private var row: some View {
         HStack(alignment: .center, spacing: 0) {
             Button(action: tap) {
                 HStack(alignment: .center, spacing: Metrics.gap) {

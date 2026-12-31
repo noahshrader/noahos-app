@@ -57,6 +57,7 @@ struct NoteListScreen: View {
         .contentMargins(.top, isInPlanner ? HeadingRowRoom.afterSection : 0, for: .scrollContent)      // and under the days, the room between one section and the next, which scrolls away
         .onScrollGeometryChange(for: ScrollTop.Reading.self) { .init(offset: $0.contentOffset.y, inset: $0.contentInsets.top) } action: { contentTop.update($1) }
         .overlay(alignment: .top) { if isInPlanner { plannerDays } }      // in the list's frame (`ScrollTop` is), not under its safe area
+        .fadesHeadingsUnderBar()      // a heading pushed up past where headings stick goes under the days and the bar, not over them
         #if DEBUG
         .task {      // `-devListScroll <points>`: the list scrolled that far from its top once it is up (negative: pulled down), for a screenshot of the planner's days (Debug builds only)
             guard let points = LaunchArguments.value(after: "-devListScroll").flatMap(Double.init) else { return }
