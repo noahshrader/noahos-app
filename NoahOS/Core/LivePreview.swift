@@ -577,6 +577,12 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         return NSRange(location: NSMaxRange(hidden), length: NSMaxRange(range) - NSMaxRange(hidden))
     }
 
+    /// Deleting a selection (Backspace or Delete over it), where `visibleRange` says it is not all of what it covers: the edit that leaves the line's marker. Nil: an ordinary delete.
+    func deletion(ofSelection selection: NSRange) -> TextEdit? {
+        let range = visibleRange(of: selection)
+        return range == selection ? nil : TextEdit(range: range, replacement: "", selection: NSRange(location: range.location, length: 0))
+    }
+
     /// Where something that is put at `offset` goes: after the object, if `offset` is in one.
     func placeOutsideObject(_ offset: Int) -> Int {
         guard !lines.isEmpty, offset <= endOffset else { return offset }

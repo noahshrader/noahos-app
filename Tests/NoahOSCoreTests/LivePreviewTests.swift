@@ -433,6 +433,11 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(visible("- item", NSRange(location: 2, length: 2)) == "- Xem")
         #expect(visible("- a\n- b", NSRange(location: 0, length: 7)) == "X")
         #expect(visible("plain", NSRange(location: 0, length: 3)) == "Xin")
+        // deleting such a selection leaves the marker too, and an ordinary one is left to the view
+        let item = "- a\n\t- item"
+        let model = LivePreviewModel.parse(item)
+        #expect(model.deletion(ofSelection: NSRange(location: 4, length: 4))?.applied(to: item) == "- a\n\t- tem")
+        #expect(model.deletion(ofSelection: NSRange(location: 8, length: 2)) == nil)
     }
 
     @Test func backspaceAtTheStartOfAHeadingQuoteOrRuleTakesTheStyleOff() {

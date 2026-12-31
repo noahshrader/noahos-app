@@ -290,7 +290,7 @@ struct EditorTextView: NSViewRepresentable {
                 edit = sel.length == 0 ? Formatting.returnKey(in: tv.string, caret: sel.location, model: modelIsStale ? nil : styler.model) : nil
             case #selector(NSResponder.deleteBackward(_:)):
                 if let textStart = caretAtTextStart() { editor.backspaceIntoTitle(textStart: textStart); return true }   // the first line is the title's
-                edit = sel.length == 0 && !modelIsStale ? styler.model.backspace(at: sel.location, in: tv.string) : nil
+                edit = modelIsStale ? nil : sel.length == 0 ? styler.model.backspace(at: sel.location, in: tv.string) : styler.model.deletion(ofSelection: sel)
             case #selector(NSResponder.moveUp(_:)):
                 if sel.length == 0, !modelIsStale, styler.model.lineIndex(at: sel.location) == styler.model.lineIndex(at: styler.model.textStart),
                    tv.visualLine(of: sel.location).isFirst { editor.focusTitle(); return true }
@@ -299,7 +299,7 @@ struct EditorTextView: NSViewRepresentable {
                 if sel.length == 0, !modelIsStale, sel.location == styler.model.firstCaret { editor.focusTitle(); return true }
                 edit = nil
             case #selector(NSResponder.deleteForward(_:)):
-                edit = sel.length == 0 && !modelIsStale ? styler.model.deleteForward(at: sel.location, in: tv.string) : nil
+                edit = modelIsStale ? nil : sel.length == 0 ? styler.model.deleteForward(at: sel.location, in: tv.string) : styler.model.deletion(ofSelection: sel)
             case #selector(NSResponder.moveDown(_:)):
                 edit = sel.length == 0 && !modelIsStale ? styler.model.lineBelowCodeBlock(from: sel.location, onLastVisualLine: tv.visualLine(of: sel.location).isLast) : nil
             case #selector(NSResponder.moveRight(_:)):
