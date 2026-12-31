@@ -25,6 +25,9 @@ nonisolated enum Theme: String, CaseIterable, Identifiable, Codable, Sendable {
     /// texture laid over a dark surface does not show.
     var hasPaper: Bool { self == .noahShrader }
 
+    /// Whether the person picks the theme's accent colour (`AccentChoice`) where the system's accent would be: the brand's colours are the Noah Shrader theme's; the default theme is the system's blue.
+    var hasAccentChoice: Bool { self == .noahShrader }
+
     var label: String {
         switch self {
         case .standard: "Default"

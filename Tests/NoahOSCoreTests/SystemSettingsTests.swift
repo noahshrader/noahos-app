@@ -108,6 +108,7 @@ import Testing
         #expect(Set(SystemSettings.Key.allCases.map(\.rawValue)).isSubset(of: keys) && keys.count == Set(keys).count)
         func values(_ key: SystemSettings.Key) -> [String] { specifiers.first { $0["Key"] as? String == key.rawValue }?["Values"] as? [String] ?? [] }
         #expect(values(.theme) == Theme.allCases.map(\.rawValue))
+        #expect(values(.accent) == AccentChoice.allCases.map(\.rawValue))
         #expect(specifiers.first { $0["Key"] as? String == "linkChips" }?["Type"] as? String == "PSToggleSwitchSpecifier")
         #expect(values(.sortField) == NoteSortField.allCases.map(\.systemValue))
         #expect(values(.sortDirection) == NoteSortDirection.allCases.map(\.systemValue))

@@ -59,6 +59,8 @@ nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
     var mcp = MCPSettings()
     /// How the app is dressed (`Theme`), on every device.
     var theme = Theme.standard
+    /// The Noah Shrader theme's accent colour (the default theme keeps the system's blue, whatever this is).
+    var accent = AccentChoice.standard
     /// Whether a note's links are drawn as chips (`LinkChipLook`), on every device.
     var linkChips = false
 
@@ -85,6 +87,7 @@ nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
         mcp = (try? c.decodeIfPresent(MCPSettings.self, forKey: .mcp)) ?? mcp
         linkChips = (try? c.decodeIfPresent(Bool.self, forKey: .linkChips)) ?? linkChips
         theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? theme      // a theme this version does not know is the default
+        accent = (try? c.decodeIfPresent(AccentChoice.self, forKey: .accent)) ?? accent
     }
 
     func isExpanded(_ folder: String) -> Bool { expandedFolders.contains(folder) }

@@ -50,10 +50,14 @@ nonisolated struct Typography: Equatable, Sendable {
     let base: CGFloat
     /// What the text is dressed in: the typefaces change with it, and the headings' sizes (`Theme.headingScale`); the other sizes do not.
     let theme: Theme
+    /// The theme's own accent colour, or nil where the theme has none (the default theme keeps the system's). It is here, with the theme, so that what is dressed in the type is dressed again
+    /// when the accent changes, as it is when the theme does.
+    let accent: AccentChoice?
 
-    init(base: CGFloat = Typography.defaultBase, theme: Theme = .standard) {
+    init(base: CGFloat = Typography.defaultBase, theme: Theme = .standard, accent: AccentChoice = .standard) {
         self.base = min(max(base, Self.baseRange.lowerBound), Self.baseRange.upperBound)
         self.theme = theme
+        self.accent = theme.hasAccentChoice ? accent : nil
     }
 
     func voice(_ role: Role) -> Voice {

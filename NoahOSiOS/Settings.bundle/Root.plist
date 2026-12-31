@@ -22,7 +22,7 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>The typefaces the app is set in, how notes are listed in every folder (except those you sorted yourself with Sort By in the list's header), and whether links in a note are shown as chips with their site's icon, on every device.</string>
+			<string>The accent colour (in the Noah Shrader theme), the typefaces the app is set in, how notes are listed in every folder (except those you sorted yourself with Sort By in the list's header), and whether links in a note are shown as chips with their site's icon, on every device.</string>
 			<key>Title</key>
 			<string>General</string>
 			<key>Type</key>
@@ -46,6 +46,34 @@
 			<array>
 				<string>standard</string>
 				<string>noahshrader</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>slate</string>
+			<key>Key</key>
+			<string>accent</string>
+			<key>Title</key>
+			<string>Accent Color</string>
+			<key>Titles</key>
+			<array>
+				<string>Sage</string>
+				<string>Jade</string>
+				<string>Slate</string>
+				<string>Lilac</string>
+				<string>Clay</string>
+				<string>Rust</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>sage</string>
+				<string>jade</string>
+				<string>slate</string>
+				<string>lilac</string>
+				<string>clay</string>
+				<string>rust</string>
 			</array>
 		</dict>
 		<dict>

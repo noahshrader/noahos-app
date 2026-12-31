@@ -32,6 +32,7 @@ extension WorkspaceState {
         result.inbox = chosen(base.inbox, local.inbox, remote.inbox)
         result.mcp = chosen(base.mcp, local.mcp, remote.mcp)
         result.theme = chosen(base.theme, local.theme, remote.theme)
+        result.accent = chosen(base.accent, local.accent, remote.accent)
         result.linkChips = chosen(base.linkChips, local.linkChips, remote.linkChips)
         return result
     }
