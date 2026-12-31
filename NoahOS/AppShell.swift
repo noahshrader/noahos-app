@@ -72,8 +72,6 @@ struct WindowTint: View {
 /// The window's remembered layout: the `@AppStorage` keys shared between views, and the measures and animation they share.
 enum WindowLayout {
     static let sidebarVisible = "sidebarVisible"
-    /// Shows the sidebar, where something is to be done in it and it is hidden.
-    static func showSidebar() { UserDefaults.standard.set(true, forKey: sidebarVisible) }
     static let sidebarWidth = "sidebarWidth"
     static let noteListWidth = "noteListWidth"
     static let rightSidebarVisible = "rightSidebarVisible"

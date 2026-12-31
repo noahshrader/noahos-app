@@ -4,10 +4,13 @@ import SwiftUI
 enum Prompt: Identifiable, Equatable {
     case rename(id: String)
     case createLinked(name: String, folder: String)
+    /// A folder is named, to go in `parent` ("" for the workspace).
+    case newFolder(parent: String)
 
     var id: String {
         switch self {
         case .rename(let id): "rename|\(id)"
+        case .newFolder(let parent): "folder|\(parent)"
         case .createLinked(let n, let f): "link|\(f)|\(n)"
         }
     }
@@ -106,21 +109,11 @@ extension WorkspaceStore {
 
     // MARK: Changing
 
-    /// A folder is named in the sidebar, in a row at the top of `parent`'s folders (`finishNewFolder`), the top of the workspace unless a folder's own menu asks for one in it: the
-    /// parent is opened out, and the sidebar shown, where it is not.
+    /// A folder is named in a question (`Prompt.newFolder`, as the phone asks it), for the top of the workspace unless a folder's own menu asks for one in it.
     func beginNewFolder(in parent: String = "") {
         guard permitsAdding(to: parent) else { return }
-        if !parent.isEmpty { setFolderExpanded(parent, true) }
-        WindowLayout.showSidebar()
-        newFolderParent = parent
-    }
-
-    /// The new folder's row was left: the folder is made with the name typed, and not at all where there is none.
-    func finishNewFolder(named name: String) {
-        guard let parent = newFolderParent else { return }
-        newFolderParent = nil
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty { newFolder(named: name, inFolder: parent) }
+        promptText = ""
+        prompt = .newFolder(parent: parent)
     }
 
     func beginRename(_ id: String) {
@@ -168,6 +161,9 @@ extension WorkspaceStore {
         prompt = nil
         switch confirmed {
         case .rename(let id): rename(id, to: text)
+        case .newFolder(let parent):
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)      // with no name there is nothing to make
+            if !name.isEmpty { newFolder(named: name, inFolder: parent) }
         case .createLinked(let name, let folder): newNote(title: name, inFolder: folder)
         }
     }

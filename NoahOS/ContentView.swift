@@ -42,17 +42,19 @@ private extension Prompt {
         switch self {
         case .rename: "Rename Note"
         case .createLinked(let name, _): "Create “\(name)”?"
+        case .newFolder: "New Folder"
         }
     }
     var confirmLabel: String {
         switch self {
         case .rename: "Rename"
-        case .createLinked: "Create"
+        case .createLinked, .newFolder: "Create"
         }
     }
     var message: String {
         switch self {
         case .rename: "Links to this note in other notes are updated to match."
+        case .newFolder(let parent): parent.isEmpty ? "In the workspace" : "In “\(FolderPath.name(of: parent))”"
         case .createLinked(_, let folder): "No note with that name exists yet. It will be created \(folder.isEmpty ? "at the top of the workspace" : "in “\(folder)”")."
         }
     }

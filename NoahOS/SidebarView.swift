@@ -41,7 +41,7 @@ struct SidebarView: View {
                 HStack(spacing: HeaderIcon.spacing) {
                     HeaderIconButton(title: Scratchpad.name, systemImage: Scratchpad.symbol, help: "Open the Scratchpad in a window") { store.openScratchpadWindow(using: openWindow) }
                         .disabled(Scratchpad.note(in: store.index) == nil)      // the workspace makes it when it is opened (`ensureScratchpad`)
-                    HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }      // named in a row at the top of the folders
+                    HeaderIconButton(title: "New Folder", systemImage: "folder.badge.plus") { store.beginNewFolder() }      // named in a question, as the phone does
                 }
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
@@ -62,7 +62,6 @@ struct SidebarView: View {
                     Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }
                 }
                 // The folders at the top of the workspace: one that only holds folders is a heading over them, in its saved place among the rows of the others.
-                if store.newFolderParent == "" { NewFolderRow() }
                 ForEach(sections.others) { folder in
                     if folder.isGroup { FolderGroup(folder: folder) } else { FolderItem(folder: folder, tag: SidebarItem.folder) }
                 }
@@ -146,7 +145,6 @@ private struct FolderRows<Tag: Hashable>: View {
     let tag: (String) -> Tag
 
     var body: some View {
-        if store.newFolderParent == parent { NewFolderRow() }
         ForEach(folders) { folder in FolderItem(folder: folder, tag: tag) }
         .dropDestination(for: FolderDrag.self) { drags, offset in place(drags, at: offset) }
     }
@@ -179,7 +177,7 @@ private struct FolderItem<Tag: Hashable>: View {
     private var isOnTrail: Bool { store.isInsidePlanner && store.state.isPlanner(.folder(folder.id)) }
 
     var body: some View {
-        if folder.children != nil || store.newFolderParent == folder.id {      // a folder that does not open out does while a folder is named in it
+        if folder.children != nil {
             DisclosureGroup(isExpanded: Binding(get: { store.isFolderExpanded(folder.id) }, set: { store.setFolderExpanded(folder.id, $0) })) { FolderRows(folders: folder.children ?? [], parent: folder.id, tag: tag) } label: { FolderRow(folder: folder, systemImage: systemImage, isPinned: isPinned, isTargeted: $isTargeted).tag(tag(folder.id)) }
                 .rowBackground(isTargeted: isTargeted, isOnTrail: isOnTrail)
         } else {
@@ -297,21 +295,6 @@ private struct InlineNameField: View {
                 .onSubmit(submit)
                 .onExitCommand(perform: cancel)
         } icon: { SidebarIcon(systemImage: systemImage) }
-    }
-}
-
-/// The row a new folder is named in, first among its parent's folders: Return makes the folder, and so does leaving the field with a name typed; Escape, or leaving it with
-/// none, leaves it unmade (`WorkspaceStore.finishNewFolder`). It is not selectable: the folder is chosen once it is made.
-private struct NewFolderRow: View {
-    @Environment(WorkspaceStore.self) private var store
-    @State private var name = ""
-    @FocusState private var isTyping: Bool
-
-    var body: some View {
-        InlineNameField(systemImage: "folder", name: $name, isFocused: $isTyping,
-                        submit: { store.finishNewFolder(named: name) }, cancel: { store.newFolderParent = nil })
-            .onAppear { isTyping = true }
-            .onChange(of: isTyping) { _, typing in if !typing { store.finishNewFolder(named: name) } }      // clicking elsewhere ends the edit as Return does
     }
 }
 
