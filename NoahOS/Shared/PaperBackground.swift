@@ -51,17 +51,81 @@ struct PaperBackground: View {
     static let base = Color(red: 1, green: 254 / 255, blue: 251 / 255)
 
     var body: some View {
+        Baked(key: "page", isOpaque: true) { Self.layers }
+            .allowsHitTesting(false)
+    }
+
+    private static var layers: some View {
         ZStack {
-            Self.base
+            base
             PaperTexture.tiled("vellum@2x", side: 400).blendMode(.multiply).opacity(0.08)
             PaperTexture.covering("paper-surface").opacity(0.08)
             PaperTexture.covering("surface-overlay").blendMode(.overlay).opacity(0.5)
             PaperTexture.tiled("grain@2x", side: 200).blendMode(.multiply).opacity(0.04)
         }
         .drawingGroup()      // blended once, not each time something above it moves
-        .allowsHitTesting(false)
     }
 }
+
+/// Draws `content` as the picture of it, made once for each size and kept (`PaperBake`), where it is cheap to: on the phone, whose page and every row of its cards are these layers, five each
+/// with blends, which the GPU would otherwise make again for each screen and each row that comes into view, and which are the same every time. The picture is made by the same views at the screen's own
+/// scale, so it is what they draw. The Mac keeps drawing them, which a window of any size, made again as it is resized, would not gain by.
+private struct Baked<Content: View>: View {
+    /// What the picture is of, apart from its size: a page, or a card with a tint.
+    let key: String
+    var isOpaque = false
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        #if os(iOS)
+        BakedPicture(key: key, isOpaque: isOpaque, content: content)
+        #else
+        content()
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct BakedPicture<Content: View>: View {
+    let key: String
+    let isOpaque: Bool
+    let content: () -> Content
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let picture = PaperBake.picture(key: key, size: proxy.size, scale: scale, isOpaque: isOpaque, content: content) {
+                Image(uiImage: picture).resizable()
+            } else {
+                content()      // no size yet, or it could not be made: drawn as it always was
+            }
+        }
+    }
+}
+
+/// The pictures of the paper (`Baked`), by what they are of and their size in points, at the scale they were made for. They are made on the main actor, by the views themselves, and the system
+/// lets go of them when memory is short, and they are made again.
+@MainActor private enum PaperBake {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 96 * 1024 * 1024      // bytes: a page is about 14 MB on the largest phones, a card a few hundred KB
+        return cache
+    }()
+
+    static func picture<Content: View>(key: String, size: CGSize, scale: CGFloat, isOpaque: Bool, content: () -> Content) -> UIImage? {
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        let size = CGSize(width: size.width.rounded(), height: size.height.rounded())      // fractions of a point would make a picture for each
+        let name = "\(key)/\(Int(size.width))x\(Int(size.height))@\(scale)" as NSString
+        if let made = cache.object(forKey: name) { return made }
+        let renderer = ImageRenderer(content: content().frame(width: size.width, height: size.height))
+        renderer.scale = scale
+        renderer.isOpaque = isOpaque
+        guard let picture = renderer.uiImage else { return nil }
+        cache.setObject(picture, forKey: name, cost: Int(size.width * scale * size.height * scale * 4))
+        return picture
+    }
+}
+#endif
 
 /// A card of the site's paper prints (its blog's), for the grey cards (`SectionCard.panel`) and the tinted ones: the paper image under a wash of the card colour (`--surface-card`, at three quarters), with the fibre and the grain over
 /// it, a seam of shadow under it and a light edge along its top, and square, as the site's: its `slideCard`. (The site's vignette, which is dark only in a card's corners, is left out.)
@@ -77,7 +141,8 @@ struct PaperCard: View {
     /// The site's shadow colour, a warm near-black, at an eighth: the seam under the card (`--craft-seam-color`).
     private static let seam = Color(red: 47 / 255, green: 31 / 255, blue: 20 / 255).opacity(0.12)
 
-    var body: some View {
+    /// The paper's layers: the same for every card of a size and tint, so they are drawn once and kept (`Baked`).
+    private var layers: some View {
         ZStack {
             PaperTexture.covering("paper-surface")
             Color(red: 249 / 255, green: 247 / 255, blue: 242 / 255).opacity(tint == nil ? 0.75 : 0.9)      // a tinted card is lighter: the paper's own grey shows less under its colour
@@ -87,6 +152,10 @@ struct PaperCard: View {
             if tint != nil { Color.white.opacity(0.5) }      // the fibre and the grain darken it: a tinted card is lifted back to its colour, its texture a little softer
         }
         .drawingGroup()
+    }
+
+    var body: some View {
+        Baked(key: "card/\(tint.map { String($0.hashValue) } ?? "plain")") { layers }
         .clipped()
         .overlay {
             // The site's emboss: a light line along the top edge and a faint dark one along the bottom, inside the card (along those two edges only: nothing at its sides).

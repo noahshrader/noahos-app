@@ -75,6 +75,8 @@ Done when: F1 and F2 have numbers, and F3 to F5 are confirmed or dropped.
 
 ### Phase 1: Make the paper cheap (M, F1)
 
+**Done (2026-12-31), on the phone.** `PaperBackground` and `PaperCard` draw their texture stack through `Baked` (`PaperBackground.swift`): on iOS the same views are rendered once for each size and scale with `ImageRenderer` and kept (`PaperBake`, an `NSCache` limited to 96 MB), and what is on screen is that picture, so a screen's page and a card row cost one image draw, not five layers with blends. All the phone's screens share one page picture for a size. The result was compared with the live drawing on the simulator (Home, Planner, Notes, Tasks): the page differs by at most 1 of 255 in any channel, and the cards show no difference outside the tab bar's own live blur. The Mac still draws the layers (a window of any size, resized, would not gain by it). Not done: the second `containerBackground` (`.navigationSplitView`) is left, since the phone has no split view and SwiftUI does not build the one that is not used; the textures were not downsampled, since they are decoded once and then only the picture is used. Not measured: the saving itself needs Phase 0's Instruments run on the phone.
+
 Same look, no per-frame blending.
 
 1. Render the page once per size and cache it as a single bitmap (`UIGraphicsImageRenderer`, flattened with the blends applied once), and draw that as a plain image in `PaperBackground`. Cards: render the card's texture once per card size class and tile or stretch it, so a row is one image and the tint is a plain colour over it.
