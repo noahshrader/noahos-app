@@ -17,7 +17,7 @@ final class PropertiesLook {
     let size: CGSize
     private let radius: CGFloat
     private let padding: CGSize
-    private let rows: [(name: CellText, value: CellText?, height: CGFloat)]
+    private let rows: [(name: CellText, value: CellText?, link: URL?, height: CGFloat)]
     private let valueWidth: CGFloat
     private let valueX: CGFloat
     private let rowGap: CGFloat
@@ -38,20 +38,20 @@ final class PropertiesLook {
         let valueWidth = valueWidth
         rows = zip(properties, names).enumerated().map { index, pair in
             let (property, name) = pair
-            let nameText = CellText(name, width: nameWidth), value = CellText(Self.text(of: property.value, font: font), width: valueWidth)
-            return (nameText, index == editing ? nil : value, max(nameText.height, value.height, typography.lineHeight(.property)))
+            let nameText = CellText(name, width: nameWidth), value = CellText(Self.text(of: property, font: font), width: valueWidth)
+            return (nameText, index == editing ? nil : value, index == editing ? nil : property.webAddress, max(nameText.height, value.height, typography.lineHeight(.property)))
         }
         let gaps = CGFloat(max(rows.count - 1, 0)) * rowGap
         size = CGSize(width: width + 2 * Self.overhang, height: rows.map(\.height).reduce(0, +) + gaps + 2 * padding.height)
     }
 
-    /// A value as the text it shows: a date as a date, anything else as the text that is edited (tags in the accent colour, as they are
-    /// in a note).
-    private static func text(of value: NoteProperty.Value, font: PlatformFont) -> NSAttributedString {
-        var color = Palette.label
-        if case .tags = value { color = Palette.accent }
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-        guard case .date(let date, let hasTime) = value else { return NSAttributedString(string: value.editableText ?? "", attributes: attributes) }
+    /// A value as the text it shows: a date as a date, a web address as a link (underlined, in the link colour), tags in the accent colour,
+    /// as they are in a note, and anything else as the text that is edited.
+    private static func text(of property: NoteProperty, font: PlatformFont) -> NSAttributedString {
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Palette.label]
+        if case .tags = property.value { attributes[.foregroundColor] = Palette.accent }
+        if property.webAddress != nil { attributes[.foregroundColor] = Palette.link; attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        guard case .date(let date, let hasTime) = property.value else { return NSAttributedString(string: property.value.editableText ?? "", attributes: attributes) }
         let style = Date.FormatStyle.noteDay
         return NSAttributedString(string: hasTime ? date.formatted(style.hour().minute()) : date.formatted(style), attributes: attributes)
     }
@@ -71,6 +71,13 @@ final class PropertiesLook {
             top = bottom + rowGap
         }
         return nil
+    }
+
+    /// The web address whose text is at `point`: on the characters of the link, not in the room beside them, which edits the value.
+    func link(at point: CGPoint) -> URL? {
+        guard let row = row(at: point), let url = rows[row].link, let value = rows[row].value else { return nil }
+        let rect = valueRect(ofRow: row)
+        return value.isOnText(CGPoint(x: point.x - rect.minX, y: point.y - rect.minY)) ? url : nil
     }
 
     /// Whether `point` is in the column of the names, which is also the room beside it up to the values.

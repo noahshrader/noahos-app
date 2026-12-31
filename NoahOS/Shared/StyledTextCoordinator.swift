@@ -46,6 +46,7 @@ import UIKit
     private var iconObserver: NSObjectProtocol?
     /// How the view drew links before they were chips, kept to give back.
     private var systemLinkAppearance: [NSAttributedString.Key: Any]?
+    private var appliedLinkLook: (chips: Bool, accent: AccentChoice?)?
     private var restylesObjects = false
     /// The button that says the code was copied goes back to the copy symbol after `copiedDuration`.
     private var copiedReset: Task<Void, Never>?
@@ -194,15 +195,24 @@ import UIKit
 
     // MARK: Link chips
 
-    /// Sets whether links are chips: the styler makes them, and the view draws a link's text as a chip's (in the accent colour, with no underline) or as it did. The note is to be styled
+    /// Sets whether links are chips: the styler makes them, and the view draws a link's text as a chip's (in the accent colour, with no underline) or as it did, in the link colour. The note is to be styled
     /// again after a change.
     final func setLinkChips(_ on: Bool) {
         guard on != styler.showsLinkChips else { return }
         styler.showsLinkChips = on
-        guard let view else { return }
+        refreshLinkAppearance()
+    }
+
+    /// Draws a link's text in the link colour (`Palette.link`, the accent: the system's own is blue whatever the accent is), as a chip's if links are chips. Again when the accent
+    /// changes, which is why the views ask whenever they take a typography.
+    final func refreshLinkAppearance() {
+        guard let view, appliedLinkLook?.chips != styler.showsLinkChips || appliedLinkLook?.accent != AccentTheme.choice else { return }
+        appliedLinkLook = (styler.showsLinkChips, AccentTheme.choice)
         let system = systemLinkAppearance ?? view.linkAppearance
         systemLinkAppearance = system
-        view.linkAppearance = on ? LinkChipLook.linkAppearance(over: system) : system
+        var look = system
+        look[.foregroundColor] = Palette.link
+        view.linkAppearance = styler.showsLinkChips ? LinkChipLook.linkAppearance(over: look) : look
     }
 
     /// A site's icon has arrived: the lines that have a chip are drawn again.

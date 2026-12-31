@@ -55,6 +55,8 @@ final class TableLook {
         let storage = NSTextStorage(string: MarkdownTable.text(ofCell: source))
         styler.restyleAll(storage, selection: NSRange(location: NSNotFound, length: 0))   // no caret: no link shows its address
         finish(storage, header: header, alignment: alignment)
+        // finished, a link is drawn by its own colour and underline: TextKit draws the link attribute in the system's blue, whatever its text's colour is
+        storage.removeAttribute(.link, range: NSRange(location: 0, length: storage.length))
         return storage
     }
 
@@ -67,9 +69,9 @@ final class TableLook {
         storage.enumerateAttribute(.paragraphStyle, in: whole) { value, run, _ in
             storage.addAttribute(.paragraphStyle, value: aligned(value as? NSParagraphStyle, alignment), range: run)
         }
-        // a link is underlined, as the text view underlines it (it does that for the link attribute, which is not drawn here)
+        // a link is underlined and in the link colour, as the text view draws it (it does that for the link attribute, which is not drawn here)
         storage.enumerateAttribute(.link, in: whole) { value, run, _ in
-            if value != nil { storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: run) }
+            if value != nil { storage.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: Palette.link], range: run) }
         }
     }
 
@@ -195,6 +197,16 @@ final class CellText {
     /// How high its text is: nothing for none.
     var height: CGFloat {
         content.textStorage?.length == 0 ? 0 : layout.usageBoundsForTextContainer.height.rounded(.up)
+    }
+
+    /// Whether `point` (from the text's top left) is on the text itself, on one of its lines, and not in the room beside it.
+    func isOnText(_ point: CGPoint) -> Bool {
+        var found = false
+        layout.enumerateTextSegments(in: layout.documentRange, type: .standard, options: []) { _, frame, _, _ in
+            found = frame.contains(point)
+            return !found
+        }
+        return found
     }
 
     /// Draws the text with its top left at `origin`, in a flipped graphics context.

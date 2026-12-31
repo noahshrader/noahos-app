@@ -43,6 +43,18 @@ nonisolated struct NoteProperty: Equatable, Sendable {
         }
     }
 
+    /// The web address this property is, when it is one: the whole of its text. A URL property (`source_url`, `url`) is one whatever is
+    /// typed in it, once it has a host (`https://` is put before one that names no scheme, as a link's is); any other text is one only
+    /// if it is written as an address, `http://` or `https://`. A link here is the address alone, with no text of its own.
+    var webAddress: URL? {
+        guard case .text(let text) = value, let address = Formatting.linkAddress(text) else { return nil }
+        let isURLProperty = ["source_url", "url"].contains(key.lowercased())
+        let written = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard isURLProperty || ["http://", "https://"].contains(where: written.hasPrefix),
+              let url = URL(string: address), url.host?.isEmpty == false, ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+        return url
+    }
+
     /// The name as written in the note (`source_url`).
     let key: String
     let value: Value

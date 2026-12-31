@@ -172,6 +172,7 @@ struct EditorTextView: NSViewRepresentable {
         /// Restyles the note in a new type scale (the reading size or the theme was changed), or when links become chips or stop being.
         func use(_ typography: Typography, linkChips: Bool, in tv: NSTextView) {
             defer { (tv as? EditorNSTextView)?.inlineCodeCaret.look = styler.inlineCode }   // also the first time, when the scale is the styler's own
+            refreshLinkAppearance()
             guard styler.typography != typography || styler.showsLinkChips != linkChips else { return }
             styler.typography = typography
             setLinkChips(linkChips)

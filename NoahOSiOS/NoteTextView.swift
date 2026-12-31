@@ -124,6 +124,7 @@ struct NoteTextView: UIViewRepresentable {
 
         /// Restyles the note in another type scale, when the text size or the theme is changed, or when links become chips or stop being.
         func use(_ typography: Typography, linkChips: Bool, in view: NoteUITextView) {
+            refreshLinkAppearance()
             guard styler.typography != typography || styler.showsLinkChips != linkChips else { return }
             styler.typography = typography
             setLinkChips(linkChips)
@@ -412,6 +413,7 @@ struct NoteTextView: UIViewRepresentable {
             if let hit = tableCell(at: point, in: view) { return .tableCell(table: hit.table, cell: hit.cell, point: point) }
             if let lineStart = checkboxLineStart(at: point, in: view) { return .checkbox(lineStart: lineStart) }
             if let key = foldKey(at: point, in: view) { return .fold(key: key) }
+            if let url = propertyLink(at: point, in: view) { return .link(url) }
             return linkURL(at: point, in: view).map { .link($0) }
         }
 
@@ -436,6 +438,13 @@ struct NoteTextView: UIViewRepresentable {
             // the fragment is the table's row that is under the point: the table begins where its first line does
             guard let start = fragment.documentOffset.flatMap(view.cells.tableStart(containing:)) else { return nil }
             return (start, cell)
+        }
+
+        /// The web address in the properties box whose characters are under the point (the phone does not edit the box, so the room beside one is nothing).
+        private func propertyLink(at point: CGPoint, in view: NoteUITextView) -> URL? {
+            guard let fragment = view.previewFragment(at: point), let look = fragment.propertiesLook, let box = fragment.propertiesRect else { return nil }
+            let frame = fragment.layoutFragmentFrame, p = view.textContainerPoint(point)
+            return look.link(at: CGPoint(x: p.x - frame.minX - box.minX, y: p.y - frame.minY - box.minY))
         }
 
         /// The heading that can be folded whose line is at the point, when the point is in the room to the left of its text.

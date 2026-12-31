@@ -37,7 +37,6 @@ enum Palette {
     static var tertiaryLabel: PlatformColor { inked(.tertiaryLabelColor, 0.3) }
     static var separator: PlatformColor { .separatorColor }
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
-    static var link: PlatformColor { .linkColor }
     /// What a note's text is on: the page.
     static var page: PlatformColor { .textBackgroundColor }
     #else
@@ -47,9 +46,10 @@ enum Palette {
     static var separator: PlatformColor { .separator }
     /// The app's accent: the Noah Shrader theme's colour, else the system blue (the app sets none), which is also the text views' caret and selection.
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
-    static var link: PlatformColor { .link }
     static var page: PlatformColor { .systemBackground }
     #endif
+    /// A link's colour, wherever one is drawn: the accent.
+    static var link: PlatformColor { accent }
     #if canImport(AppKit)
     static var quaternaryLabel: PlatformColor { inked(.quaternaryLabelColor, 0.18) }
     #else

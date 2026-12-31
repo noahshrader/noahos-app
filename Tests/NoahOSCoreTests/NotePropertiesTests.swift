@@ -24,6 +24,18 @@ import Foundation
         #expect(!hasTime && Calendar.current.dateComponents([.year, .month, .day], from: date) == DateComponents(year: 2026, month: 12, day: 15))
     }
 
+    @Test func aUrlPropertyIsAWebAddressAndNothingElseIsUnlessItIsWrittenAsOne() {
+        func address(_ key: String, _ text: String) -> String? { NoteProperty(key: key, value: .text(text)).webAddress?.absoluteString }
+        #expect(address("source_url", "https://example.com/a?b=1") == "https://example.com/a?b=1")
+        #expect(address("source_url", "example.com/x") == "https://example.com/x")      // as a link's own address is: a scheme is put before it
+        #expect(address("url", " http://example.com ") == "http://example.com")
+        #expect(address("description", "see https://example.com") == nil)                 // text with an address in it is text
+        #expect(address("description", "https://example.com") == "https://example.com")
+        #expect(address("description", "example.com") == nil)
+        #expect(address("source_url", "") == nil && address("source_url", "not a url") == nil && address("source_url", "mailto:a@b.c") == nil)
+        #expect(NoteProperty(key: "source_url", value: .tags(["a"])).webAddress == nil)
+    }
+
     @Test func namesAreInSentenceCase() {
         func name(_ key: String) -> String { NoteProperty(key: key, value: .text("")).name }
         #expect(name("created") == "Created")
