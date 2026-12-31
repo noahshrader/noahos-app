@@ -9,7 +9,7 @@ struct SearchToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
         if workspace.workspaceURL != nil {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Search", systemImage: "magnifyingglass") { workspace.beginSearch() }
+                Button("Search", systemImage: "magnifyingglass") { workspace.beginSearch() }.barIcon()
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }

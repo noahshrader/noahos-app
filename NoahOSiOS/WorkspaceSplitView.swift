@@ -129,7 +129,7 @@ private struct FolderSidebar: View {
         .toolbar {
             SearchToolbarItem()
             ToolbarItem(placement: .topBarTrailing) {      // right of search, in a bubble of its own: named in an alert, at the top of the workspace
-                Button("New Folder", systemImage: "folder.badge.plus") { newFolderParent = "" }
+                Button("New Folder", systemImage: "folder.badge.plus") { newFolderParent = "" }.barIcon()
             }
         }
     }

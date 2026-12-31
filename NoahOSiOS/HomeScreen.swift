@@ -43,7 +43,7 @@ struct HomeScreen: View {
             SearchToolbarItem()
             if let openTodaysNote {
                 ToolbarItem(placement: .topBarTrailing) {      // a bubble of its own
-                    Button("Today’s note", systemImage: Greeting.calendarSymbol(at: .now), action: openTodaysNote)
+                    Button("Today’s note", systemImage: Greeting.calendarSymbol(at: .now), action: openTodaysNote).barIcon()
                 }
             }
         }

@@ -63,7 +63,7 @@ private struct NoteReader: View {
         .confirmingDeletion(of: $pictureToDelete, kind: .picture, named: \.name) { $0.remove() }
         .toolbar {
             SearchToolbarItem()
-            if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu } }
+            if let session, session.status == .ready { ToolbarItem(placement: .topBarTrailing) { noteMenu.barIcon() } }
         }
         .endsEditingWhenLeaving()
         .task { await open() }

@@ -76,3 +76,8 @@ import UIKit
         return appearance
     }
 }
+
+extension View {
+    /// A button of a bar (the navigation bar's), in the text's colour in every theme: the window's tint, the Noah Shrader theme's accent, is for what is chosen and what is actionable in a page, not for the icons of a bar.
+    func barIcon() -> some View { tint(Color(Palette.label)) }
+}

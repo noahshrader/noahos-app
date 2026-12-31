@@ -76,6 +76,7 @@ struct NoteListScreen: View {
                         Button(ChildFolders.toggleTitle(hidden: isHidingFolders), systemImage: ChildFolders.toggleSymbol(hidden: isHidingFolders)) { workspace.hiddenChildFolders.toggle(key: foldersKey) }
                     }
                 }
+                .barIcon()
             }
             if workspace.state.inbox.allowsAdding(to: folder) {      // nothing is added in the inbox
                 ToolbarItem(placement: .topBarTrailing) {
@@ -83,6 +84,7 @@ struct NoteListScreen: View {
                         Button("New Note", systemImage: "square.and.pencil") { workspace.newNote(inFolder: folder) }
                         Button("New Folder…", systemImage: "folder.badge.plus") { newFolderParent = folder }
                     }
+                    .barIcon()
                 }
             }
         }
