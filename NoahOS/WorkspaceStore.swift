@@ -9,8 +9,12 @@ import Observation
     /// Debug builds: every value `noteSelection` is given while this is not nil, in order (the sequence scenarios ask what it passed through).
     @ObservationIgnored var debugSelectionTrail: [String?]?
     #endif
-    /// Whether Home is shown (`showHome`), in the place of the note list and the note (one page where the two columns are): no note is selected while it is, and choosing a note or a folder ends it.
-    private(set) var isHomeShown = false
+    /// A page of its own that the sidebar's top rows open, in the place of the note list and the note (one page where the two columns are): Home, or the Feed.
+    enum Page: Hashable { case home, feed }
+    /// The page shown (`showHome`, `showFeed`), if one is: no note is selected while it is, and choosing a note or a folder ends it.
+    private(set) var shownPage: Page?
+    /// Whether a page is shown in the place of the list and the note.
+    var isPageShown: Bool { shownPage != nil }
     /// The open note's editor. Lives here, not in a view, so unsaved edits survive the note disappearing from the list.
     private(set) var editor: NoteEditor?
     /// The notes open in windows of their own, by the window's token. Changed only by `WorkspaceStore+Windows`, which is in another file.
@@ -114,7 +118,7 @@ import Observation
             else if moved { openFirstNote() }
         }
         if firstShown {
-            if !askedForNote { isHomeShown = true }      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
+            if !askedForNote { shownPage = .home }      // the app opens on Home, with the place it was in kept behind it (a click on a folder or a note shows it): not `showHome`, which would let go of the note
             restoredPlace = nil; rememberPlace()
         }
     }
@@ -140,7 +144,7 @@ import Observation
 
     override func sidebarSelectionChanged() {
         if case .folder(let path)? = sidebarSelection { updateState { $0.expandAncestors(of: path) } }      // its row is shown in the sidebar's tree
-        isHomeShown = false
+        shownPage = nil
         folderTrail.placeChanged(to: sidebarSelection)
         Signposts.measure("folder.switch") { refreshList() }
         rememberPlace()
@@ -152,7 +156,7 @@ import Observation
         #endif
         if noteSelection != old { openEditor() }
         if let old, old != noteSelection { discardIfBlank(old) }
-        if noteSelection != nil { isHomeShown = false }      // a note chosen is read in place of it
+        if noteSelection != nil { shownPage = nil }      // a note chosen is read in place of it
         rememberPlace()
     }
 
@@ -230,9 +234,14 @@ import Observation
     var isInsidePlanner: Bool { isInPlanner && !isPlannerOpen }
 
     /// Home was chosen in the sidebar: its page takes the place of the note list and the note, and nothing of the sidebar's folders is selected.
-    func showHome() {
+    func showHome() { show(.home) }
+
+    /// The Feed was chosen in the sidebar: its page takes the place of the note list and the note, as Home's does.
+    func showFeed() { show(.feed) }
+
+    private func show(_ page: Page) {
         noteSelection = nil
-        isHomeShown = true
+        shownPage = page
     }
 
 

@@ -4,7 +4,7 @@ import AppKit
 extension WorkspaceStore {
     /// Debug builds only. `-devFeed` (with `-devWorkspace` on a disposable workspace whose `Resources` folder holds `Design/Design Summary.md`, `Brand/Brand Summary.md` and
     /// `The Value of Inconvenient Design.md`) checks the Feed's tabs follow the summary notes on disk, and that a
-    /// link in a summary opens its note. Launch with `-rightSidebarVisible YES -rightSidebarTab feed -devHold` to look at it.
+    /// link in a summary opens its note. Launch with `-devFeedPage -devHold` to look at it.
     func runFeedScenario() {
         Task { @MainActor in
             let s = Scenario()

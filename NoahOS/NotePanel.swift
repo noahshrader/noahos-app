@@ -23,9 +23,14 @@ struct NotePanel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if store.isHomeShown {
-                HomePage()   // one column where the note list and the note are
-                    .frame(maxWidth: .infinity)
+            if let page = store.shownPage {
+                Group {      // one column where the note list and the note are
+                    switch page {
+                    case .home: HomePage()
+                    case .feed: FeedView()
+                    }
+                }
+                .frame(maxWidth: .infinity)
             } else {
                 NoteListView()   // runs up behind the header, and keeps its first note clear of it
                     .frame(width: listColumnWidth)
@@ -69,7 +74,7 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            if !store.isHomeShown {
+            if !store.isPageShown {
                 DetailToolbar(editor: store.editor)
                     .padding(.leading, listColumnWidth + 1)
                     .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
@@ -84,7 +89,7 @@ struct NotePanel: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            // Always in the window's top right corner: over the right sidebar's own header when it is shown.
+            // Always in the window's top right corner, over the right sidebar's header when it is shown.
             HeaderIconButton(title: "Right Sidebar", systemImage: "sidebar.right", help: "Show or hide the right sidebar") { rightSidebarVisible.toggle() }
                 .padding(.trailing, DetailToolbar.trailingInset)
                 .frame(height: WindowLayout.topStripHeight)
@@ -92,7 +97,7 @@ struct NotePanel: View {
         .overlay(alignment: .topLeading) {
             // In the window's top strip, over the list. An overlay, because the system draws a band over scroll views that
             // reach up under the toolbar, and it would hide a header laid out as part of the list.
-            if !store.isHomeShown {
+            if !store.isPageShown {
                 ListHeader(sidebarVisible: sidebarVisible)
                     .frame(width: listColumnWidth)
             }

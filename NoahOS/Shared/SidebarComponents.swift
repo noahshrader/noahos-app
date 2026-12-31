@@ -10,6 +10,9 @@ struct SidebarHeading: View {
     /// Whether the section is rolled up and what rolls it up or opens it, for a heading that has something under it: a chevron at the far right does
     /// it, and so does a click on the heading. Nil for one with nothing to roll up, which has no chevron.
     var fold: Fold?
+    /// The height of the line the heading is centered on, at least: the Mac's first heading of Tasks is on the line of the sidebar's own header ("NoahOS") and of Home's and the Feed's titles,
+    /// centered on it as they are. Nil: as tall as its text.
+    var lineHeight: CGFloat?
     @Environment(\.typography) private var typography
 
     struct Fold {
@@ -42,6 +45,7 @@ struct SidebarHeading: View {
                 FoldChevron(isFolded: fold.isCollapsed).foregroundStyle(.secondary)
             }
         }
+        .frame(minHeight: lineHeight)
         .contentShape(Rectangle())
     }
 }

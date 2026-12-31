@@ -76,7 +76,6 @@ enum WindowLayout {
     static let noteListWidth = "noteListWidth"
     static let rightSidebarVisible = "rightSidebarVisible"
     static let rightSidebarWidth = "rightSidebarWidth"
-    static let rightSidebarTab = "rightSidebarTab"
     static let feedTopic = "feedTopic"
 
     /// The height of the window's top strip, where the traffic lights are and the headers sit. The window has no toolbar, so this is ours.

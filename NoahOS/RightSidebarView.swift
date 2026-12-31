@@ -1,54 +1,42 @@
 import SwiftUI
 
 /// The column at the right of the note panel, opened from the header's right sidebar button: the Tasks view, the person's
-/// Apple Reminders laid out by day, or the Feed, as the header's icons choose.
+/// Apple Reminders laid out by day.
 struct RightSidebarView: View {
     /// From the column's edge to the text of its headings and rows.
     static let contentInset: CGFloat = 20
-    /// The room between a tab's title (`RightSidebarTitle`) and what is under it, on every tab, to what is seen of the content: the first heading of Tasks, the
-    /// topic tabs of the Feed (and the same again from the tabs to the summary).
-    static let contentGap: CGFloat = 20
 
     @Environment(TasksModel.self) private var tasks
-    @AppStorage(WindowLayout.rightSidebarTab) private var tab = RightSidebarTab.tasks
 
     var body: some View {
         ZStack(alignment: .top) {
-            switch tab {
-            case .tasks:
-                switch tasks.access {
-                case .granted: TaskList()
-                case .notDetermined: TasksAccessNotice(denied: false)
-                case .denied: TasksAccessNotice(denied: true)
-                }
-            case .feed: FeedView()
+            switch tasks.access {
+            case .granted: TaskList()
+            case .notDetermined: TasksAccessNotice(denied: false)
+            case .denied: TasksAccessNotice(denied: true)
             }
         }
         .task { await tasks.start() }
     }
 }
 
-/// The name of what a tab shows, at the top of it: in a note's level 4 heading's type, with the sidebar's own room above it (`sidebarTitleSpace`, the same on every tab) and none
-/// below, which is the content's to leave (`contentGap`). The icon of what the tab can do (`accessory`: Tasks' sync) is at the
-/// far right of it, its glyph as far from the edge as the text is from the left; it takes no room of the title's.
-struct RightSidebarTitle<Accessory: View>: View {
+/// The right sidebar's header, in the window's top strip, over the fade the strip puts over what scrolls under it (laid over the panel by `NotePanel`): the sidebar's name in the text's typeface (the sans), semibold, at a note's level 6 heading's size, with the year after it, in the type of a section heading's date and on its baseline, close beside it, and at the far right,
+/// left of the window's right sidebar button, Tasks' sync button.
+struct RightSidebarHeader: View {
+    @Environment(TasksModel.self) private var tasks
     @Environment(\.typography) private var typography
-    let title: String
-    /// A note beside the title, in the type of a section heading's date (Tasks' year), on the title's baseline, a little further from it than a heading's date is from its title.
-    var detail: String?
-    @ViewBuilder let accessory: Accessory
 
     var body: some View {
-        Text("\(Text(title).font(typography.font(.heading(4))))\(Text(detail.map { "    \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, typography.sidebarTitleSpace)
-            .accessibilityAddTraits(.isHeader)
-            .overlay(alignment: .trailing) { accessory.offset(x: (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2, y: typography.sidebarTitleSpace / 2) }
+        HStack(spacing: 0) {
+            Text("\(Text(RightSidebarTab.tasks.title).font(typography.font(size: typography.size(.heading(6)), weight: .semibold)))\(Text("  " + String(tasks.today.year)).font(typography.font(.taskDate)).foregroundStyle(.secondary))")
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            SyncRemindersButton()
+        }
+        .padding(.leading, RightSidebarView.contentInset)
+        .padding(.trailing, DetailToolbar.trailingInset + HeaderIcon.boxSide + HeaderIcon.spacing)      // the window's right sidebar button is over the corner
+        .frame(height: WindowLayout.topStripHeight)
     }
-}
-
-extension RightSidebarTitle where Accessory == EmptyView {
-    init(title: String) { self.init(title: title) { EmptyView() } }
 }
 
 /// Brings the reminders up to date (they also update by themselves): the Tasks title's icon.
@@ -63,30 +51,6 @@ private struct SyncRemindersButton: View {
         .buttonStyle(HeaderIconButtonStyle())
         .help("Sync with Reminders")
         .accessibilityLabel("Sync Reminders")
-    }
-}
-
-/// The column's header, in the window's top strip: a tab for each thing it shows. Laid over the panel by `NotePanel`, above
-/// the blur that the strip puts over what scrolls under it.
-struct RightSidebarHeader: View {
-    @Environment(TasksModel.self) private var tasks
-    @AppStorage(WindowLayout.rightSidebarTab) private var selected = RightSidebarTab.tasks
-
-    var body: some View {
-        HStack(spacing: HeaderIcon.spacing) {
-            ForEach(RightSidebarTab.allCases, id: \.self) { tab in
-                let isSelected = tab == selected
-                Button { selected = tab } label: { HeaderIcon(systemImage: tab.symbol, isOn: isSelected, badge: tab == .tasks ? tasks.remainingToday : 0) }
-                    .buttonStyle(HeaderIconButtonStyle())
-                    .help(tab.title)
-                    .accessibilityLabel(tab.title)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, RightSidebarView.contentInset - (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2)   // the first icon's glyph is where the text starts
-        .padding(.trailing, DetailToolbar.trailingInset)
-        .frame(height: WindowLayout.topStripHeight)
     }
 }
 
@@ -106,8 +70,9 @@ private struct TaskList: View {
                 if let message = tasks.message { TasksMessage(text: message) { tasks.message = nil } }
                 let suggestions = tasks.shownSuggestions
                 if !suggestions.isEmpty { SuggestionsSection(suggestions: suggestions) }
+                let firstOnTheLine = suggestions.isEmpty && tasks.message == nil ? tasks.sections.first?.id : nil      // the heading that starts the column, on the line the sidebar's header is
                 ForEach(tasks.sections) { section in
-                    TaskSectionView(section: section, isCollapsed: collapsed.isCollapsed(section),
+                    TaskSectionView(section: section, isOnHeaderLine: section.id == firstOnTheLine, isCollapsed: collapsed.isCollapsed(section),
                                     toggle: { withAnimation { collapsed.toggle(section, among: tasks.sections) } },
                                     expand: { withAnimation { collapsed.expand(section) } })
                 }
@@ -115,10 +80,7 @@ private struct TaskList: View {
             .padding(.horizontal, RightSidebarView.contentInset)
             .padding(.bottom, SectionCard.gap)
         }
-        .pinnedHeading {
-            RightSidebarTitle(title: RightSidebarTab.tasks.title, detail: String(tasks.today.year)) { SyncRemindersButton() }
-                .padding(.horizontal, RightSidebarView.contentInset)
-        }
+        .belowTopStrip()
         .onChange(of: collapsed) { collapsed.save() }
         .onDisappear { tasks.finishDraft() }   // a new reminder does not wait for the person to come back to the tab
     }
@@ -128,6 +90,8 @@ private struct TaskList: View {
 /// reminders up (`isCollapsed`, `toggle`) when there are any; a reminder added or dropped here opens the section (`expand`) so that it is seen.
 private struct TaskSectionView: View {
     let section: ReminderSection
+    /// Whether the heading is the one that starts the column: it is on the line of the sidebar's header (`SidebarHeading.lineHeight`).
+    var isOnHeaderLine = false
     let isCollapsed: Bool
     let toggle: () -> Void
     let expand: () -> Void
@@ -142,7 +106,7 @@ private struct TaskSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SidebarHeading(title: section.title, detail: section.dateLabel, color: isPastDue ? .red : .primary,
-                           fold: section.reminders.isEmpty ? nil : .init(isCollapsed: isCollapsed, toggle: toggle))      // there is nothing to roll up in an empty day
+                           fold: section.reminders.isEmpty ? nil : .init(isCollapsed: isCollapsed, toggle: toggle), lineHeight: isOnHeaderLine ? HeaderIcon.boxSide : nil)      // there is nothing to roll up in an empty day
                 .padding(.bottom, TaskRow.headingGap)
                 .modifier(DropsAtEnd(section: section, part: "heading", targets: $endTargets, expand: expand))
 

@@ -12,11 +12,18 @@ struct HomePage: View {
                 GreetingBanner(topInset: WindowLayout.sidebarHeaderTop, lineHeight: HeaderIcon.boxSide, timeline: store.state.timeline)
                 HomeDashboard(content: store.goalsContent, progressNote: store.state.goals.progressNote)
             }
-            .frame(maxWidth: HomeLayout.maxWidth)
-            .padding(.horizontal, HomeLayout.sideInsetMac)
+            .pageColumn()
             .padding(.bottom, HomeLayout.sideInsetMac)
-            .frame(maxWidth: .infinity)      // centered, in the room the column has
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)      // what scrolls starts below the window's top strip
+    }
+}
+
+extension View {
+    /// The column of a Mac page (Home, the Feed): centered at `HomeLayout.maxWidth`, with `HomeLayout.sideInsetMac` at either side, in the room the page has (`HomeLayout.columnLeft`).
+    func pageColumn() -> some View {
+        frame(maxWidth: HomeLayout.maxWidth, alignment: .leading)
+            .padding(.horizontal, HomeLayout.sideInsetMac)
+            .frame(maxWidth: .infinity)
     }
 }

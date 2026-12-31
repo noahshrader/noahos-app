@@ -4,7 +4,7 @@ import SwiftUI
 struct HeaderIcon: View {
     static let glyphSize = Glyph.toolbar
     static let boxSide: CGFloat = 28
-    /// The room between icons in a row of the headers (the sidebar's, the list's, the formatting bar's, the right sidebar's tabs).
+    /// The room between icons in a row of the headers (the sidebar's, the list's, the formatting bar's, the right sidebar's).
     static let spacing: CGFloat = 2
 
     /// The rounded container behind an icon that is on or being pressed.
@@ -13,8 +13,6 @@ struct HeaderIcon: View {
     let systemImage: String
     /// Whether what the icon stands for is on (the caret is in bold text): shown on a light fill.
     var isOn = false
-    /// A count over the icon's top right corner, none when it is zero (`CountBadge`).
-    var badge = 0
 
     var body: some View {
         Image(systemName: systemImage)
@@ -23,7 +21,6 @@ struct HeaderIcon: View {
             .background { if isOn { Self.highlight } }
             .contentShape(Rectangle())
             .foregroundStyle(.primary)   // the same as the folder's name in the list header
-            .overlay(alignment: .topTrailing) { CountBadge(count: badge).offset(x: 4, y: -2) }
     }
 }
 

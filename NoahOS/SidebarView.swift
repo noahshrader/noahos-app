@@ -10,8 +10,8 @@ struct SidebarView: View {
     /// as the list draws them (a row and the space between).
     private static let topRoom: CGFloat = 20, topRowHeight: CGFloat = 32
 
-    /// What the list under the title selects: Home's page, or the planner's or the inbox's folder.
-    private enum Top: Hashable { case home, place(SidebarItem) }
+    /// What the list under the title selects: Home's page, the Feed's, or the planner's or the inbox's folder.
+    private enum Top: Hashable { case home, feed, place(SidebarItem) }
 
     /// The places of the list under the title that are folders: the planner's and the inbox's, which the folders' list under them does not have.
     private func topPlaces(_ sections: WorkspaceState.SidebarSections) -> [SidebarItem] {
@@ -20,19 +20,25 @@ struct SidebarView: View {
 
     /// What is selected of the rows under the title, and of the folders and tags under them. A row that is not in a list is not selected in it, so each shows what is its own.
     private func topSelection(_ sections: WorkspaceState.SidebarSections) -> Binding<Top?> {
-        Binding(get: { store.isHomeShown ? .home : store.sidebarSelection.flatMap { topPlaces(sections).contains($0) ? .place($0) : nil } },
-                set: { switch $0 { case .home?: NoteKeyboard.leave(); store.showHome(); case .place(let place)?: NoteKeyboard.leave(); store.choose(place); case nil: break } })
+        Binding(get: { switch store.shownPage { case .home?: .home; case .feed?: .feed; case nil: store.sidebarSelection.flatMap { topPlaces(sections).contains($0) ? .place($0) : nil } } },
+                set: {
+                    switch $0 {
+                    case .home?: NoteKeyboard.leave(); store.showHome()
+                    case .feed?: NoteKeyboard.leave(); store.showFeed()
+                    case .place(let place)?: NoteKeyboard.leave(); store.choose(place)
+                    case nil: break
+                    }
+                })
     }
 
     private func foldersSelection(_ sections: WorkspaceState.SidebarSections) -> Binding<SidebarItem?> {
-        Binding(get: { store.isHomeShown || store.sidebarSelection.map(topPlaces(sections).contains) == true ? nil : store.sidebarSelection },
+        Binding(get: { store.isPageShown || store.sidebarSelection.map(topPlaces(sections).contains) == true ? nil : store.sidebarSelection },
                 set: { NoteKeyboard.leave(); store.choose($0) })
     }
 
     var body: some View {
         @Bindable var store = store
         let sections = store.state.sidebarSections(of: store.folderTree)      // the planner's and the inbox's folders are shown under Home, in place of where they are
-        let top = [sections.plannerRow, sections.inboxRow].compactMap { $0 }
         VStack(spacing: 0) {
             // Its own row, not an inset on the list: the system draws a lighter band behind an inset over a list.
             HStack {
@@ -46,17 +52,19 @@ struct SidebarView: View {
             }
             .padding(.leading, 20).padding(.trailing, 14)   // the title lines up with the traffic lights above it
             .padding(.top, WindowLayout.sidebarHeaderTop).padding(.bottom, 10)
-            // Home, the planner and the inbox stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
+            // Home, the planner, the Feed and the inbox stay where they are while the folders roll under the line below them. A list of its own, so that their rows are the sidebar's own (the same
             // selection, the same size) and are chosen like the rows below. Not dragged, and nothing is dropped on them.
             List(selection: topSelection(sections)) {
                 Label { Text("Home").sidebarRowFont() } icon: { SidebarIcon(systemImage: "house") }.tag(Top.home)
-                ForEach(top, id: \.folder.id) { FolderItem(folder: $0.folder, systemImage: $0.symbol, isPinned: true) { Top.place(.folder($0)) } }
+                if let planner = sections.plannerRow { FolderItem(folder: planner.folder, systemImage: planner.symbol, isPinned: true) { Top.place(.folder($0)) } }
+                Label { Text(RightSidebarTab.feed.title).sidebarRowFont() } icon: { SidebarIcon(systemImage: RightSidebarTab.feed.symbol) }.tag(Top.feed)
+                if let inbox = sections.inboxRow { FolderItem(folder: inbox.folder, systemImage: inbox.symbol, isPinned: true) { Top.place(.folder($0)) } }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .scrollDisabled(true)
             .background(SidebarSelectionTint(accent: typography.accent))
-            .frame(height: Self.topRoom + Self.topRowHeight * CGFloat(1 + top.count))
+            .frame(height: Self.topRoom + Self.topRowHeight * CGFloat(2 + topPlaces(sections).count))
             Divider()
             List(selection: foldersSelection(sections)) {
                 if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out

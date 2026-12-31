@@ -4,14 +4,14 @@ import SwiftUI
 /// many there are where a day has its date) that rolls them up, and the suggestions as rows (`TaskLine`: the checkbox, the title). They start rolled up each time. Its rows' handle drags
 /// one to a day; under the pointer, a plus adds it to today and a cross dismisses it, and the context menu adds it to any day of the view. Added or dismissed, it leaves the section for good.
 struct SuggestionsSection: View {
-    let suggestions: [TaskSuggestion]
+    let suggestions: [TaskSuggestion]      // shown first in the column, so its heading is on the line of the sidebar's header
     @Environment(\.typography) private var typography
     @State private var isCollapsed = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SidebarHeading(title: "Suggestions", detail: "\(suggestions.count)", color: .secondary,
-                           fold: .init(isCollapsed: isCollapsed, toggle: { withAnimation { isCollapsed.toggle() } }))
+                           fold: .init(isCollapsed: isCollapsed, toggle: { withAnimation { isCollapsed.toggle() } }), lineHeight: HeaderIcon.boxSide)
                 .padding(.bottom, TaskRow.headingGap)
             if !isCollapsed { ForEach(suggestions) { SuggestionRow(suggestion: $0) } }
             Color.clear.frame(height: typography.taskSectionSpacing).accessibilityHidden(true)

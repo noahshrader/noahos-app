@@ -1,7 +1,6 @@
 import Foundation
 
-/// What the Mac's right sidebar shows, one at a time, chosen by the icons at the left of its header, and what the phone shows in its
-/// tab bar beside the notes.
+/// What the phone shows in its tab bar beside the notes, and the names the Mac's pages use for them: the right sidebar shows Tasks, and the Feed is a page of its own, chosen in the sidebar.
 enum RightSidebarTab: String, CaseIterable {
     case tasks, feed
 
