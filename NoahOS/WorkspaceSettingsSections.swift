@@ -82,7 +82,7 @@ struct PlannerSettingsSection: View {
         } header: {
             Text("Planner")
         } footer: {
-            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year’s folder, made from the day template and pinned at the top; the day before’s is unpinned; each new year’s folder is made in it. The planner always has a note called Development Plan in its folder, made if there is not one.")
+            Text("The planner folder, with the years in it, is shown at the top of the sidebar with a notebook icon. Every day gets a note in the year’s folder, made from the day template; each new year’s folder is made in it. The planner always has a note called Development Plan in its folder, made if there is not one.")
         }
         .disabled(workspace.workspaceURL == nil)
     }

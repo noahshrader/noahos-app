@@ -132,12 +132,12 @@ import Foundation
     @Test func aWholeDayOfChangesOnBothDevicesKeepsEverything() {
         let base = state { $0.pins = ["a.md"]; $0.expandedFolders = ["A"]; $0.setSort(.title, forFolder: "A") }
         var mac = base
-        mac.pinDay("2026-12-18", note: "2026/2026-12-18.md"); mac.setExpanded("B", true); mac.dailyNote.enabled = true
+        mac.togglePin("2026/2026-12-18.md"); mac.setExpanded("B", true); mac.dailyNote.enabled = true
         var phone = base
         phone.togglePin("phone.md"); phone.setSort(.created, forFolder: "A"); phone.setFoldedHeadings(["h"], in: "a.md")
         let result = merged(base, local: mac, remote: phone)
-        #expect(result.pins == ["2026/2026-12-18.md", "a.md", "phone.md"])
-        #expect(result.expandedFolders == ["A", "B"] && result.dailyNote.enabled && result.dailyNote.pinnedDay == "2026-12-18")
+        #expect(result.pins == ["a.md", "2026/2026-12-18.md", "phone.md"])
+        #expect(result.expandedFolders == ["A", "B"] && result.dailyNote.enabled)
         #expect(result.sort(forFolder: "A") == .created && result.folds == ["a.md": ["h"]])
     }
 }

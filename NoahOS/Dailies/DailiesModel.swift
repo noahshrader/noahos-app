@@ -1,8 +1,7 @@
 import SwiftUI
 import Observation
 
-/// The planner, kept: every day has its note in the year's folder in the planner folder (`Planner/2026`), made from the template and pinned at the
-/// top, and the note of the day before is unpinned. The sidebar shows the planner folder above the folders (`WorkspaceState.plannerFolder`), with the years in it;
+/// The planner, kept: every day has its note in the year's folder in the planner folder (`Planner/2026`), made from the template (and not pinned). The sidebar shows the planner folder above the folders (`WorkspaceState.plannerFolder`), with the years in it;
 /// when the year ends the new year's folder is made in it. (Where the years were once kept, at the top of the workspace, a year's folder is gathered into
 /// the planner folder.)
 ///
@@ -41,7 +40,7 @@ import Observation
 
     func rollSoon() { Task { await roll() } }
 
-    /// Gathers the year folders at the top of the workspace into the planner folder, makes `day`'s note and pins it, and unpins the last one (`day`
+    /// Gathers the year folders at the top of the workspace into the planner folder, and makes `day`'s note (`day`
     /// is now unless a scenario says otherwise). Does nothing while off; one asked for while another is running follows it.
     func roll(on day: Date? = nil) async {
         guard settings.enabled, hasWorkspace else { return }
@@ -58,9 +57,8 @@ import Observation
         let now = Rolled(workspace: store.workspaceURL, day: DailyNote.name(for: date), planner: plannerFolder)
         if rolled != now || store.index.notesByID[store.state.dailyNotePath(on: date)] == nil { await store.refreshIndex() }
         await gatherStrayYears()
-        guard let note = await store.ensureDailyNote(for: date) else { rolled = nil; return }
+        guard await store.ensureDailyNote(for: date) != nil else { rolled = nil; return }
         rolled = now
-        store.updateState { $0.pinDay(DailyNote.name(for: date), note: note.path) }
         await store.ensurePlannerNotes()
     }
 

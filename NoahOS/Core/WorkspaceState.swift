@@ -5,25 +5,22 @@ import Foundation
 nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
     /// Workspace-relative path of the Markdown file a new daily note is copied from. A missing template means a blank note.
     var template: String? = "Resources/Templates/Day Template.md"
-    /// Whether a day's note is made, pinned and the last one unpinned by itself (`DailiesModel`), and the planner folder, with the years in it, is shown
+    /// Whether a day's note is made by itself (`DailiesModel`; it is not pinned), and the planner folder, with the years in it, is shown
     /// above the folders (`WorkspaceState.plannerFolder`). (⌘D makes today's note whether or not this is on.)
     var enabled = false
-    /// The day (`2026-12-16`) whose note the app last pinned: the one to unpin when the day is over. Only that one: a daily note the
-    /// person pinned themselves is never unpinned.
-    var pinnedDay: String?
 
-    init(template: String? = "Resources/Templates/Day Template.md", enabled: Bool = false, pinnedDay: String? = nil) {
-        self.template = template; self.enabled = enabled; self.pinnedDay = pinnedDay
+    init(template: String? = "Resources/Templates/Day Template.md", enabled: Bool = false) {
+        self.template = template; self.enabled = enabled
     }
 
-    private enum CodingKeys: String, CodingKey { case template, enabled, pinnedDay }
+    /// (A file of an older version has a `pinnedDay` too, which is not read: the app no longer pins a day's note.)
+    private enum CodingKeys: String, CodingKey { case template, enabled }
 
     /// Any key that is missing keeps its default, so a hand-edited or older file still loads.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if c.contains(.template) { template = try c.decodeIfPresent(String.self, forKey: .template) }   // `null` is no template, a missing key the default
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
-        pinnedDay = try c.decodeIfPresent(String.self, forKey: .pinnedDay) ?? pinnedDay
     }
 
     /// No template is written as `null`, so that it is not read back as the default one.
@@ -31,7 +28,6 @@ nonisolated struct DailyNoteSettings: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(template, forKey: .template)
         try c.encode(enabled, forKey: .enabled)
-        try c.encodeIfPresent(pinnedDay, forKey: .pinnedDay)
     }
 }
 
@@ -200,17 +196,6 @@ nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
         pins = pins.map { $0 == old ? new : $0 }
         folds[new] = folds.removeValue(forKey: old)
         if goals.progressNote == old { goals.progressNote = new }
-    }
-
-    /// `path` is the note of `day` (`2026-12-16`), the one pinned for it, at the top of the pins, and the note of the day before it,
-    /// if that is one the app pinned (`DailyNoteSettings.pinnedDay`), is unpinned: wherever that note is now, a moved folder included.
-    /// Nothing changes if `day` is already the one pinned, so a note the person unpinned stays unpinned.
-    mutating func pinDay(_ day: String, note path: String) {
-        guard dailyNote.pinnedDay != day else { return }
-        if let last = dailyNote.pinnedDay { pins.removeAll { DailyNote.day(ofTitle: NotePath.title(of: $0))?.key == last } }
-        pins.removeAll { $0 == path }
-        pins.insert(path, at: 0)
-        dailyNote.pinnedDay = day
     }
 
     mutating func removed(_ id: String) {
@@ -392,6 +377,29 @@ nonisolated enum DailyNote {
     static func day(ofNote id: String, planner: String) -> CalendarDay? {
         guard let day = day(ofTitle: NotePath.title(of: id)), FolderPath.parent(of: id) == yearFolder(for: day, planner: planner) else { return nil }
         return day
+    }
+
+    /// The day written out: `December 30, 2026`, in the person's language (`locale`).
+    static func heading(of day: CalendarDay, locale: Locale = .current) -> String {
+        let calendar = Self.calendar()
+        return day.date(in: calendar).formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.wide).day().year())
+    }
+
+    /// The title a daily note is shown with at the top of the note: its day written out (`heading(of:)`), followed by what the person added to the name after the date, if anything
+    /// (`2026-12-30 🚢` is `December 30, 2026 🚢`). Its file, and its place in the lists, are named by the date as it is (`2026-12-30`). Nil for a note that is not one day's.
+    static func displayedTitle(ofNote id: String, planner: String, locale: Locale = .current) -> String? {
+        guard let day = day(ofNote: id, planner: planner) else { return nil }
+        return heading(of: day, locale: locale) + NotePath.title(of: id).dropFirst(day.key.count)
+    }
+
+    /// The file name for a title typed over the title of a day's note (`day`): the title as it is shown (`displayedTitle`), or the file's own (`2026-12-30`), with or without more after
+    /// the date, is that day's name, with what follows kept. Nil for a title that does not begin with the day: the date is the note's name.
+    static func fileTitle(forTyped typed: String, ofDay day: CalendarDay, locale: Locale = .current) -> String? {
+        for lead in [heading(of: day, locale: locale), day.key] where typed.hasPrefix(lead) {
+            let rest = typed.dropFirst(lead.count)
+            if rest.isEmpty || rest.first == " " { return day.key + rest }
+        }
+        return nil
     }
 
     /// The days that have a note (`day(ofNote:)`): what the planner's days outline (`PlannerDays`).
