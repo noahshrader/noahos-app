@@ -63,8 +63,12 @@ nonisolated enum NoteSort: String, Codable, Sendable {
 
     func running(_ direction: NoteSortDirection) -> NoteSort { NoteSort(field, direction) }
 
-    /// The date a row shows and a section groups by.
+    /// The date a section groups by, and the order of a sort by date.
     func date(of note: NoteRecord) -> Date { field == .created ? note.created : note.modified }
+
+    /// The date a row shows: the sort's own, and, for a sort by title, the modified date, or in the planner (`WorkspaceState.isInPlanner`) the created one, as a day's note is named for the day
+    /// it was made for, which is when it is created.
+    func shownDate(of note: NoteRecord, inPlanner: Bool) -> Date { isByTitle && inPlanner ? note.created : date(of: note) }
 }
 
 nonisolated struct NoteGroup: Identifiable, Equatable, Sendable {

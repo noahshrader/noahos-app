@@ -123,7 +123,7 @@ struct NoteListScreen: View {
         let notes = group.notes
         let isCard = group.isPinnedSection      // the pinned notes are one card, as Apple Notes draws its groups
         return ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-            PhoneNoteRow(model: workspace.rowModel(of: note, detail: workspace.sort(for: place).date(of: note).formatted(Date.FormatStyle.noteDay)),
+            PhoneNoteRow(model: workspace.rowModel(of: note, detail: workspace.sort(for: place).shownDate(of: note, inPlanner: isInPlanner).formatted(Date.FormatStyle.noteDay)),
                          requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)

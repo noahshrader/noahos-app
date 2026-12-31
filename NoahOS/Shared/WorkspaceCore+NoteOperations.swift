@@ -52,7 +52,11 @@ extension WorkspaceCore {
     static let untitled = "Untitled"
 
     /// The title a note is shown with: its name, or none while it has not been given one (`blankNotes`), where the title field shows its placeholder.
-    func displayedTitle(of id: String) -> String { blankNotes.contains(id) ? "" : NotePath.title(of: id) }
+    /// A day's note in the planner (`DailyNote.day(ofNote:)`, while dailies are kept) is shown with its day written out (`DailyNote.displayedTitle`), not as its file is named.
+    func displayedTitle(of id: String) -> String {
+        if blankNotes.contains(id) { return "" }
+        return state.plannerFolder.flatMap { DailyNote.displayedTitle(ofNote: id, planner: $0) } ?? NotePath.title(of: id)
+    }
 
     /// The person typed in the note: it is a note of its own now, called as it was made (Untitled), and no longer thrown away when left.
     func noteWasEdited(_ id: String) { blankNotes.remove(id) }
@@ -71,8 +75,16 @@ extension WorkspaceCore {
     // MARK: Renaming and moving
 
     /// Renames the note, and keeps the links to it working. The title is checked as any rename is.
-    func rename(_ id: String, to title: String) {
+    func rename(_ id: String, to typed: String) {
         guard let root = workspaceURL, index.notesByID[id] != nil, canChange(id) else { return }
+        var title = typed
+        if let planner = state.plannerFolder, let day = DailyNote.day(ofNote: id, planner: planner) {      // a day's note is named for its day: what is typed over its title is that, or the end of its name
+            guard let name = DailyNote.fileTitle(forTyped: typed, ofDay: day) else {
+                errorMessage = "The note could not be renamed. A day’s note is named for its date; only what follows the date can change."
+                return
+            }
+            title = name
+        }
         let newID: String
         do { newID = try WorkspaceOperations.renamedID(id, to: title, root: root) }
         catch { errorMessage = "The note could not be renamed. \(error.localizedDescription)"; return }

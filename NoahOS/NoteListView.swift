@@ -103,7 +103,7 @@ struct NoteListView: View {
 
     /// What the row shows, read here, so that the row itself reads nothing from the store (`NoteRow`).
     private func rowModel(of note: NoteRecord) -> NoteRowModel {
-        NoteRowModel(content: store.rowContent(of: note), date: store.sort.date(of: note), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
+        NoteRowModel(content: store.rowContent(of: note), date: store.sort.shownDate(of: note, inPlanner: store.isInPlanner), showsFolder: !store.isFolderView && !note.folder.isEmpty, typography: typography,
                      onAccent: isAccented(note.id), isSelected: selectedID == note.id)
     }
 

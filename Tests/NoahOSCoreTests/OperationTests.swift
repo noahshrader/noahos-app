@@ -66,6 +66,25 @@ import Foundation
         // a planner folder cannot lead out of the workspace
         #expect(DailyNote.path(for: date, planner: "../../x", calendar: cal) == "x/2027/2027-01-03.md")
     }
+
+    @Test func aDaysNoteIsShownWithItsDayWrittenOut() {
+        let us = Locale(identifier: "en_US")
+        #expect(DailyNote.displayedTitle(ofNote: "Planner/2026/2026-12-30.md", planner: "Planner", locale: us) == "December 30, 2026")
+        #expect(DailyNote.displayedTitle(ofNote: "Planner/2026/2026-12-30 🚢.md", planner: "Planner", locale: us) == "December 30, 2026 🚢")      // what the person added stays
+        #expect(DailyNote.displayedTitle(ofNote: "Planner/2027/2027-01-03.md", planner: "Planner", locale: us) == "January 3, 2027")
+        #expect(DailyNote.displayedTitle(ofNote: "Planner/2026/Notes.md", planner: "Planner", locale: us) == nil)      // not a day's
+        #expect(DailyNote.displayedTitle(ofNote: "Other/2026/2026-12-30.md", planner: "Planner", locale: us) == nil)      // not in the planner
+        #expect(DailyNote.displayedTitle(ofNote: "Planner/2025/2026-12-30.md", planner: "Planner", locale: us) == nil)      // not in the day's year
+    }
+
+    @Test func aTitleTypedOverADaysNoteKeepsTheDateAsItsName() {
+        let us = Locale(identifier: "en_US"), day = CalendarDay(year: 2026, month: 12, day: 30)
+        #expect(DailyNote.fileTitle(forTyped: "December 30, 2026", ofDay: day, locale: us) == "2026-12-30")
+        #expect(DailyNote.fileTitle(forTyped: "December 30, 2026 🚢", ofDay: day, locale: us) == "2026-12-30 🚢")
+        #expect(DailyNote.fileTitle(forTyped: "2026-12-30 trip", ofDay: day, locale: us) == "2026-12-30 trip")      // the file's own name, as the lists' Rename shows it
+        #expect(DailyNote.fileTitle(forTyped: "December 30, 20266", ofDay: day, locale: us) == nil)
+        #expect(DailyNote.fileTitle(forTyped: "Groceries", ofDay: day, locale: us) == nil)      // the date is the note's name
+    }
 }
 
 @Suite struct DefaultSortTests {
@@ -179,16 +198,6 @@ import Foundation
         #expect(s.isInPlanner(.folder("Planner")) && s.isInPlanner(.folder("Planner/2026")) && !s.isInPlanner(.folder("Planners")) && !s.isInPlanner(.folder("Inbox")) && !s.isInPlanner(.allNotes) && !s.isInPlanner(nil))
     }
 
-    @Test func aRenamedDaysNoteIsStillThePinnedOneAndIsUnpinnedTheNextDay() {
-        var s = WorkspaceState()
-        s.dailyNote.enabled = true
-        s.pinDay("2026-12-16", note: "Planner/2026/2026-12-16.md")
-        s.renamed("Planner/2026/2026-12-16.md", to: "Planner/2026/2026-12-16 🎄.md")
-        #expect(s.pins == ["Planner/2026/2026-12-16 🎄.md"])      // still pinned, under its new name
-        s.pinDay("2026-12-17", note: "Planner/2026/2026-12-17.md")
-        #expect(s.pins == ["Planner/2026/2026-12-17.md"])
-    }
-
     @Test func theDaysNoteIsInItsYearsFolderOnlyAndTheDaysIconIsTheCalendarPageOfTheDay() {
         var s = WorkspaceState()
         s.goals.plannerFolder = "Journal"
@@ -204,13 +213,13 @@ import Foundation
         #expect(planGroups.flatMap(\.notes).map(\.id).contains("Journal/Development Plan.md"))      // the plan is a note of the list like the others
     }
 
-    @Test func theLatestDaysNoteIsPinnedInItsYearsFolderAndNotListedInThePlannerFolder() {
+    @Test func aPinnedDaysNoteIsPinnedInItsYearsFolderAndNotListedInThePlannerFolder() {
         var s = WorkspaceState()
         s.goals.plannerFolder = "Journal"
         s.dailyNote.enabled = true
         let today = s.dailyNotePath()
         let index = WorkspaceIndexer.listing(of: [today, "Journal/Loose.md", "Journal/2020/2020-01-01.md"].map(NoteRecord.stub))
-        s.pinDay(NotePath.title(of: today), note: today)
+        s.togglePin(today)      // by the person: the app pins nothing
         #expect(NoteListing.groups(in: index, place: .folder("Journal"), state: s).flatMap(\.notes).map(\.id) == ["Journal/Loose.md"])      // the planner folder: its own notes only
         let year = NoteListing.groups(in: index, place: .folder("Journal/\(Calendar.current.component(.year, from: Date()))"), state: s)
         #expect(year.map(\.title) == [NoteListing.pinnedTitle] && year[0].notes.map(\.id) == [today])      // pinned in its own year's folder
@@ -275,25 +284,19 @@ import Foundation
         #expect(tree.separatingFolder(nil).folder == nil && tree.separatingFolder(nil).others == tree)
     }
 
-    @Test func aDaysNoteIsPinnedAtTheTopAndTheLastOnesUnpinned() {
+    @Test func aDaysNotePinnedByThePersonFollowsItsYearsFolderAndItsRename() {
         var s = WorkspaceState()
-        s.pins = ["Notes/Keep.md", "2026/2026-01-01.md"]   // a daily note the person pinned for themselves
-        s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
-        #expect(s.pins == ["2026/2026-12-16.md", "Notes/Keep.md", "2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-16")
-        s.pins.removeAll { $0 == "2026/2026-12-16.md" }          // the person unpins it: asking again for the same day leaves it so
-        s.pinDay("2026-12-16", note: "2026/2026-12-16.md")
-        #expect(!s.pins.contains("2026/2026-12-16.md"))
-        s.pins.insert("2026/2026-12-16.md", at: 0)
-        s.movedFolder(from: "2026", to: "Planner/2026")           // the folder moved (a year folder gathered into the planner): the pin follows, and is still found
-        s.pinDay("2026-12-17", note: "Planner/2026/2026-12-17.md")
-        #expect(s.pins == ["Planner/2026/2026-12-17.md", "Notes/Keep.md", "Planner/2026/2026-01-01.md"] && s.dailyNote.pinnedDay == "2026-12-17")
+        s.pins = ["Notes/Keep.md", "2026/2026-12-16.md"]
+        s.movedFolder(from: "2026", to: "Planner/2026")           // the folder moved (a year folder gathered into the planner): the pin follows
+        s.renamed("Planner/2026/2026-12-16.md", to: "Planner/2026/2026-12-16 🎄.md")
+        #expect(s.pins == ["Notes/Keep.md", "Planner/2026/2026-12-16 🎄.md"])
     }
 
     @Test func theSettingsDefaultToOffAndSurviveAFileThatLacksThem() throws {
-        #expect(DailyNoteSettings().enabled == false && DailyNoteSettings().pinnedDay == nil)
-        let loaded = try JSONDecoder().decode(DailyNoteSettings.self, from: Data(#"{"folder":"Days"}"#.utf8))      // the folder setting of an older file is not read
+        #expect(DailyNoteSettings().enabled == false)
+        let loaded = try JSONDecoder().decode(DailyNoteSettings.self, from: Data(#"{"folder":"Days","pinnedDay":"2026-12-16"}"#.utf8))      // the folder setting and the pinned day of an older file are not read
         #expect(loaded == DailyNoteSettings())
-        let saved = DailyNoteSettings(template: nil, enabled: true, pinnedDay: "2026-12-16")
+        let saved = DailyNoteSettings(template: nil, enabled: true)
         #expect(try JSONDecoder().decode(DailyNoteSettings.self, from: JSONEncoder().encode(saved)) == saved)
     }
 
@@ -376,6 +379,15 @@ import Foundation
         #expect(index.notes(withPathContaining: "nothing").isEmpty)
     }
 
+    @Test func aRowShowsTheSortsDateAndForATitleSortTheModifiedOneOrInThePlannerTheCreatedOne() {
+        let made = Date(timeIntervalSince1970: 1_700_000_000), edited = Date(timeIntervalSince1970: 1_800_000_000)
+        let n = NoteRecord(id: "Planner/2025/2025-05-28.md", title: "2025-05-28", folder: "Planner/2025", modified: edited, created: made, byteCount: 0, tags: [], contentSkipped: false)
+        #expect(NoteSort.created.shownDate(of: n, inPlanner: false) == made && NoteSort.modified.shownDate(of: n, inPlanner: false) == edited)
+        #expect(NoteSort.title.shownDate(of: n, inPlanner: false) == edited)      // elsewhere a title sort shows when the note was last edited
+        #expect(NoteSort.title.shownDate(of: n, inPlanner: true) == made && NoteSort.titleDescending.shownDate(of: n, inPlanner: true) == made)
+        #expect(NoteSort.modified.shownDate(of: n, inPlanner: true) == edited && NoteSort.created.shownDate(of: n, inPlanner: true) == made)      // a sort by a date shows it, in the planner too
+    }
+
     @Test func pinnedNotesComeFirstInTheSortOrderNotThePinOrder() {
         let notes = [note("a.md", 1), note("b.md", 2), note("c.md", 3)]
         let groups = NoteListing.groups(notes, sort: .modified, pinned: ["c.md", "gone.md", "a.md"], now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -392,6 +404,8 @@ import Foundation
         let pinned = ["a.md", "c.md", "d.md"]        // pinned in an order that is not the order of any sort
         #expect(sections(.modified, pinned: pinned) == [["c.md", "d.md", "a.md"], ["b.md", "e.md"]])
         #expect(sections(.modifiedAscending, pinned: pinned) == [["a.md", "d.md", "c.md"], ["e.md", "b.md"]])
+        #expect(sections(.created, pinned: pinned) == sections(.modified, pinned: pinned))      // the notes' created and modified dates are the same here: the same order
+        #expect(sections(.createdAscending, pinned: pinned) == sections(.modifiedAscending, pinned: pinned))
         #expect(sections(.title, pinned: pinned) == [["a.md", "c.md", "d.md"], ["b.md", "e.md"]])
         #expect(sections(.titleDescending, pinned: pinned) == [["d.md", "c.md", "a.md"], ["e.md", "b.md"]])
         #expect(sections(.title, pinned: ["d.md", "a.md", "c.md"]) == sections(.title, pinned: pinned))      // the order they were pinned in does not matter
