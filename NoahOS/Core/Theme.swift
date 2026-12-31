@@ -18,6 +18,9 @@ nonisolated enum Theme: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Whether a block quote is set in the heading serif, in italic, where it would be the text's face: the brand's quotes are its serif's italic.
+    var setsQuotesInSerif: Bool { self == .noahShrader }
+
     /// Whether the panel the note list, the note and the right sidebar are on is the site's paper (`PaperBackground`) where it would be the system's plain page. Only in the light appearance: a
     /// texture laid over a dark surface does not show.
     var hasPaper: Bool { self == .noahShrader }

@@ -58,7 +58,8 @@ extension LivePreviewStyler {
         case .quote(let depth):
             let indent = CGFloat(depth) * typography.quoteStep
             paragraph.firstLineHeadIndent = indent; paragraph.headIndent = indent
-            storage.addAttribute(.foregroundColor, value: Palette.secondaryLabel, range: whole)
+            lineFont = typography.quoteFont(over: body)
+            storage.addAttributes([.font: lineFont, .foregroundColor: Palette.secondaryLabel], range: whole)
             hide(line.hiddenPrefix, in: storage)
             decoration = PreviewDecoration(.quote(depth: depth), typography: typography)
         case .bullet, .task:

@@ -37,12 +37,16 @@ enum BrandFace {
     /// The face a font is in, nil for a font of the system's or another's.
     static func of(_ font: PlatformFont) -> BrandFace? { [.exposure, .instrumentSans].first { $0.family == font.familyName } }
 
-    /// The face at `size`, in `weight` (the sans's; the serif has one) and italic; the system's font where the face cannot be made.
-    func font(size: CGFloat, weight: Typography.Weight = .regular, italic: Bool = false) -> PlatformFont {
+    /// How much lighter than the headings the serif is set in a block quote: back to the site's own settings, a step down from the app's bolder headings.
+    static let quoteLightness: CGFloat = headingBoldness
+
+    /// The face at `size`, in `weight` (the sans's; the serif has one) and italic; the system's font where the face cannot be made. `lightness` is how many steps up the serif's `EXPO` axis it is
+    /// set from the headings' (the sans has none).
+    func font(size: CGFloat, weight: Typography.Weight = .regular, italic: Bool = false, lightness: CGFloat = 0) -> PlatformFont {
         _ = Self.registration
         let name: String, axis: String, value: CGFloat
         switch self {
-        case .exposure: (name, axis, value) = (italic ? "Exposure-Italic" : "Exposure-Regular", "EXPO", (italic ? 20 : 10) - Self.headingBoldness)
+        case .exposure: (name, axis, value) = (italic ? "Exposure-Italic" : "Exposure-Regular", "EXPO", (italic ? 20 : 10) - Self.headingBoldness + lightness)
         case .instrumentSans: (name, axis, value) = ("InstrumentSans-Regular", "wght", weight.variableValue)
         }
         // The axis is named by its four-letter tag, as a number.

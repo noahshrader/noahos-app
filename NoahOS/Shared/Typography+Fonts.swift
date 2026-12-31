@@ -9,6 +9,13 @@ extension Typography {
         return .systemFont(ofSize: size(role), weight: weight.platformWeight)
     }
 
+    /// The font of a block quote over `body`, the text's font: the same where the theme leaves quotes in the text's face, and in the Noah Shrader theme the heading serif's italic, a weight lighter than the headings, at the size
+    /// the headings are scaled to (`Theme.headingScale`), as the serif sits small on its line.
+    func quoteFont(over body: PlatformFont) -> PlatformFont {
+        guard theme.setsQuotesInSerif else { return body }
+        return BrandFace.exposure.font(size: (body.pointSize * theme.headingScale * 2).rounded() / 2, italic: true, lightness: BrandFace.quoteLightness)
+    }
+
     /// The height a line of `font` in `role` is set to in a text view: the role's line height, or the font's own where that is taller (a heading's emoji).
     func fixedLineHeight(_ role: Role, font: PlatformFont) -> CGFloat {
         max(lineHeight(role), (font.ascender - font.descender + font.leading).rounded(.up))

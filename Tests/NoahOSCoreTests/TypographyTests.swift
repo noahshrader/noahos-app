@@ -140,6 +140,11 @@ import CoreGraphics
         }
     }
 
+    @Test func onlyTheBrandThemeSetsQuotesInSerif() {
+        #expect(Theme.noahShrader.setsQuotesInSerif)
+        #expect(!Theme.standard.setsQuotesInSerif)
+    }
+
     @Test func onlyTheBrandThemeHasPaper() {
         #expect(Theme.noahShrader.hasPaper)
         #expect(!Theme.standard.hasPaper)
