@@ -6,10 +6,25 @@ extension View {
     /// delete, and the button only asks (`confirmingDeletion`).
     func noteRowSwipeActions(isPinned: Bool, togglePin: @escaping () -> Void, requestDelete: @escaping () -> Void) -> some View {
         swipeActions(edge: .leading, allowsFullSwipe: true) {
-            PinButton(isPinned: isPinned, action: togglePin).tint(.orange)
+            PinButton(isPinned: isPinned, action: SwipeSettle.after(togglePin)).tint(.orange)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             DeleteButton(action: requestDelete)
         }
     }
+}
+
+/// A pin moves the row to another section (or takes a section away), which on the Mac, while AppKit is still animating the row's swipe closed, ends in an exception in its table (the swipe's
+/// animation finds the row gone): so what a swipe does to the list waits for the animation. The phone's list is not asked to wait.
+private enum SwipeSettle {
+    #if os(macOS)
+    /// How long AppKit takes to close a swiped row, and a little more.
+    private static let delay = Duration.milliseconds(450)
+
+    static func after(_ action: @escaping () -> Void) -> () -> Void {
+        { Task { @MainActor in try? await Task.sleep(for: delay); action() } }
+    }
+    #else
+    static func after(_ action: @escaping () -> Void) -> () -> Void { action }
+    #endif
 }
