@@ -15,6 +15,9 @@ struct HomeScreen: View {
         NavigationStack {
             Group { if workspace.workspaceURL == nil { NeedsWorkspace() } else { page } }
                 .paperPage()
+                #if DEBUG
+                .devListScroll()
+                #endif
         }
     }
 

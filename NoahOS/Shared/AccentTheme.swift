@@ -22,6 +22,23 @@ enum AccentTheme {
         return PlatformColor(red: choice.deep.red, green: choice.deep.green, blue: choice.deep.blue, alpha: 1)
     }
 
+    /// The colour of the `index`th of the colours drawn beside `accent` (`AccentChoice.companions`): for a chart's series. Where the theme has no accent, `fallback`, the system's own.
+    static func companion(_ index: Int, to accent: AccentChoice?, fallback: Color) -> Color {
+        guard let accent else { return fallback }
+        let others = accent.companions()
+        return Color(color(others[index % others.count]))
+    }
+
+    /// The colour of a status read as text: good is sage and a concern is clay (a status keeps its colour whichever accent is chosen); nil where the theme has no accent, and the system's green and orange are used.
+    static func status(_ tone: GoalsStatus.Tone, accent: AccentChoice?) -> Color? {
+        guard accent != nil else { return nil }
+        switch tone {
+        case .good: return Color(color(.sage))
+        case .concern: return Color(color(.clay))
+        case .neutral: return nil
+        }
+    }
+
     /// `choice`'s colour for a light or a dark page: the deep shade to read on the light page, the brand's own on the dark.
     static func color(_ choice: AccentChoice) -> PlatformColor {
         func make(_ rgb: AccentChoice.RGB) -> PlatformColor { PlatformColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1) }

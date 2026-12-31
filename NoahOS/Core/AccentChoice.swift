@@ -71,6 +71,12 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Codable, Send
         }
     }
 
+    /// The colours a chart's series use beside the accent, in the order they are given out: the other accents, the accent chosen left out so that nothing in a chart is drawn as the
+    /// controls are. Ordered so that those a chart needs first (a few) are far apart in hue; rust, near clay's, is last.
+    func companions() -> [AccentChoice] {
+        [AccentChoice.sage, .clay, .slate, .lilac, .jade, .rust].filter { $0 != self }
+    }
+
     /// What the light page is: the site's paper.
     static let lightPage = RGB(0xFFFEFB)
 }

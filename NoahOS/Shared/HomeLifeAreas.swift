@@ -77,6 +77,7 @@ struct LifeAreaSymbol: View {
 /// How an area is going, as the check assessed it: its symbol and name, its status in a word (coloured faintly where it is good news or a concern) and how it moved since the review
 /// before, the check's paragraph on it, and, under a rule, what to consider next where the check wrote something.
 struct LifeAreaAssessmentCard: View {
+    @Environment(\.typography) private var typography
     let card: GoalsDashboard.Card
     /// The area is one of the plan's focus: its card is outlined, not grey.
     var isPriority = false
@@ -116,8 +117,8 @@ struct LifeAreaAssessmentCard: View {
 
     private func color(_ tone: GoalsStatus.Tone) -> Color {
         switch tone {
-        case .good: .green
-        case .concern: .orange
+        case .good: AccentTheme.status(.good, accent: typography.accent) ?? .green      // the theme's sage and clay, not the system's green and orange
+        case .concern: AccentTheme.status(.concern, accent: typography.accent) ?? .orange
         case .neutral: .secondary
         }
     }

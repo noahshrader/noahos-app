@@ -59,12 +59,7 @@ struct NoteListScreen: View {
         .overlay(alignment: .top) { if isInPlanner { plannerDays } }      // in the list's frame (`ScrollTop` is), not under its safe area
         .fadesHeadingsUnderBar()      // a heading pushed up past where headings stick goes under the days and the bar, not over them
         #if DEBUG
-        .task {      // `-devListScroll <points>`: the list scrolled that far from its top once it is up (negative: pulled down), for a screenshot of the planner's days (Debug builds only)
-            guard let points = LaunchArguments.value(after: "-devListScroll").flatMap(Double.init) else { return }
-            try? await Task.sleep(for: .seconds(2))
-            let lists = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap { $0.allSubviews.compactMap { $0 as? UICollectionView } }
-            for list in lists where list.window != nil { list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top + points), animated: false) }
-        }
+        .devListScroll()
         #endif
         .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves (`PhoneLayout.sectionGap`)
         .navigationTitle((place ?? .allNotes).title)
@@ -230,6 +225,18 @@ private struct KeptInRoomAtTop: ViewModifier {
 }
 
 #if DEBUG
+extension View {
+    /// `-devListScroll <points>`: the lists and pages on screen scrolled that far from their top once they are up (negative: pulled down), for a screenshot of one mid-scroll (Debug builds only).
+    func devListScroll() -> some View {
+        task {
+            guard let points = LaunchArguments.value(after: "-devListScroll").flatMap(Double.init) else { return }
+            try? await Task.sleep(for: .seconds(2))
+            let lists = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap { $0.allSubviews.compactMap { $0 as? UIScrollView } }
+            for list in lists where list.window != nil { list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top + points), animated: false) }
+        }
+    }
+}
+
 private extension UIView {
     var allSubviews: [UIView] { subviews + subviews.flatMap(\.allSubviews) }
 }

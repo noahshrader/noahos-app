@@ -30,4 +30,14 @@ struct AccentChoiceTests {
         let page = SystemSettings(values: ["accent": "clay"], fallback: SystemSettings(WorkspaceState()))
         #expect(page.applied(to: WorkspaceState(), changedFrom: SystemSettings(WorkspaceState())).accent == .clay)
     }
+
+    @Test func theColoursBesideTheAccentAreTheOthersWithoutIt() {
+        for accent in AccentChoice.allCases {
+            let others = accent.companions()
+            #expect(others.count == AccentChoice.allCases.count - 1)
+            #expect(!others.contains(accent))
+            #expect(Set(others).count == others.count)
+        }
+        #expect(AccentChoice.slate.companions().prefix(4) == [.sage, .clay, .lilac, .jade])
+    }
 }

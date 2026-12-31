@@ -26,6 +26,7 @@ struct HomeHabitConsistencySection: View {
 private struct HabitTrendChart: View {
     let weeks: [GoalsDashboard.HabitWeek]
     let yearToDate: Double?
+    @Environment(\.typography) private var typography
 
     var body: some View {
         let bars = weeks.map { week in (week: week, label: GoalsDates.day(week.periodStart).map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? week.periodStart) }
@@ -51,7 +52,7 @@ private struct HabitTrendChart: View {
                         .accessibilityValue("\(GoalsDashboard.percent(yearToDate)) percent")
                 }
             }
-            .chartForegroundStyleScale(domain: habits, range: habits.map(HabitColor.color(of:)))
+            .chartForegroundStyleScale(domain: habits, range: habits.map { HabitColor.color(of: $0, accent: typography.accent) })
             .chartLegend(.hidden)
             .chartYScale(domain: 0...100)
             .chartYAxis {
@@ -79,6 +80,7 @@ struct WeekHabits: View {
     let habits: [GoalsDashboard.HabitTally]
     /// The days of the week that had a habit record (`GoalsDashboard.daysRecorded`); the others are not misses.
     let daysRecorded: Int?
+    @Environment(\.typography) private var typography
 
     var body: some View {
         let total = GoalsDashboard.total(of: habits)
@@ -90,7 +92,7 @@ struct WeekHabits: View {
             GeometryReader { proxy in
                 HStack(spacing: 0) {
                     ForEach(habits) { habit in
-                        Rectangle().fill(HabitColor.color(of: habit.name))
+                        Rectangle().fill(HabitColor.color(of: habit.name, accent: typography.accent))
                             .frame(width: total.possible > 0 ? proxy.size.width * Double(habit.count.completed) / Double(total.possible) : 0)
                     }
                     Spacer(minLength: 0)
@@ -111,6 +113,7 @@ struct WeekHabits: View {
 /// it. Read out by the chart or bar it sits with.
 struct HabitLegend: View {
     let entries: [(name: String, count: String?)]
+    @Environment(\.typography) private var typography
     /// The room between one habit's key and the next, and between a dot and its name.
     private static let itemGap: CGFloat = 28
     private static let dotGap: CGFloat = 4
@@ -127,7 +130,7 @@ struct HabitLegend: View {
         ForEach(entries, id: \.name) { entry in
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Self.dotGap) {
-                    Circle().fill(HabitColor.color(of: entry.name)).frame(width: 8, height: 8)
+                    Circle().fill(HabitColor.color(of: entry.name, accent: typography.accent)).frame(width: 8, height: 8)
                     Text(entry.name).noteText(.listDetail).lineLimit(1)
                 }
                 if let count = entry.count { Text(count).homeHeadline().monospacedDigit() }
@@ -138,13 +141,14 @@ struct HabitLegend: View {
 }
 
 /// Each habit's colour, the same in the chart, its legend and the latest week's bar (`WeekHabits`): distinct hues, so the habits tell apart in a stacked bar; grey for a week not counted by habit.
+/// In the Noah Shrader theme they are the brand's other colours, the accent chosen left out (`AccentChoice.companions`); in the default theme, the system's.
 enum HabitColor {
-    static func color(of habit: String) -> Color {
+    static func color(of habit: String, accent: AccentChoice?) -> Color {
         switch habit {
-        case "Diet": .green
-        case "Exercise": .orange
-        case "Reading": .blue
-        case "Sleep": .purple
+        case "Diet": AccentTheme.companion(0, to: accent, fallback: .green)
+        case "Exercise": AccentTheme.companion(1, to: accent, fallback: .orange)
+        case "Reading": AccentTheme.companion(2, to: accent, fallback: .blue)
+        case "Sleep": AccentTheme.companion(3, to: accent, fallback: .purple)
         default: .gray
         }
     }
