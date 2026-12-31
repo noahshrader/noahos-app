@@ -196,6 +196,17 @@ enum EditScenario {
         try? Data("# Plan\n\nsee [[Other]] here\n".utf8).write(to: file)
         _ = await s.wait(10) { tv.text == "# Plan\n\nsee [[Other]] here\n" }
 
+        // typing over the first character of a nested list item (its selection starts at the line, where the hidden indentation and marker are) keeps the marker
+        let plan = tv.text ?? ""
+        let list = "- a\n\t- item\n"
+        tv.apply(TextEdit(range: NSRange(location: 0, length: (plan as NSString).length), replacement: list, selection: NSRange(location: 0, length: 0)), selection: nil)
+        let item = (list as NSString).range(of: "\t- item")
+        tv.selectedRange = NSRange(location: item.location, length: 4)      // the indentation, the marker, its space and the "i"
+        tv.typeAsKeyboard("X")
+        s.check("typing over a list item's first character keeps its indentation and marker", tv.text == "- a\n\t- Xtem\n")
+        tv.apply(TextEdit(range: NSRange(location: 0, length: (tv.text as NSString).length), replacement: plan, selection: NSRange(location: 0, length: 0)), selection: nil)
+        _ = await s.wait(10) { disk() == plan }
+
         // new notes and folders, rename (with the links to it) and a refused name
         func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: workspaceRoot.appendingPathComponent(path).path) }
         workspace.newNote(inFolder: "Notes")

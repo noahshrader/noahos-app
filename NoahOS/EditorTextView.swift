@@ -260,6 +260,12 @@ struct EditorTextView: NSViewRepresentable {
             let isUndoing = tv.undoManager.map { $0.isUndoing || $0.isRedoing } == true
             if !modelIsStale, !isLoading, !isUndoing, (tv as? EditorNSTextView)?.properties.isWriting != true,
                styler.model.blocksEdit(in: range, replacement: replacementString ?? "") { NSSound.beep(); return false }
+            // what is typed over a selection that began in a hidden marker goes after the marker: the line stays what it is
+            let visible = !modelIsStale && !isLoading && !isUndoing && !tv.hasMarkedText() ? styler.model.visibleRange(of: range) : range
+            if visible != range, let replacement = replacementString {
+                tv.insertText(replacement, replacementRange: visible)
+                return false
+            }
             if let typed = replacementString, !isUndoing, editor.formatting.intercept(typed: typed, at: range, in: tv) { return false }
             guard let s = replacementString, s.contains("\r") else { return true }
             let normalized = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")

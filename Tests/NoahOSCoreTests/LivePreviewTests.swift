@@ -417,6 +417,24 @@ private func slice(_ text: String, _ r: NSRange) -> String { (text as NSString).
         #expect(ordered.backspace(at: 3, in: "1. x") == nil)      // a visible number is deleted like any text
     }
 
+    @Test func aSelectionThatBeginsInAHiddenMarkerIsReplacedAfterIt() {
+        func visible(_ text: String, _ range: NSRange) -> String {
+            let r = LivePreviewModel.parse(text).visibleRange(of: range)
+            return (text as NSString).replacingCharacters(in: r, with: "X")
+        }
+        // the first character of a nested bullet, selected from where its line starts: the indentation and the marker stay
+        #expect(visible("- a\n\t- item", NSRange(location: 4, length: 4)) == "- a\n\t- Xtem")
+        #expect(visible("- a\n- [ ] item", NSRange(location: 4, length: 7)) == "- a\n- [ ] Xtem")
+        #expect(visible("## Title", NSRange(location: 0, length: 4)) == "## Xitle")
+        #expect(visible("> quoted", NSRange(location: 0, length: 3)) == "> Xuoted")
+        #expect(visible("1. a\n\t1. item", NSRange(location: 5, length: 4)) == "1. a\n\tXitem")   // an ordered item's number shows, so only its indentation stays
+        // a selection that is only the marker, begins in the text, or goes on to other lines is as it was
+        #expect(visible("- item", NSRange(location: 0, length: 2)) == "X" + "item")
+        #expect(visible("- item", NSRange(location: 2, length: 2)) == "- Xem")
+        #expect(visible("- a\n- b", NSRange(location: 0, length: 7)) == "X")
+        #expect(visible("plain", NSRange(location: 0, length: 3)) == "Xin")
+    }
+
     @Test func backspaceAtTheStartOfAHeadingQuoteOrRuleTakesTheStyleOff() {
         func back(_ text: String, _ caret: Int) -> String? { LivePreviewModel.parse(text).backspace(at: caret, in: text)?.applied(to: text) }
         #expect(back("## Title", 3) == "Title")

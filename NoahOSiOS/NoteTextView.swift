@@ -246,6 +246,15 @@ struct NoteTextView: UIViewRepresentable {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 return false
             }
+            // what is typed (or deleted) over a selection that began in a hidden marker goes after the marker: the line stays what it is
+            if !modelIsStale, !tv.isComposing {
+                let visible = styler.model.visibleRange(of: range)
+                if visible != range {
+                    let caret = visible.location + (replacement as NSString).length
+                    tv.apply(TextEdit(range: visible, replacement: replacement, selection: NSRange(location: caret, length: 0)), selection: nil)
+                    return false
+                }
+            }
             if !replacement.isEmpty, formatting.intercept(typed: replacement, at: range, in: tv) { return false }
             let selection = tv.selectedRange
             if replacement == "\n", range.length == 0, !tv.isComposing {

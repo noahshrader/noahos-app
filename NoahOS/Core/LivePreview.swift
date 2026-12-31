@@ -565,6 +565,18 @@ nonisolated struct LivePreviewModel: Equatable, Sendable {
         return !(range.location == NSMaxRange(lines[objectBlock(at: index).upperBound].range) && replacement.hasPrefix("\n"))   // a line break at its end goes on below it
     }
 
+    /// What a change to `range` replaces, as the person sees it. Selecting the first character of a list item or heading (a tap, the handles) starts
+    /// the selection where the line does, as the marker and indentation that come before that character are part of the selection though they are hidden; typing
+    /// over it must leave them, or the line is no longer a list item. A selection that starts in a line's hidden marker and goes on into its
+    /// own text starts after the marker instead. Any other range is as it was.
+    func visibleRange(of range: NSRange) -> NSRange {
+        guard range.length > 0, !lines.isEmpty, range.location <= endOffset else { return range }
+        let line = lines[lineIndex(at: range.location)]
+        guard let hidden = line.hiddenPrefix, hidden.length > 0, line.isProse, NSLocationInRange(range.location, hidden),
+              NSMaxRange(range) > NSMaxRange(hidden), NSMaxRange(range) <= NSMaxRange(line.range) else { return range }
+        return NSRange(location: NSMaxRange(hidden), length: NSMaxRange(range) - NSMaxRange(hidden))
+    }
+
     /// Where something that is put at `offset` goes: after the object, if `offset` is in one.
     func placeOutsideObject(_ offset: Int) -> Int {
         guard !lines.isEmpty, offset <= endOffset else { return offset }
