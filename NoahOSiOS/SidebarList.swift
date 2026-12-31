@@ -108,6 +108,13 @@ final class SidebarController: UICollectionViewController {
             configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
             let identifier = self?.dataSource.sectionIdentifier(for: section)
             let headings = self?.headings ?? [:]
+            // no line under the last row of a section (`endsSection`, as in every list of the phone), and none over the first of the folders, under the title
+            configuration.itemSeparatorHandler = { [weak self] indexPath, separator in
+                var separator = separator
+                if let self, indexPath.item == self.dataSource.collectionView(self.collectionView, numberOfItemsInSection: indexPath.section) - 1 { separator.bottomSeparatorVisibility = .hidden }
+                if identifier == .folders, indexPath.item == 0 { separator.topSeparatorVisibility = .hidden }
+                return separator
+            }
             if identifier != .folders {
                 configuration.headerMode = identifier.flatMap { headings[$0] } == nil ? .none : .supplementary      // a heading sticks at the top while its section is under it; no tags, no heading
                 // with the heading's own margin above its text, the room above a heading that every list of the phone leaves (`PhoneLayout.sectionGap`) after a section before it; the first
@@ -115,12 +122,6 @@ final class SidebarController: UICollectionViewController {
                 let snapshot = self?.dataSource.snapshot()
                 let hasSectionBefore = snapshot.map { snapshot in snapshot.sectionIdentifiers.prefix(section).contains { snapshot.numberOfItems(inSection: $0) > 0 || headings[$0] != nil } } ?? false      // one rolled shut still has its heading
                 configuration.headerTopPadding = hasSectionBefore ? HeadingRowRoom.afterSection : 0
-            } else {      // the folders' own rows have no heading, and no line over the first, under the title, as no other list of the phone has
-                configuration.itemSeparatorHandler = { indexPath, separator in
-                    var separator = separator
-                    if indexPath.item == 0 { separator.topSeparatorVisibility = .hidden }
-                    return separator
-                }
             }
             return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         }
@@ -248,13 +249,7 @@ final class SidebarController: UICollectionViewController {
         content.textProperties.font = typography.sidebarHeadingUIFont
         header.contentConfiguration = content
         header.alpha = 1      // a header reused was faded going under the bar (`scrollViewDidScroll`)
-        if showsPaper {      // over the paper the header has no page of its own, so what scrolls under it is blurred, not shown through
-            var background = UIBackgroundConfiguration.clear()
-            background.customView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-            header.backgroundConfiguration = background
-        } else {
-            header.backgroundConfiguration = .listPlainHeaderFooter()
-        }
+        header.backgroundConfiguration = .clear()      // no band of its own, as a heading of the SwiftUI lists has none
         let chevron = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
         chevron.tintColor = .secondaryLabel
         chevron.contentMode = .center
