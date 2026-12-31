@@ -34,11 +34,12 @@ struct RightSidebarView: View {
 struct RightSidebarTitle<Accessory: View>: View {
     @Environment(\.typography) private var typography
     let title: String
+    /// A note beside the title, in the type of a section heading's date (Tasks' year), on the title's baseline, a little further from it than a heading's date is from its title.
+    var detail: String?
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
-        Text(title)
-            .font(typography.font(.heading(4)))
+        Text("\(Text(title).font(typography.font(.heading(4))))\(Text(detail.map { "    \($0)" } ?? "").font(typography.font(.taskDate)).foregroundStyle(.secondary))")
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, typography.sidebarTitleSpace)
             .accessibilityAddTraits(.isHeader)
@@ -115,7 +116,7 @@ private struct TaskList: View {
             .padding(.bottom, SectionCard.gap)
         }
         .pinnedHeading {
-            RightSidebarTitle(title: RightSidebarTab.tasks.title) { SyncRemindersButton() }
+            RightSidebarTitle(title: RightSidebarTab.tasks.title, detail: String(tasks.today.year)) { SyncRemindersButton() }
                 .padding(.horizontal, RightSidebarView.contentInset)
         }
         .onChange(of: collapsed) { collapsed.save() }

@@ -138,7 +138,7 @@ nonisolated enum ReminderSchedule {
             default: (.day, format(day) { $0.weekday(.wide) })
             }
             result.append(ReminderDestination(kind: kind, id: "\(kind.rawValue)-\(day.key)", title: title,
-                                              dateLabel: format(day) { $0.month(.abbreviated).day().year() }, day: day))
+                                              dateLabel: format(day) { $0.month(.abbreviated).day() }, day: day))
         }
         // The month the week ends in has its own entry only if the week stops short of the month's end.
         let thisMonth = today.firstOfMonth

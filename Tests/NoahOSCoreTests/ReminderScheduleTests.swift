@@ -38,7 +38,7 @@ import Foundation
         // Thursday, 17 December 2026
         let s = Self.sections([], today: Self.day(2026, 12, 17))
         #expect(s.prefix(8).map(\.title) == ["Past Due", "Today", "Tomorrow", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"])
-        #expect(s[1].dateLabel == "Dec 17, 2026" && s[2].dateLabel == "Dec 18, 2026")
+        #expect(s[1].dateLabel == "Dec 17" && s[2].dateLabel == "Dec 18")      // no year: the Tasks title has it
         #expect(s[1].id == "today-2026-12-17" && s[3].id == "day-2026-12-19")
         #expect(s[1].defaultDay == Self.day(2026, 12, 17) && s[4].defaultDay == Self.day(2026, 12, 20))
     }
