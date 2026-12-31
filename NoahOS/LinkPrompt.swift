@@ -76,7 +76,7 @@ import AppKit
 
         private static func label(_ text: String) -> NSTextField {
             let label = NSTextField(labelWithString: text)
-            label.textColor = .secondaryLabelColor
+            label.textColor = Palette.secondaryLabel
             return label
         }
 

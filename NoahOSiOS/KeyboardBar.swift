@@ -27,7 +27,7 @@ enum KeyboardBar {
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in run() })
         button.accessibilityLabel = title
-        button.tintColor = .label
+        button.tintColor = Palette.label
         button.configurationUpdateHandler = { button in
             var configuration = button.configuration
             configuration?.background.backgroundColor = button.isSelected ? .tertiarySystemFill : .clear

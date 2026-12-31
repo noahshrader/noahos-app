@@ -310,10 +310,10 @@ private struct SuggestionRow: View {
             Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(Color(.secondaryLabel)).centredOnTitleLine()      // the label's own colours, not the menu's tint
+                Image(systemName: "circle").font(.title3.weight(typography.checkboxWeight.swiftUIWeight)).foregroundStyle(Color(Palette.secondaryLabel)).centredOnTitleLine()      // the label's own colours, not the menu's tint
                 VStack(alignment: .leading) {
-                    Text(suggestion.title).foregroundStyle(Color(.label))
-                    if !suggestion.notes.isEmpty { Text(suggestion.notes).themedFont(.subheadline).foregroundStyle(Color(.secondaryLabel)).lineLimit(1) }
+                    Text(suggestion.title).foregroundStyle(Color(Palette.label))
+                    if !suggestion.notes.isEmpty { Text(suggestion.notes).themedFont(.subheadline).foregroundStyle(Color(Palette.secondaryLabel)).lineLimit(1) }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }      // the row's rule starts where the title does, as a reminder's
             }

@@ -134,8 +134,9 @@ final class SidebarController: UICollectionViewController {
                 content = .cell()
                 content.text = entry.title
                 content.textProperties.font = self.typography.themedPlatformFont(.body)
+                content.textProperties.color = Palette.label
                 content.image = UIImage(systemName: entry.kind == .folder ? "folder" : "number")
-                content.imageProperties.tintColor = .label      // as the name is, not the accent
+                content.imageProperties.tintColor = Palette.label      // as the name is, not the accent
                 var accessories: [UICellAccessory] = []
                 if entry.count > 0 { accessories.append(.label(text: entry.count.formatted(), options: .init(font: self.typography.themedPlatformFont(.body)))) }
                 accessories.append(entry.hasChildren ? .outlineDisclosure() : .disclosureIndicator())
@@ -247,11 +248,12 @@ final class SidebarController: UICollectionViewController {
         var content = UIListContentConfiguration.prominentInsetGroupedHeader()
         content.text = heading.title
         content.textProperties.font = typography.sidebarHeadingUIFont
+        content.textProperties.color = Palette.label
         header.contentConfiguration = content
         header.alpha = 1      // a header reused was faded going under the bar (`scrollViewDidScroll`)
         header.backgroundConfiguration = .clear()      // no band of its own, as a heading of the SwiftUI lists has none
         let chevron = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
-        chevron.tintColor = .secondaryLabel
+        chevron.tintColor = Palette.secondaryLabel
         chevron.contentMode = .center
         chevron.frame.size = CGSize(width: 44, height: 44)
         chevron.transform = chevronTurn(for: heading)

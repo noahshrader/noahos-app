@@ -4,6 +4,8 @@ import SwiftUI
 /// workspace's settings (`AppearanceSetting`), before what they hold is drawn; what was styled with the old one is styled again by the type's change (`Typography.accent`).
 enum AccentTheme {
     static var choice: AccentChoice?
+    /// The theme's ink, which text is set in on the light page (`Theme.ink`, `Palette.label`); nil for the system's.
+    static var ink: AccentChoice.RGB?
 
     /// The system's own accent: what the default theme wears.
     static var system: PlatformColor {
@@ -51,6 +53,8 @@ extension View {
     /// Dresses what is below in `typography`'s accent: the controls' tint, and what reads `accentTint`.
     func accented(by typography: Typography) -> some View {
         AccentTheme.choice = typography.accent
-        return environment(\.accentTint, typography.accentTint).environment(\.accentSolid, typography.accentSolid).tint(typography.accent == nil ? nil : typography.accentTint)
+        AccentTheme.ink = typography.theme.ink
+        return foregroundStyle(typography.theme.ink == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Color(Palette.label)))      // the text every view that names no colour is in: the theme's ink, and what is derived from it (`.secondary`)
+            .environment(\.accentTint, typography.accentTint).environment(\.accentSolid, typography.accentSolid).tint(typography.accent == nil ? nil : typography.accentTint)
     }
 }

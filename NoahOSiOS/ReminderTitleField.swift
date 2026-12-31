@@ -93,7 +93,7 @@ private struct TitleTextView: UIViewRepresentable {
             view.isEditable = isEditing
             view.isSelectable = isEditing
             view.isUserInteractionEnabled = isEditing
-            view.textColor = done ? .secondaryLabel : .label
+            view.textColor = done ? Palette.secondaryLabel : Palette.label
             let all = NSRange(location: 0, length: view.textStorage.length)
             if done { view.textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: all) }
             else { view.textStorage.removeAttribute(.strikethroughStyle, range: all) }

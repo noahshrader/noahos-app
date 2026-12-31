@@ -61,7 +61,7 @@ private struct TaskTitleField: NSViewRepresentable {
         let editing = view.window?.firstResponder === view
         view.isEditable = isEnabled
         view.isSelectable = isEnabled
-        view.show(text, hint: placeholder, layout: typography.titleAttributes(.taskTitle), color: isCompleted ? .secondaryLabelColor : .labelColor, struck: isCompleted)      // centred in its line, as the checkbox is
+        view.show(text, hint: placeholder, layout: typography.titleAttributes(.taskTitle), color: isCompleted ? Palette.secondaryLabel : Palette.label, struck: isCompleted)      // centred in its line, as the checkbox is
         // The keyboard follows `isEditing`, after this update: giving or taking it tells the binding again, which is not to be changed during an update.
         if isEditing, !editing {
             DispatchQueue.main.async { if view.window?.firstResponder !== view { view.window?.makeFirstResponder(view) } }

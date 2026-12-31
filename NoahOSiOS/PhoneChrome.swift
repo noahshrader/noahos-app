@@ -56,6 +56,10 @@ import UIKit
             appearance.titleTextAttributes = [.font: typography.themedPlatformFont(.headline, voice: .heading, weight: .semibold)]
             appearance.largeTitleTextAttributes = [.font: typography.screenTitleFont]
         }
+        if typography.theme.ink != nil {      // the titles are in the theme's ink too
+            appearance.titleTextAttributes[.foregroundColor] = Palette.label
+            appearance.largeTitleTextAttributes[.foregroundColor] = Palette.label
+        }
         let button = buttonAppearance(typography)
         appearance.buttonAppearance = button
         appearance.doneButtonAppearance = button

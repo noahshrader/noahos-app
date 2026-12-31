@@ -32,18 +32,18 @@ enum PlatformApp {
 /// The system colors the text uses, by role.
 enum Palette {
     #if canImport(AppKit)
-    static var label: PlatformColor { .labelColor }
-    static var secondaryLabel: PlatformColor { .secondaryLabelColor }
-    static var tertiaryLabel: PlatformColor { .tertiaryLabelColor }
+    static var label: PlatformColor { inked(.labelColor, 1) }
+    static var secondaryLabel: PlatformColor { inked(.secondaryLabelColor, 0.6) }
+    static var tertiaryLabel: PlatformColor { inked(.tertiaryLabelColor, 0.3) }
     static var separator: PlatformColor { .separatorColor }
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
     static var link: PlatformColor { .linkColor }
     /// What a note's text is on: the page.
     static var page: PlatformColor { .textBackgroundColor }
     #else
-    static var label: PlatformColor { .label }
-    static var secondaryLabel: PlatformColor { .secondaryLabel }
-    static var tertiaryLabel: PlatformColor { .tertiaryLabel }
+    static var label: PlatformColor { inked(.label, 1) }
+    static var secondaryLabel: PlatformColor { inked(.secondaryLabel, 0.6) }
+    static var tertiaryLabel: PlatformColor { inked(.tertiaryLabel, 0.3) }
     static var separator: PlatformColor { .separator }
     /// The app's accent: the Noah Shrader theme's colour, else the system blue (the app sets none), which is also the text views' caret and selection.
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
@@ -51,10 +51,20 @@ enum Palette {
     static var page: PlatformColor { .systemBackground }
     #endif
     #if canImport(AppKit)
-    static var quaternaryLabel: PlatformColor { .quaternaryLabelColor }
+    static var quaternaryLabel: PlatformColor { inked(.quaternaryLabelColor, 0.18) }
     #else
-    static var quaternaryLabel: PlatformColor { .quaternaryLabel }
+    static var quaternaryLabel: PlatformColor { inked(.quaternaryLabel, 0.18) }
     #endif
+    /// The system's text colour `system`, or, in a theme that has an ink (`Theme.ink`), the ink at `strength` on the light page, and `system` on the dark.
+    private static func inked(_ system: PlatformColor, _ strength: CGFloat) -> PlatformColor {
+        guard let ink = AccentTheme.ink else { return system }
+        let color = PlatformColor(red: ink.red, green: ink.green, blue: ink.blue, alpha: strength)
+        #if canImport(AppKit)
+        return PlatformColor(name: nil) { appearance in appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? system : color }
+        #else
+        return PlatformColor { $0.userInterfaceStyle == .dark ? system : color }
+        #endif
+    }
     static var highlight: PlatformColor { PlatformColor.systemYellow.withAlphaComponent(0.35) }
     /// Whether what is being drawn is in a dark appearance.
     static var isDarkAppearance: Bool {

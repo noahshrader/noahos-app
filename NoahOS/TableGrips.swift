@@ -37,7 +37,7 @@ final class TableGrip: NSView {
         NSColor.separatorColor.setStroke()
         shape.lineWidth = 1
         shape.stroke()
-        (isDragging ? NSColor.white : NSColor.secondaryLabelColor).setFill()
+        (isDragging ? NSColor.white : Palette.secondaryLabel).setFill()
         for i in -1...1 {
             let center = axis == .column ? NSPoint(x: bounds.midX + CGFloat(i) * 5, y: bounds.midY) : NSPoint(x: bounds.midX, y: bounds.midY + CGFloat(i) * 5)
             NSBezierPath(ovalIn: NSRect(x: center.x - 1.25, y: center.y - 1.25, width: 2.5, height: 2.5)).fill()

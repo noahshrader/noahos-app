@@ -28,6 +28,10 @@ nonisolated enum Theme: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Whether the person picks the theme's accent colour (`AccentChoice`) where the system's accent would be: the brand's colours are the Noah Shrader theme's; the default theme is the system's blue.
     var hasAccentChoice: Bool { self == .noahShrader }
 
+    /// The colour of the theme's text on its light page: the site's ink (`--color-brand-ink`), which the primary text is set in where the system's is black; nil where the system's is kept. The
+    /// secondary and tertiary text are the same colour more faintly, as the system's are of its own. Only the light page has it: the dark page's text is the system's white.
+    var ink: AccentChoice.RGB? { self == .noahShrader ? AccentChoice.RGB(0x454541) : nil }
+
     var label: String {
         switch self {
         case .standard: "Default"

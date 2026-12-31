@@ -148,5 +148,7 @@ import CoreGraphics
     @Test func onlyTheBrandThemeHasPaper() {
         #expect(Theme.noahShrader.hasPaper)
         #expect(!Theme.standard.hasPaper)
+        #expect(Theme.noahShrader.ink == AccentChoice.RGB(0x454541))      // the site's ink
+        #expect(Theme.standard.ink == nil)      // the system's text
     }
 }

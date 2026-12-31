@@ -90,7 +90,7 @@ struct FoldableHeader<Label: View>: View {
             if canFold {
                 Button(action: fold) {
                     FoldChevron(isFolded: isCollapsed, size: Metrics.chevronSize)     // the size of the sidebar's own chevron (UIKit's outline disclosure)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        .foregroundStyle(Color(Palette.secondaryLabel))
                         .offset(x: isCollapsed ? 1 : 0)       // where the sidebar's own chevron rests when it points right
                         .frame(width: Metrics.chevronArea, alignment: .trailing)
                         .frame(maxHeight: .infinity)      // as tall as the heading, never taller: the row is the heading's own height
