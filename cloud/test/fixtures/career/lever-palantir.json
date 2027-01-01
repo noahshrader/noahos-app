@@ -1,0 +1,107 @@
+[
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "London, United Kingdom",
+   "team": "Design",
+   "allLocations": [
+    "London, United Kingdom"
+   ]
+  },
+  "createdAt": 1359590400000,
+  "id": "2d8b7eaa-5c08-44ef-a0f0-5a96cee2794d",
+  "text": "Product Designer",
+  "country": "GB",
+  "workplaceType": "hybrid",
+  "hostedUrl": "https://jobs.lever.co/palantir/2d8b7eaa-5c08-44ef-a0f0-5a96cee2794d",
+  "applyUrl": "https://jobs.lever.co/palantir/2d8b7eaa-5c08-44ef-a0f0-5a96cee2794d/apply"
+ },
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "New York, NY",
+   "team": "Design",
+   "allLocations": [
+    "New York, NY"
+   ]
+  },
+  "createdAt": 1743704014536,
+  "id": "c2d11af1-5b84-4be0-92ac-36113fb8f2b5",
+  "text": "Product Designer - US Government",
+  "country": "US",
+  "workplaceType": "hybrid",
+  "hostedUrl": "https://jobs.lever.co/palantir/c2d11af1-5b84-4be0-92ac-36113fb8f2b5",
+  "applyUrl": "https://jobs.lever.co/palantir/c2d11af1-5b84-4be0-92ac-36113fb8f2b5/apply"
+ },
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "Washington, D.C.",
+   "team": "Design",
+   "allLocations": [
+    "Washington, D.C."
+   ]
+  },
+  "createdAt": 1557873959021,
+  "id": "dc02f308-bbcc-4163-b4fb-3f68efb2ce24",
+  "text": "Product Designer - US Government",
+  "country": "US",
+  "workplaceType": "hybrid",
+  "hostedUrl": "https://jobs.lever.co/palantir/dc02f308-bbcc-4163-b4fb-3f68efb2ce24",
+  "applyUrl": "https://jobs.lever.co/palantir/dc02f308-bbcc-4163-b4fb-3f68efb2ce24/apply"
+ },
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "Singapore, Singapore",
+   "team": "Administrative",
+   "allLocations": [
+    "Singapore, Singapore"
+   ]
+  },
+  "createdAt": 1786469891368,
+  "id": "6ed76ce8-4156-4b60-b120-403538bd66cd",
+  "text": "Administrative Business Partner",
+  "country": "SG",
+  "workplaceType": "hybrid",
+  "hostedUrl": "https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd",
+  "applyUrl": "https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd/apply"
+ },
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "London, United Kingdom",
+   "team": "Administrative",
+   "allLocations": [
+    "London, United Kingdom"
+   ]
+  },
+  "createdAt": 1711403416463,
+  "id": "ac978161-6f46-4f6b-ad9e-a258e642751c",
+  "text": "Administrative Business Partner",
+  "country": "GB",
+  "workplaceType": "onsite",
+  "hostedUrl": "https://jobs.lever.co/palantir/ac978161-6f46-4f6b-ad9e-a258e642751c",
+  "applyUrl": "https://jobs.lever.co/palantir/ac978161-6f46-4f6b-ad9e-a258e642751c/apply"
+ },
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "Remote - US",
+   "team": "Design"
+  },
+  "createdAt": 1359590400000,
+  "id": "00000000-0000-4000-8000-000000000001",
+  "text": "Staff Product Designer (edited copy for the test: remote with a published range)",
+  "country": "US",
+  "workplaceType": "remote",
+  "hostedUrl": "https://jobs.lever.co/palantir/00000000-0000-4000-8000-000000000001",
+  "applyUrl": "https://jobs.lever.co/palantir/2d8b7eaa-5c08-44ef-a0f0-5a96cee2794d/apply",
+  "salaryRange": {
+   "currency": "USD",
+   "interval": "per-year-salary",
+   "min": 190000,
+   "max": 240000
+  }
+ }
+]

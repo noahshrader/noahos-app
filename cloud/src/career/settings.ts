@@ -15,6 +15,10 @@ export interface CareerSettings {
   evaluationLimit: number;
 }
 
+/** The titles a new profile starts with (the app's own: `CareerSettings.defaultIncludeTitles`), for the report script and the tests, which have no profile of the person's. */
+export const DEFAULT_INCLUDE_TITLES = ["Product Designer", "Product Design Lead", "Product Design Manager", "Design Manager", "Head of Design", "Head of Product Design", "Director of Design", "Director of Product Design", "Founding Designer", "Design Engineer", "UX Designer", "UX/UI Designer"];
+export const DEFAULT_EXCLUDE_TITLES = ["Intern", "Junior", "Associate", "Graphic Designer", "Brand Designer", "Visual Designer", "Marketing Designer", "Chip", "Hardware", "Mechanical", "Electrical", "RTL", "ASIC", "FPGA", "Silicon", "Verification", "Physical Design", "Analog", "Semiconductor"];
+
 export const EVALUATION_LIMITS = { min: 1, max: 100, fallback: 30 };
 const MAX_LIST = 200;
 const MAX_TEXT = 4000;

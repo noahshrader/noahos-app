@@ -10,6 +10,8 @@ export interface Deps {
   /** Overrides the address the server is reached at (for a staging deployment); otherwise the request's own. */
   publicURL?: string;
   log?: (line: Record<string, unknown>) => void;
+  /** How Career Discovery reads the job sites (tests give it saved responses); the runtime's own `fetch` when absent. */
+  fetch?: typeof fetch;
 }
 
 const HEADERS = { "Cache-Control": "no-store" };

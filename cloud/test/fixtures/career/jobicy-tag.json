@@ -1,0 +1,219 @@
+{
+ "apiVersion": "2.4.1",
+ "documentationUrl": "https://jobi.cy/apidocs",
+ "unifiedEndpoint": "https://jobicy.com/api/jobs",
+ "migrationNotice": "You are using a legacy API endpoint. We recommend migrating to our new unified Jobs API endpoint at https://jobicy.com/api/jobs. Please update your integration accordingly.",
+ "friendlyNotice": "Thanks for using Jobicy API! Please ensure Jobicy is clearly credited with a direct link to the source, and all application buttons redirect to the original job URL provided in this feed. That’s all! You might be building something amazing, we wish you the best of luck!",
+ "jobCount": 50,
+ "lastUpdate": "2027-01-01T10:22:05+00:00",
+ "nextCursor": "AwAAAABrN8ZVAAAAAGszCjYAAAAAAAKjfm0ADCLisI2D--11FB9JTmp6vBQsZk47Q4g1pf-5WJ73HOorOqg34nTzTRP1Xo8cPXlz0R4TqZAxUAcfXgMRmPE",
+ "hasMore": true,
+ "appliedFilters": {
+  "count": 50,
+  "tag": "product designer"
+ },
+ "jobs": [
+  {
+   "id": 174157,
+   "url": "https://jobicy.com/jobs/174157-product-designer-money-2",
+   "jobSlug": "174157-product-designer-money-2",
+   "jobTitle": "Product Designer, Money",
+   "companySlug": "consensys",
+   "companyName": "Consensys",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2025/06/19bbacf3-221.jpeg",
+   "jobIndustry": [
+    "Web, UI & UX Design"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobTypeSlugs": [
+    "full-time"
+   ],
+   "jobLevelSlugs": [
+    "director"
+   ],
+   "jobGeo": "EMEA,  LATAM,  Canada,  USA",
+   "jobLevel": "Director",
+   "jobExcerpt": "Please note that we are unable to consider applications from candidates based in France, Italy, or Germany for this role",
+   "pubDate": "2027-01-01T07:37:24+00:00",
+   "expiryDate": "2027-01-31T23:59:59+00:00",
+   "salaryMin": 125000,
+   "salaryMax": 195000,
+   "salaryCurrency": "USD",
+   "salaryPeriod": "yearly"
+  },
+  {
+   "id": 174085,
+   "url": "https://jobicy.com/jobs/174085-backend-product-software-engineer",
+   "jobSlug": "174085-backend-product-software-engineer",
+   "jobTitle": "Backend Product Software Engineer",
+   "companySlug": "dropbox",
+   "companyName": "Dropbox",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2020/09/WRILS-200923071227-398427.jpg",
+   "jobIndustry": [
+    "Software Engineering"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobTypeSlugs": [
+    "full-time"
+   ],
+   "jobLevelSlugs": [
+    "director"
+   ],
+   "jobGeo": "Mexico",
+   "jobLevel": "Director",
+   "jobExcerpt": "Role Description As a Product Engineer at Dropbox, you will play a pivotal role in shaping the future of collaboration a",
+   "pubDate": "2027-01-01T01:27:16+00:00",
+   "expiryDate": "2027-01-31T23:59:59+00:00"
+  },
+  {
+   "id": 174078,
+   "url": "https://jobicy.com/jobs/174078-apparel-designer-tech-packs",
+   "jobSlug": "174078-apparel-designer-tech-packs",
+   "jobTitle": "Apparel Designer (Tech Packs)",
+   "companySlug": "fresh-prints",
+   "companyName": "Fresh Prints",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2025/06/d38b1af3-221.jpeg",
+   "jobIndustry": [
+    "Creative & Design"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobTypeSlugs": [
+    "full-time"
+   ],
+   "jobLevelSlugs": [
+    "senior"
+   ],
+   "jobGeo": "Philippines",
+   "jobLevel": "Senior",
+   "jobExcerpt": "Help Build the Next Chapter of Product Development at Fresh Prints Hi, I’m Andy, the Product Development Manager at Fres",
+   "pubDate": "2027-01-01T01:16:42+00:00",
+   "expiryDate": "2027-01-31T23:59:59+00:00",
+   "salaryMin": 700,
+   "salaryMax": 900,
+   "salaryCurrency": "USD",
+   "salaryPeriod": "monthly"
+  },
+  {
+   "id": 174042,
+   "url": "https://jobicy.com/jobs/174042-senior-ux-designer-contractor-2",
+   "jobSlug": "174042-senior-ux-designer-contractor-2",
+   "jobTitle": "Senior UX Designer (Contractor)",
+   "companySlug": "findem",
+   "companyName": "Findem",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2026/11/201cf40419c4-221.webp",
+   "jobIndustry": [
+    "Web, UI & UX Design"
+   ],
+   "jobType": [
+    "Contract"
+   ],
+   "jobTypeSlugs": [
+    "contract"
+   ],
+   "jobLevelSlugs": [
+    "director"
+   ],
+   "jobGeo": "USA",
+   "jobLevel": "Director",
+   "jobExcerpt": "What is Findem: Findem is the AI platform for talent outcomes. Its Labeling Engine transforms billions of unstructured p",
+   "pubDate": "2026-12-31T22:11:30+00:00",
+   "expiryDate": "2027-01-30T23:59:59+00:00",
+   "salaryMin": 12500,
+   "salaryMax": 14500,
+   "salaryCurrency": "USD",
+   "salaryPeriod": "monthly"
+  },
+  {
+   "id": 174202,
+   "url": "https://jobicy.com/jobs/174202-creative-technologist",
+   "jobSlug": "174202-creative-technologist",
+   "jobTitle": "Creative Technologist",
+   "companySlug": "superside",
+   "companyName": "Superside",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2021/01/WRILS-210104060359-501693.jpg",
+   "jobIndustry": [
+    "Creative & Design"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobTypeSlugs": [
+    "full-time"
+   ],
+   "jobLevelSlugs": [
+    "director"
+   ],
+   "jobGeo": "LATAM",
+   "jobLevel": "Director",
+   "jobExcerpt": "Superside is hiring a Creative Technologist to turn how our creatives work into skills: reusable, documented capabilitie",
+   "pubDate": "2027-01-01T10:22:05+00:00",
+   "expiryDate": "2027-01-31T23:59:59+00:00"
+  },
+  {
+   "id": 173957,
+   "url": "https://jobicy.com/jobs/173957-product-manager-4",
+   "jobSlug": "173957-product-manager-4",
+   "jobTitle": "Product Manager",
+   "companySlug": "afresh",
+   "companyName": "Afresh",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2026/12/93cce64b0099-221.webp",
+   "jobIndustry": [
+    "Product & Operations"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobTypeSlugs": [
+    "full-time"
+   ],
+   "jobLevelSlugs": [],
+   "jobGeo": "USA",
+   "jobLevel": "Any",
+   "jobExcerpt": "Afresh, the AI platform for grocery, began by tackling the most complex problem in the industry: fresh, and has evolved ",
+   "pubDate": "2026-12-31T18:07:15+00:00",
+   "expiryDate": "2027-01-30T23:59:59+00:00",
+   "salaryMin": 143000,
+   "salaryMax": 193000,
+   "salaryCurrency": "USD",
+   "salaryPeriod": "yearly"
+  },
+  {
+   "id": 173831,
+   "url": "https://jobicy.com/jobs/173831-senior-developer-enterprise-tenants-and-policies",
+   "jobSlug": "173831-senior-developer-enterprise-tenants-and-policies",
+   "jobTitle": "Senior Developer, Enterprise Tenants and Policies",
+   "companySlug": "1password",
+   "companyName": "1Password",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2020/09/WRILS-200909195848-296323.png",
+   "jobIndustry": [
+    "Software Engineering"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobTypeSlugs": [
+    "full-time"
+   ],
+   "jobLevelSlugs": [
+    "senior"
+   ],
+   "jobGeo": "Canada,  USA",
+   "jobLevel": "Senior",
+   "jobExcerpt": "1Password is growing. We’ve surpassed $500M in ARR and we’re continuing to accelerate, earning a spot on the Forbes Clou",
+   "pubDate": "2026-12-31T11:56:07+00:00",
+   "expiryDate": "2027-01-30T23:59:59+00:00",
+   "salaryMin": 153000,
+   "salaryMax": 214000,
+   "salaryCurrency": "USD",
+   "salaryPeriod": "yearly"
+  }
+ ],
+ "statusCode": 200,
+ "success": true
+}

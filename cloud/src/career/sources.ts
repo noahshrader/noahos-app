@@ -1,6 +1,5 @@
 /** What a source is, read from its address (`CareerSourceKind` in the app, which reads it the same way): the reader the cloud uses. */
-export const SOURCE_KINDS = ["greenhouse", "lever", "ashby", "weWorkRemotely", "jobicy", "remoteOK", "himalayas", "dribbble", "feed"] as const;
-export type SourceKind = (typeof SOURCE_KINDS)[number];
+export type SourceKind = "greenhouse" | "lever" | "ashby" | "weWorkRemotely" | "jobicy" | "remoteOK" | "himalayas" | "dribbble" | "feed";
 
 export interface CareerSource {
   name: string;
@@ -14,7 +13,7 @@ const BOARD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 /** A name on the public internet: two or more labels, the last of letters only, so that the cloud is never sent to a machine of its own. */
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
-function isPublicHost(host: string): boolean {
+export function isPublicHost(host: string): boolean {
   const labels = host.split(".");
   return labels.length >= 2 && host.length <= 253 && /^[a-z]+$/.test(labels[labels.length - 1]!) && labels.every((l) => LABEL.test(l));
 }

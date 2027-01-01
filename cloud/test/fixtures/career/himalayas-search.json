@@ -1,0 +1,298 @@
+{
+ "comments": "Search results come 20 to a page. Pass ?page=2, ?page=3 and so on for more; there is no cursor on search. Cursor pagination (nextCursor) is only on /jobs/api, the browse feed. 13/03/2026: The API has been updated to include the companySlug field in the response.",
+ "updatedAt": 1798808065,
+ "offset": 0,
+ "limit": 20,
+ "totalCount": 870,
+ "jobs": [
+  {
+   "title": "UX Designer (HCMC)",
+   "companyName": "Second Talent",
+   "companySlug": "second-talent",
+   "companyLogo": "",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Entry-level"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "Vietnam"
+   ],
+   "timezoneRestrictions": [
+    7
+   ],
+   "categories": [
+    "UX-Design",
+    "UI-Design",
+    "Product-Design",
+    "UX-Research",
+    "AI-Product-Design"
+   ],
+   "parentCategories": [],
+   "pubDate": 1798808065,
+   "expiryDate": 1803992065,
+   "applicationLink": "https://himalayas.app/companies/second-talent/jobs/ux-designer-hcmc?utm_source=api",
+   "guid": "https://himalayas.app/companies/second-talent/jobs/ux-designer-hcmc"
+  },
+  {
+   "title": "AI UX/UI Designer",
+   "companyName": "Somnio Software",
+   "companySlug": "somnio-software",
+   "companyLogo": "https://cdn-images.himalayas.app/0rfa40r1mllg06132h7re5hyi0oc",
+   "employmentType": "Contractor",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Senior"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "Anguilla",
+    "Antigua and Barbuda",
+    "Argentina",
+    "Aruba",
+    "Bahamas",
+    "Barbados",
+    "Belize",
+    "Bermuda",
+    "Bolivia",
+    "Bonaire, Sint Eustatius and Saba",
+    "Brazil",
+    "Canada",
+    "Cayman Islands",
+    "Chile",
+    "Colombia",
+    "Costa Rica",
+    "Cuba",
+    "Curaçao",
+    "Dominica",
+    "Dominican Republic",
+    "Ecuador",
+    "El Salvador",
+    "Falkland Islands (Malvinas)",
+    "French Guiana",
+    "Greenland",
+    "Grenada",
+    "Guadeloupe",
+    "Guatemala",
+    "Guyana",
+    "Haiti",
+    "Honduras",
+    "Jamaica",
+    "Martinique",
+    "Mexico",
+    "Montserrat",
+    "Nicaragua",
+    "Panama",
+    "Paraguay",
+    "Peru",
+    "Puerto Rico",
+    "Saint Barthélemy",
+    "Saint Kitts and Nevis",
+    "Saint Lucia",
+    "Saint Martin (French part)",
+    "Saint Pierre and Miquelon",
+    "Saint Vincent and the Grenadines",
+    "Sint Maarten (Dutch part)",
+    "Suriname",
+    "Trinidad and Tobago",
+    "Turks and Caicos Islands",
+    "United States",
+    "United States Minor Outlying Islands",
+    "Uruguay",
+    "Venezuela",
+    "Virgin Islands, British",
+    "Virgin Islands, U.S."
+   ],
+   "timezoneRestrictions": [
+    -11,
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    -4,
+    -3.5,
+    -3,
+    -2,
+    0,
+    12,
+    13,
+    14
+   ],
+   "categories": [
+    "UI-UX-Designer",
+    "Product-Designer",
+    "UX-Designer",
+    "UI-Designer",
+    "Digital-Product-Designer"
+   ],
+   "parentCategories": [
+    "Design"
+   ],
+   "pubDate": 1798795042,
+   "expiryDate": 1803979041,
+   "applicationLink": "https://himalayas.app/companies/somnio-software/jobs/ai-ux-ui-designer?utm_source=api",
+   "guid": "https://himalayas.app/companies/somnio-software/jobs/ai-ux-ui-designer"
+  },
+  {
+   "title": "Senior UX Designer",
+   "companyName": "Precision Medicine Group",
+   "companySlug": "precision-medicine-group",
+   "companyLogo": "https://cdn-images.himalayas.app/gfl8uxlmoo0q90gvoo2bhgu1j12w",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Senior"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "India"
+   ],
+   "timezoneRestrictions": [
+    5.5
+   ],
+   "categories": [
+    "UX-Designer",
+    "Product-Designer",
+    "Interaction-Designer",
+    "UX-Researcher"
+   ],
+   "parentCategories": [
+    "Design"
+   ],
+   "pubDate": 1798772172,
+   "expiryDate": 1803956171,
+   "applicationLink": "https://himalayas.app/companies/precision-medicine-group/jobs/senior-ux-designer?utm_source=api",
+   "guid": "https://himalayas.app/companies/precision-medicine-group/jobs/senior-ux-designer"
+  },
+  {
+   "title": "E-EFMP UI/UX Designer",
+   "companyName": "DecisionPoint Corporation",
+   "companySlug": "decisionpoint-corporation",
+   "companyLogo": "https://cdn-images.himalayas.app/6lw1zws22649szlobi43q1j3ymf3",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Senior"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    14
+   ],
+   "categories": [
+    "UI-UX-Designer",
+    "UX-Designer",
+    "Product-Designer",
+    "UX-Researcher"
+   ],
+   "parentCategories": [
+    "Design"
+   ],
+   "pubDate": 1798767144,
+   "expiryDate": 1803951144,
+   "applicationLink": "https://himalayas.app/companies/decisionpoint-corporation/jobs/e-efmp-ui-ux-designer?utm_source=api",
+   "guid": "https://himalayas.app/companies/decisionpoint-corporation/jobs/e-efmp-ui-ux-designer"
+  },
+  {
+   "title": "Product Designer",
+   "companyName": "MJV INNOVATION",
+   "companySlug": "mjv-innovation",
+   "companyLogo": "",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Senior"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "Brazil"
+   ],
+   "timezoneRestrictions": [
+    -5,
+    -4,
+    -3,
+    -2
+   ],
+   "categories": [
+    "Product-Designer",
+    "UX-Designer",
+    "UI-Designer",
+    "Interaction-Designer",
+    "Design-Systems-Designer"
+   ],
+   "parentCategories": [
+    "Design"
+   ],
+   "pubDate": 1798765069,
+   "expiryDate": 1803949068,
+   "applicationLink": "https://himalayas.app/companies/mjv-innovation/jobs/product-designer?utm_source=api",
+   "guid": "https://himalayas.app/companies/mjv-innovation/jobs/product-designer"
+  },
+  {
+   "title": "3D Artist and CAD Designer, Mac",
+   "companyName": "G2i Inc.",
+   "companySlug": "g2i-inc",
+   "companyLogo": "https://cdn-images.himalayas.app/ckuqsrkaozq27a0j36ioy518vaug",
+   "employmentType": "Contractor",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Mid-level"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "Canada",
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    -4,
+    -3.5,
+    14
+   ],
+   "categories": [
+    "3D-CAD-Designer",
+    "3D-Artist",
+    "3d-Designer",
+    "CAD-Designer",
+    "3D-Rendering-Artist",
+    "CAD-Drafter"
+   ],
+   "parentCategories": [
+    "Design",
+    "Hardware Engineer"
+   ],
+   "pubDate": 1798765029,
+   "expiryDate": 1803949028,
+   "applicationLink": "https://himalayas.app/companies/g2i-inc/jobs/3d-artist-and-cad-designer-mac?utm_source=api",
+   "guid": "https://himalayas.app/companies/g2i-inc/jobs/3d-artist-and-cad-designer-mac"
+  }
+ ]
+}

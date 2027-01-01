@@ -14,7 +14,9 @@ export interface CareerStatus {
   lastRunAt: string | null;
   /** How many sources the profile reads. */
   watching: number;
-  /** Each source's last check (Phase 2): empty until discovery has run. */
+  /** Roles found that are still listed and not dismissed. */
+  roles: number;
+  /** Each source's last check: empty until discovery has run. */
   sources: { kind: string; address: string; name: string; checkedAt: string | null; ok: boolean | null; error: string | null; listings: number }[];
 }
 
@@ -35,9 +37,9 @@ export async function careerStatus(sql: Sql): Promise<CareerStatus> {
     "select enabled, settings, updated_at from career_config where id = 1");
   const row = rows[0];
   const profile = parseCareerSettings(row?.settings);
-  // The table's `board` and `token` columns hold a source's kind and address (they will be renamed when discovery first writes to it).
   const checked = await sql.query<{ kind: string; address: string; name: string; last_checked_at: Date | string | null; ok: boolean | null; error: string | null; listings: number }>(
-    "select board as kind, token as address, name, last_checked_at, ok, error, listings from career_sources order by name, token");
+    "select kind, address, name, last_checked_at, ok, error, listings from career_sources order by name, address");
+  const roles = await sql.query<{ n: number }>("select count(*)::int as n from career_opportunities where status = 'open' and user_state <> 'dismissed'");
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
   const latest = checked.map((s) => s.last_checked_at).filter((d): d is Date | string => d !== null).map((d) => new Date(d).getTime());
   // `updated_at` is set when the row is made too; "never" is a row that has never been written to by the Mac, which is told by there being no settings at all while it is off.
@@ -48,6 +50,7 @@ export async function careerStatus(sql: Sql): Promise<CareerStatus> {
     updatedAt: touched ? iso(row?.updated_at) : null,
     lastRunAt: latest.length > 0 ? new Date(Math.max(...latest)).toISOString() : null,
     watching: row?.enabled === true ? profile.sources.length : 0,
+    roles: roles[0]?.n ?? 0,
     sources: checked.map((s) => ({ kind: s.kind, address: s.address, name: s.name, checkedAt: iso(s.last_checked_at), ok: s.ok, error: s.error, listings: s.listings })),
   };
 }
