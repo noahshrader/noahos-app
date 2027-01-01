@@ -9,6 +9,8 @@ nonisolated struct CareerStatus: Codable, Equatable, Sendable {
     var lastRunAt: String?
     /// How many sources the profile reads.
     var watching: Int
+    /// Roles found that are still listed and not dismissed; nil from a cloud that does not say.
+    var roles: Int?
     var sources: [CareerSourceStatus]
 }
 
@@ -24,6 +26,14 @@ nonisolated struct CareerSourceStatus: Codable, Equatable, Sendable, Identifiabl
     var id: String { address }
 }
 
+/// What a run found (`cloud/src/career/run.ts`), as much as the app shows: whether it ran, and how many openings are new.
+nonisolated struct CareerRun: Codable, Equatable, Sendable {
+    /// "off" when the cloud holds the feature as off; nil when it ran.
+    var skipped: String?
+    var found: Int
+    var added: Int
+}
+
 /// The Mac's side of Career Discovery's switch: tells the cloud the settings, and asks what it holds of them. It sends nothing until it is asked to, and what it sends while the feature
 /// is off is only that: no profile.
 nonisolated struct CareerSync: Sendable {
@@ -35,6 +45,9 @@ nonisolated struct CareerSync: Sendable {
     }
 
     func status() async throws -> CareerStatus { try await call("career-status", .object([:])) }
+
+    /// Asks the cloud to look now instead of at its daily time; it answers with what it found, and `status()` then says the rest.
+    func runNow() async throws -> CareerRun { try await call("career-run", .object([:])) }
 
     /// What the cloud is sent of the settings: all of them while the feature is on, and `enabled: false` alone while it is off.
     static func wire(_ settings: CareerSettings) throws -> JSONValue {

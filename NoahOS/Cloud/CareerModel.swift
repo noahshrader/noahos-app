@@ -11,6 +11,8 @@ import Observation
     private(set) var status: CareerStatus?
     private(set) var problem: String?
     private(set) var isWorking = false
+    /// The cloud is looking for roles because it was asked to (`runNow`), not only being told the settings.
+    private(set) var isRunning = false
     /// Whether the cloud was told, in this run of the app, that the feature is on, so that turning it off is told too.
     @ObservationIgnored private var cloudHoldsProfile = false
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -40,6 +42,17 @@ import Observation
     /// A workspace was opened, or Settings was: the cloud is told again if the feature is on, which also brings its status up to date.
     func refresh() { if settings.enabled { pushSoon(after: .zero) } }
 
+    /// Asks the cloud to look now, with the settings as they are here: they are told first, so what it reads is what is set, and its status is read after.
+    func runNow() {
+        guard settings.enabled, !isWorking else { return }
+        work(running: true) { client, settings in
+            self.status = try await client.push(settings)
+            self.cloudHoldsProfile = true
+            _ = try await client.runNow()
+            self.status = try await client.status()
+        }
+    }
+
     private func pushSoon(after delay: Duration) {
         guard settings.enabled || cloudHoldsProfile else { return }
         debounce?.cancel()
@@ -52,21 +65,30 @@ import Observation
 
     private func push() {
         guard !isWorking else { runAgain = true; return }
-        let settings = self.settings
         guard settings.enabled || cloudHoldsProfile else { return }
+        work(running: false) { client, settings in
+            self.status = try await client.push(settings)
+            self.cloudHoldsProfile = settings.enabled
+        }
+    }
+
+    /// One thing at a time is said to the cloud: what is wanted meanwhile waits (`runAgain`) and is told after.
+    private func work(running: Bool, _ job: @escaping (CareerSync, CareerSettings) async throws -> Void) {
         guard let client = cloud.careerSync() else {
             problem = "Connect to the cloud first: its address and this Mac’s device token."
             return
         }
         isWorking = true
+        isRunning = running
+        let settings = self.settings
         task = Task {
             defer {
                 isWorking = false
+                isRunning = false
                 if runAgain { runAgain = false; pushSoon(after: .seconds(1)) }
             }
             do {
-                status = try await client.push(settings)
-                cloudHoldsProfile = settings.enabled
+                try await job(client, settings)
                 problem = nil
             } catch is CancellationError {
             } catch {

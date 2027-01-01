@@ -115,7 +115,8 @@ import Foundation
         var status = 200
         func post(_ operation: String, body: Data) async throws -> (status: Int, data: Data) {
             sent.append((operation, try JSONDecoder().decode(JSONValue.self, from: body)))
-            let answer = #"{"ok":true,"enabled":\#(operation == "career-settings" && sent.last?.body["settings"]?["enabled"]?.bool == true),"updatedAt":null,"lastRunAt":null,"watching":2,"sources":[]}"#
+            if operation == "career-run" { return (status, Data(#"{"skipped":null,"ms":900,"found":3,"added":2,"updated":1,"sources":[]}"#.utf8)) }
+            let answer = #"{"ok":true,"enabled":\#(operation == "career-settings" && sent.last?.body["settings"]?["enabled"]?.bool == true),"updatedAt":null,"lastRunAt":null,"watching":2,"roles":7,"sources":[{"kind":"jobicy","address":"https://jobicy.com","name":"Jobicy","checkedAt":null,"ok":false,"error":"The site answered 503.","listings":0}]}"#
             return (status, Data(answer.utf8))
         }
     }
@@ -148,11 +149,19 @@ import Foundation
         #expect(status.enabled)
     }
 
+    @Test func runningNowAsksTheCloudToLookAndReadsWhatItFound() async throws {
+        let cloud = Cloud()
+        let run = try await CareerSync(transport: cloud).runNow()
+        #expect(cloud.sent[0].operation == "career-run" && cloud.sent[0].body == .object([:]))
+        #expect(run.skipped == nil && run.found == 3 && run.added == 2)
+    }
+
     @Test func statusAsksForNothingAndReadsWhatTheCloudSays() async throws {
         let cloud = Cloud()
         let status = try await CareerSync(transport: cloud).status()
         #expect(cloud.sent[0].operation == "career-status" && cloud.sent[0].body == .object([:]))
-        #expect(status.watching == 2 && status.lastRunAt == nil && status.sources.isEmpty)
+        #expect(status.watching == 2 && status.lastRunAt == nil && status.roles == 7)
+        #expect(status.sources.first?.ok == false && status.sources.first?.error == "The site answered 503." && status.sources.first?.id == "https://jobicy.com")
     }
 
     @Test func aRefusalSaysWhy() async {

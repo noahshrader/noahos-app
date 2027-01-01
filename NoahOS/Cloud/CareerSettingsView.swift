@@ -40,12 +40,21 @@ struct CareerSettingsSection: View {
 
     @ViewBuilder private var status: some View {
         LabeledContent("Status") {
-            if model.isWorking { Text("Telling the cloud…").foregroundStyle(.secondary) }
-            else if let status = model.status {
-                Text(status.lastRunAt.flatMap(Self.date).map { "Last ran \($0.formatted(.relative(presentation: .named)))" } ?? "Has not looked for roles yet").foregroundStyle(.secondary)
-            } else { Text("Waiting").foregroundStyle(.secondary) }
+            HStack {
+                Text(statusLine).foregroundStyle(.secondary)
+                Button("Run now") { model.runNow() }.disabled(model.isWorking)
+            }
         }
         if let problem = model.problem { Text(problem).settingsNote(.problem) }
+    }
+
+    private var statusLine: String {
+        if model.isRunning { return "Looking for roles…" }
+        if model.isWorking { return "Telling the cloud…" }
+        guard let status = model.status else { return "Waiting" }
+        guard let last = status.lastRunAt.flatMap(Self.date) else { return "Has not looked for roles yet" }
+        let when = "Last ran \(last.formatted(.relative(presentation: .named)))"
+        return status.roles.map { "\(when), \(Plural.count($0, "role"))" } ?? when
     }
 
     private static func date(_ iso: String) -> Date? { ISO8601DateFormatter().date(from: iso) ?? { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: iso) }() }
@@ -78,6 +87,9 @@ struct CareerSettingsSection: View {
         ForEach(settings.sources) { source in
             HStack {
                 Text(source.name)
+                if let failed = model.status?.sources.first(where: { $0.address == source.address && $0.ok == false }) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary).help(failed.error ?? "The last check failed.").accessibilityLabel("The last check failed")
+                }
                 Spacer()
                 if source.kind.label != source.name { Text(source.kind.label).foregroundStyle(.secondary) }      // a site's name is its kind: said once
                 Button("Remove \(source.name)", systemImage: "minus.circle") { removing = source }

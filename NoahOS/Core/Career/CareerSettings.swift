@@ -176,8 +176,10 @@ nonisolated struct CareerSettings: Codable, Equatable, Sendable {
         with engineering, shaping an early product, and AI-enabled product development. Not interested in entry-level roles, purely visual or marketing design, or roles that are only on site.
         """
 
-    static let defaultIncludeTitles = ["Product Designer", "Product Design Manager", "Design Manager", "Head of Design", "Head of Product Design", "Director of Design", "Director of Product Design", "Founding Designer", "Design Engineer"]
-    static let defaultExcludeTitles = ["Intern", "Junior", "Associate", "Graphic Designer", "Brand Designer", "Visual Designer", "Marketing Designer", "Chip", "Hardware", "Mechanical", "Electrical"]
+    static let defaultIncludeTitles = ["Product Designer", "Product Design Lead", "Product Design Manager", "Design Manager", "Head of Design", "Head of Product Design", "Director of Design", "Director of Product Design",
+                                       "Founding Designer", "Design Engineer", "UX Designer", "UX/UI Designer"]
+    static let defaultExcludeTitles = ["Intern", "Junior", "Associate", "Graphic Designer", "Brand Designer", "Visual Designer", "Marketing Designer", "Chip", "Hardware", "Mechanical", "Electrical",
+                                        "RTL", "ASIC", "FPGA", "Silicon", "Verification", "Physical Design", "Analog", "Semiconductor"]
 }
 
 /// A value of a list that is read if it can be and skipped if it cannot, so that one odd entry never costs the others.
