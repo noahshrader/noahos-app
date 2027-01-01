@@ -49,7 +49,7 @@ enum HomeLayout {
 // MARK: The big picture and this week's focus
 
 /// Home's opening, under the greeting: two cards, one under the other, each across the width, Big Picture on top.
-/// Big Picture, in the grey panel: the year's read (`GoalsDashboard.Read.text`) under its title. Focus this week, outlined: its title with the week it is for at the
+/// Big Picture, outlined: the year's read (`GoalsDashboard.Read.text`) under its title. Focus this week, in the grey panel: its title with the week it is for at the
 /// right (the seven days after the review) and up to three priorities, each a plain grey number beside its headline over its summary. With no read of the year the focus card stands alone, across the
 /// width. The check's headline and summary of the focus are not shown: they say again what the priorities say.
 struct HomeOpeningSection: View {
@@ -58,8 +58,8 @@ struct HomeOpeningSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SectionCard.cardGap) {
-            if let text = dashboard.yearRead?.text { bigPicture(text).homeCard(.panel) }
-            focus.homeCard(.outlined)
+            if let text = dashboard.yearRead?.text { bigPicture(text).homeCard(.outlined) }
+            focus.homeCard(.panel)
         }
     }
 
