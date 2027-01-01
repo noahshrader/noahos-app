@@ -138,6 +138,7 @@ private struct ChoiceButton: View {
     let title: String
     let role: ButtonRole?
     let action: () async -> Void
+    @Environment(\.accentTint) private var accentTint
 
     init(_ title: String, role: ButtonRole? = nil, action: @escaping () async -> Void) { self.title = title; self.role = role; self.action = action }
 
@@ -145,6 +146,7 @@ private struct ChoiceButton: View {
         Button(role: role) { Task { await action() } } label: { Text(title).themedFont(.body).fontWeight(.medium).frame(maxWidth: .infinity) }
             .buttonStyle(.bordered)
             .controlSize(.large)
+            .tint(role == .destructive ? .red : accentTint)      // the theme's accent, but red for the one that discards
     }
 }
 

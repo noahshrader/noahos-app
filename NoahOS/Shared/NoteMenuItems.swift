@@ -41,5 +41,11 @@ struct PinButton: View {
 struct DeleteButton: View {
     let action: () -> Void
 
-    var body: some View { Button(.delete, perform: action) }
+    var body: some View { Button(.delete, perform: action).destructiveTint() }
+}
+
+extension View {
+    /// A destructive button is red in every theme. The theme's accent is set as the window's tint (`accented(by:)`), and a swipe's button (and a prominent or bordered one) is drawn in the tint,
+    /// not in the red its role has: so the buttons that delete or discard say so here. The other system-coloured buttons (a pin's orange, details' blue) keep their colour the same way.
+    func destructiveTint() -> some View { tint(.red) }
 }

@@ -94,7 +94,7 @@ private struct NoteDeletionSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Delete", role: .destructive) { delete(removesFiles); dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Delete", role: .destructive) { delete(removesFiles); dismiss() }.keyboardShortcut(.defaultAction).destructiveTint()
             }
         }
         .padding(20)

@@ -69,7 +69,7 @@ private struct TaskList: View {
                             Button("Today", systemImage: "plus") { tasks.add(suggestion, on: tasks.today) }.tint(accentSolid)
                         }
                         .swipeActions(edge: .trailing) {
-                            Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }
+                            Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }.destructiveTint()
                         }
                 case .gap(_, let height):
                     Color.clear.frame(height: height)
