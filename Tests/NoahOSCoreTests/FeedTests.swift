@@ -98,4 +98,10 @@ import Foundation
         #expect(FeedMarkdown.segments([], sectionLevel: 4).isEmpty)
         #expect(FeedMarkdown.segments(FeedMarkdown.blocks("#### Empty"), sectionLevel: 4) == [.section(title: "Empty", blocks: [])])
     }
+
+    @Test func aFencedBlockIsCodeAndAMermaidOneIsADiagram() {
+        let blocks = FeedMarkdown.blocks("Intro\n```mermaid\ngraph TD\n  A --> B\n```\n~~~\n- not a bullet\n```\n~~~\n```swift\nlet x = 1")
+        #expect(blocks == [.paragraph("Intro"), .code(language: "mermaid", text: "graph TD\n  A --> B"), .code(language: "", text: "- not a bullet\n```"), .code(language: "swift", text: "let x = 1")])
+        #expect(blocks.map(\.isDiagram) == [false, true, false, false])
+    }
 }

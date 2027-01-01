@@ -91,6 +91,8 @@ struct FeedSummary: View {
             SidebarListItem(marker: .number(number), indent: indent) { Text(attributed(text)).noteText() }
         case .paragraph(let text):
             Text(attributed(text)).noteText()
+        case .code(_, let text):
+            if block.isDiagram { FeedDiagram(source: text) } else { FeedCodeBlock(text: text) }
         }
     }
 
@@ -102,5 +104,54 @@ struct FeedSummary: View {
             text[run.range].backgroundColor = Color(Palette.Fill.muted)
         }
         return text
+    }
+}
+
+/// A code block in a summary: its lines in a code block's type, as written, on the box a note's code block has (`Palette.Fill.subtle`, `Typography.codeBlockPadding`, `codeBlockRadius`), scrolling sideways where a line is longer than the column.
+struct FeedCodeBlock: View {
+    let text: String
+    @Environment(\.typography) private var typography
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(text).font(typography.font(.codeBlock)).fixedSize().textSelection(.enabled).padding(typography.codeBlockPadding)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(Palette.Fill.subtle), in: RoundedRectangle(cornerRadius: typography.codeBlockRadius, style: .continuous))
+    }
+}
+
+/// A Mermaid diagram in a summary, drawn as a note draws it (`MermaidRenderer`, `MermaidLook`): centred in the column, no wider than it, in the light or the dark drawing as the page is. Until it
+/// has been drawn, and if Mermaid cannot read it, it is its code (`FeedCodeBlock`).
+struct FeedDiagram: View {
+    let source: String
+    @Environment(\.typography) private var typography
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var waiter = Waiter()
+    @State private var width: CGFloat = 0
+
+    /// Asks the renderer for the diagram, and is told once it has been drawn: the view is drawn again then.
+    @Observable @MainActor final class Waiter {
+        var settled = 0
+        func state(of source: String) -> MermaidRenderer.State {
+            _ = settled
+            return MermaidRenderer.shared.state(of: source, for: self) { [weak self] in self?.settled += 1 }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if case .ready(let diagram) = waiter.state(of: source), width > 0 {
+                let look = MermaidLook(diagram, width: width, typography: typography)
+                let dark = colorScheme == .dark
+                Canvas { context, _ in context.withCGContext { look.draw(at: .zero, in: $0, dark: dark) } }
+                    .frame(height: look.size.height)
+                    .accessibilityLabel("Diagram")
+            } else {
+                FeedCodeBlock(text: source)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }

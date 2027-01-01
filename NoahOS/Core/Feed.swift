@@ -55,6 +55,12 @@ nonisolated enum FeedBlock: Equatable, Sendable {
     case bullet(indent: Int, text: String)
     case numbered(Int, indent: Int, text: String)
     case paragraph(String)
+    /// A fenced code block (`` ``` `` or `~~~`): the language its opening fence names (lowercased, "" for none) and the lines between the fences, as written. One whose
+    /// language is `mermaid` is a diagram (`isDiagram`), as in a note.
+    case code(language: String, text: String)
+
+    /// Whether the block is a Mermaid diagram.
+    var isDiagram: Bool { if case .code(let language, _) = self { language == "mermaid" } else { false } }
 
     /// What the block is to the room around it (`Typography.gap`).
     var flowKind: FlowKind {
@@ -62,6 +68,7 @@ nonisolated enum FeedBlock: Equatable, Sendable {
         case .heading(let level, _): .heading(level)
         case .bullet, .numbered: .item
         case .paragraph: .text
+        case .code: .other
         }
     }
 }
@@ -80,6 +87,8 @@ nonisolated enum FeedMarkdown {
     private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$"#)
     private static let bullet = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+]\s+(.*)$"#)
     private static let numbered = try! NSRegularExpression(pattern: #"^([ \t]*)(\d+)[.)]\s+(.*)$"#)
+    /// A code block's fence: three or more backticks or tildes, and the language after an opening one.
+    private static let fence = try! NSRegularExpression(pattern: #"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)"#)
 
     static func blocks(_ markdown: String) -> [FeedBlock] {
         var blocks: [FeedBlock] = []
@@ -88,7 +97,18 @@ nonisolated enum FeedMarkdown {
             if !paragraph.isEmpty { blocks.append(.paragraph(inline(paragraph.joined(separator: " ")))) }
             paragraph = []
         }
+        /// The open code block: its fence (which a closing one must match, in its character and at least its length), language and lines so far. One that never closes runs to the end.
+        var code: (fence: String, language: String, lines: [String])?
         for line in markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            if let open = code {
+                if let m = match(fence, line), m[0].first == open.fence.first, m[0].count >= open.fence.count, m[1].isEmpty {
+                    blocks.append(.code(language: open.language, text: open.lines.joined(separator: "\n"))); code = nil
+                } else {
+                    code?.lines.append(line)
+                }
+                continue
+            }
+            if let m = match(fence, line) { endParagraph(); code = (m[0], m[1].lowercased(), []); continue }
             if line.trimmingCharacters(in: .whitespaces).isEmpty { endParagraph(); continue }
             if let m = match(heading, line) {
                 endParagraph(); blocks.append(.heading(level: m[0].count, text: inline(m[1])))
@@ -101,6 +121,7 @@ nonisolated enum FeedMarkdown {
             }
         }
         endParagraph()
+        if let open = code { blocks.append(.code(language: open.language, text: open.lines.joined(separator: "\n"))) }
         return blocks
     }
 

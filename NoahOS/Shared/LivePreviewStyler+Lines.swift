@@ -240,11 +240,11 @@ extension LivePreviewStyler {
         }
     }
 
-    /// A diagram is drawn from the first line of its code block, which is as tall as the diagram; the lines under it have no height and
+    /// A diagram is drawn from the first line of its code block, which is as tall as the diagram and its margin (`MermaidLook.size`); the lines under it have no height and
     /// show nothing.
     private func styleMermaid(_ look: MermaidLook, line index: Int, of block: MermaidBlock, whole: NSRange, in storage: NSTextStorage) {
         guard index == block.lines.lowerBound else { collapse(whole, toHeight: 0.01, in: storage); return }
-        collapse(whole, toHeight: look.size.height + typography.embedGap, decoration: PreviewDecoration(.mermaid(look), typography: typography), in: storage)
+        collapse(whole, toHeight: look.size.height, decoration: PreviewDecoration(.mermaid(look), typography: typography), in: storage)
     }
 
     /// The properties are drawn from the first line of the frontmatter, which is as tall as the box; the lines under it have no height

@@ -138,6 +138,7 @@ nonisolated enum NoteHTML {
         tr{break-inside:avoid;page-break-inside:avoid}
         figure{margin:\(pt(t.embedGap)) 0 \(pt(t.base * 0.8));text-align:left;break-inside:avoid;page-break-inside:avoid}
         img{max-width:100%;height:auto;max-height:230mm;border-radius:\(pt(t.codeBlockRadius * 0.6))}
+        figure.diagram{margin:\(pt(t.diagramMargin)) 0}
         figure.diagram img{border-radius:0}
         p img{vertical-align:middle}
         .chip{display:inline-block;font-size:\(pt(t.size(.listDetail) + 1));padding:.1em .6em;border:0.5pt solid #d2d2d7;border-radius:.5em;color:#424245;background:#f5f5f7}

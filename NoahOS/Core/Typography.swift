@@ -150,6 +150,8 @@ nonisolated struct Typography: Equatable, Sendable {
     var embedMaxHeight: CGFloat { (base * 30).rounded() }
     var embedCardHeight: CGFloat { (base * 3).rounded() }
     var embedGap: CGFloat { (base * 0.5).rounded() }
+    /// The room above and below a Mermaid diagram, wherever one is drawn (a note, the Feed, a note's PDF): more than a picture's, since a diagram is a figure of its own that the text around it should not crowd.
+    var diagramMargin: CGFloat { (base * 1.2).rounded() }
     /// A table in a note: the room round the text in a cell, the narrowest a column is made, and the room under the table.
     var tableCellPaddingX: CGFloat { (base * 0.6).rounded() }
     var tableCellPaddingY: CGFloat { (base * 0.4).rounded() }
