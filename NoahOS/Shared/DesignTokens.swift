@@ -54,10 +54,24 @@ extension Palette {
     enum Line {
         /// A rule between rows or parts of the window: the panel's edges and the right sidebar's, the rule under the sidebar's top rows, the formatting bar's separators, a menu's rows.
         static var divider: PlatformColor { ink(at: Tone.soft) }
-        /// The outline of a container: a card, a thumbnail, the search panel, the task actions' capsule.
-        static var border: PlatformColor { ink(at: Tone.medium) }
-        /// The outline of a control that is tapped or dragged, small and among others like it, which needs to read as one at a glance: the planner's days, a table's grips.
-        static var control: PlatformColor { ink(at: Tone.strong) }
+        /// The outline of a container: a card, a thumbnail, the search panel, the task actions' capsule. On the phone it is the system's separator, the colour of the rules between the rows of
+        /// its lists, so that a card's edge and a row's rule are one line; on the Mac the text's colour at `Tone.medium`.
+        static var border: PlatformColor {
+            #if os(iOS)
+            .separator
+            #else
+            ink(at: Tone.medium)
+            #endif
+        }
+        /// The outline of a control that is tapped or dragged, small and among others like it, which needs to read as one at a glance: the planner's days, a table's grips. On the phone the same
+        /// as `border`, the system's separator; on the Mac a step stronger.
+        static var control: PlatformColor {
+            #if os(iOS)
+            border
+            #else
+            ink(at: Tone.strong)
+            #endif
+        }
         /// A line that is part of a note: a table's grid and outline, an embed's outline, a horizontal rule.
         static var content: PlatformColor { ink(at: Tone.medium) }
         /// The dotted rule across a heading's row (`HeadingRule`): its dots are far apart, so it is drawn in the tertiary text colour.
