@@ -16,6 +16,36 @@ import Foundation
         #expect(merged(base, local: changed, remote: changed) == changed)
     }
 
+    /// Every field of the settings is merged: a save starts from the file and takes over only what the merge names, so a field it leaves out is thrown away on every save
+    /// (Career Discovery's switch was). A field added to `WorkspaceState` must be changed here too, or the first check fails.
+    @Test func everyFieldChangedHereIsKeptWhenItIsWrittenOverTheFile() {
+        let defaults = WorkspaceState()
+        let local = state {
+            $0.version = 2
+            $0.pins = ["a.md"]
+            $0.sortByFolder = ["Notes": .title]
+            $0.folderOrder = ["": ["B", "A"]]
+            $0.folds = ["a.md": ["h1"]]
+            $0.expandedFolders = ["Notes"]
+            $0.usedSuggestions = ["call sam"]
+            $0.dailyNote.enabled = true
+            $0.timeline.birthday = "1990-01-01"
+            $0.granola.enabled = true
+            $0.goals.plannerFolder = "Plans"
+            $0.feed.folder = "Feeds"
+            $0.inbox.folder = "In"
+            $0.mcp.readAll = false
+            $0.career.enabled = true
+            $0.theme = .noahShrader
+            $0.accent = .rust
+            $0.linkChips = true
+        }
+        let unchanged = zip(Mirror(reflecting: local).children, Mirror(reflecting: defaults).children)
+            .filter { String(describing: $0.0.value) == String(describing: $0.1.value) }.compactMap(\.0.label)
+        #expect(unchanged.isEmpty, "not changed by this test: \(unchanged)")
+        #expect(merged(defaults, local: local, remote: defaults) == local)
+    }
+
     @Test func aThemeChosenOnOneDeviceIsKeptOverAnotherDevicesOtherChange() {
         let base = state()
         let local = state { $0.theme = .noahShrader }
