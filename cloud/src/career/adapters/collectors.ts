@@ -1,6 +1,6 @@
 import { getJSON, getText, type Fetcher } from "../fetching.js";
 import { parseFeed } from "../feeds.js";
-import { isoTime, str, yearlyDollars, type Listing } from "../listing.js";
+import { isoTime, plainText, str, yearlyDollars, type Listing } from "../listing.js";
 import type { CareerSource } from "../sources.js";
 
 const asArray = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : []);
@@ -32,6 +32,7 @@ export async function weWorkRemotely(source: CareerSource, fetcher: Fetcher): Pr
       key: i.id || url, company, title, url, applyUrl: url,
       location: [i.fields.region, i.fields.country].filter(Boolean).join(", "),
       remote: true, salaryText: null, salaryMin: null, salaryMax: null, postedAt: isoTime(i.published),
+      description: plainText(i.fields.description),
     }];
   });
 }
@@ -50,6 +51,7 @@ export async function jobicy(_source: CareerSource, fetcher: Fetcher, terms: str
         location: str(j.jobGeo), remote: true,
         salaryText: min !== null || max !== null ? `${str(j.salaryMin)} - ${str(j.salaryMax)} ${str(j.salaryCurrency)} ${str(j.salaryPeriod)}`.replace(/\s+/g, " ").trim() : null,
         salaryMin: min, salaryMax: max, postedAt: isoTime(j.pubDate),
+        description: plainText(j.jobDescription) || plainText(j.jobExcerpt),
       });
     }
   }
@@ -68,6 +70,7 @@ export async function remoteOK(_source: CareerSource, fetcher: Fetcher): Promise
       location: str(j.location), remote: true,
       salaryText: min !== null || max !== null ? `$${min ?? ""} - $${max ?? ""}` : null,
       salaryMin: min, salaryMax: max, postedAt: isoTime(j.date) ?? isoTime(j.epoch),
+      description: plainText(j.description),
     }];
   });
 }
@@ -87,6 +90,7 @@ export async function himalayas(_source: CareerSource, fetcher: Fetcher, terms: 
         location: countries.length ? countries.join(", ") : "Worldwide", remote: true,
         salaryText: min !== null || max !== null ? `${str(j.minSalary)} - ${str(j.maxSalary)} ${str(j.currency)} ${str(j.salaryPeriod)}`.replace(/\s+/g, " ").trim() : null,
         salaryMin: min, salaryMax: max, postedAt: isoTime(j.pubDate),
+        description: plainText(j.description) || plainText(j.excerpt),
       });
     }
   }
@@ -105,6 +109,7 @@ export async function dribbble(_source: CareerSource, fetcher: Fetcher, terms: s
       out.push({
         key: i.id || url, company: m[1]!.trim(), title: m[2]!.trim(), url, applyUrl: url,
         location: m[3]!.trim(), remote: null, salaryText: null, salaryMin: null, salaryMax: null, postedAt: isoTime(i.published),
+        description: plainText(i.fields.description),
       });
     }
   }
@@ -122,6 +127,7 @@ export async function feed(source: CareerSource, fetcher: Fetcher): Promise<List
       key: i.id || url, company, title, url, applyUrl: url,
       location: [i.fields.region, i.fields.country, i.fields.state].filter(Boolean).join(", "),
       remote: null, salaryText: null, salaryMin: null, salaryMax: null, postedAt: isoTime(i.published),
+      description: plainText(i.fields.description || i.fields.summary),
     }];
   });
 }

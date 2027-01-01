@@ -38,7 +38,7 @@ function site(overrides: Record<string, string | (() => Response)> = {}): { fetc
 const TITLES = DEFAULT_INCLUDE_TITLES, EXCLUDE = DEFAULT_EXCLUDE_TITLES;
 const profile = (extra: Record<string, unknown> = {}) => parseCareerSettings({ enabled: true, includeTitles: TITLES, excludeTitles: EXCLUDE, region: "usRemote", ...extra });
 const role = (o: Partial<{ company: string; title: string; location: string; remote: boolean | null; salaryMax: number | null }> = {}) =>
-  ({ key: "1", company: "Acme", title: "Product Designer", url: "https://x.example/1", applyUrl: null, location: "Remote - US", remote: null, salaryText: null, salaryMin: null, salaryMax: null, postedAt: null, ...o });
+  ({ key: "1", company: "Acme", title: "Product Designer", url: "https://x.example/1", applyUrl: null, location: "Remote - US", remote: null, salaryText: null, salaryMin: null, salaryMax: null, postedAt: null, description: "", ...o });
 
 describe("titles", () => {
   it("match as whole words, and ignore small words between them", () => {
@@ -208,7 +208,7 @@ describe("a run", () => {
     expect(r.sources.find((s) => s.name === "GitLab" || s.name === "We Work Remotely")!.dropped).toMatchObject({ "outside-us": 2 });
     expect(r.added).toBe(r.found);
     const row = (await roles()).find((x) => x.company === "Consensys");
-    expect(row).toMatchObject({ type: "job", source_name: "Jobicy", remote_eligibility: "eligible", status: "open", user_state: "open", missed_runs: 0, seen_at: null, priority: null });
+    expect(row).toMatchObject({ type: "job", source_name: "Jobicy", remote_eligibility: "eligible", status: "open", user_state: "open", missed_runs: 0, seen_at: null, priority: "Medium" });
     expect(row.url).toMatch(/^https:\/\/jobicy\.com\/jobs\//);
     expect((await roles()).find((x) => x.company === "Ramp" && x.title === "Product Designer")).toMatchObject({ remote_eligibility: "unclear" });
   });

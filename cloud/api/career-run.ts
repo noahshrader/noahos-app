@@ -1,3 +1,4 @@
+import { evaluatorFromEnv } from "../src/career/model.js";
 import { runDiscovery } from "../src/career/run.js";
 import { guarded, json, text } from "../src/http.js";
 import { deps } from "../src/runtime.js";
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
   const d = deps();
   return guarded(d, async () => {
     if (!(await loadConfig(d.sql)).enabled) return json(200, { skipped: "off" });
-    const { sources, ...totals } = await runDiscovery(d.sql, { fetch, log: d.log });
+    const { sources, ...totals } = await runDiscovery(d.sql, { fetch, log: d.log, evaluation: evaluatorFromEnv() });
     return json(200, { ...totals, sources: sources.map((s) => ({ name: s.name, ok: s.ok, fetched: s.fetched, kept: s.kept })) });
   });
 }

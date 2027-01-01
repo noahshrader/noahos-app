@@ -1,0 +1,390 @@
+{
+ "about": "Real listings read from public job boards on 2027-01-01, labelled by hand against the default 'what I am looking for' text. Expected is the priority a careful reader would give. Re-run after any change to the prompt: npx tsx scripts/career-eval-set.ts",
+ "lookingFor": "Remote product design roles, leading or hands-on: Staff, Principal or Lead Product Designer; Design Manager, Director or Head of Product Design; Founding Designer or the first design lead at a smaller company; Design Engineer and similar roles where design and engineering overlap. I value product ownership, systems thinking, complex B2B or SaaS products, leadership alongside hands-on building, close work with engineering, shaping an early product, and AI-enabled product development. Not interested in entry-level roles, purely visual or marketing design, or roles that are only on site.",
+ "items": [
+  {
+   "id": "01",
+   "expected": "High",
+   "why": "Principal, leads a design system, B2B finance product, remote in the US offered.",
+   "listing": {
+    "company": "Ramp",
+    "title": "Principal Product Designer, Design Systems Lead",
+    "location": "New York, NY (HQ); San Francisco, CA; Remote (US)",
+    "salaryText": "$280K - $385K",
+    "description": "ABOUT RAMP\n\nRamp is building the smart infrastructure for finance teams, embedded in the transaction flow of every dollar a business spends. We automate how over $275B in annualized spend flows in and out of 85,000+ companies: authorizing payments, flagging risk, categorizing spend, and closing books.\n\nThe problems are high-stakes, data-dense, and unforgiving.\n\nWe hire people with high agency and high urgency. We look for slope over intercept. We care less about where you trained and more about what you’ve built. At Ramp, everyone is a builder who owns problems end to end and makes consequential decisions that shape the outcome.\n\nThe median Ramp customer saves 7.5% and grows revenue 16% in their first year – far in excess of businesses operating without Ramp. We believe every ambitious company deserves the same.\n\nIf you want to build systems that directly shape how companies move and manage billions, Ramp is the place to do it.\n\nABOUT THE ROLE\n\nHow we build software is changing. Designers are building tools and agents, prototyping in code, and shipping directly into the product. More people can create software than ever before. That makes design judgment more important, not less.\n\nWe’re looking for a Design Systems Lead to build that judgment into the foundations of Ramp.\n\nThis is not just about maintaining a component library. It’s about making it possible for designers, engineers, and agents to build experiences that look, feel, and work like Ramp—without a designer driving"
+   }
+  },
+  {
+   "id": "02",
+   "expected": "High",
+   "why": "Staff product designer at a B2B product company, remote in North America.",
+   "listing": {
+    "company": "Linear",
+    "title": "Senior / Staff Product Designer",
+    "location": "North America",
+    "salaryText": "$220,000 - $268,250",
+    "description": "At Linear, we're building the product development system for teams and agents. AI is fundamentally changing how software gets built, and we’re shaping the tools this new era requires.\n\nFounded in 2019, Linear has become the platform of choice for more than 50,000 companies (including OpenAI, Coinbase, and Ramp) to plan, build, and ship their products. Today, our team is distributed across North America, Europe, and Australia, and we’re continuing to grow internationally. What unites us is relentless focus, fast execution, and a deep care for software craftsmanship.\n\nQuality is our competitive advantage. Every member of our fully remote team is a maker at heart, caring deeply about the quality and feel of our work. While the industry optimizes for speed and metrics alone, we believe that craft and quality have lasting value. Quality creates gravity — it pulls people toward our team and product rather than requiring us to push. This philosophy drives everything we do, from product decisions to hiring choices.\n\nFor this role, we expect robust design skills, sharp product thinking, and the ability to engage in technical discussions. We work in small, autonomous project teams, where engineers are paired tightly with designers to explore ideas, build prototypes, deploy internal builds, and ultimately ship to customers. You will be a key element of projects from beginning to end.\n\nLocation & work mode\n\nLinear is a remote-first company, with optional co-working offices in San Francis"
+   }
+  },
+  {
+   "id": "03",
+   "expected": "High",
+   "why": "Staff, sets design direction for several areas of a B2B marketplace, remote in the US.",
+   "listing": {
+    "company": "Nivoda",
+    "title": "Staff product designer",
+    "location": "USA",
+    "salaryText": null,
+    "description": "About Nivoda\n\nNivoda is the operating system for the global jewellery industry. Our B2B marketplace connects diamond, gemstone, melee, bridal, and ready-to-wear jewellery businesses across 70+ countries, giving independent jewellers, manufacturers, and suppliers one trusted place to do business.\n\nAbout the role\n\nAs a Staff Product Designer, you'll be responsible for the design direction for several areas of the Nivoda product and ship the work that brings it to life. You'll report to the Head of Design and work as a peer to product and engineering leaders, with the autonomy to decide where design can make the biggest difference and the pace to follow through.\n\nYou'll set the interaction patterns and standards other designers build on, stay close to the customers who rely on Nivoda every day, and hold a high bar for craft, guided by a clear design point of view, while keeping the whole experience, and the business goals behind it, in view.\n\nWe're looking for someone who is endlessly curious, obsessed with users, and at home with AI as a primary part of the design process.\n\nWhat you'll do\n\n-\nTurn ambiguity into action. Take unclear, cross-team problems and shape them into work that ships. Decide what moves first by weighing craft, speed, and impact, across your own team and the teams around it.\n\n-\nOwn the work from concept to launch. Guide design direction, stay close enough to solve problems as the team iterates, and deliver high-fidelity designs and production-ready prototype"
+   }
+  },
+  {
+   "id": "04",
+   "expected": "High",
+   "why": "First design hire at an early-stage company, shapes product experience, remote US.",
+   "listing": {
+    "company": "Wintermeyer Ventures",
+    "title": "Founding Designer",
+    "location": "United States",
+    "salaryText": "150000 - 180000 USD annual",
+    "description": "Clera is a recruiting firm. We're recruiting for this role through a partner. Hiring company: Early-stage fintech company. You apply to Clera.\nAbout the Role\nThe first design hire at an early-stage fintech company, this designer will shape the company's visual identity and product experience. The role partners closely with product and engineering to build a cohesive brand and useful customer-facing tools.\nWhat You'll Do\n\n- Create the brand identity from the ground up, including visual direction and guidelines.\n\n- Lead a redesign of the company website.\n\n- Partner with product and engineering to develop the client dashboard and design system.\n\n- Review and critique existing design work, bringing a clear point of view on craft.\n\n- Contribute across brand, web, social, and product design.\n\nWhat We're Looking For\n\n- Two to five years of experience in brand or product design across in-house, agency, or studio environments.\n\n- A portfolio showing brand identity work, including examples such as logos, typography, color systems, or brand guidelines, as well as two to three examples of brand and product design.\n\n- Experience as a first or solo designer at an early-stage company, or the ability to take end-to-end ownership of design in an ambiguous environment.\n\n- Experience across different kinds of products and confidence independently assessing design quality.\n\n- Fluency with Figma, Framer, Webflow, and AI design tools.\n\n- A live portfolio and a record of sustained roles.\n\nCompensat"
+   }
+  },
+  {
+   "id": "05",
+   "expected": "High",
+   "why": "Director of Product Design at a B2B SaaS company, flagged remote.",
+   "listing": {
+    "company": "Ramp",
+    "title": "Director, Product Design",
+    "location": "New York, NY (HQ)",
+    "salaryText": "$320K - $440K",
+    "description": "ABOUT RAMP\n\nRamp is building the smart infrastructure for finance teams, embedded in the transaction flow of every dollar a business spends. We automate how over $275B in annualized spend flows in and out of 85,000+ companies: authorizing payments, flagging risk, categorizing spend, and closing books.\n\nThe problems are high-stakes, data-dense, and unforgiving.\n\nWe hire people with high agency and high urgency. We look for slope over intercept. We care less about where you trained and more about what you’ve built. At Ramp, everyone is a builder who owns problems end to end and makes consequential decisions that shape the outcome.\n\nThe median Ramp customer saves 7.5% and grows revenue 16% in their first year – far in excess of businesses operating without Ramp. We believe every ambitious company deserves the same.\n\nIf you want to build systems that directly shape how companies move and manage billions, Ramp is the place to do it.\n\nABOUT THE ROLE\n\nDesign at Ramp looks very different than it did a year ago: we’re building tools and agents, designing memory, shipping PRs, and rethinking the process every few months as new capabilities unlock. A few things have not changed, the role of design is to distill problems to their essence, obsess over craft and delight where it matters most, know customers deeply and advocate for them, lead with creativity and storytelling, and keep it fun, because a product built with joy always wins.\n\nWe're looking for a Director of Product Design to le"
+   }
+  },
+  {
+   "id": "06",
+   "expected": "Medium",
+   "why": "Right level and kind of work, but the place is an office city and remote is not stated.",
+   "listing": {
+    "company": "Figma",
+    "title": "Director, Product Design - AI & Context",
+    "location": "San Francisco, CA • New York, NY • United States",
+    "salaryText": null,
+    "description": "Figma is growing our team of passionate creatives and builders on a mission to make design accessible to all. Figma’s platform helps teams bring ideas to life—whether you're brainstorming, creating a prototype, translating designs into code, or iterating with AI. From idea to product, Figma empowers teams to streamline workflows, move faster, and work together in real time from anywhere in the world. If you're excited to shape the future of design and collaboration, join us!\n\nWe're looking for an experienced Design Leader to oversee our Context Platform Pillar, which homes several critical company initiatives including Design Systems, Code, MCP, CMS, Community, and more. Think of it as the team that drives the most important context for AI agents to help you design better products.\n\nIn this role, you'll tackle strategic challenges from building new products to evolving and scaling existing ones - all while empowering your teams to deliver ambitious, high-quality work. If you're a leader who is especially deep in understanding modern AI + Design Systems workflows, and very passionate about empowering Designers through platform-wide investments in Figma's ecosystem, this role is for you.\n\nAs a Design leader at Figma, you'll guide and grow a team of world-class designers, with the opportunity to expand this group as the scope and impact of our work evolves. In this deeply cross-functional role, you'll work in close collaboration with product management, engineering, research, ma"
+   }
+  },
+  {
+   "id": "07",
+   "expected": "Medium",
+   "why": "Hands-on product designer on a complex product, but not the leading or staff level, and office locations.",
+   "listing": {
+    "company": "Figma",
+    "title": "Product Designer, Core Experience",
+    "location": "San Francisco, CA • New York, NY • United States",
+    "salaryText": null,
+    "description": "Figma is growing our team of passionate creatives and builders on a mission to make design accessible to all. Figma’s platform helps teams bring ideas to life—whether you're brainstorming, creating a prototype, translating designs into code, or iterating with AI. From idea to product, Figma empowers teams to streamline workflows, move faster, and work together in real time from anywhere in the world. If you're excited to shape the future of design and collaboration, join us!\n\nWe’re looking for technically-minded product designers who are excited to shape how teams build together. At Figma, design isn’t just how something looks—it’s how it works, how it feels, and how it scales. Our designers are systems thinkers, prototypers, storytellers, and craftspeople who care deeply about quality and collaboration. In this role, you’ll turn ambiguity into clarity, push the product forward with engineers, PMs, and researchers, and help us invent new ways for people to design and build products together.\n\nThe Core Experience team shapes how people create in Figma—from foundational tools like Auto Layout and Text to the interactions that make working on the canvas feel intuitive and precise. We’re looking for an experienced Product Designer to lead major efforts across the core editor and help define how it evolves as AI and code change the way people build products. You’ll bring a strong point of view, deep interaction design craft, and curiosity about complex systems. Working closely wit"
+   }
+  },
+  {
+   "id": "08",
+   "expected": "Medium",
+   "why": "Product designer on a data-dense B2B product, remote flagged; not a leading or staff title.",
+   "listing": {
+    "company": "Ramp",
+    "title": "Product Designer",
+    "location": "New York, NY (HQ)",
+    "salaryText": "$188K - $440K",
+    "description": "ABOUT RAMP\n\nRamp is building the smart infrastructure for finance teams, embedded in the transaction flow of every dollar a business spends. We automate how over $275B in annualized spend flows in and out of 85,000+ companies: authorizing payments, flagging risk, categorizing spend, and closing books.\n\nThe problems are high-stakes, data-dense, and unforgiving.\n\nWe hire people with high agency and high urgency. We look for slope over intercept. We care less about where you trained and more about what you’ve built. At Ramp, everyone is a builder who owns problems end to end and makes consequential decisions that shape the outcome.\n\nThe median Ramp customer saves 7.5% and grows revenue 16% in their first year – far in excess of businesses operating without Ramp. We believe every ambitious company deserves the same.\n\nIf you want to build systems that directly shape how companies move and manage billions, Ramp is the place to do it.\n\nABOUT THE ROLE\n\nAs a Product Designer at Ramp, you are accountable for outcomes, not just artifacts. You work with PMs, engineers, and other designers to define the right problems, explore and validate solutions, and ship product experiences that change customer behavior.\n\nDesign at Ramp is AI first and builder led. Work starts in an LLM, moves into tools like Claude and Cursor to explore flows and interactions, and then comes into Figma for systems and polish. Designers prototype early, test with real customers, and stay involved through launch and i"
+   }
+  },
+  {
+   "id": "09",
+   "expected": "Medium",
+   "why": "Product designer at a payments company, remote; hardware-adjacent product, level not leading.",
+   "listing": {
+    "company": "Stripe",
+    "title": "Product Designer, Terminal",
+    "location": "Anywhere in the World",
+    "salaryText": null,
+    "description": "Headquarters: US Remote\n\nWho we are\n\nAbout Stripe\n\nStripe is a financial infrastructure platform for businesses. Millions of companies—from the world’s largest enterprises to the most ambitious startups—use Stripe to accept payments, grow their revenue, and accelerate new business opportunities. Our mission is to increase the GDP of the internet, and we have a staggering amount of work ahead. That means you have an unprecedented opportunity to put the global economy within everyone’s reach while doing the most important work of your career.\n\nAbout the team\n\nThe Product Design team is made up of several groups that define, create, and deliver all user-facing aspects of Stripe’s brand and product. Product Designers are strategic partners to Engineering and Product Management within their product area. In close collaboration with product teams, they shape user experiences, then translate them into high-quality designs that can be tested, shipped, and refined. Designers are responsible for building elegant, functional products that users love—and want to tell others about.\n\nThe Terminal design team crafts product experiences that empower users to configure and manage in person payments. This team transforms the intricate world of payments into intuitive solutions, letting users focus on growing their businesses. The team spans hardware and software, focusing on many types of users: end users who pay at the point of sale, cashiers and operations managers who set up and run the dev"
+   }
+  },
+  {
+   "id": "10",
+   "expected": "Medium",
+   "why": "VP is above the director level wanted, a large company; SaaS and remote.",
+   "listing": {
+    "company": "Smartsheet",
+    "title": "VP, User Experience and Design Innovation",
+    "location": "USA",
+    "salaryText": "291250 - 338750 USD yearly",
+    "description": "For over 20 years, Smartsheet has empowered teams to manage work seamlessly and scale solutions smarter. Now, in our most ambitious chapter yet, we are uniting human teams with AI agents. By orchestrating the work agents do best, automating manual tasks and uncovering insights at scale, we create the space for people to focus on what truly matters: judgment, creativity, and big thinking. That is magic at work, and it’s what we show up for every day.\n\nAs VP of User Experience and Design Innovation, you will lead a multi-disciplinary organization spanning product design, research, design systems, content and globalization, and AI-driven software delivery, alongside a team of UX leaders driving impactful product experiences across the platform. You have a track record of making the people around you better — you drive quality and efficiency by establishing process, developing talent, and coaching your team to accomplish more than they could without you. You lead with curiosity, operate at the level of vision, influence, and alignment, and trust your senior leaders to own execution.\n\nYou are an AI-forward leader. You don't just support AI adoption — you own it. You will define and drive the strategy for bringing AI into every function you lead: accelerating research synthesis, scaling design systems, automating content and localization, and modernizing the software development lifecycle through AI-assisted workflows. You pair adoption with judgment, setting standards so the work "
+   }
+  },
+  {
+   "id": "11",
+   "expected": "Medium",
+   "why": "Product designer on a consumer crypto wallet, not leading, consumer not B2B.",
+   "listing": {
+    "company": "Consensys",
+    "title": "Product Designer, Money",
+    "location": "EMEA,  LATAM,  Canada,  USA",
+    "salaryText": "125000 - 195000 USD yearly",
+    "description": "Please note that we are unable to consider applications from candidates based in France, Italy, or Germany for this role.\n\nMoney is moving onto the internet, and the shift has a name: Open Money. This is money that is open, portable, agentic, and owned by you. MetaMask spent the last ten years building it; with 100M+ downloads, users in ~190 countries, and trillions in cumulative transaction volume, it's the most trusted self-custodial financial platform on the internet. Now we're building the operating system for your money: one place to hold, move, grow, and use anything you own. Join a remote-first, global team rebuilding how money works: a problem that touches everyone, every day.\n\nAbout the team\n\nMetaMask's design team is working to establish MetaMask as the premier wallet in fintech, elevating the craft of design and leading the industry as the next phase of decentralized finance unfolds. Our focus is reducing friction while preserving user trust, so more people can safely explore the world of Web3.\n\nMoney is where MetaMask becomes somewhere people keep their everyday money. It brings together the Money Account and mUSD, the MetaMask Card, virtual bank accounts and the ways money moves in and out of the app. It has to feel effortless. Money should be woven through the whole product so it just works, and it should strengthen everything around it, especially Trade, so that moving between earning, spending and trading feels like one product.\n\nNot your typical design role\n\n"
+   }
+  },
+  {
+   "id": "12",
+   "expected": "Medium",
+   "why": "Early product (shapes an early product) but an NFT plugin at a tiny company, level not stated.",
+   "listing": {
+    "company": "Novel",
+    "title": "Product Designer",
+    "location": "USA",
+    "salaryText": null,
+    "description": "Novel is the no-code platform for NFT commerce backed by top angels and funds across e-commerce and web3. Novel’s first product is a Shopify plug-in that gives brands and creators the ability to create and sell NFTs within their existing store or a brand new one.\n\nAt Novel, we are driven by a vision to accelerate the mainstream adoption of NFTs by reducing the sale and purchase of them to a trivial concern. The market cap for NFTs is already over $31bn; by eliminating large technical barriers for both creators and consumers, Novel will open the floodgates for NFT adoption.\n\nOn our team, you will bring this vision to life alongside a world-class team backed by investors deeply integrated in the e-commerce ecosystems. Joining a company at the earliest and most dynamic stage— in a market that’s equally early and quickly evolving— means you must be both ambitious and resourceful, keen to solve problems with no set playbook.\n\nYou will\n\n-\nOwn and drive the visual and technical direction of our design systems\n\n-\nCollaborate with the founders, product, and engineering on design, product strategy, and delivery\n\n-\nSynthesize user feedback into actionable designs that delight our customers\n\nNeed to Have\n\n-\nA strong aptitude for UI/UX, prototyping, visual design, interaction design, typography, layout, and visual hierarchy\n\n-\nExperience with Figma, CSS, and Typescript\n\n-\nA scrappy self-starter mentality with an interest in helping build processes and tools as needed\n\nNice to Have\n\n-\nStro"
+   }
+  },
+  {
+   "id": "13",
+   "expected": "Medium",
+   "why": "Staff product designer on a complex B2B product, but open only to Israel, Poland and the UK.",
+   "listing": {
+    "company": "GitLab",
+    "title": "Staff Product Designer, AI Models",
+    "location": "EMEA Only",
+    "salaryText": null,
+    "description": "Headquarters: Remote, Israel; Remote, Poland; Remote, United Kingdom\n\nGitLab is the intelligent orchestration platform for DevSecOps. GitLab enables organizations to increase developer productivity, improve operational efficiency, reduce security and compliance risk, and accelerate digital transformation. More than 50 million registered users and more than 50% of the Fortune 100* trust GitLab to ship better, more secure software faster.\n\nThe same principles built into our products are reflected in how our team works: we embrace AI as a core productivity multiplier, with all team members expected to incorporate AI into their daily workflows to drive efficiency, innovation, and impact. GitLab is where careers accelerate, innovation flourishes, and every voice is valued. Our high-performance culture is driven by our values and continuous knowledge exchange, enabling our team members to reach their full potential while collaborating with industry leaders to solve complex problems. Co-create the future with us as we build technology that transforms how the world develops software.\n\n* Fortune 500® is a registered trademark of Fortune Media IP Limited, used under license. Claim based on GitLab data. Fortune 100 refers to the top 20% ranked companies in the 2025 Fortune 500 list, published in June 2025. Fortune and Fortune Media IP Limited are not affiliated with, and do not endorse products or services of GitLab.\n\nAn overview of this role\n\nYou'll shape how GitLab customers choose, r"
+   }
+  },
+  {
+   "id": "14",
+   "expected": "Medium",
+   "why": "Senior product UX on a B2B product, but a contract.",
+   "listing": {
+    "company": "Findem",
+    "title": "Senior UX Designer (Contractor)",
+    "location": "USA",
+    "salaryText": "12500 - 14500 USD monthly",
+    "description": "What is Findem :\n\nFindem is the AI platform for talent outcomes. Its Labeling Engine transforms billions of unstructured people data points into verified Success Signals — context about what drives success — and Relationship Signals — insight into how people are connected and where influence flows. Together, these give customers a competitive edge in hiring, executive search, mobility, learning, development and workforce planning. That’s why leaders rely on Findem to improve pipeline quality, reduce costs, and deliver faster, more consistent talent impact. Named one of America’s Most Innovative Companies, Findem is redefining how organizations turn people data into business advantage.\n\nWhy We Need You:\n\nFindem is looking for a Senior UX Designer for a 6-month contract to help shape the experience of our AI-powered recruiting products. You’ll focus on the craft that makes software feel intuitive and complete: refining workflows, sharpening interactions, and bringing a cohesive, polished feel to products that customers use every day and that we put in front of prospects in demos.\n\nAs we scale our agent platform, you’ll design and ship new agentic patterns, defining how users direct, review, and collaborate with AI agents inside their daily workflows. You’ll also help define how our team uses AI tools in its own work, building an AI-native process that brings design and engineering closer together and shortens the path from idea to shipped experience.\n\nAs part of the Executive S"
+   }
+  },
+  {
+   "id": "15",
+   "expected": "Low",
+   "why": "Internship.",
+   "listing": {
+    "company": "Figma",
+    "title": "Product Design Intern (2027)",
+    "location": "San Francisco, CA • New York, NY",
+    "salaryText": null,
+    "description": "Figma is growing our team of passionate creatives and builders on a mission to make design accessible to all. Figma’s platform helps teams bring ideas to life—whether you're brainstorming, creating a prototype, translating designs into code, or iterating with AI. From idea to product, Figma empowers teams to streamline workflows, move faster, and work together in real time from anywhere in the world. If you're excited to shape the future of design and collaboration, join us!\n\nAs a Product Design intern at Figma, you will own real impactful projects and take them from ideation to execution. You will work fluidly and collaboratively with your mentor, the rest of the design team, as well as other functions. Because of this, you should have a broad set of design skills and be motivated to learn. Over the course of the summer, you’ll have the opportunity to ship meaningful contributions to both the company and the product.\n\nThis internship will be based out of our San Francisco or New York hub.\n\nWhat you'll do at Figma:\n\n- Own the design from start to finish for impactful features that ship quickly\n\n- Collaborate with product, research, marketing, and other functions to identify user and business needs\n\n- Work closely with Engineering to ensure a high-quality implementation\n\n- Create flows, prototypes, and high-fidelity visuals for your features\n\n- Participate in weekly design critiques\n\nLaunches from early career designers on our team:\n\n- Figma Grid\n\n- Billing Experience\n\n- Figma"
+   }
+  },
+  {
+   "id": "16",
+   "expected": "Low",
+   "why": "Entry-level.",
+   "listing": {
+    "company": "Palantir",
+    "title": "Product Designer, New Grad",
+    "location": "New York, NY",
+    "salaryText": null,
+    "description": "A World-Changing Company\n\nPalantir builds the world’s leading software for data-driven decisions and operations. By bringing the right data to the people who need it, our platforms empower our partners to develop lifesaving drugs, forecast supply chain disruptions, locate missing children, and more.\n\nThe Role\n\nThe Palantir Design Team is responsible for the human experience of using our software. Our team is growing rapidly, but we're committed to creating a tight-knit team environment that fosters trust, integrity, empathy, and growth. We work together in realizing a shared product vision, and regularly give feedback and critique to each other.\n\nDesigning at Palantir is a varied experience. On a given day, you might be: leading a design sprint for your product team; designing a micro-interaction to make a complex analytical task feel simple; and/or advocating for UX consistency by creating flexible, reusable UI components.\n\nSalary\n\nThe estimated salary range for this position is estimated to be $125,000 - $130,000/year. Total compensation for this position may also include Restricted Stock units, sign-on bonus and other potential future incentives. Further note that total compensation for this position will be determined by each individual’s relevant qualifications, work experience, skills, and other factors. This estimate excludes the value of any potential sign-on bonus; the value of any benefits offered; and the potential future value of any long-term incentives.\n\nOur ben"
+   }
+  },
+  {
+   "id": "17",
+   "expected": "Low",
+   "why": "Internship.",
+   "listing": {
+    "company": "Palantir",
+    "title": "Product Designer, Internship",
+    "location": "New York, NY",
+    "salaryText": null,
+    "description": "A World-Changing Company\n\nPalantir builds the world’s leading software for data-driven decisions and operations. By bringing the right data to the people who need it, our platforms empower our partners to develop lifesaving drugs, forecast supply chain disruptions, locate missing children, and more.\n\nThe Role\n\nThe Palantir Design Team is responsible for the human experience of using our software. Our team is growing rapidly, but we're committed to creating a tight-knit team environment that fosters trust, integrity, empathy, and growth. We work together in realizing a shared product vision, and regularly give feedback and critique to each other.\n\nDesigning at Palantir is a varied experience. On a given day, you might be: leading a design sprint for your product team; designing a micro-interaction to make a complex analytical task feel simple; and/or advocating for UX consistency by creating flexible, reusable UI components.\n\nSalary\n\nThe estimated salary range for this position is estimated to be $8,500/month. Further note that total compensation for this position will be determined by each individual’s relevant qualifications, work experience, skills, and other factors. This estimate excludes the value of any benefits offered; and the potential future value of any long-term incentives.\n\nLife at Palantir\n\nWe want every Palantirian to achieve their best outcomes, that’s why we celebrate individuals’ strengths, skills, and interests, from your first interview to your longterm gr"
+   }
+  },
+  {
+   "id": "18",
+   "expected": "Low",
+   "why": "Graphic design, not product.",
+   "listing": {
+    "company": "Cata-Kor",
+    "title": "Graphic Designer",
+    "location": "Anywhere in the World, 🇺🇸 United States of America",
+    "salaryText": null,
+    "description": "Headquarters: Miami, FL\n\nURL: https://catakor.com/\n\nA leading supplement brand in its category in the U.S. market is expanding its creative team and looking for a talented Graphic Designer with a strong eye for modern, polished, and high-converting e-commerce design.\n\nPlease note: we are only considering candidates who are currently based in the United States.\n\nThe ideal candidate has strong visual taste, understands the U.S. e-commerce and retail aesthetic, and can create high-quality, realistic product visuals across multiple digital and print formats.\n\nWhat you’ll be doing\n\n- Creating main product images, infographics, A+ Content, and PPC creatives\n\n- Designing e-commerce and retail marketing materials\n\n- Developing packaging and print-ready artwork - Creating and adapting video and motion graphics\n\n- Working on landing pages and other UX/UI projects\n\n- Using AI tools as part of the creative workflow\n\n- Maintaining visual consistency across different channels and formats\n\nRequirements\n\n-Strong portfolio of relevant design projects\n\n- Proficiency in Adobe Photoshop, Adobe Illustrator, Figma, After Effects, and AI tools - Strong attention to detail and high visual standards\n\n- Good understanding of the U.S. market aesthetic\n\n- Experience in e-commerce or retail, preferably with a U.S.\n\n-based company - English proficiency at B2 level or higher\n\n- At least 2 years of UX/UI design experience\n\nTo apply: https://weworkremotely.com/remote-jobs/cata-kor-graphic-designer?utm_source"
+   }
+  },
+  {
+   "id": "19",
+   "expected": "Low",
+   "why": "Brand design, hybrid.",
+   "listing": {
+    "company": "Vercel",
+    "title": "Senior Brand Designer",
+    "location": "Hybrid - San Francisco, New York City",
+    "salaryText": null,
+    "description": "About Vercel:\n\nVercel is the agentic infrastructure company, freeing people and agents to ship what's next. For more than a decade we've helped builders move from idea to production with speed, security, and exceptional developer experience.\n\nNow we're scaling our products for both agents and people to ship and run software, built in the open and trusted by OpenAI, PayPal, Ramp, Supreme, and millions of developers worldwide.\n\nAbout the role\n\nAs a Senior Brand Designer on Vercel's Core team, you'll evolve the foundational visual language of Vercel's brand, including typography, color, motion, and product-brand expression, across mediums from product launches and campaigns to social, print, and events. You'll build and extend brand systems that scale, and use AI-assisted tools such as v0, Cursor, and Claude Code to prototype and ship brand ideas directly in code alongside Figma. Success means shipping both the systemic work, templates and guidelines that let the brand scale, and the high-visibility one-off moments that need a different kind of craft. This is a hybrid role with 3 in-office days per week in San Francisco or New York City.\n\nWhat you'll do\n\n- Evolve Vercel's visual identity, including typography, color, motion, and product-brand expression, and translate it into brand systems, templates, and production-ready assets\n\n- Lead design across key brand moments, including product launches, campaigns, and events, choosing the medium, web, motion, 3D, social, or print, that"
+   }
+  },
+  {
+   "id": "20",
+   "expected": "Low",
+   "why": "Motion and marketing design, in an office.",
+   "listing": {
+    "company": "Ramp",
+    "title": "Staff Motion Designer, Growth",
+    "location": "San Francisco, CA",
+    "salaryText": "$162K - $223K",
+    "description": "ABOUT RAMP\n\nRamp is building the smart infrastructure for finance teams, embedded in the transaction flow of every dollar a business spends. We automate how over $275B in annualized spend flows in and out of 85,000+ companies: authorizing payments, flagging risk, categorizing spend, and closing books.\n\nThe problems are high-stakes, data-dense, and unforgiving.\n\nWe hire people with high agency and high urgency. We look for slope over intercept. We care less about where you trained and more about what you’ve built. At Ramp, everyone is a builder who owns problems end to end and makes consequential decisions that shape the outcome.\n\nThe median Ramp customer saves 7.5% and grows revenue 16% in their first year – far in excess of businesses operating without Ramp. We believe every ambitious company deserves the same.\n\nIf you want to build systems that directly shape how companies move and manage billions, Ramp is the place to do it.\n\nABOUT THE ROLE\n\nRamp is looking for a Staff Motion Designer to lead motion across Growth Creative. This senior role pairs exceptional craft with strategic judgment, bringing growth ideas to life across paid ads, product animations, campaign graphics, and longer-form films.\n\nAs the dedicated motion partner to every Growth Creative pod, you’ll collaborate with designers, writers, marketers, producers, and Brand Studio’s motion team. You’ll lead work from concept through final delivery while building the tools, asset libraries, and workflows that help th"
+   }
+  },
+  {
+   "id": "21",
+   "expected": "Low",
+   "why": "Marketing role.",
+   "listing": {
+    "company": "Figma",
+    "title": "Product Marketing Manager, Expressive Design",
+    "location": "San Francisco, CA • New York, NY • United States",
+    "salaryText": null,
+    "description": "Figma is growing our team of passionate creatives and builders on a mission to make design accessible to all. Figma’s platform helps teams bring ideas to life—whether you're brainstorming, creating a prototype, translating designs into code, or iterating with AI. From idea to product, Figma empowers teams to streamline workflows, move faster, and work together in real time from anywhere in the world. If you're excited to shape the future of design and collaboration, join us!\n\nFigma is looking for a Product Marketing Manager to help designers discover new possibilities, understand what they can create, and make Figma a deeper part of their everyday work. You’ll join our Product Marketing team, with an initial focus on Expressive Design—the tools and workflows that help people bring more craft, creativity, and expression to the canvas.\n\nYou’ll turn customer insight and product depth into compelling positioning, thoughtful go-to-market plans, and programs that drive adoption beyond launch day. Working closely with Product, Design, Engineering, Brand, Growth, and the wider Product Advocacy team, you’ll connect new capabilities to real creative needs and help shape how we bring them to market.\n\nThis is a full time role that can be held from one of our US hubs or remotely in the United States.\n\nWhat you'll do at Figma:\n\n- Develop a deep understanding of our customers, their creative workflows, and the barriers that keep them from discovering and adopting new capabilities\n\n- Own pos"
+   }
+  },
+  {
+   "id": "22",
+   "expected": "Low",
+   "why": "Communications team website work, on site.",
+   "listing": {
+    "company": "Palantir",
+    "title": "Web Design Engineer",
+    "location": "New York, NY",
+    "salaryText": null,
+    "description": "A World-Changing Company\n\nPalantir builds the world’s leading software for data-driven decisions and operations. By bringing the right data to the people who need it, our platforms empower our partners to develop lifesaving drugs, forecast supply chain disruptions, locate missing children, and more.\n\nThe Role\nThe Palantir Communications Team is at the core of helping Palantir share our mission and products with the world. You will contribute to all aspects of our website’s frontend design, content model, marketing software integration, and CI/CD publishing pipeline. You will act on your design instincts to help build the Palantir brand, while working across the business to bring different parts of the organization’s story forward. Our website is intended to be dynamic, showcasing our diverse technological reach into a variety of different industries. It is updated often with news of our products and successes, and our CEO frequently communicates with customers and shareholders via the website.\n\nYou will work with TypeScript and React, creating the fundamental design principles to help individuals around the company craft frontend experiences which tell their story. Along with creating, you will advise designers and content creators on best web, UX, accessibility and SEO practices. You will work alongside leadership to create and maintain Next.js microsites, starting with mocks, and bringing them through development.\n\nPalantir frequently finds itself a target of external threa"
+   }
+  },
+  {
+   "id": "23",
+   "expected": "Low",
+   "why": "Not a design role.",
+   "listing": {
+    "company": "eBay",
+    "title": "Senior Linux Security Engineer",
+    "location": "US Only",
+    "salaryText": null,
+    "description": "At eBay, we're more than a global ecommerce leader â weâre changing the way the world shops and sells. Our platform empowers millions of buyers and sellers in more than 190 markets around the world. Weâre committed to pushing boundaries and leaving our mark as we reinvent the future of ecommerce for enthusiasts.\n\nOur customers are our compass, authenticity thrives, bold ideas are welcome, and everyone can bring their unique selves to work â every day. We're in this together, sustaining the future of our customers, our company, and our planet.\n\nJoin a team of passionate thinkers, innovators, and dreamers â and help us connect people and build communities to create economic opportunity for all.\n\nAbout the team and the role:\nAt WHI Solutions, an eBay company, we help power critical platforms that support how our business operates. The WHI Network Operations team is responsible for maintaining secure, reliable, and resilient infrastructure, and this role plays a key part in strengthening the Linux environments that underpin those systems.\n\nWe are looking for a Senior Linux Security Engineer to lead the implementation and ongoing management of security across our internally hosted Linux infrastructure. In this role, you will help protect operating systems, web services, application runtimes, databases, search platforms, and related services by building durable security controls that support both risk reduction and production stability.\n\nThis is a hands-on engineering rol"
+   }
+  },
+  {
+   "id": "24",
+   "expected": "Low",
+   "why": "Sales.",
+   "listing": {
+    "company": "Samsara",
+    "title": "Outbound Account Development Representative - BeNeLux",
+    "location": "Netherlands",
+    "salaryText": null,
+    "description": "Who we are\n\nSamsara (NYSE: IOT) is the pioneer of the Connected Operations™ Cloud, which is a platform that enables organizations that depend on physical operations to harness Internet of Things (IoT) data to develop actionable insights and improve their operations. At Samsara, we are helping improve the safety, efficiency and sustainability of the physical operations that power our global economy. Representing more than 40% of global GDP, these industries are the infrastructure of our planet, including agriculture, construction, field services, transportation, and manufacturing — and we are excited to help digitally transform their operations at scale.\n\nWorking at Samsara means you’ll help define the future of physical operations and be on a team that’s shaping an exciting array of product solutions, including Video-Based Safety, Vehicle Telematics, Apps and Driver Workflows, and Equipment Monitoring. As part of a recently public company, you’ll have the autonomy and support to make an impact as we build for the long term.\n\nAbout the role\n\nAs an Account Development Representative (ADR) at Samsara, you will be trained — both on the job and through formal programs led by a world-class Sales team — to take on your next role as a closing Account Executive. On a daily basis, you will build and work a portfolio of target accounts for our EMEA business in the DACH region: researching each account for commercial signal, prioritising which contacts to approach and in what order, and "
+   }
+  },
+  {
+   "id": "25",
+   "expected": "Low",
+   "why": "Mechanical engineering.",
+   "listing": {
+    "company": "micro1",
+    "title": "Senior Mechanical Design Engineer - Consumer Hardware",
+    "location": "Worldwide",
+    "salaryText": "90 - 155 USD hourly",
+    "description": "Role Title: Senior Mechanical Design Engineer - Consumer Hardware\nRole Type: Contractor\nLocation: Fully remote\nOpportunity Snapshot\nPay: $90 -$155/hour\nDuration: Initial phase of 20 part packages; production phase to follow\nLocation: Fully remote, no geographic restrictions\nYou'll need: 8+ years designing CNC-machined production parts in automotive at leading firms, technical decision authority, and access to parametric CAD software.\nYour tasks: Author original CAD part packages, and peer review packages from other engineers.\nmicro1 is engaging senior mechanical design engineers to create original CAD part packages for a client project in automotive. Your engineering judgment is what matters here. No prior AI experience is required.\nEach package is a new part you design from scratch: a difficult, high-value CNC part with a specific machining challenge, backed by a drawing with full GD&T, a design rationale, and a production scenario you justify from experience.\nEvery part is independently reviewed by three other engineers, and you'll review others' work as well.\nWhat you'll do\n\n- Design original parts in parametric CAD, delivered as native files plus STEP.\n\n- Produce the technical drawing: dimensions, tolerances, GD&T and datums, material and condition, finish, revision, and drawing standard.\n\n- Write the design context: intended function, interfaces, operating conditions, the machining challenge, and your material and process rationale.\n\n- Build the production scenario: esti"
+   }
+  },
+  {
+   "id": "26",
+   "expected": "Low",
+   "why": "Entry-to-mid UI/UX at a low pay range, not leading.",
+   "listing": {
+    "company": "Mind Computing",
+    "title": "UI/UX Designer (Remote Opportunity)",
+    "location": "US Only",
+    "salaryText": "$75000 - $85000",
+    "description": "Mind Computing is seeking a fulltime, 100% remote UI/UX Designer to support a project with the Department of Veterans Affairs (VA). The ideal candidate will apply Human-Centered Design (HCD) principles to develop and enhance user-centric applications that prioritize usability, accessibility, and high availability.\nThe candidate must reside within the continental US.\nResponsibilities:\n- Collaborate with Business Analysts, developers, and stakeholders to translate requirements into intuitive design solutions.\n- Design wireframes, mockups, and prototypes using tools such as Figma to communicate design intent.\n- Translate complex workflows into user-friendly, accessible interfaces.\n- Contribute to and maintain design systems, UI patterns, and documentation.\n- Conduct user research, usability testing, and analysis to inform design decisions.\n- Formulate research-driven questions to support indirect user discovery when direct access is limited.\n- Synthesize research insights into actionable design improvements.\n- Design applications in alignment with Section 508 accessibility standards and best practices.\n- Serve as a resource for accessibility guidance across teams, including developers and testers.\n- Support accessibility testing, audits, and remediation efforts.\n- Translate accessibility requirements and findings into clear, actionable guidance.\n- Work within Agile teams, incorporating iterative feedback from stakeholders and developers.\n- Additional tasks as needed to support p"
+   }
+  },
+  {
+   "id": "27",
+   "expected": "Low",
+   "why": "Recruiting.",
+   "listing": {
+    "company": "Ramp",
+    "title": "Lead Recruiter | Design",
+    "location": "New York, NY (HQ)",
+    "salaryText": "$158K - $230K",
+    "description": "ABOUT RAMP\n\nRamp is building the smart infrastructure for finance teams, embedded in the transaction flow of every dollar a business spends. We automate how over $275B in annualized spend flows in and out of 85,000+ companies: authorizing payments, flagging risk, categorizing spend, and closing books.\n\nThe problems are high-stakes, data-dense, and unforgiving.\n\nWe hire people with high agency and high urgency. We look for slope over intercept. We care less about where you trained and more about what you’ve built. At Ramp, everyone is a builder who owns problems end to end and makes consequential decisions that shape the outcome.\n\nThe median Ramp customer saves 7.5% and grows revenue 16% in their first year – far in excess of businesses operating without Ramp. We believe every ambitious company deserves the same.\n\nIf you want to build systems that directly shape how companies move and manage billions, Ramp is the place to do it.\n\nABOUT THE ROLE\n\nDesign is core to how we build products at Ramp. We're hiring a recruiter to help shape the team that will be responsible for it.\n\nYou'll partner with design leadership to hire across Product Design, Design Engineering, and Brand Design. You'll lead searches from inception to close, helping teams identify, assess, and hire exceptional designers.\n\nThe best designers are rarely on the market. A big part of the job is fostering relationships before someone starts their job search: through events, referrals, and ongoing engagement with the"
+   }
+  },
+  {
+   "id": "28",
+   "expected": "Low",
+   "why": "Research, not design.",
+   "listing": {
+    "company": "Figma",
+    "title": "Researcher, Figma Design",
+    "location": "San Francisco, CA • New York, NY • United States",
+    "salaryText": null,
+    "description": "Figma is growing our team of passionate creatives and builders on a mission to make design accessible to all. Figma’s platform helps teams bring ideas to life—whether you're brainstorming, creating a prototype, translating designs into code, or iterating with AI. From idea to product, Figma empowers teams to streamline workflows, move faster, and work together in real time from anywhere in the world. If you're excited to shape the future of design and collaboration, join us!\n\nThe Figma Research team is hiring an experienced researcher to support our core product, Figma Design, and actively shape and execute research to drive scale, tap new opportunities, and ensure Figma continues pushing innovation in design and production tooling. Partnering with Product, Design, and Engineering, you'll bring a deep passion for research and strategy, pushing the envelope with AI-led experiences and laddering key user needs to critical product decisions — tackling our highest impact problems and influencing company strategy for both the short- and long-term.\n\nThis is a full time role that can be held from one of our US hubs or remotely in the United States.\n\nWhat you'll do at Figma:\n\n- Help Figma grow and innovate by delivering strategic research and recommendations and materially influencing the vision and strategy for Figma Design\n\n- Partner closely with product leaders to identify opportunities, generate strategy, and define success\n\n- Break down complex business challenges into clear res"
+   }
+  },
+  {
+   "id": "29",
+   "expected": "Low",
+   "why": "Engineering management.",
+   "listing": {
+    "company": "Figma",
+    "title": "Manager, Software Engineering - AI Design Systems",
+    "location": "San Francisco, CA • New York, NY • United States",
+    "salaryText": null,
+    "description": "Figma is growing our team of passionate creatives and builders on a mission to make design accessible to all. Figma’s platform helps teams bring ideas to life—whether you're brainstorming, creating a prototype, translating designs into code, or iterating with AI. From idea to product, Figma empowers teams to streamline workflows, move faster, and work together in real time from anywhere in the world. If you're excited to shape the future of design and collaboration, join us!\n\nAs the Engineering Manager for Design Systems, you'll lead the team building the workflows, tools, and quality feedback loops that help customers create design and code that correctly adheres to their design system when working with Figma’s Agents. This work spans context engineering i.e making guidelines, examples, and documentation useful to AI, agent architecture improvements as well as creating datasets, evaluators, and benchmarks that show how well outputs follow a customer's design system. You'll set strategy across these areas, raise the bar on adherence measurement, and turn evaluation results and customer feedback into feedback loops that make design quality better.\n\nThis is a high-impact opportunity to shape Figma's Agent and improve overall design quality. An organization’s Design System is one of the key differentiators of design quality as we can use it to make agent output adhere to their specific brand, products and design language. We are also aiming to solve Design <> Code parity and min"
+   }
+  },
+  {
+   "id": "30",
+   "expected": "Low",
+   "why": "Apparel design.",
+   "listing": {
+    "company": "Comfrt",
+    "title": "Senior Designer – Denim",
+    "location": "USA Only",
+    "salaryText": null,
+    "description": "Headquarters: United States\n\nURL: https://comfrt.com\n\nAbout Us:\nComfrt is one of the fastest-growing direct-to-consumer brands, dedicated to blending mental wellness, inclusivity, and elevated comfort into every piece we create. Our mission goes beyond clothing — we strive to build a community where everyone feels supported and seen.\n\nAbout the Role:\nWe are seeking a highly creative, entrepreneurial, and commercially minded Senior Designer, Denim to lead the design and development of our growing denim category. This individual will be instrumental in establishing Comfrt’s denim identity, reimagining traditional denim through comfort, innovation, exceptional fit, and premium quality.\n\nThe ideal candidate brings deep expertise in denim design, fabric development, washes, silhouettes, construction, and emerging denim technologies. You understand how to translate trends and customer insights into commercially successful products while creating meaningful differentiation in the marketplace.\n\nThis is an opportunity to build a category from the ground up within a fast-paced, high-growth organization. You will partner closely with Product Development, Merchandising, Technical Design, Sourcing, QA, fabric mills, and overseas vendors to bring innovative products to market with speed and excellence.\n\nWhat You’ll Do:\n\nDesign Strategy & Category Development\n\n- Own the creative direction and design execution of Comfrt’s denim category from initial concept through commercialization.\n\n- Esta"
+   }
+  },
+  {
+   "id": "31",
+   "expected": "Medium",
+   "why": "First designer leading design, but the focus is marketing and brand before product, at a consumer marketplace.",
+   "listing": {
+    "company": "Wintermeyer Ventures",
+    "title": "Design Lead",
+    "location": "United States",
+    "salaryText": "130000 - 200000 USD annual",
+    "description": "Clera is a recruiting firm. We're recruiting for this role through a partner. Hiring company: Consumer marketplace technology company. You apply to Clera.\nAbout the Role\nA Series A/B consumer marketplace is seeking its first dedicated designer to lead design across marketing, brand, and product. The role will establish a central design resource for the team, with an immediate focus on marketing and brand and opportunities to improve the mobile app.\nWhat You'll Do\n\n- Design newsletters, advertising creative, landing pages, flyers, mailers, logos, and other brand assets.\n\n- Create graphics, app store materials, and videos.\n\n- Contribute to mobile app product design, including areas that have not yet been redesigned.\n\n- Turn campaign ideas and feature concepts into designs and mockups, typically within two to three days.\n\n- Collaborate closely with the founder, performance marketer, and engineers, and evaluate product design using test results and outcomes.\n\nWhat We're Looking For\n\n- Two to eight years of in-house product and/or brand design experience at a technology company, with a portfolio of design work.\n\n- Experience designing across product, brand, and marketing, including consumer applications or high-growth consumer companies.\n\n- Hands-on Figma experience creating product and UI designs for shipped websites or apps, including mobile apps.\n\n- Marketing design work such as ads, emails or newsletters, landing pages, logos, or brand assets, and experience delivering on rapi"
+   }
+  },
+  {
+   "id": "32",
+   "expected": "Medium",
+   "why": "Senior product design, consumer ticketing rather than B2B.",
+   "listing": {
+    "company": "Seat Geek",
+    "title": "Senior UX Designer",
+    "location": "Anywhere in the World, 🇺🇸 United States of America",
+    "salaryText": null,
+    "description": "Headquarters: Remote\n\nURL: https://seatgeek.com/\n\nWhat you’ll do\n\n- Deeply understand the needs, motivations, and behaviors of fans, sellers, teams, and artists\n\n- Set direction by creating clear and impactful strategies while also sweating the details through execution and launch\n\n- Balance speed and quality with a focus on driving impact through both optimizations and 0-1 product development\n\n- Demonstrate outstanding design skills and a passion for experimentation, data, and systems thinking\n\n- Collaboratively improve our component systems to ensure consistent, high quality experiences\n\nWhat you have\n\n- 4+ years of experience\n\n- Excellent craftsmanship\n\n- An understanding of the technical and logistical obstacles that create friction during live experiences\n\n- The mindset of a challenge, changemaker, and innovator\n\n- 4+ hours of overlap with a 9:30am-5:30pm East Coast workday\n\n- A passion for live experiences\n\nPerks\n\n- Equity stake\n\n- Discretionary annual bonus\n\n- Flexible work environment, allowing you to work as many days a week in the office as you’d like or 100% remotely\n\n- A WFH stipend to support your home office setup\n\n- Unlimited PTO\n\n- Up to 16 weeks of fully-paid family leave\n\n- 401(k) matching\n\n- Student loan matching program\n\n- Health, vision, dental, and life insurance\n\n- Up to $25k towards family building, reproductive health services and Gender-affirming care\n\n- $500 per year for wellness expenses\n\n- Subscriptions to Headspace (meditation), Headspace Care (t"
+   }
+  }
+ ]
+}

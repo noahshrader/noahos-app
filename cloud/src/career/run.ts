@@ -1,6 +1,8 @@
 import type { Sql } from "../sql.js";
 import { json as jsonText } from "../store.js";
 import { isCompanyBoard, readSource } from "./adapters/index.js";
+import { applyRulePriority, EMPTY, evaluateRoles, type Candidate, type EvaluationReport } from "./evaluate.js";
+import type { Evaluator } from "./model.js";
 import type { Fetcher } from "./fetching.js";
 import type { Listing } from "./listing.js";
 import { fingerprintOf, screen, type Dropped, type Eligibility } from "./rules.js";
@@ -40,6 +42,7 @@ export interface RunReport {
   /** Marked stale in this run. */
   markedStale: number;
   removed: number;
+  evaluation: EvaluationReport;
 }
 
 interface Found { source: CareerSource; listing: Listing; eligibility: Eligibility }
@@ -53,11 +56,15 @@ const roleId = (source: CareerSource, listing: Listing): string => `${source.add
  * One discovery run: reads each source in the profile, applies the profile, merges roles found in more than one place, keeps what was found, and marks what was not found again.
  * A source that fails is recorded and never stops the others, and a source that could not be read is not counted as having lost its roles.
  */
-export async function runDiscovery(sql: Sql, options: { fetch: Fetcher; now?: () => Date; log?: (line: Record<string, unknown>) => void }): Promise<RunReport> {
+export async function runDiscovery(sql: Sql, options: {
+  fetch: Fetcher; now?: () => Date; log?: (line: Record<string, unknown>) => void;
+  /** Reads the roles found (`model.ts`); null with no key, and the roles are listed with rule-based priority. */
+  evaluation?: { evaluator: Evaluator; model: string } | null;
+}): Promise<RunReport> {
   const started = Date.now();
   const now = (options.now ?? (() => new Date()))();
   const configRows = await sql.query<{ enabled: boolean; settings: unknown }>("select enabled, settings from career_config where id = 1");
-  if (configRows[0]?.enabled !== true) return { skipped: "off", ms: 0, sources: [], found: 0, added: 0, updated: 0, markedStale: 0, removed: 0 };
+  if (configRows[0]?.enabled !== true) return { skipped: "off", ms: 0, sources: [], found: 0, added: 0, updated: 0, markedStale: 0, removed: 0, evaluation: { ...EMPTY } };
   const profile = parseCareerSettings(configRows[0].settings);
 
   const found: Found[] = [];
@@ -69,11 +76,18 @@ export async function runDiscovery(sql: Sql, options: { fetch: Fetcher; now?: ()
   reports.sort((a, b) => profile.sources.findIndex((s) => s.address === a.address) - profile.sources.findIndex((s) => s.address === b.address));
 
   await recordSources(sql, profile.sources, reports, now);
-  const counts = await keep(sql, found, new Set(reports.filter((r) => r.ok).map((r) => r.address)), now);
+  const { rows, ...counts } = await keep(sql, found, new Set(reports.filter((r) => r.ok).map((r) => r.address)), now);
+  const evaluation = await evaluateRoles(sql, {
+    evaluator: options.evaluation?.evaluator ?? null, model: options.evaluation?.model ?? "", lookingFor: profile.lookingFor, limit: profile.evaluationLimit, candidates: rows, now, started,
+  });
+  await applyRulePriority(sql);
   const removed = await prune(sql, now);
-  const report: RunReport = { skipped: null, ms: Date.now() - started, sources: reports, ...counts, removed };
+  const report: RunReport = { skipped: null, ms: Date.now() - started, sources: reports, ...counts, removed, evaluation };
   // Counts only: never what a role says.
-  options.log?.({ event: "career-run", sources: reports.length, failed: reports.filter((r) => !r.ok).length, found: counts.found, added: counts.added, stale: counts.markedStale, ms: report.ms });
+  options.log?.({
+    event: "career-run", sources: reports.length, failed: reports.filter((r) => !r.ok).length, found: counts.found, added: counts.added, stale: counts.markedStale, ms: report.ms,
+    evaluated: evaluation.evaluated, failedReadings: evaluation.failed, skipped: evaluation.skipped, inputTokens: evaluation.inputTokens, outputTokens: evaluation.outputTokens, costUsd: Number(evaluation.costUsd.toFixed(4)),
+  });
   return report;
 }
 
@@ -122,7 +136,7 @@ function mergePlaces(places: Place[], linked: string): Place[] {
 }
 
 /** Puts what was found into the table: one row for each opening, however many places list it, and marks what was not found again. */
-async function keep(sql: Sql, found: Found[], readAddresses: Set<string>, now: Date): Promise<{ found: number; added: number; updated: number; markedStale: number }> {
+async function keep(sql: Sql, found: Found[], readAddresses: Set<string>, now: Date): Promise<{ found: number; added: number; updated: number; markedStale: number; rows: Candidate[] }> {
   // One opening is the same company and title, wherever listed. A company's own board is the one to link to; otherwise the first found.
   const groups = new Map<string, Found[]>();
   for (const f of found) {
@@ -137,6 +151,7 @@ async function keep(sql: Sql, found: Found[], readAddresses: Set<string>, now: D
   const byId = new Map(existing.map((e) => [e.id, e]));
 
   const seen = new Set<string>();
+  const rows: Candidate[] = [];
   let added = 0, updated = 0;
   for (const [fingerprint, members] of groups) {
     const primary = members.find((m) => isCompanyBoard(m.source.kind)) ?? members[0]!;
@@ -146,6 +161,7 @@ async function keep(sql: Sql, found: Found[], readAddresses: Set<string>, now: D
     const common = [l.company, l.title, shortPlace(l.location), primary.eligibility, l.salaryText, l.postedAt, now.toISOString()];
     if (row) {
       seen.add(row.id);
+      rows.push({ id: row.id, eligibility: primary.eligibility, listing: l });
       // A role first found on a collector takes the company's own board as its link when the board lists it too; it never goes back the other way.
       const official = isCompanyBoard(primary.source.kind) && !isCompanyBoard(classifySource(row.source_address)?.kind ?? "feed");
       const previous = Array.isArray(row.sources) ? (row.sources as Place[]) : [];
@@ -161,6 +177,7 @@ async function keep(sql: Sql, found: Found[], readAddresses: Set<string>, now: D
     } else {
       const id = roleId(primary.source, l);
       seen.add(id);
+      rows.push({ id, eligibility: primary.eligibility, listing: l });
       await sql.query(
         `insert into career_opportunities (id, type, source_name, source_address, company, title, url, apply_url, location_text, remote_eligibility, salary_text, posted_at, first_seen_at, last_seen_at, last_checked_at, sources, fingerprint)
          values ($1, 'job', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $12, $13::text::jsonb, $14) on conflict (id) do nothing`,
@@ -176,7 +193,7 @@ async function keep(sql: Sql, found: Found[], readAddresses: Set<string>, now: D
      returning status`,
     [jsonText([...seen]), jsonText([...readAddresses]), STALE_AFTER_MISSED_RUNS]);
   const markedStale = missed.filter((r) => r.status === "stale").length;
-  return { found: groups.size, added, updated, markedStale };
+  return { found: groups.size, added, updated, markedStale, rows };
 }
 
 /** Stale and dismissed roles not seen for `KEEP_DAYS` go. */

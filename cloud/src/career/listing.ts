@@ -1,3 +1,5 @@
+import { decodeEntities } from "./feeds.js";
+
 /** What every adapter returns, whatever the source: one role as it was published. Nothing here is the person's; the profile decides what is kept (`rules.ts`). */
 export interface Listing {
   /** Stable within its source (the source's own id, or the address of the posting). */
@@ -16,6 +18,18 @@ export interface Listing {
   salaryMin: number | null;
   salaryMax: number | null;
   postedAt: string | null;
+  /** The posting's text as plain text, cut to `MAX_DESCRIPTION`: what a model is given to read (never stored). Empty when the source gives none. */
+  description: string;
+}
+
+export const MAX_DESCRIPTION = 6000;
+
+/** HTML (or text with a little) as plain text: tags gone, line breaks and list items kept as lines, entities decoded, cut to the length a model is given. */
+export function plainText(html: unknown, max = MAX_DESCRIPTION): string {
+  if (typeof html !== "string") return "";
+  const text = decodeEntities(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ").replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b[^>]*>/gi, "\n").replace(/<li\b[^>]*>/gi, "- ").replace(/<[^>]+>/g, " "))
+    .replace(/[ \t\u00a0]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return text.length > max ? text.slice(0, max).trimEnd() + "…" : text;
 }
 
 /** A published pay as a yearly amount in dollars, or null: another currency, or a period it does not know, is never guessed at. */

@@ -1,5 +1,6 @@
 import type { Sql } from "../sql.js";
 import { json as jsonText } from "../store.js";
+import { modelStatus, type ModelStatus } from "./evaluate.js";
 import { parseCareerSettings, type CareerSettings } from "./settings.js";
 
 // Career Discovery's endpoints for the apps (`/api/sync/career-*`, the same device token and kill switch as the rest of the sync). Phase 1: the feature's switch and profile, and a status that
@@ -14,6 +15,8 @@ export interface CareerStatus {
   lastRunAt: string | null;
   /** How many sources the profile reads. */
   watching: number;
+  /** The model that reads roles: whether a key is set, this month's calls and estimated cost, and whether the provider has refused for the spend limit. */
+  model: ModelStatus;
   /** Roles found that are still listed and not dismissed. */
   roles: number;
   /** Each source's last check: empty until discovery has run. */
@@ -23,16 +26,16 @@ export interface CareerStatus {
 /**
  * Takes in the settings the Mac pushed. While the feature is off the cloud keeps only that fact: the profile is cleared, so that a feature that is off holds nothing of the person's.
  */
-export async function putCareerSettings(sql: Sql, body: Record<string, unknown>): Promise<CareerStatus> {
+export async function putCareerSettings(sql: Sql, body: Record<string, unknown>, model: string | null = null): Promise<CareerStatus> {
   const settings = parseCareerSettings(body.settings);
   const kept: CareerSettings | Record<string, never> = settings.enabled ? settings : {};
   await sql.query(
     "update career_config set enabled = $1, settings = $2::text::jsonb, updated_at = now() where id = 1",
     [settings.enabled, jsonText(kept)]);
-  return careerStatus(sql);
+  return careerStatus(sql, model);
 }
 
-export async function careerStatus(sql: Sql): Promise<CareerStatus> {
+export async function careerStatus(sql: Sql, model: string | null = null, now: Date = new Date()): Promise<CareerStatus> {
   const rows = await sql.query<{ enabled: boolean; settings: unknown; updated_at: Date | string }>(
     "select enabled, settings, updated_at from career_config where id = 1");
   const row = rows[0];
@@ -50,6 +53,7 @@ export async function careerStatus(sql: Sql): Promise<CareerStatus> {
     updatedAt: touched ? iso(row?.updated_at) : null,
     lastRunAt: latest.length > 0 ? new Date(Math.max(...latest)).toISOString() : null,
     watching: row?.enabled === true ? profile.sources.length : 0,
+    model: await modelStatus(sql, now, model),
     roles: roles[0]?.n ?? 0,
     sources: checked.map((s) => ({ kind: s.kind, address: s.address, name: s.name, checkedAt: iso(s.last_checked_at), ok: s.ok, error: s.error, listings: s.listings })),
   };

@@ -12,6 +12,8 @@ export interface Deps {
   log?: (line: Record<string, unknown>) => void;
   /** How Career Discovery reads the job sites (tests give it saved responses); the runtime's own `fetch` when absent. */
   fetch?: typeof fetch;
+  /** The model that reads roles (tests give a stand-in; absent, the environment's `OPENAI_API_KEY` and `CAREER_MODEL`; null, none). */
+  evaluation?: { evaluator: import("./career/model.js").Evaluator; model: string } | null;
 }
 
 const HEADERS = { "Cache-Control": "no-store" };

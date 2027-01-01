@@ -4,7 +4,7 @@ export interface FeedItem {
   link: string;
   id: string;
   published: string;
-  /** The elements that say where a role is (without their prefix): `region`, `country`, `state`. */
+  /** The elements that say where a role is and what it is (without their prefix): `region`, `country`, `state`, `description`, `summary`. */
   fields: Record<string, string>;
 }
 
@@ -34,7 +34,7 @@ export function parseFeed(xml: string): FeedItem[] {
     const atomLink = /<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/i.exec(block);
     const link = firstTag(block, "link") || (atomLink ? decodeEntities(atomLink[1]!) : "");
     const fields: Record<string, string> = {};
-    for (const name of ["region", "country", "state"]) {
+    for (const name of ["region", "country", "state", "description", "summary"]) {
       const v = firstTag(block, name);
       if (v) fields[name] = v;
     }
