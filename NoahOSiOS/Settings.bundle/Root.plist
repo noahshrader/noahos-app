@@ -252,6 +252,52 @@
 			<key>Type</key>
 			<string>PSTextFieldSpecifier</string>
 		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Career Discovery</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>careerEnabled</string>
+			<key>Title</key>
+			<string>Enable Career Discovery</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>usRemote</string>
+			<key>Key</key>
+			<string>careerRegion</string>
+			<key>Title</key>
+			<string>Where</string>
+			<key>Titles</key>
+			<array>
+				<string>Remote, United States</string>
+				<string>Remote, anywhere</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>usRemote</string>
+				<string>anyRemote</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>Remote product design roles, leading or hands-on: Staff, Principal or Lead Product Designer; Design Manager, Director or Head of Product Design; Founding Designer or the first design lead at a smaller company; Design Engineer and similar roles where design and engineering overlap. I value product ownership, systems thinking, complex B2B or SaaS products, leadership alongside hands-on building, close work with engineering, shaping an early product, and AI-enabled product development. Not interested in entry-level roles, purely visual or marketing design, or roles that are only on site.</string>
+			<key>Key</key>
+			<string>careerLookingFor</string>
+			<key>Title</key>
+			<string>Looking for</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
 	</array>
 </dict>
 </plist>

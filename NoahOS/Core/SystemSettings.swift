@@ -14,6 +14,7 @@ nonisolated struct SystemSettings: Equatable, Sendable {
         case inboxEnabled, inboxFolder
         case plannerEnabled, template = "plannerTemplate", plannerFolder
         case birthday = "timelineBirthday", endingAge = "timelineEndingAge"
+        case careerEnabled, careerLookingFor, careerRegion
     }
 
     var theme: Theme
@@ -30,6 +31,9 @@ nonisolated struct SystemSettings: Equatable, Sendable {
     /// The day, as `2026-12-16`; empty for none.
     var birthday: String
     var endingAge: Int
+    var careerEnabled: Bool
+    var careerLookingFor: String
+    var careerRegion: CareerRegion
 
     init(_ state: WorkspaceState) {
         theme = state.theme
@@ -44,6 +48,9 @@ nonisolated struct SystemSettings: Equatable, Sendable {
         plannerFolder = state.goals.plannerFolder
         birthday = state.timeline.birthDay?.key ?? ""
         endingAge = state.timeline.endingAge
+        careerEnabled = state.career.enabled
+        careerLookingFor = state.career.lookingFor
+        careerRegion = state.career.region
     }
 
     /// What the page holds, as it holds it: text for what is typed, and the names of the choices.
@@ -51,7 +58,8 @@ nonisolated struct SystemSettings: Equatable, Sendable {
         [Key.theme.rawValue: theme.rawValue, Key.accent.rawValue: accent.rawValue, Key.linkChips.rawValue: linkChips, Key.sortField.rawValue: sortField.systemValue, Key.sortDirection.rawValue: sortDirection.systemValue,
          Key.inboxEnabled.rawValue: inboxEnabled, Key.inboxFolder.rawValue: inboxFolder,
          Key.plannerEnabled.rawValue: plannerEnabled, Key.template.rawValue: template, Key.plannerFolder.rawValue: plannerFolder,
-         Key.birthday.rawValue: birthday, Key.endingAge.rawValue: String(endingAge)]
+         Key.birthday.rawValue: birthday, Key.endingAge.rawValue: String(endingAge),
+         Key.careerEnabled.rawValue: careerEnabled, Key.careerLookingFor.rawValue: careerLookingFor, Key.careerRegion.rawValue: careerRegion.rawValue]
     }
 
     /// The settings `values` hold, with `fallback`'s for each that it does not hold, or holds as something no use (a day that is not on the calendar, an age out of range).
@@ -73,6 +81,9 @@ nonisolated struct SystemSettings: Equatable, Sendable {
             if typed.isEmpty { birthday = "" } else if let day = CalendarDay(key: typed) { birthday = day.key }
         }
         if let text: String = value(.endingAge), let age = Int(text.trimmingCharacters(in: .whitespaces)), TimelineSettings.endingAges.contains(age) { endingAge = age }
+        if let on: Bool = value(.careerEnabled) { careerEnabled = on }
+        if let text: String = value(.careerLookingFor), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { careerLookingFor = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let name: String = value(.careerRegion), let region = CareerRegion(rawValue: name) { careerRegion = region }
     }
 
     /// `state` with what the person changed on the page (what this holds that `base`, what was last mirrored, did not) made in it; nothing else of it is touched.
@@ -95,6 +106,9 @@ nonisolated struct SystemSettings: Equatable, Sendable {
         take(\.plannerFolder) { $0.goals.plannerFolder = $1 }
         take(\.birthday) { $0.timeline.birthday = $1.isEmpty ? nil : $1 }
         take(\.endingAge) { $0.timeline.endingAge = $1 }
+        take(\.careerEnabled) { $0.career.enabled = $1 }
+        take(\.careerLookingFor) { $0.career.lookingFor = $1 }
+        take(\.careerRegion) { $0.career.region = $1 }
         return state
     }
 }

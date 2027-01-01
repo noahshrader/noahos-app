@@ -117,6 +117,7 @@ struct PhoneTabs: View {
     @Environment(PhoneWorkspace.self) private var workspace
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TasksModel.self) private var tasks
+    @Environment(CareerFeed.self) private var career
     @State private var navigation = PhoneNavigation()
     /// Where More's icon is in the window while its menu is open (`TabBarChrome.frame(ofTab:)`), which the menu points at; nil while it is closed.
     @State private var moreMenuAnchor: CGRect?
@@ -142,16 +143,21 @@ struct PhoneTabs: View {
         .onChange(of: scenePhase) {
             if scenePhase == .active {
                 workspace.takeFolderRequestFromSettings()
-                workspace.reconcileSystemSettings()      // what was changed in the Settings app
+                reconcileSettings()      // what was changed in the Settings app
             }
         }
-        .task(id: workspace.settings.isLoading) { workspace.reconcileSystemSettings() }      // a workspace's settings have been read (or were): what the page shows is those
-        .onChange(of: workspace.state) { if scenePhase == .active { workspace.reconcileSystemSettings() } }      // not while away: the person may be changing the page
+        .task(id: workspace.settings.isLoading) { reconcileSettings() }      // a workspace's settings have been read (or were): what the page shows is those
+        .onChange(of: workspace.state) { if scenePhase == .active { reconcileSettings() } }      // not while away: the person may be changing the page
         .environment(navigation)
         #if DEBUG
         .task { if ProcessInfo.processInfo.arguments.contains("-devMoreMenu") { try? await Task.sleep(for: .seconds(2)); openMoreMenu() } }      // More's menu up, for a screenshot
         .task { if ProcessInfo.processInfo.arguments.contains("-devNavigation") { await NavigationScenario.run(workspace: workspace, navigation: navigation) } }
         #endif
+    }
+
+    /// The Settings app's page and the workspace's settings brought together; a change the person made there to Career Discovery is told to the cloud.
+    private func reconcileSettings() {
+        if let changed = workspace.reconcileSystemSettings() { career.tell(changed) }
     }
 
     /// The tab shown: the one the person is in, or the Notes while that tab is not there (the planner's while dailies are not kept, More's while what it shows is not offered).

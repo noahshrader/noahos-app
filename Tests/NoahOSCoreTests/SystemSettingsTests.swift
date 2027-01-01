@@ -99,6 +99,22 @@ import Testing
         #expect(SystemSettings.pageChange(in: page, comparedTo: changed) == nil)
     }
 
+    @Test func careerDiscoveryIsTurnedOnFromThePageAndTheWorkspaceKeepsTheChoices() {
+        var base = WorkspaceState()
+        let defaults = defaults()
+        SystemSettings.mirror(base, to: defaults)
+        defaults.set(true, forKey: "careerEnabled")
+        defaults.set("anyRemote", forKey: "careerRegion")
+        defaults.set("  Staff design roles  ", forKey: "careerLookingFor")
+        let change = SystemSettings.pageChange(in: defaults, comparedTo: base)
+        change?(&base)
+        #expect(base.career.enabled && base.career.region == .anyRemote && base.career.lookingFor == "Staff design roles")
+        // an empty text, or a place that is not one, is no use: what the workspace has is kept
+        defaults.set("", forKey: "careerLookingFor")
+        defaults.set("mars", forKey: "careerRegion")
+        #expect(SystemSettings(values: Dictionary(uniqueKeysWithValues: SystemSettings.Key.allCases.compactMap { key in defaults.object(forKey: key.rawValue).map { (key.rawValue, $0) } }), fallback: SystemSettings(base)) == SystemSettings(base))
+    }
+
     /// `Root.plist` is what the Settings app shows: its keys are the settings' keys, and its choices the ones read back.
     @Test func theSettingsPageHasTheSettingsKeysAndChoices() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("NoahOSiOS/Settings.bundle/Root.plist")
