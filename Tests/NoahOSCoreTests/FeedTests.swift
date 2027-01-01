@@ -104,4 +104,12 @@ import Foundation
         #expect(blocks == [.paragraph("Intro"), .code(language: "mermaid", text: "graph TD\n  A --> B"), .code(language: "", text: "- not a bullet\n```"), .code(language: "swift", text: "let x = 1")])
         #expect(blocks.map(\.isDiagram) == [false, true, false, false])
     }
+
+    @Test func theTopicShownIsTheOneNamedOtherwiseTheFirst() {
+        let topics = [FeedTopic(name: "Brand", noteID: "a"), FeedTopic(name: "Design", noteID: "b")]
+        #expect(Feed.topic(named: "Design", in: topics)?.name == "Design")
+        #expect(Feed.topic(named: "", in: topics)?.name == "Brand")
+        #expect(Feed.topic(named: "Gone", in: topics)?.name == "Brand")
+        #expect(Feed.topic(named: "Design", in: []) == nil)
+    }
 }

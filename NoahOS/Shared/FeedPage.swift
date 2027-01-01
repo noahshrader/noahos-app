@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the Feed shows on every screen it is shown on: one topic's summary note, or what stands in for it until there is one. The
-/// topics are tabs on the Mac and a menu on the phone, so choosing among them is the host's.
+/// topics are a list, beside the summary on the Mac and an iPad and before it on an iPhone, so choosing among them is the host's.
 struct FeedPage: View {
     /// The topic shown, if the folder has any summaries.
     let topic: FeedTopic?
@@ -15,7 +15,7 @@ struct FeedPage: View {
             if let topic {
                 FeedSummary(topic: topic, text: text, follow: follow)
             } else {
-                SidebarNotice(title: "No summaries yet", text: "Each topic is a folder in “\(folder)” with a note of its own called “<Topic> Summary”. They show here as tabs once there are some.")
+                SidebarNotice(title: "No summaries yet", text: "Each topic is a folder in “\(folder)” with a note of its own called “<Topic> Summary”. They are listed here once there are some.")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -12,7 +12,7 @@ nonisolated struct FeedSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// One tab of the Feed: a topic and the note that summarises it.
+/// One topic of the Feed: its name and the note that summarises it.
 nonisolated struct FeedTopic: Equatable, Sendable, Identifiable {
     let name: String
     let noteID: String
@@ -37,7 +37,10 @@ nonisolated enum Feed {
     /// The topics of a workspace, by the folder its settings name.
     static func topics(in index: WorkspaceIndex, state: WorkspaceState) -> [FeedTopic] { topics(in: index.notes, folder: state.feed.folder) }
 
-    /// A summary as it is shown: without its frontmatter and the title heading it may open with (the tab says the topic).
+    /// The topic to show: the one named, or the first where none is named or the one named has gone.
+    static func topic(named name: String, in topics: [FeedTopic]) -> FeedTopic? { topics.first { $0.name == name } ?? topics.first }
+
+    /// A summary as it is shown: without its frontmatter and the title heading it may open with (the list and the title say the topic).
     static func body(of text: String) -> String {
         var ns = text as NSString
         if let front = MarkdownBlocks.scan(text).frontmatter { ns = ns.replacingCharacters(in: front, with: "") as NSString }

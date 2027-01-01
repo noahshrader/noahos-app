@@ -15,7 +15,7 @@ struct FeedTopicList: View {
 
     var body: some View {
         let topics = store.feedTopics
-        let chosen = FeedTopicChoice.topic(named: storedTopic, in: topics)?.name
+        let chosen = Feed.topic(named: storedTopic, in: topics)?.name
         List(selection: Binding(get: { chosen }, set: { storedTopic = $0 ?? storedTopic })) {
             ForEach(topics) { topic in
                 if let note = store.index.notesByID[topic.noteID] {
@@ -34,11 +34,6 @@ struct FeedTopicList: View {
         .safeAreaPadding(.top, NoteRow.listTop)      // the first row starts below the header; the rest scroll up behind it
         .navigationTitle(RightSidebarTab.feed.title)
     }
-}
-
-/// Which topic is shown: the one chosen, or the first where none has been or the one chosen has gone.
-enum FeedTopicChoice {
-    static func topic(named name: String, in topics: [FeedTopic]) -> FeedTopic? { topics.first { $0.name == name } ?? topics.first }
 }
 
 /// The list's header, in the window's top strip: the Feed's name, where the note list has the folder's, and none of its menus (nothing is sorted or added here).
@@ -66,7 +61,7 @@ struct FeedReader: View {
     @AppStorage(WindowLayout.feedTopic) private var storedTopic = ""
 
     var body: some View {
-        let topic = FeedTopicChoice.topic(named: storedTopic, in: store.feedTopics)
+        let topic = Feed.topic(named: storedTopic, in: store.feedTopics)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let topic {
