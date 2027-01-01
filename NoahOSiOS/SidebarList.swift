@@ -78,7 +78,10 @@ final class SidebarController: UICollectionViewController {
     /// The type of the rows and headings, in the theme's typefaces; set again (the rows redrawn) when the theme or the text size changes.
     /// Whether the paper page (`PaperBackground`) shows behind the list: the list paints nothing of its own over it.
     var showsPaper = false { didSet { if isViewLoaded, showsPaper != oldValue { collectionView.backgroundColor = showsPaper ? .clear : .systemBackground; collectionView.collectionViewLayout.invalidateLayout(); collectionView.reloadData() } } }
-    var typography = Typography.phone() { didSet { if isViewLoaded, typography != oldValue { collectionView.reloadData() } } }
+    var typography = Typography.phone() { didSet { if isViewLoaded, typography != oldValue { rule = Palette.Line.border; collectionView.reloadData() } } }
+    /// The colour of the rules between rows, held: `Palette.Line.border` makes a new colour at each reading, and the list's layout asks for the rule's colour on every pass, where a colour that is
+    /// never the same one reads as a rule that changed, which has the list lay out again, and again, until it stops the app (a "recursive layout loop"). Read again when the theme changes (`typography`).
+    private var rule = Palette.Line.border
     var bottomInset: CGFloat = 0 { didSet { if isViewLoaded { view.setNeedsLayout() } } }
     private var dataSource: UICollectionViewDiffableDataSource<Section, Entry>!
     private var shown: (folders: [FolderNode], tags: [TagCount])?
@@ -111,7 +114,7 @@ final class SidebarController: UICollectionViewController {
             // no line under the last row of a section (`ruledRow`, as in every list of the phone), and none over the first of the folders, under the title
             configuration.itemSeparatorHandler = { [weak self] indexPath, separator in
                 var separator = separator
-                separator.color = Palette.Line.border      // a rule is a card's outline, in both appearances
+                separator.color = self?.rule ?? Palette.Line.border      // a rule is a card's outline, in both appearances
                 if let self, indexPath.item == self.dataSource.collectionView(self.collectionView, numberOfItemsInSection: indexPath.section) - 1 { separator.bottomSeparatorVisibility = .hidden }
                 if identifier == .folders, indexPath.item == 0 { separator.topSeparatorVisibility = .hidden }
                 return separator
