@@ -123,12 +123,25 @@ nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
 
     /// `folders` (the scan's natural order) with every level in the order the person dragged it into. A folder is ranked by its path, not the
     /// name it shows, so one shown under the name it is being renamed to keeps its place.
+    ///
+    /// A level whose saved order is its names in order, A to Z or Z to A (`sortFolders`), stays in that order as folders come: a new year's folder goes where the sort puts it, not after them all.
+    /// Any other saved order is the person's own, and a folder not in it comes last.
     func ordered(_ folders: [FolderNode], parent: String = "") -> [FolderNode] {
         let saved = folderOrder[parent] ?? []
         let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let byName = Self.nameOrder(of: saved)
+        func name(_ folder: FolderNode) -> String { FolderPath.name(of: folder.id) }
         return folders.enumerated().sorted {   // listed folders by their saved position, the others after them as scanned
-            (rank[FolderPath.name(of: $0.element.id)] ?? saved.count, $0.offset) < (rank[FolderPath.name(of: $1.element.id)] ?? saved.count, $1.offset)
+            if let ascending = byName, name($0.element) != name($1.element) { return ascending ? naturalOrder(name($0.element), name($1.element)) : naturalOrder(name($1.element), name($0.element)) }
+            return (rank[name($0.element)] ?? saved.count, $0.offset) < (rank[name($1.element)] ?? saved.count, $1.offset)
         }.map { var node = $0.element; node.children = node.children.map { ordered($0, parent: node.id) }; return node }
+    }
+
+    /// Whether `names` (a level's saved order) is its names sorted, A to Z (true) or Z to A (false), and not the person's own order: three or more, so that a drag of two folders is not taken for a sort.
+    private static func nameOrder(of names: [String]) -> Bool? {
+        guard names.count >= 3 else { return nil }
+        let ascending = names.sorted(by: naturalOrder)
+        return names == ascending ? true : names == ascending.reversed() ? false : nil
     }
 
     /// A drag in the sidebar: `names` are the folders at one level as shown, `source` and `destination` as a list's

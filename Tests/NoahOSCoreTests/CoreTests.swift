@@ -435,6 +435,19 @@ import CryptoKit
         #expect(state.ordered(tree)[0].children?.map(\.name) == ["a9", "B2", "b", "a10"])
     }
 
+    @Test func aFolderLevelSortedByNameStaysSortedAsFoldersComeAndADraggedOneDoesNot() {
+        var state = WorkspaceState()
+        state.sortFolders(in: "Planner", names: ["2024", "2025", "2026"], ascending: false)
+        let tree = WorkspaceIndexer.folderTree(counts: ["Planner": 4, "Planner/2024": 1, "Planner/2025": 1, "Planner/2026": 1, "Planner/2027": 1])
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["2027", "2026", "2025", "2024"])      // the new year where Z to A puts it
+        state.sortFolders(in: "Planner", names: ["2024", "2025", "2026"], ascending: true)
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["2024", "2025", "2026", "2027"])
+        state.moveFolders(in: "Planner", names: ["2024", "2025", "2026"], from: IndexSet(integer: 2), to: 0)      // the person's own order: 2026, 2024, 2025
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["2026", "2024", "2025", "2027"])      // a new folder comes last
+        state.folderOrder["Planner"] = ["2026", "2025"]
+        #expect(state.ordered(tree)[0].children?.map(\.name) == ["2026", "2025", "2024", "2027"])      // two folders dragged are not a sort
+    }
+
     @Test func folderOrderFollowsTheDragAndUnlistedFoldersComeLast() {
         let tree = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1])
         var state = WorkspaceState()
@@ -445,9 +458,11 @@ import CryptoKit
         #expect(state.ordered(tree).map(\.name) == ["A", "B", "C"])
         state.moveFolders(in: "A", names: ["x", "y"], from: IndexSet(integer: 0), to: 2)
         #expect(state.ordered(tree)[0].children?.map(\.name) == ["y", "x"])
-        // a folder created later is not in the saved order: it follows the listed ones
+        // a folder created later is not in the saved order: it follows the listed ones (an order that is also A to Z is taken for the sort, `aFolderLevelSortedByName…`)
         let grown = WorkspaceIndexer.folderTree(counts: ["A": 3, "A/x": 1, "A/y": 1, "B": 1, "C": 1, "0new": 1])
-        #expect(state.ordered(grown).map(\.name) == ["A", "B", "C", "0new"])
+        var own = state
+        own.moveFolders(in: "", names: ["A", "B", "C"], from: IndexSet(integer: 2), to: 0)
+        #expect(own.ordered(grown).map(\.name) == ["C", "A", "B", "0new"])
         // saved order survives the state file, and an old file without it still loads
         let data = try! JSONEncoder().encode(state)
         #expect(try! JSONDecoder().decode(WorkspaceState.self, from: data).folderOrder == state.folderOrder)
