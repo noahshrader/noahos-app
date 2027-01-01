@@ -44,6 +44,8 @@ struct PlannerDays: View {
     /// How far the row runs either side of `origin`, in days: ten years.
     private static let span = 3653
     private static let spacing: CGFloat = 6
+    /// The room between the month and year over the days and the row of days.
+    private static let monthGap: CGFloat = 14
     /// The calendar the days are counted and shown in, the one their notes are named in.
     private static var calendar: Calendar { DailyNote.calendar() }
 
@@ -60,7 +62,7 @@ struct PlannerDays: View {
     var body: some View {
         let noted = DailyNote.days(withNotesIn: index, planner: planner)
         let selected = selected      // once for the row, not for each day
-        VStack(spacing: 8) {
+        VStack(spacing: Self.monthGap) {
             HStack {
                 Text(date(of: middle).formatted(.dateTime.month(.wide).year()))
                 Spacer(minLength: 0)
