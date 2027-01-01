@@ -230,17 +230,17 @@ struct NoteRow: View, Equatable {
             if let thumbnail = model.content.thumbnail { NoteThumbnail(url: thumbnail) }
         }
         .frame(height: NoteThumbnail.side)
-        .background { if model.isSelected { highlight } }
+        .background { if model.isSelected { Self.selection(onAccent: model.onAccent, accent: accentSolid) } }
     }
 
     /// The selection, drawn here, in the row's own content, and not as the list's selection or its row background (which stay where they are when the row is swiped): a swipe to the left
     /// moves it with the row, and the Delete button shows beside it, as in Apple Notes. The row is held in from the selection's edges (see above): the text by `textInset` from its
     /// leading edge, the picture and the rows' top and bottom by `inset` from the others, so the selection reaches out past the content by those (the content is not clipped there).
-    private var highlight: some View {
-        Self.highlightShape(accented: model.onAccent, accent: accentSolid)
-            .padding(.leading, -Self.textInset)
-            .padding(.trailing, -Self.inset)
-            .padding(.vertical, -Self.inset)
+    static func selection(onAccent: Bool, accent: Color) -> some View {
+        highlightShape(accented: onAccent, accent: accent)
+            .padding(.leading, -textInset)
+            .padding(.trailing, -inset)
+            .padding(.vertical, -inset)
     }
 }
 

@@ -62,11 +62,16 @@ import SwiftUI
                 .environment(store)
                 .environment(tasks)
                 .environment(granola)
+                .environment(career)      // the Feed's Career Discovery row and page read it
                 .background { TaskSuggestionsFeed(workspace: store, tasks: tasks) }
                 .task { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened(); career.refresh() }
                 .onChange(of: store.workspaceURL) { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened(); career.refresh() }
                 .onChange(of: store.state.mcp) { mcp.settingsChanged(); cloud.settingsChanged() }
                 .onChange(of: store.state.career) { career.settingsChanged() }
+                .onReceive(NotificationCenter.default.publisher(for: PlatformApp.didBecomeActive)) { _ in career.refreshStatus() }
+                #if DEBUG
+                .task { if CommandLine.arguments.contains("-devCareerPage") { career.prepareDebugPage(store: store) } }
+                #endif
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)

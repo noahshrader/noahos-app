@@ -8,6 +8,7 @@ import SwiftUI
 /// chosen it is the first.
 struct FeedTopicList: View {
     @Environment(WorkspaceStore.self) private var store
+    @Environment(CareerModel.self) private var career
     @Environment(\.typography) private var typography
     @AppStorage(WindowLayout.feedTopic) private var storedTopic = ""
     /// Whether the chosen row is in the accent: while the window is in front (`NoteSelectionWatch`), as the note list's is; in gray otherwise.
@@ -15,15 +16,23 @@ struct FeedTopicList: View {
 
     var body: some View {
         let topics = store.feedTopics
-        let chosen = Feed.topic(named: storedTopic, in: topics)?.name
+        let showsCareer = career.settings.enabled
+        let careerChosen = showsCareer && storedTopic == Feed.careerTag
+        let chosen = careerChosen ? Feed.careerTag : Feed.topic(named: storedTopic, in: topics)?.name
         List(selection: Binding(get: { chosen }, set: { storedTopic = $0 ?? storedTopic })) {
+            if showsCareer {      // pinned above the topics, its own section
+                CareerFeedRow(onAccent: careerChosen && isAccented, isSelected: careerChosen)
+                    .listRowInsets(NoteRow.insets)
+                    .listRowSeparator(.hidden, edges: .top)
+                    .tag(Feed.careerTag)
+            }
             ForEach(topics) { topic in
                 if let note = store.index.notesByID[topic.noteID] {
                     let selected = topic.name == chosen
                     NoteRow(model: NoteRowModel(content: store.rowContent(of: note), date: note.modified, showsFolder: false, typography: typography, onAccent: selected && isAccented, isSelected: selected, title: topic.name))
                         .equatable()
                         .listRowInsets(NoteRow.insets)
-                        .listRowSeparator(.hidden, edges: topic.id == topics.first?.id ? .top : [])      // as the note list's rows: the lines between rows stay,
+                        .listRowSeparator(.hidden, edges: topic.id == topics.first?.id && !showsCareer ? .top : [])      // as the note list's rows: the lines between rows stay,
                         .listRowSeparator(.hidden, edges: topic.id == topics.last?.id ? .bottom : [])    // and none is above the first or under the last
                         .tag(topic.name)
                 }
@@ -58,28 +67,46 @@ struct FeedListHeader: View {
 /// There is no toolbar over it, as the summary cannot be edited.
 struct FeedReader: View {
     @Environment(WorkspaceStore.self) private var store
-    @Environment(\.typography) private var typography
+    @Environment(CareerModel.self) private var career
     @AppStorage(WindowLayout.feedTopic) private var storedTopic = ""
 
     var body: some View {
-        let topic = Feed.topic(named: storedTopic, in: store.feedTopics)
+        if career.settings.enabled && storedTopic == Feed.careerTag {
+            FeedScaffold(title: Feed.careerTitle, id: Feed.careerTag) { CareerPage() }
+        } else {
+            let topic = Feed.topic(named: storedTopic, in: store.feedTopics)
+            FeedScaffold(title: topic?.name, id: topic?.name) {
+                FeedPage(topic: topic, text: topic.flatMap { store.index.texts[$0.noteID] }, folder: store.state.feed.folder) { target, heading in
+                    if topic != nil { store.followLink(target: target, heading: heading, fromFolder: store.state.feed.folder) }
+                }
+            }
+        }
+    }
+}
+
+/// What a Feed page is set in: its name as a note's title is, under the window's top strip, and the page under it, in the text's own inset and one column that scrolls. `id` makes each page start at its top.
+private struct FeedScaffold<Content: View>: View {
+    @Environment(\.typography) private var typography
+    let title: String?
+    let id: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let topic {
-                    Text(topic.name)
+                if let title {
+                    Text(title)
                         .font(typography.font(.heading(1)))
                         .accessibilityAddTraits(.isHeader)
                         .padding(.bottom, NoteTitleSpacing.bottom)
                 }
-                FeedPage(topic: topic, text: topic.flatMap { store.index.texts[$0.noteID] }, folder: store.state.feed.folder) { target, heading in
-                    if topic != nil { store.followLink(target: target, heading: heading, fromFolder: store.state.feed.folder) }
-                }
+                content
             }
             .padding(.horizontal, PreviewFragment.textLeading)      // in line with a note's text
             .padding(.top, NoteTitleSpacing.top)
             .padding(.bottom, HomeLayout.sideInsetMac)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .id(topic?.name)      // each topic starts at its top
+            .id(id)
         }
         .contentMargins(.top, WindowLayout.topStripHeight, for: .scrollContent)      // what scrolls starts below the window's top strip
     }

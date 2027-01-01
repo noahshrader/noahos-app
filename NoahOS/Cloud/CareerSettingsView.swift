@@ -9,6 +9,7 @@ struct CareerSettingsSection: View {
     @State private var addressProblem = false
     /// The source the person has asked to remove, until they confirm: one click never takes a source away.
     @State private var removing: CareerSource?
+    @State private var confirmingDelete = false
 
     private var settings: CareerSettings { model.settings }
 
@@ -34,6 +35,9 @@ struct CareerSettingsSection: View {
         .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { source in
             Button("Remove", role: .destructive) { model.update { $0.sources.removeAll { $0.id == source.id } } }
         }
+        .confirmationDialog("Delete every role Career Discovery found?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete roles", role: .destructive) { model.deleteRoles() }
+        }
     }
 
     // MARK: Status
@@ -43,6 +47,7 @@ struct CareerSettingsSection: View {
             HStack {
                 Text(statusLine).foregroundStyle(.secondary)
                 Button("Run now") { model.runNow() }.disabled(model.isWorking)
+                Button("Delete roles", role: .destructive) { confirmingDelete = true }.disabled(model.isWorking)
             }
         }
         if let reading = model.status?.model {
@@ -55,12 +60,10 @@ struct CareerSettingsSection: View {
         if model.isRunning { return "Looking for roles…" }
         if model.isWorking { return "Telling the cloud…" }
         guard let status = model.status else { return "Waiting" }
-        guard let last = status.lastRunAt.flatMap(Self.date) else { return "Has not looked for roles yet" }
+        guard let last = status.lastRunAt.flatMap(CareerDate.parse) else { return "Has not looked for roles yet" }
         let when = "Last ran \(last.formatted(.relative(presentation: .named)))"
         return status.roles.map { "\(when), \(Plural.count($0, "role"))" } ?? when
     }
-
-    private static func date(_ iso: String) -> Date? { ISO8601DateFormatter().date(from: iso) ?? { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: iso) }() }
 
     // MARK: The profile
 

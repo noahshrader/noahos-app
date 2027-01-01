@@ -23,6 +23,10 @@ nonisolated struct FeedTopic: Equatable, Sendable, Identifiable {
 nonisolated enum Feed {
     private static let suffix = " Summary"
 
+    /// What the pinned Career Discovery row is called, and what is stored as the chosen topic while it is the one shown (no topic can be named so: a folder's name has no control characters).
+    static let careerTitle = "Career Discovery"
+    static let careerTag = "\u{1F}career"
+
     /// The topics, one for each folder directly in `folder` that holds its own summary, a note named `<Folder> Summary` (the folder is the topic: `Resources/AI/AI Summary.md` is the
     /// topic AI), by name.
     static func topics(in notes: [NoteRecord], folder: String) -> [FeedTopic] {
