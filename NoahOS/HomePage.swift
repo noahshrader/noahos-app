@@ -20,7 +20,7 @@ struct HomePage: View {
 }
 
 extension View {
-    /// The column of a Mac page (Home, the Feed): centered at `HomeLayout.maxWidth`, with `HomeLayout.sideInsetMac` at either side, in the room the page has (`HomeLayout.columnLeft`).
+    /// The column of Home's page on the Mac: centered at `HomeLayout.maxWidth`, with `HomeLayout.sideInsetMac` at either side, in the room the page has.
     func pageColumn() -> some View {
         frame(maxWidth: HomeLayout.maxWidth, alignment: .leading)
             .padding(.horizontal, HomeLayout.sideInsetMac)

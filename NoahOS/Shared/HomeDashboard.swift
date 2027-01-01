@@ -35,8 +35,6 @@ enum HomeLayout {
     /// The room at the page's left and right, and below its last section (the page ends as far from the cards' edge as the screen's side does): on the Mac, between the column and the sidebars on either side (more than the sidebars' own insets, since the page is the one to read); on the phone, between it and the screen's edges.
     static let sideInsetMac: CGFloat = 44
     static let sideInsetPhone: CGFloat = 22
-    /// From a Mac page's left edge to its column's (`pageColumn`), in a page `width` wide: the room at the side, and half of what the page has beyond the column at its widest.
-    static func columnLeft(inPageOf width: CGFloat) -> CGFloat { sideInsetMac + max(0, (width - maxWidth - 2 * sideInsetMac) / 2) }
     /// The room between one section and the next.
     static let sectionGap: CGFloat = 20
     /// The widest a paragraph that is not in a card runs, for a readable line.

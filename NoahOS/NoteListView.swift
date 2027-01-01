@@ -181,9 +181,11 @@ struct NoteRowModel: Equatable {
     let onAccent: Bool
     /// Whether the row is the selected one, in the accent or in gray (the row draws its own highlight).
     let isSelected: Bool
+    /// What the row says in place of the note's name, for a list whose rows are not named as their notes are (the Feed's topics, each the summary of one).
+    var title: String? = nil
 }
 
-private struct NoteRow: View, Equatable {
+struct NoteRow: View, Equatable {
     /// The selection is drawn this far inside the row's own edges at the sides, so the insets are measured from it.
     private static let selectionMargin: CGFloat = 6.5
     private static let inset: CGFloat = 4
@@ -191,6 +193,8 @@ private struct NoteRow: View, Equatable {
     static let insets = EdgeInsets(top: inset, leading: textInset - selectionMargin, bottom: inset, trailing: inset - selectionMargin)
     /// The selection has the corners the list's own had.
     static let highlightRadius = Radius.row
+    /// Where a list of rows starts: under the window's top strip, and the room a list's first row has under it (`SectionBadge.firstDrop`).
+    static var listTop: CGFloat { WindowLayout.topStripHeight + SectionBadge.firstDrop }
     /// The selection's shape: the accent, or, when the note's text has the keyboard, the gray the list's own selection has in a window that is not the one typed in.
     private static func highlightShape(accented: Bool, accent: Color) -> some View {
         RoundedRectangle(radius: highlightRadius).fill(accented ? accent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
@@ -212,7 +216,7 @@ private struct NoteRow: View, Equatable {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)
+                        Text(model.title ?? note.title).lineLimit(1).font(typography.font(.listTitle)).foregroundStyle(colors.title)
                         if note.hasConflictingVersions { ConflictingVersionsBadge() }
                     }
                     HStack(spacing: 6) {
@@ -259,7 +263,8 @@ struct ListHeader: View {
     static let glyphTrailing = trailingEdgeInset + (HeaderIcon.boxSide - HeaderIcon.glyphSize) / 2
 
     /// From the header's edge to the folder's name: a little, or, with the sidebar hidden, past its button.
-    private var leadingInset: CGFloat { sidebarVisible ? Self.leadingEdgeInset : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
+    static func leadingInset(sidebarVisible: Bool) -> CGFloat { sidebarVisible ? leadingEdgeInset : WindowLayout.trafficLightsEnd + HeaderIcon.boxSide + 8 }
+    private var leadingInset: CGFloat { Self.leadingInset(sidebarVisible: sidebarVisible) }
 
     var body: some View {
         @Bindable var store = store

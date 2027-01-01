@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The note list and the open note (or, for Home, one page in place of both) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
+/// The note list and the open note (or, for Home, one page in place of both; for the Feed, its topics and the summary of the one chosen) and, when it is shown, the right sidebar, together on one panel with rounded leading corners,
 /// divided by single lines that can be dragged to give a column more or less room. The panel runs to the top and bottom of
 /// the window, behind the headers.
 struct NotePanel: View {
@@ -21,23 +21,24 @@ struct NotePanel: View {
     /// How far the hairline fades out over, at the top and bottom, so that it never meets the window's own edge line.
     private static let edgeFade: CGFloat = 10
 
+    /// A list and what it opens, divided by a line that can be dragged to give the list more or less room.
+    @ViewBuilder private func columns(_ list: some View, _ detail: some View) -> some View {
+        list.frame(width: listColumnWidth)
+        Rectangle().fill(Color(Palette.Line.divider)).frame(width: Palette.Line.width)
+            .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
+        detail.frame(maxWidth: .infinity)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            if let page = store.shownPage {
-                Group {      // one column where the note list and the note are
-                    switch page {
-                    case .home: HomePage()
-                    case .feed: FeedView()
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            } else {
-                NoteListView()   // runs up behind the header, and keeps its first note clear of it
-                    .frame(width: listColumnWidth)
-                Rectangle().fill(Color(Palette.Line.divider)).frame(width: Palette.Line.width)
-                    .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
-                NoteDetailView()   // runs up behind the header too, and starts below it
+            switch store.shownPage {
+            case .home?:
+                HomePage()      // one column where the note list and the note are
                     .frame(maxWidth: .infinity)
+            case .feed?:
+                columns(FeedTopicList(), FeedReader())      // the topics, and the summary of the one chosen
+            case nil:
+                columns(NoteListView(), NoteDetailView())   // both run up behind the header, and keep what they show clear of it
             }
             if rightSidebarVisible {
                 HStack(spacing: 0) {
@@ -74,7 +75,7 @@ struct NotePanel: View {
         }
         .overlay(alignment: .topLeading) {
             // The right column's header, over the note: from where its column starts (the list and the divider before it).
-            if !store.isPageShown {
+            if store.shownPage == nil {      // the Feed's summary is read, not written: no toolbar
                 DetailToolbar(editor: store.editor)
                     .padding(.leading, listColumnWidth + 1)
                     .padding(.trailing, rightSidebarVisible ? rightColumnWidth + 1 : 0)   // the note's column only
@@ -97,9 +98,10 @@ struct NotePanel: View {
         .overlay(alignment: .topLeading) {
             // In the window's top strip, over the list. An overlay, because the system draws a band over scroll views that
             // reach up under the toolbar, and it would hide a header laid out as part of the list.
-            if !store.isPageShown {
-                ListHeader(sidebarVisible: sidebarVisible)
-                    .frame(width: listColumnWidth)
+            switch store.shownPage {
+            case nil: ListHeader(sidebarVisible: sidebarVisible).frame(width: listColumnWidth)
+            case .feed?: FeedListHeader(sidebarVisible: sidebarVisible).frame(width: listColumnWidth)
+            case .home?: EmptyView()
             }
         }
         .animation(WindowLayout.animation, value: rightSidebarVisible)
