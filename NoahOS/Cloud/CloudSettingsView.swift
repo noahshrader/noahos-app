@@ -5,10 +5,6 @@ import SwiftUI
 struct CloudSettingsSection: View {
     @Environment(CloudModel.self) private var model
     @Environment(WorkspaceStore.self) private var store
-    @State private var token = ""
-    /// The address as it is typed: saved (to the pairing the phone shares) on Return, when the field is left, or when Settings closes, not at each keystroke.
-    @State private var server: String?
-    @FocusState private var editingServer: Bool
     @State private var confirmingOn = false
     @State private var preview = CloudScope.Preview()
     @State private var turningOff = false
@@ -19,12 +15,12 @@ struct CloudSettingsSection: View {
                 if on { preview = model.preview(); confirmingOn = true } else { turningOff = true }
             }))
             .disabled(!model.hasWorkspace || !model.isConfigured)
-            if !model.isConfigured { connection }
+            if !model.isConfigured { CloudConnectionFields() }
             else if model.isEnabled { status }
             scope
             if model.inboxIsLeftOut { inboxWarning }
             if model.isEnabled, model.isConfigured { contributionsSection }
-            DisclosureGroup("Connection") { connection }
+            DisclosureGroup("Connection") { CloudConnectionFields() }
             if !model.isEnabled, model.isConfigured {
                 Text("AI tools can read this copy when your Mac is off. Your workspace stays the original, and nothing is copied until you turn this on.")
                     .settingsNote()
@@ -174,13 +170,17 @@ struct CloudSettingsSection: View {
         default: return item.status
         }
     }
+}
 
-    private func saveServer() {
-        if let server { model.serverAddress = server.trimmingCharacters(in: .whitespacesAndNewlines) }
-        server = nil
-    }
+/// The cloud's address and this Mac's device token (shared with the phone through iCloud Keychain): what the copy and Career Discovery both need, so both Settings sections show it.
+struct CloudConnectionFields: View {
+    @Environment(CloudModel.self) private var model
+    @State private var token = ""
+    /// The address as it is typed: saved (to the pairing the phone shares) on Return, when the field is left, or when Settings closes, not at each keystroke.
+    @State private var server: String?
+    @FocusState private var editingServer: Bool
 
-    @ViewBuilder private var connection: some View {
+    var body: some View {
         LabeledContent("Server address") {
             TextField("https://… (your Vercel address)", text: Binding(get: { server ?? model.serverAddress }, set: { server = $0 }))
                 .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
@@ -199,5 +199,10 @@ struct CloudSettingsSection: View {
             }
         }
         if let problem = model.problem, !model.isEnabled { Text(problem).settingsNote(.problem) }
+    }
+
+    private func saveServer() {
+        if let server { model.serverAddress = server.trimmingCharacters(in: .whitespacesAndNewlines) }
+        server = nil
     }
 }

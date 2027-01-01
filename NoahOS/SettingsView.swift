@@ -18,6 +18,7 @@ struct SettingsView: View {
             GranolaSettingsSection()
             MCPSettingsSection()
             CloudSettingsSection()
+            CareerSettingsSection()
         }
         .formStyle(.grouped)
         .frame(width: 520, height: Self.height)

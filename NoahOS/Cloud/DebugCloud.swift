@@ -212,4 +212,39 @@ extension WorkspaceStore {
         }
     }
 }
+
+extension WorkspaceStore {
+    /// Debug builds only. `-devCareer` (with `-devWorkspace` on a disposable workspace): the real `CareerModel`, the one Settings' switch drives, against a fake cloud, with a connection set and with none: whether
+    /// the switch can be turned on, stays on, and is in the state file.
+    func runCareerScenario() {
+        Task { @MainActor in
+            let s = Scenario()
+            guard await s.wait(15, { index.notes.count >= 2 && !isIndexing }) else { s.check("the workspace was read", false); s.finish() }
+            updateState { $0.career = CareerSettings() }      // a workspace used before may have been left with it on
+            let cloud = CloudModel.makeDebug(store: self, server: DebugCloudServer())
+            let career = CareerModel(store: self, cloud: cloud)
+            s.check("it starts off", !career.settings.enabled)
+            s.check("with no connection the switch cannot be turned on", !career.canTurnOn)
+            career.setEnabled(true)
+            s.check("…and asking anyway changes nothing", !career.settings.enabled)
+
+            cloud.serverAddress = "http://127.0.0.1:9"
+            cloud.saveToken("debug-token")
+            s.check("with an address and a token (and a workspace) it can", career.canTurnOn)
+            career.setEnabled(true)
+            s.check("turning it on takes at once", career.settings.enabled)
+            try? await Task.sleep(for: .seconds(3))
+            s.check("…and it is still on three seconds later (problem: \(career.problem ?? "none"))", career.settings.enabled)
+            settings.flush()
+            let onDisk = workspaceURL.flatMap { WorkspaceStateFile.onDisk(in: $0) }
+            s.check("…and the state file says so", onDisk?.career.enabled == true)
+            settings.refresh()
+            try? await Task.sleep(for: .seconds(2))
+            s.check("…and it is on after the file is read again", career.settings.enabled)
+            career.setEnabled(false)
+            s.check("turning it off takes", !career.settings.enabled)
+            s.finish()
+        }
+    }
+}
 #endif

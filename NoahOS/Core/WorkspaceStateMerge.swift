@@ -10,7 +10,7 @@ extension WorkspaceState {
     ///   the pin that was before it on this device (or first, if none), so the order the person made is kept.
     /// - Entries by key (a folder's sort, a folder's order, a note's folds): each entry `local` changed or removed is `local`'s, the
     ///   others are `remote`'s. Both changing the same entry is settled for the one writing now, who has just made the change.
-    /// - A block that one side owns (the daily note, the timeline, Granola, the goals, the feed, the inbox, MCP): `local`'s if it changed it, else `remote`'s.
+    /// - A block that one side owns (the daily note, the timeline, Granola, the goals, the feed, the inbox, MCP, Career Discovery): `local`'s if it changed it, else `remote`'s.
     ///
     /// Where `local` changed nothing, the result is `remote`; where `remote` changed nothing, it is `local`. A pin moved without being
     /// added or taken away is kept only when `remote` did not change the pins: two devices ordering them at once is not settled.
@@ -31,6 +31,7 @@ extension WorkspaceState {
         result.feed = chosen(base.feed, local.feed, remote.feed)
         result.inbox = chosen(base.inbox, local.inbox, remote.inbox)
         result.mcp = chosen(base.mcp, local.mcp, remote.mcp)
+        result.career = chosen(base.career, local.career, remote.career)
         result.theme = chosen(base.theme, local.theme, remote.theme)
         result.accent = chosen(base.accent, local.accent, remote.accent)
         result.linkChips = chosen(base.linkChips, local.linkChips, remote.linkChips)

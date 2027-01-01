@@ -7,6 +7,7 @@ import SwiftUI
     @State private var dailies: DailiesModel
     @State private var mcp: MCPModel
     @State private var cloud: CloudModel
+    @State private var career: CareerModel
     @AppStorage(WindowLayout.sidebarVisible) private var sidebarVisible = true
     @AppStorage(WindowLayout.rightSidebarVisible) private var rightSidebarVisible = false
 
@@ -25,16 +26,23 @@ import SwiftUI
         _granola = State(initialValue: GranolaModel.makeDefault(store: store))
         _dailies = State(initialValue: DailiesModel(store: store))
         _mcp = State(initialValue: MCPModel(store: store))
+        let cloud = NoahOSApp.makeCloud(store: store)
+        _cloud = State(initialValue: cloud)
+        _career = State(initialValue: CareerModel(store: store, cloud: cloud))
+    }
+
+    /// `-devCloudLive`, `-devCloud` and a disposable workspace (Debug builds) give the in-memory or the scenario's cloud; otherwise the person's own.
+    private static func makeCloud(store: WorkspaceStore) -> CloudModel {
         #if DEBUG
         // A cloud check never lets the app's own model reach the person's Keychain or server while it runs.
-        if CommandLine.arguments.contains("-devCloudLive"), let live = CloudModel.makeLive(store: store) { _cloud = State(initialValue: live); return }
+        if CommandLine.arguments.contains("-devCloudLive"), let live = CloudModel.makeLive(store: store) { return live }
         // A disposable workspace (`-devWorkspace`) is never copied to the person's cloud, as the phone's is not: its notes would be added to the copy and every note of the workspace the person
         // keeps would look removed. It gets the in-memory server, as `-devCloud` does.
         if CommandLine.arguments.contains("-devCloud") || LaunchArguments.value(after: "-devWorkspace") != nil {
-            _cloud = State(initialValue: CloudModel.makeDebug(store: store, server: DebugCloudServer())); return
+            return CloudModel.makeDebug(store: store, server: DebugCloudServer())
         }
         #endif
-        _cloud = State(initialValue: CloudModel(store: store))
+        return CloudModel(store: store)
     }
 
     /// The note of the focused window: the main window's open note, or a note window's. The Note and Format menus act on it.
@@ -55,9 +63,10 @@ import SwiftUI
                 .environment(tasks)
                 .environment(granola)
                 .background { TaskSuggestionsFeed(workspace: store, tasks: tasks) }
-                .task { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened() }
-                .onChange(of: store.workspaceURL) { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened() }
+                .task { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened(); career.refresh() }
+                .onChange(of: store.workspaceURL) { granola.workspaceOpened(); dailies.rollSoon(); mcp.workspaceOpened(); cloud.workspaceOpened(); career.refresh() }
                 .onChange(of: store.state.mcp) { mcp.settingsChanged(); cloud.settingsChanged() }
+                .onChange(of: store.state.career) { career.settingsChanged() }
         }
         .windowStyle(.hiddenTitleBar)   // no toolbar: the headers are drawn in the window, and a toolbar would take the clicks in their strip
         .defaultSize(width: 1180, height: 740)
@@ -162,6 +171,7 @@ import SwiftUI
                 .environment(dailies)
                 .environment(mcp)
                 .environment(cloud)
+                .environment(career)
         }
     }
 }

@@ -70,6 +70,9 @@ import Observation
         }
     }
 
+    /// The client of Career Discovery's endpoints, which take the same server and device token as the copy (the feature needs the connection, not the copy turned on); nil while there is none.
+    func careerSync() -> CareerSync? { pairing.connection.map { CareerSync(transport: makeTransport($0.server, $0.token)) } }
+
     /// Whether the copy leaves out the inbox, so that AI tools cannot add notes while it does (a note added must be one the copy can hold).
     var inboxIsLeftOut: Bool {
         guard isEnabled, !settings.cloudAll else { return false }

@@ -57,6 +57,7 @@ nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
     var feed = FeedSettings()
     var inbox = InboxSettings()
     var mcp = MCPSettings()
+    var career = CareerSettings()
     /// How the app is dressed (`Theme`), on every device.
     var theme = Theme.standard
     /// The Noah Shrader theme's accent colour (the default theme keeps the system's blue, whatever this is).
@@ -85,6 +86,7 @@ nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
         feed = (try? c.decodeIfPresent(FeedSettings.self, forKey: .feed)) ?? feed
         inbox = (try? c.decodeIfPresent(InboxSettings.self, forKey: .inbox)) ?? inbox
         mcp = (try? c.decodeIfPresent(MCPSettings.self, forKey: .mcp)) ?? mcp
+        career = (try? c.decodeIfPresent(CareerSettings.self, forKey: .career)) ?? career
         linkChips = (try? c.decodeIfPresent(Bool.self, forKey: .linkChips)) ?? linkChips
         theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? theme      // a theme this version does not know is the default
         accent = (try? c.decodeIfPresent(AccentChoice.self, forKey: .accent)) ?? accent

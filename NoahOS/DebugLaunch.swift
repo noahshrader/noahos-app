@@ -105,6 +105,7 @@ extension WorkspaceStore {
         if CommandLine.arguments.contains("-devCodeBlocks") { runCodeBlockScenario(); return }
         if CommandLine.arguments.contains("-devFolderTrail") { runFolderTrailScenario(); return }
         if CommandLine.arguments.contains("-devCloud") { runCloudScenario(); return }
+        if CommandLine.arguments.contains("-devCareer") { runCareerScenario(); return }
         if CommandLine.arguments.contains("-devTags") { runTagScenario(); return }
         if CommandLine.arguments.contains("-devWindows") { runWindowScenario(); return }
         if CommandLine.arguments.contains("-devMenus") { runMenuScenario(); return }
