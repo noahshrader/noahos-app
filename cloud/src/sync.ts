@@ -5,6 +5,7 @@ import { json as jsonText, loadConfig } from "./store.js";
 import { fold, parentOf, pathKey, titleOf, withoutSuffix } from "./text.js";
 import { json, text, type Deps } from "./http.js";
 import { acknowledge, listContributions, pendingOps, resolve, seedLedger } from "./queue.js";
+import { careerStatus, putCareerSettings } from "./career/index.js";
 
 /** What one note is stored with at most (bytes of its text): a larger one is reported, never cut. */
 export const MAX_NOTE_BYTES = 1_000_000;
@@ -53,6 +54,8 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
   switch (op) {
     case "status": return json(200, await status(sql));
     case "settings": return json(200, await putSettings(sql, body));
+    case "career-settings": return json(200, await putCareerSettings(sql, body));
+    case "career-status": return json(200, await careerStatus(sql));
     case "manifest": return json(200, await manifest(sql, policy, body));
     case "notes": return json(200, await putNotes(sql, policy, body));
     case "links": return json(200, await putLinks(sql, policy, body));
