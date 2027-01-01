@@ -108,9 +108,10 @@ final class SidebarController: UICollectionViewController {
             configuration.trailingSwipeActionsConfigurationProvider = { self?.swipeActions(forItemAt: $0) }
             let identifier = self?.dataSource.sectionIdentifier(for: section)
             let headings = self?.headings ?? [:]
-            // no line under the last row of a section (`endsSection`, as in every list of the phone), and none over the first of the folders, under the title
+            // no line under the last row of a section (`ruledRow`, as in every list of the phone), and none over the first of the folders, under the title
             configuration.itemSeparatorHandler = { [weak self] indexPath, separator in
                 var separator = separator
+                separator.color = Palette.Line.border      // a rule is a card's outline, in both appearances
                 if let self, indexPath.item == self.dataSource.collectionView(self.collectionView, numberOfItemsInSection: indexPath.section) - 1 { separator.bottomSeparatorVisibility = .hidden }
                 if identifier == .folders, indexPath.item == 0 { separator.topSeparatorVisibility = .hidden }
                 return separator

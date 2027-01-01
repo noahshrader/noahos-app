@@ -125,7 +125,7 @@ struct NoteListScreen: View {
                          requestDelete: { noteToDelete = note }).equatable().tag(note.id)
                 .selectionDisabled(false)      // the only rows that may be chosen
                 .cardRow(index, of: notes.count, when: isCard)
-                .endsSection(index == notes.count - 1)
+                .ruledRow(endsSection: index == notes.count - 1)
                 .modifier(PaperRowUnlessCard(isCard: isCard))
         }
     }

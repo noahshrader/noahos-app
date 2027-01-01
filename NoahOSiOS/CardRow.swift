@@ -1,8 +1,11 @@
 import SwiftUI
 
 extension View {
-    /// The last row of a section has no rule under it, as the sections of every list have none: the section ends there.
-    func endsSection(_ isLast: Bool) -> some View { listRowSeparator(.hidden, edges: isLast ? .bottom : []) }
+    /// A row of a list of the phone: its rule is a card's outline (`Palette.Line.border`), so that a rule and an outline are one line in both appearances (a list's rules are the system's, and too
+    /// light on the light page), and the last row of a section has no rule under it, as the sections of every list have none: the section ends there.
+    func ruledRow(endsSection isLast: Bool) -> some View {
+        listRowSeparatorTint(Color(Palette.Line.border)).listRowSeparator(.hidden, edges: isLast ? .bottom : [])
+    }
 
     /// A row of a list section that is drawn as one card, as Apple Notes draws its groups (the pinned notes), where `isCard`, and as it is otherwise. The rows share a panel (`SectionCard.panel`,
     /// rounded at `Radius.panel`, as Home's cards are), with its rule between the rows and none above its first or under its last.
@@ -22,7 +25,7 @@ extension View {
                 .padding(.horizontal, SectionCard.inset)      // from the card's edge to the row's content
                 .listRowBackground(shape.fill(fill).padding(.horizontal, SectionCard.inset))      // the card stands in from the list's edges as far as its headings do
                 .listRowSeparator(.hidden, edges: index == 0 ? .top : [])
-                .endsSection(index == count - 1)
+                .ruledRow(endsSection: index == count - 1)
         } else {
             self
         }
@@ -56,7 +59,7 @@ private struct PanelCardRow: ViewModifier {
                 .padding(.bottom, index == count - 1 ? SectionCard.paperExtraInset : 0)
                 .listRowBackground(PaperCard(isTop: index == 0, isBottom: index == count - 1, tint: tint == nil ? nil : SectionCard.paperTint.resolve(in: environment)).padding(.horizontal, SectionCard.inset))
                 .listRowSeparator(.hidden, edges: index == 0 ? .top : [])
-                .endsSection(index == count - 1)
+                .ruledRow(endsSection: index == count - 1)
         } else {
             if let tint { content.cardRow(index, of: count, when: isCard, fill: tint) } else { content.cardRow(index, of: count, when: isCard, fill: SectionCard.panel) }
         }

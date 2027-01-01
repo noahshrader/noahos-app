@@ -38,6 +38,9 @@ extension Palette {
         let light: CGFloat
         let dark: CGFloat
         func value(dark isDark: Bool) -> CGFloat { isDark ? dark : light }
+        /// The light appearance's value of one step and the dark's of another: a line that is a step darker on the light page and unchanged on the dark.
+        init(light: Strength, dark: Strength) { self.init(light: light.light, dark: dark.dark) }
+        init(light: CGFloat, dark: CGFloat) { self.light = light; self.dark = dark }
     }
 
     /// The scale every line and fill is a step of. Used only by the tokens below.
@@ -46,30 +49,33 @@ extension Palette {
         static let soft = Strength(light: 0.08, dark: 0.06)
         static let medium = Strength(light: 0.12, dark: 0.09)
         static let strong = Strength(light: 0.16, dark: 0.12)
+        static let heavy = Strength(light: 0.20, dark: 0.15)
         /// The accent laid over a surface: stronger in the dark, where the same share of a colour is washed out against the near-black page.
         static let accent = Strength(light: 0.12, dark: 0.18)
     }
 
     /// The lines of the app, by what they are for.
     enum Line {
-        /// A rule between rows or parts of the window: the panel's edges and the right sidebar's, the rule under the sidebar's top rows, the formatting bar's separators, a menu's rows.
-        static var divider: PlatformColor { ink(at: Tone.soft) }
+        /// A rule between rows or parts of the window: the panel's edges and the right sidebar's, the rule under the sidebar's top rows, the formatting bar's separators, a menu's rows. The lines of
+        /// the window are a step darker on the light page than the fills' scale gives (`Strength(light:dark:)`): a light line on a light page is too faint to be a line.
+        static var divider: PlatformColor { ink(at: Strength(light: Tone.medium, dark: Tone.soft)) }
         /// The outline of a container: a card, a thumbnail, the search panel, the task actions' capsule. On the phone it is the system's separator, the colour of the rules between the rows of
-        /// its lists, so that a card's edge and a row's rule are one line; on the Mac the text's colour at `Tone.medium`.
+        /// its lists (which are drawn in it, `listRowSeparatorTint`), so that a card's edge and a row's rule are one line: on the dark page, and the system's own separator is too light on the
+        /// light one, it is the text's colour at `Tone.strong`, as on the Mac; on the Mac the text's colour at `Tone.medium` on the dark page and `Tone.strong` on the light.
         static var border: PlatformColor {
             #if os(iOS)
-            .separator
+            dynamic { $0 ? .separator : ink(at: Tone.strong) }
             #else
-            ink(at: Tone.medium)
+            ink(at: Strength(light: Tone.strong, dark: Tone.medium))
             #endif
         }
         /// The outline of a control that is tapped or dragged, small and among others like it, which needs to read as one at a glance: the planner's days, a table's grips. On the phone the same
-        /// as `border`, the system's separator; on the Mac a step stronger.
+        /// as `border`; on the Mac a step stronger.
         static var control: PlatformColor {
             #if os(iOS)
             border
             #else
-            ink(at: Tone.strong)
+            ink(at: Strength(light: Tone.heavy, dark: Tone.strong))
             #endif
         }
         /// A line that is part of a note: a table's grid and outline, an embed's outline, a horizontal rule.

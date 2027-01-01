@@ -30,7 +30,7 @@ struct ChildFolderSection: View {
                     }
                     .buttonStyle(.plain)
                     .paperRow()
-                    .endsSection(folder.id == childFolders.last?.id)
+                    .ruledRow(endsSection: folder.id == childFolders.last?.id)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if !inbox.protects(folder.id) {
                             DeleteButton { folderToDelete = folder.id }

@@ -33,6 +33,7 @@ struct SearchScreen: View {
             List(selection: .opening(open)) {
                 ForEach(workspace.searchResults) { note in
                     PhoneNoteRow(model: workspace.rowModel(of: note, detail: workspace.snippets[note.id] ?? note.folder), requestDelete: { noteToDelete = note }).equatable().tag(note.id)
+                        .ruledRow(endsSection: false)
                 }
             }
             .listStyle(.plain)
