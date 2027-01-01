@@ -20,29 +20,41 @@ struct FeedTopicList: View {
         let careerChosen = showsCareer && storedTopic == Feed.careerTag
         let chosen = careerChosen ? Feed.careerTag : Feed.topic(named: storedTopic, in: topics)?.name
         List(selection: Binding(get: { chosen }, set: { storedTopic = $0 ?? storedTopic })) {
-            if showsCareer {      // pinned above the topics, its own section
-                CareerFeedRow(onAccent: careerChosen && isAccented, isSelected: careerChosen)
-                    .listRowInsets(NoteRow.insets)
-                    .listRowSeparator(.hidden, edges: .top)
-                    .tag(Feed.careerTag)
-            }
-            ForEach(topics) { topic in
-                if let note = store.index.notesByID[topic.noteID] {
-                    let selected = topic.name == chosen
-                    NoteRow(model: NoteRowModel(content: store.rowContent(of: note), date: note.modified, showsFolder: false, typography: typography, onAccent: selected && isAccented, isSelected: selected, title: topic.name))
-                        .equatable()
+            if showsCareer {      // its own section above the topics, each under a title as the note list's sections are
+                Section {
+                    CareerFeedRow(onAccent: careerChosen && isAccented, isSelected: careerChosen)
                         .listRowInsets(NoteRow.insets)
-                        .listRowSeparator(.hidden, edges: topic.id == topics.first?.id && !showsCareer ? .top : [])      // as the note list's rows: the lines between rows stay,
-                        .listRowSeparator(.hidden, edges: topic.id == topics.last?.id ? .bottom : [])    // and none is above the first or under the last
-                        .tag(topic.name)
-                }
+                        .listRowSeparator(.hidden)
+                        .tag(Feed.careerTag)
+                } header: { SectionBadge(title: Feed.careerSection, isFirst: true) }
+                Section { topicRows(topics, chosen: chosen) } header: { SectionBadge(title: Feed.topicsSection) }
+            } else {
+                topicRows(topics, chosen: chosen)
             }
         }
         .listSectionSeparator(.hidden)
+        .environment(\.defaultMinListRowHeight, SectionBadge.minRowHeight)      // a section's title row is as tall as its bubble (see `SectionBadge`)
+        .environment(\.defaultMinListHeaderHeight, SectionBadge.minRowHeight)
         .scrollContentBackground(.hidden)
+        .background(PinnedTitleChrome())
         .background(NoteSelectionWatch(isAccented: $isAccented))      // the rows draw the selection, not the list
         .safeAreaPadding(.top, NoteRow.listTop)      // the first row starts below the header; the rest scroll up behind it
         .navigationTitle(RightSidebarTab.feed.title)
+    }
+
+    /// A row for each topic, as the note list's rows are.
+    @ViewBuilder private func topicRows(_ topics: [FeedTopic], chosen: String?) -> some View {
+        ForEach(topics) { topic in
+            if let note = store.index.notesByID[topic.noteID] {
+                let selected = topic.name == chosen
+                NoteRow(model: NoteRowModel(content: store.rowContent(of: note), date: note.modified, showsFolder: false, typography: typography, onAccent: selected && isAccented, isSelected: selected, title: topic.name))
+                    .equatable()
+                    .listRowInsets(NoteRow.insets)
+                    .listRowSeparator(.hidden, edges: topic.id == topics.first?.id ? .top : [])      // as the note list's rows: the lines between rows stay,
+                    .listRowSeparator(.hidden, edges: topic.id == topics.last?.id ? .bottom : [])    // and none is above the first or under the last
+                    .tag(topic.name)
+            }
+        }
     }
 }
 

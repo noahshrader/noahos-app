@@ -1,9 +1,9 @@
 import SwiftUI
 
-// Career Discovery in the Mac's Feed: a pinned row at the top of the topics (only while the feature is switched on in Settings, with a badge of what is new), and, where a topic's summary would be,
+// Career Discovery in the Mac's Feed: a row in a section of its own above the topics (only while the feature is switched on in Settings, with a badge of what is new), and, where a topic's summary would be,
 // its page: a top line, a filter and search, and a card for each role, the strongest first. The data is the model's (`CareerModel`, read from the cloud); nothing here is a note.
 
-/// The pinned row: its name, when discovery last ran, and a badge of what is new. The same height and selection as a topic's row.
+/// The Career section's row: its name, when discovery last ran, and a badge of what is new. The same height and selection as a topic's row.
 struct CareerFeedRow: View {
     @Environment(CareerModel.self) private var career
     @Environment(\.typography) private var typography

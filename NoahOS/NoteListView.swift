@@ -297,7 +297,7 @@ struct ListHeader: View {
 
 /// How far the planner's list is scrolled from its top, up to the room above its first title (`SectionBadge.daysRoom`), which that much of is taken up: the title goes up with the
 /// notes until it is where every pinned title is. Observed, not state of the list (`NoteListView`), so that a scroll through that room draws the one title and not every row.
-@MainActor @Observable private final class DaysRoomScroll {
+@MainActor @Observable final class DaysRoomScroll {
     var lift: CGFloat = 0
 }
 
@@ -308,7 +308,7 @@ struct ListHeader: View {
 /// above it, which left the bubble far from the notes it names. The list's minimum heights are lowered, and the bubble is given
 /// negative padding by what the list adds, so that the row is exactly as tall as the bubble, whatever size it is (it spills over the
 /// content's own bounds, into the list's padding, and is not cut off: the row is as tall as it is).
-private struct SectionBadge: View {
+struct SectionBadge: View {
     let title: String
     var isFirst = false
     /// Room above the bubble, inside the title's row: the planner's first title's, under the days (`NoteListView.daysRoom`), the bubble being drawn up into it as the list scrolls
@@ -399,7 +399,7 @@ private struct ScrollsToTop: NSViewRepresentable {
 /// section title while it is pinned. Both have a hard edge, which leaves a line under the title, and the header has its own fade.
 /// They are private AppKit views, found by name; if a later macOS renames them the line comes back, and nothing else changes.
 /// There is no public setting for this (`scrollEdgeEffectHidden` leaves the banner).
-private struct PinnedTitleChrome: NSViewRepresentable {
+struct PinnedTitleChrome: NSViewRepresentable {
     func makeNSView(context: Context) -> Anchor { Anchor() }
     func updateNSView(_ view: Anchor, context: Context) { view.hide() }
 
