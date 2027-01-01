@@ -14,6 +14,8 @@ nonisolated struct CareerStatus: Codable, Equatable, Sendable {
     var sources: [CareerSourceStatus]
     /// The model that reads the roles; nil from a cloud that does not say.
     var model: CareerModelStatus?
+    /// Roles by filter (`counts.new` is the badge); nil from a cloud that does not say.
+    var counts: CareerCounts?
 }
 
 /// The model that reads the roles, as the cloud reports it: whether its key is set (never the key), the model's name, and this month's calls and estimated cost.
@@ -72,6 +74,28 @@ nonisolated struct CareerSync: Sendable {
 
     /// Asks the cloud to look now instead of at its daily time; it answers with what it found, and `status()` then says the rest.
     func runNow() async throws -> CareerRun { try await call("career-run", .object([:])) }
+
+    /// The roles under a filter (and matching a search), with the counts of every filter.
+    func roles(_ filter: CareerFilter, search: String = "") async throws -> CareerRoles {
+        try await call("career-roles", .object(["filter": .string(filter.rawValue), "search": .string(search)]))
+    }
+
+    /// The roles that were on the screen when the person left the page are seen; the answer is the counts.
+    @discardableResult func markSeen(_ ids: [String]) async throws -> CareerCounts {
+        let answer: CareerSeen = try await call("career-seen", .object(["ids": .array(ids.map { .string($0) })]))
+        return answer.counts
+    }
+
+    /// Save, Dismiss, or put back.
+    func act(on id: String, _ state: CareerUserState) async throws -> CareerActed {
+        try await call("career-act", .object(["id": .string(id), "state": .string(state.rawValue)]))
+    }
+
+    /// Deletes the roles and what each source said (not the profile).
+    @discardableResult func deleteRoles() async throws -> Int {
+        let answer: CareerDeleted = try await call("career-delete", .object([:]))
+        return answer.deleted
+    }
 
     /// What the cloud is sent of the settings: all of them while the feature is on, and `enabled: false` alone while it is off.
     static func wire(_ settings: CareerSettings) throws -> JSONValue {
