@@ -1,6 +1,7 @@
 import type { Sql } from "../sql.js";
 import { json as jsonText } from "../store.js";
 import { modelStatus, type ModelStatus } from "./evaluate.js";
+import { countRoles, type RoleCounts } from "./roles.js";
 import { parseCareerSettings, type CareerSettings } from "./settings.js";
 
 // Career Discovery's endpoints for the apps (`/api/sync/career-*`, the same device token and kill switch as the rest of the sync). Phase 1: the feature's switch and profile, and a status that
@@ -19,6 +20,8 @@ export interface CareerStatus {
   model: ModelStatus;
   /** Roles found that are still listed and not dismissed. */
   roles: number;
+  /** Roles by filter, as the apps' tabs and badge show them; `counts.new` is the badge. */
+  counts: RoleCounts;
   /** Each source's last check: empty until discovery has run. */
   sources: { kind: string; address: string; name: string; checkedAt: string | null; ok: boolean | null; error: string | null; listings: number }[];
 }
@@ -55,6 +58,7 @@ export async function careerStatus(sql: Sql, model: string | null = null, now: D
     watching: row?.enabled === true ? profile.sources.length : 0,
     model: await modelStatus(sql, now, model),
     roles: roles[0]?.n ?? 0,
+    counts: await countRoles(sql),
     sources: checked.map((s) => ({ kind: s.kind, address: s.address, name: s.name, checkedAt: iso(s.last_checked_at), ok: s.ok, error: s.error, listings: s.listings })),
   };
 }

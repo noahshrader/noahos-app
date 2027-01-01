@@ -6,6 +6,7 @@ import { fold, parentOf, pathKey, titleOf, withoutSuffix } from "./text.js";
 import { json, text, type Deps } from "./http.js";
 import { acknowledge, listContributions, pendingOps, resolve, seedLedger } from "./queue.js";
 import { careerStatus, putCareerSettings } from "./career/index.js";
+import { deleteCareerData, listRoles, markSeen, setUserState } from "./career/roles.js";
 import { evaluatorFromEnv } from "./career/model.js";
 import { runDiscovery } from "./career/run.js";
 
@@ -59,6 +60,13 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
     case "settings": return json(200, await putSettings(sql, body));
     case "career-settings": return json(200, await putCareerSettings(sql, body, evaluation?.model ?? null));
     case "career-status": return json(200, await careerStatus(sql, evaluation?.model ?? null, deps.now?.()));
+    case "career-roles": return json(200, await listRoles(sql, body));
+    case "career-seen": return json(200, { counts: await markSeen(sql, body, (deps.now ?? (() => new Date()))()) });
+    case "career-act": {
+      const done = await setUserState(sql, body, (deps.now ?? (() => new Date()))());
+      return done ? json(200, done) : json(400, { error: "That is not a role, or not a state." });
+    }
+    case "career-delete": return json(200, await deleteCareerData(sql));
     case "career-run": return json(200, await runDiscovery(sql, { fetch: deps.fetch ?? fetch, now: deps.now, log: deps.log, evaluation }));
     case "manifest": return json(200, await manifest(sql, policy, body));
     case "notes": return json(200, await putNotes(sql, policy, body));
