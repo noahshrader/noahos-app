@@ -99,7 +99,7 @@ struct FeedSummary: View {
         var text = (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(markdown)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             text[run.range].font = typography.font(.code)
-            text[run.range].backgroundColor = Color(Palette.quaternaryLabel)
+            text[run.range].backgroundColor = Color(Palette.Fill.muted)
         }
         return text
     }

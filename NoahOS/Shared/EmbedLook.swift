@@ -88,21 +88,21 @@ final class EmbedLook {
                     PlatformImage.picture(image, size: size).draw(filling: rect, smooth: true)
                 }
             } else {
-                Palette.quaternaryLabel.setFill()
+                Palette.Fill.muted.setFill()
                 shape.fill()
             }
         case .file(let detail): drawCard(shape, in: rect, title: name, detail: detail)
         case .notice(let text): drawCard(shape, in: rect, title: name, detail: text)
         }
-        let width: CGFloat = isSelected ? 3 : 0.5
-        (isSelected ? Palette.accent : Palette.separator).setStroke()
+        let width: CGFloat = isSelected ? 3 : Palette.Line.contentWidth
+        (isSelected ? Palette.Line.selected : Palette.Line.content).setStroke()
         let outline = PlatformPath.rounded(rect.insetBy(dx: width / 2, dy: width / 2), radius: Self.corner)
         outline.lineWidth = width
         outline.stroke()
     }
 
     private func drawCard(_ shape: PlatformPath, in rect: CGRect, title: String, detail: String) {
-        Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
+        Palette.Fill.subtle.setFill()
         shape.fill()
         let pad = Self.cardPadding, inset = Self.cardInset, side = rect.height - 2 * inset
         icon.draw(filling: CGRect(x: rect.minX + pad, y: rect.minY + inset, width: side, height: side))

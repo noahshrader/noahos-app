@@ -35,7 +35,6 @@ enum Palette {
     static var label: PlatformColor { inked(.labelColor, 1) }
     static var secondaryLabel: PlatformColor { inked(.secondaryLabelColor, 0.6) }
     static var tertiaryLabel: PlatformColor { inked(.tertiaryLabelColor, 0.3) }
-    static var separator: PlatformColor { .separatorColor }
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
     /// What a note's text is on: the page.
     static var page: PlatformColor { .textBackgroundColor }
@@ -43,28 +42,12 @@ enum Palette {
     static var label: PlatformColor { inked(.label, 1) }
     static var secondaryLabel: PlatformColor { inked(.secondaryLabel, 0.6) }
     static var tertiaryLabel: PlatformColor { inked(.tertiaryLabel, 0.3) }
-    static var separator: PlatformColor { .separator }
     /// The app's accent: the Noah Shrader theme's colour, else the system blue (the app sets none), which is also the text views' caret and selection.
     static var accent: PlatformColor { AccentTheme.choice.map(AccentTheme.color) ?? AccentTheme.system }
     static var page: PlatformColor { .systemBackground }
     #endif
-    /// The line of a frame or a divider that is not content (a card's outline, the panel's edges, the sidebar's rule): the system's separator, and, in the dark appearance, a fainter one (white at 6%; the
-    /// system's is too pronounced round cards on the dark surfaces).
-    static var hairline: PlatformColor {
-        let soft = PlatformColor(white: 1, alpha: 0.06)
-        #if canImport(AppKit)
-        return PlatformColor(name: nil) { appearance in appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? soft : .separatorColor }
-        #else
-        return PlatformColor { $0.userInterfaceStyle == .dark ? soft : .separator }
-        #endif
-    }
     /// A link's colour, wherever one is drawn: the accent.
     static var link: PlatformColor { accent }
-    #if canImport(AppKit)
-    static var quaternaryLabel: PlatformColor { inked(.quaternaryLabelColor, 0.18) }
-    #else
-    static var quaternaryLabel: PlatformColor { inked(.quaternaryLabel, 0.18) }
-    #endif
     /// The system's text colour `system`, or, in a theme that has an ink (`Theme.ink`), the ink at `strength` on the light page, and `system` on the dark.
     private static func inked(_ system: PlatformColor, _ strength: CGFloat) -> PlatformColor {
         guard let ink = AccentTheme.ink else { return system }

@@ -65,7 +65,7 @@ struct SidebarView: View {
             .scrollDisabled(true)
             .background(SidebarSelectionTint(accent: typography.accent))
             .frame(height: Self.topRoom + Self.topRowHeight * CGFloat(2 + topPlaces(sections).count))
-            Rectangle().fill(Color(Palette.hairline)).frame(height: 1)      // as the panel's lines are
+            Rectangle().fill(Color(Palette.Line.divider)).frame(height: Palette.Line.width)
             List(selection: foldersSelection(sections)) {
                 if let children = sections.inbox?.children {      // the folders in the inbox's folder, which its row does not open out
                     Section { FolderRows(folders: children, parent: store.state.inbox.folder, tag: SidebarItem.folder) }
@@ -224,8 +224,8 @@ private struct DropHighlight: View {
 
     var body: some View {
         RoundedRectangle(radius: Radius.row)
-            .fill(accentTint.opacity(0.25))
-            .overlay(RoundedRectangle(radius: Radius.row).strokeBorder(accentTint.opacity(0.9), lineWidth: 1.5))
+            .fill(Color(Palette.Fill.target))
+            .overlay(RoundedRectangle(radius: Radius.row).strokeBorder(Color(Palette.Line.selected), lineWidth: 1.5))
             .padding(.horizontal, highlightInset)
     }
 }

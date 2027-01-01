@@ -59,7 +59,7 @@ struct HeadingRule: View {
 
     var body: some View {
         RuleLine()
-            .stroke(.tertiary, style: StrokeStyle(lineWidth: Self.dot, lineCap: .round, dash: [0, Self.period]))      // a dash of no length, rounded, is a dot
+            .stroke(Color(Palette.Line.rule), style: StrokeStyle(lineWidth: Self.dot, lineCap: .round, dash: [0, Self.period]))      // a dash of no length, rounded, is a dot
             .frame(height: Self.dot)
     }
 

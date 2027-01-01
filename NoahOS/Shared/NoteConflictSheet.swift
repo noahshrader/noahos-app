@@ -201,7 +201,7 @@ private struct Lines: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(.quaternary.opacity(unchanged ? 0.5 : 1), in: RoundedRectangle(radius: Radius.box))
+            .background(Color(unchanged ? Palette.Fill.subtle : Palette.Fill.muted), in: RoundedRectangle(radius: Radius.box))
             .foregroundStyle(unchanged ? .secondary : .primary)
         }
     }

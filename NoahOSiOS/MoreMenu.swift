@@ -25,7 +25,7 @@ struct MoreMenu: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if item != items.last { Divider().padding(.leading, 16) }
+                if item != items.last { Color(Palette.Line.divider).frame(height: Palette.Line.width).padding(.leading, 16) }
             }
         }
         .frame(minWidth: 220)

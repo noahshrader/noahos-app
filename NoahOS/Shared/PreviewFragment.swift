@@ -82,7 +82,7 @@ final class InlineCodeLook: NSObject {
     }
 
     func fill(_ box: CGRect) {
-        Palette.label.withAlphaComponent(Palette.Fill.soft).setFill()
+        Palette.Fill.muted.setFill()
         PlatformPath.rounded(box, radius: radius).fill()
     }
 }
@@ -339,8 +339,8 @@ final class PreviewFragment: NSTextLayoutFragment {
                 PlatformPath.rounded(CGRect(x: left + padding + CGFloat(level) * decoration.typography.quoteStep + 2, y: point.y, width: 3, height: paragraphHeight), radius: 1.5).fill()
             }
         case .rule:
-            Palette.separator.setFill()
-            PlatformPath(rect: CGRect(x: left + padding, y: point.y + line.midY - 0.5, width: width - 2 * padding, height: 1)).fill()
+            Palette.Line.content.setFill()
+            PlatformPath(rect: CGRect(x: left + padding, y: point.y + line.midY - Palette.Line.width / 2, width: width - 2 * padding, height: Palette.Line.width)).fill()
         case .heading(_, let key, let isFolded):
             // folded: always shown, pointing right; open: only while the pointer is over the heading
             guard isFolded || hover?.key == key, let rect = chevronRect else { break }
@@ -368,7 +368,7 @@ final class PreviewFragment: NSTextLayoutFragment {
     }
 
     /// A code block's box.
-    private static var boxFill: PlatformColor { Palette.label.withAlphaComponent(Palette.Fill.faint) }
+    private static var boxFill: PlatformColor { Palette.Fill.subtle }
 
     /// This line's part of its code block's box: one rounded rectangle across the block, clipped to the line, so that the corners
     /// are only round where the block starts and ends.

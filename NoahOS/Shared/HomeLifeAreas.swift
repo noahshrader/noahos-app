@@ -42,7 +42,7 @@ struct LifeAreaPriorityChart: View {
                     LifeAreaSymbol(area: area.area, side: HomeLayout.markerSide)
                     Text(area.label).noteText(.listDetail)
                     GeometryReader { proxy in      // the bar over a faint track the width of the row, so each is seen against the whole
-                        RoundedRectangle(radius: Radius.bar).fill(Color.primary.opacity(Palette.Fill.soft))
+                        RoundedRectangle(radius: Radius.bar).fill(Color(Palette.Fill.muted))
                             .overlay(alignment: .leading) {
                                 RoundedRectangle(radius: Radius.bar).fill(fill(area)).frame(width: max(4, proxy.size.width * share(area)))
                             }
@@ -69,7 +69,7 @@ struct LifeAreaSymbol: View {
         Image(systemName: Planner.areaSymbol(for: area))
             .font(.system(size: side * 0.5, weight: .regular))
             .frame(width: side, height: side)
-            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Color.primary.opacity(Palette.Fill.soft)))
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Color(Palette.Fill.muted)))
             .accessibilityHidden(true)
     }
 }

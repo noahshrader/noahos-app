@@ -166,7 +166,7 @@ private struct TasksMessage: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Dismiss")
         }
         .padding(10)
-        .background(RoundedRectangle(radius: Radius.box).fill(Color.primary.opacity(Palette.Fill.soft)))
+        .background(RoundedRectangle(radius: Radius.box).fill(Color(Palette.Fill.muted)))
         .padding(.bottom, 12)
     }
 }

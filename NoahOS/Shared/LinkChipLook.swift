@@ -48,7 +48,7 @@ final class LinkChipLook: NSObject {
 
     /// The text's colour, and the tint of the capsule behind it.
     static var textColor: PlatformColor { Palette.accent }
-    static var fill: PlatformColor { Palette.accent.withAlphaComponent(Palette.Fill.tint) }
+    static var fill: PlatformColor { Palette.Fill.accentTint }
 
     /// How a view draws text with a link in it when links are chips: what it did (`system`: the system's colour, underlined) but in the accent colour, with no underline.
     static func linkAppearance(over system: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {

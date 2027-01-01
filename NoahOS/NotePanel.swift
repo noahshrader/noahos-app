@@ -34,14 +34,14 @@ struct NotePanel: View {
             } else {
                 NoteListView()   // runs up behind the header, and keeps its first note clear of it
                     .frame(width: listColumnWidth)
-                Rectangle().fill(Color(Palette.hairline)).frame(width: EdgeLine.width)
+                Rectangle().fill(Color(Palette.Line.divider)).frame(width: Palette.Line.width)
                     .overlay { ResizeHandle(width: $listWidth, range: Self.listWidths) }
                 NoteDetailView()   // runs up behind the header too, and starts below it
                     .frame(maxWidth: .infinity)
             }
             if rightSidebarVisible {
                 HStack(spacing: 0) {
-                    Rectangle().fill(Color(Palette.hairline)).frame(width: EdgeLine.width)
+                    Rectangle().fill(Color(Palette.Line.divider)).frame(width: Palette.Line.width)
                         .overlay { ResizeHandle(width: $rightSidebarWidth, range: Self.rightSidebarWidths, resizesTrailing: true) }
                     RightSidebarView()
                         .frame(width: rightColumnWidth)
@@ -62,7 +62,7 @@ struct NotePanel: View {
         .windowDragStrip()      // over what scrolls under the strip, under the headers that follow
         .overlay {
             // The hairline along the panel's leading edge, round both corners and down the side, drawn over the content.
-            LeadingEdge(radius: Radius.panel).stroke(Color(Palette.hairline), lineWidth: EdgeLine.width)
+            LeadingEdge(radius: Radius.panel).stroke(Color(Palette.Line.divider), lineWidth: Palette.Line.width)
                 .mask {   // two hairlines laid over each other, this one and the window's edge, would show darker
                     VStack(spacing: 0) {
                         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.edgeFade)
@@ -106,17 +106,15 @@ struct NotePanel: View {
     }
 }
 
-/// The width of the lines that divide the panel from its neighbours: the leading edge's, and the divider before the right sidebar (1 point, as a `Rectangle` of that width is).
-private enum EdgeLine { static let width: CGFloat = 1 }
 
 /// The panel's leading edge: in along the top, round the top corner, down the side and round the bottom corner.
 private struct LeadingEdge: Shape {
     let radius: CGFloat
 
     func path(in rect: CGRect) -> Path {
-        let r = radius, x = rect.minX + EdgeLine.width / 2   // half the line's width inside, so the hairline is not cut off
+        let r = radius, x = rect.minX + Palette.Line.width / 2   // half the line's width inside, so the hairline is not cut off
         var path = Path()
-        path.move(to: CGPoint(x: x + r, y: rect.minY + EdgeLine.width / 2))
+        path.move(to: CGPoint(x: x + r, y: rect.minY + Palette.Line.width / 2))
         path.addArc(center: CGPoint(x: x + r, y: rect.minY + r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(180), clockwise: true)
         path.addLine(to: CGPoint(x: x, y: rect.maxY - r))
         path.addArc(center: CGPoint(x: x + r, y: rect.maxY - r), radius: r, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true)

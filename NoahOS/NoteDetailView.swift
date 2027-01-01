@@ -101,7 +101,7 @@ private struct FormatBar: View {
         .disabled(editor.status != .ready || editor.formatting.inTitle)
     }
 
-    private var separator: some View { Divider().frame(height: 16).padding(.horizontal, 4) }
+    private var separator: some View { Color(Palette.Line.divider).frame(width: Palette.Line.width, height: 16).padding(.horizontal, 4) }
 
     private func toggle(_ action: FormatAction, _ format: CaretFormat) -> some View {
         button(action.title, action.symbol, isOn: action.isOn(format)) { action.perform(in: $0.formatting) }

@@ -57,7 +57,7 @@ private struct HabitTrendChart: View {
             .chartYScale(domain: 0...100)
             .chartYAxis {
                 AxisMarks(position: .leading, values: [0, 25, 50, 75, 100]) { value in
-                    AxisGridLine().foregroundStyle(SectionCard.outline)
+                    AxisGridLine().foregroundStyle(Color(Palette.Line.divider))
                     AxisValueLabel { if let percent = value.as(Int.self) { Text("\(percent)%") } }
                 }
             }
@@ -97,7 +97,7 @@ struct WeekHabits: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .background(Color.primary.opacity(Palette.Fill.soft))
+                .background(Color(Palette.Fill.muted))
                 .clipShape(RoundedRectangle(radius: Radius.bar))
             }
             .frame(height: 10)

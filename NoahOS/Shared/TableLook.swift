@@ -148,15 +148,15 @@ final class TableLook {
         let frame = CGRect(origin: origin, size: size)
         preservingGraphicsState {
             PlatformPath.rounded(frame, radius: Self.corner).addClip()
-            Palette.label.withAlphaComponent(Palette.Fill.faint).setFill()
+            Palette.Fill.subtle.setFill()
             PlatformPath(rect: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: rowHeights[0])).fill()
             if let active = activeCell {   // a tint, not a border: nothing moves when a cell is entered
-                Palette.accent.withAlphaComponent(Palette.Fill.tint).setFill()
+                Palette.Fill.accentTint.setFill()
                 PlatformPath(rect: rect(of: active).offsetBy(dx: origin.x, dy: origin.y)).fill()
             }
-            Palette.separator.setStroke()
+            Palette.Line.content.setStroke()
             let grid = PlatformPath()
-            grid.lineWidth = 0.5
+            grid.lineWidth = Palette.Line.contentWidth
             var x = frame.minX
             for w in columnWidths.dropLast() { x += w; grid.addSegment(from: CGPoint(x: x, y: frame.minY), to: CGPoint(x: x, y: frame.maxY)) }
             // only the rows in the part being painted: a table is drawn once for each of its rows' fragments, each of which shows its own
@@ -172,8 +172,8 @@ final class TableLook {
                 }
             }
         }
-        let width: CGFloat = isSelected ? 3 : 0.5
-        (isSelected ? Palette.accent : Palette.separator).setStroke()
+        let width: CGFloat = isSelected ? 3 : Palette.Line.contentWidth
+        (isSelected ? Palette.Line.selected : Palette.Line.content).setStroke()
         let outline = PlatformPath.rounded(frame.insetBy(dx: width / 2, dy: width / 2), radius: Self.corner)
         outline.lineWidth = width
         outline.stroke()

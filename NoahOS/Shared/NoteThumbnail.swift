@@ -51,7 +51,7 @@ struct NoteThumbnail: View {
         case .failed:
             Color.clear.frame(width: 0, height: 0)      // nothing to show: the row's text takes the room
         case .loading:
-            frame(Color.secondary.opacity(Palette.Fill.tint))
+            frame(Color(Palette.Fill.muted))
         case .loaded(let image):
             frame(Image(decorative: image, scale: 2).resizable().scaledToFill())
         }
@@ -61,7 +61,7 @@ struct NoteThumbnail: View {
         content
             .frame(width: Self.side, height: Self.side)
             .clipShape(RoundedRectangle(radius: Radius.small))
-            .overlay(RoundedRectangle(radius: Radius.small).strokeBorder(Color(Palette.hairline), lineWidth: 0.5))
+            .overlay(RoundedRectangle(radius: Radius.small).strokeBorder(Color(Palette.Line.border), lineWidth: Palette.Line.width))
             .accessibilityHidden(true)
     }
 

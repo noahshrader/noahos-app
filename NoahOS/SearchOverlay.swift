@@ -17,7 +17,7 @@ struct SearchOverlay: View {
     var body: some View {
         @Bindable var store = store
         ZStack(alignment: .top) {
-            Color.black.opacity(0.12)   // a hint that the window is behind the panel, not a curtain
+            Color(Palette.Fill.scrim)   // a hint that the window is behind the panel, not a curtain
                 .ignoresSafeArea()      // over the top strip too, which the window lays out itself
                 .contentShape(Rectangle())
                 .onTapGesture { store.dismissSearch() }
@@ -31,12 +31,12 @@ struct SearchOverlay: View {
                     .onKeyPress(.upArrow) { move(by: -1); return .handled }
                     .onKeyPress(.downArrow) { move(by: 1); return .handled }
                     .onKeyPress(.escape) { store.dismissSearch(); return .handled }
-                Color.primary.opacity(Palette.Fill.strong).frame(height: 1)   // `Divider` is nearly white on this material
+                Color(Palette.Line.divider).frame(height: Palette.Line.width)
                 content
             }
             .frame(width: Self.width)
             .background(.regularMaterial, in: RoundedRectangle(radius: Radius.overlay))
-            .overlay(RoundedRectangle(radius: Radius.overlay).strokeBorder(Color(Palette.hairline), lineWidth: 0.5))
+            .overlay(RoundedRectangle(radius: Radius.overlay).strokeBorder(Color(Palette.Line.border), lineWidth: Palette.Line.width))
             .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
             .padding(.top, 90)
         }
@@ -96,7 +96,7 @@ private struct ResultRow: View {
             if !note.folder.isEmpty { Text(note.folder).themedFont(.callout).lineLimit(1).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(radius: Radius.row).fill(isHighlighted ? Color.primary.opacity(Palette.Fill.strong) : .clear))
+        .background(RoundedRectangle(radius: Radius.row).fill(isHighlighted ? Color(Palette.Fill.highlight) : .clear))
         .contentShape(Rectangle())
     }
 }

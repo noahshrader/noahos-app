@@ -250,7 +250,7 @@ struct RowActions: View {
         }
         .padding(2)
         .background(Capsule().fill(.regularMaterial))
-        .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
+        .overlay(Capsule().strokeBorder(Color(Palette.Line.border), lineWidth: Palette.Line.width))
         .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
     }
 

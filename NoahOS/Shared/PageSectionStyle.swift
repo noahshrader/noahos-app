@@ -32,22 +32,20 @@ enum SectionCard {
     enum Look { case outlined, panel }
     /// A fill of the accent colour faintly, on both platforms: `light` of it in the light appearance, and `dark` in the dark, where the same share is washed out against the near-black page.
     struct Tint: ShapeStyle {
-        var light: Double
-        var dark: Double
-        func resolve(in environment: EnvironmentValues) -> Color { environment.accentTint.opacity(environment.colorScheme == .dark ? dark : light) }
+        var strength: Palette.Strength
+        func resolve(in environment: EnvironmentValues) -> Color { environment.accentTint.opacity(strength.value(dark: environment.colorScheme == .dark)) }
     }
-    /// The tint (the phone's Tasks' card of pinned notes): 10% of the accent, and 18% in the dark.
-    static let tint = Tint(light: 0.10, dark: 0.18)
-    /// The tint on the Noah Shrader theme's paper (`PaperCard`): stronger, since the paper's wash is over it and lifts it (the accent would be washed out at the tint's own share).
-    static let paperTint = Tint(light: 0.15, dark: 0.15)
+    /// The tint (today in the planner's days, the phone's Tasks' card of pinned notes): `Palette.Fill.accentTint`'s strength, in SwiftUI's accent.
+    static let tint = Tint(strength: Palette.Tone.accent)
+    /// The tint on the Noah Shrader theme's paper (`PaperCard`): stronger, since the paper's wash is over it and lifts it (the accent would be washed out at the tint's own share). Part of the
+    /// paper's material, which is light only, as its wash and grain are.
+    static let paperTint = Tint(strength: .init(light: 0.15, dark: 0.15))
     /// The grey panel: the system's own for a panel on a plain background, which Home's cards are drawn on. (The Mac has no such background; its faint fill is the nearest.)
     #if os(iOS)
     static let panel = Color(.secondarySystemBackground)
     #else
     static let panel = Color(nsColor: .quaternarySystemFill)
     #endif
-    /// The colour of a card's outline, and of the rules inside a card (`Rule`), which are the same colour.
-    static var outline: Color { Color(Palette.hairline) }
     /// The room between the outline and what is inside it.
     static let inset: CGFloat = 16
     /// What a card of the Noah Shrader theme's paper (`PaperCard`) has more room inside than that, all round: the site's cards are roomier.
@@ -60,7 +58,7 @@ enum SectionCard {
 
     /// A rule across a card, between its heading and what it says, or between two things it says: a line as thick as the card's outline, in its colour.
     struct Rule: View {
-        var body: some View { outline.frame(height: 1) }
+        var body: some View { Color(Palette.Line.border).frame(height: Palette.Line.width) }
     }
 }
 
@@ -81,7 +79,7 @@ private struct SectionCardStyle: ViewModifier {
         if paper {      // the site's cards are square: the outlined card too
             switch look {
             case .panel: card.background(PaperCard())
-            case .outlined: card.overlay(Rectangle().strokeBorder(SectionCard.outline))
+            case .outlined: card.overlay(Rectangle().strokeBorder(Color(Palette.Line.border)))
             }
         } else {
             plain(card, RoundedRectangle(radius: Radius.panel))
@@ -90,7 +88,7 @@ private struct SectionCardStyle: ViewModifier {
 
     @ViewBuilder private func plain(_ card: some View, _ shape: RoundedRectangle) -> some View {
         switch look {
-        case .outlined: card.overlay(shape.strokeBorder(SectionCard.outline))
+        case .outlined: card.overlay(shape.strokeBorder(Color(Palette.Line.border)))
         case .panel: card.background(shape.fill(SectionCard.panel))
         }
     }

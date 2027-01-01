@@ -174,7 +174,7 @@ private struct DayButton: View {
                 else {
                     if let fill { shape.fill(fill) }
                     if isToday { shape.fill(SectionCard.tint) }
-                    else if hasNote { shape.strokeBorder(SectionCard.outline) }
+                    else if hasNote { shape.strokeBorder(Color(Palette.Line.control)) }
                 }
             }
             .contentShape(Rectangle())
