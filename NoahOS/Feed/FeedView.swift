@@ -84,7 +84,7 @@ struct FeedReader: View {
 
     var body: some View {
         if career.settings.enabled && storedTopic == Feed.careerTag {
-            FeedScaffold(title: Feed.careerTitle, id: Feed.careerTag) { CareerPage() }
+            FeedScaffold(title: Feed.careerTitle, id: Feed.careerTag) { CareerPage(feed: career.feed) }
         } else {
             let topic = Feed.topic(named: storedTopic, in: store.feedTopics)
             FeedScaffold(title: topic?.name, id: topic?.name) {

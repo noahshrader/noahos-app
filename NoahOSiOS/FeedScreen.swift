@@ -6,6 +6,7 @@ import SwiftUI
 struct FeedScreen: View {
     @Environment(PhoneWorkspace.self) private var workspace
     @Environment(PhoneNavigation.self) private var navigation
+    @Environment(CareerFeed.self) private var career
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The topic last opened, which an iPad opens on, as the Mac does.
     @AppStorage("feedTopic") private var storedTopic = ""
@@ -19,43 +20,80 @@ struct FeedScreen: View {
             NavigationStack { NeedsWorkspace() }
         } else {
             let topics = workspace.feedTopics
+            let showsCareer = workspace.state.career.enabled
             NavigationSplitView(preferredCompactColumn: $column) {
-                topicList(topics)
+                topicList(topics, showsCareer: showsCareer)
             } detail: {
-                reader(of: topics.first { $0.name == topic })
+                if showsCareer && topic == Feed.careerTag { careerReader } else { reader(of: topics.first { $0.name == topic }) }
             }
             .showingDetail(of: $topic, in: $column, otherwise: .sidebar)
             .paperPage()
             .task(id: topics.map(\.name)) {      // two columns have a summary shown from the start; a stack shows the list
-                if sizeClass == .regular, topics.first(where: { $0.name == topic }) == nil { topic = Feed.topic(named: storedTopic, in: topics)?.name }
+                if sizeClass == .regular, topics.first(where: { $0.name == topic }) == nil, !(showsCareer && topic == Feed.careerTag) {
+                    topic = showsCareer && storedTopic == Feed.careerTag ? Feed.careerTag : Feed.topic(named: storedTopic, in: topics)?.name
+                }
             }
+            .task(id: showsCareer) { career.refreshStatus() }      // the badge, read again when Career Discovery is turned on
+            #if DEBUG
+            .task { if CommandLine.arguments.contains("-devCareerOpen") { topic = Feed.careerTag } }      // as if its row were tapped, for the simulator
+            #endif
+            .onReceive(NotificationCenter.default.publisher(for: PlatformApp.didBecomeActive)) { _ in career.refreshStatus() }
             .onChange(of: topic) { if let topic { storedTopic = topic } }
         }
     }
 
     /// A row for each topic, as the notes of a folder have: its name, and under it the date its summary was last changed. Choosing one opens its summary and leaves no row chosen (a chosen
     /// row hides the rules above and below it), as a note's row does (`Binding.opening`).
-    private func topicList(_ topics: [FeedTopic]) -> some View {
+    private func topicList(_ topics: [FeedTopic], showsCareer: Bool) -> some View {
         List(selection: .opening { topic = $0 }) {
-            ForEach(Array(topics.enumerated()), id: \.element.id) { index, topic in
-                FeedTopicRow(name: topic.name, date: workspace.index.notesByID[topic.noteID]?.modified)
-                    .tag(topic.name)
-                    .ruledRow(endsSection: index == topics.count - 1)
-                    .paperRow()
+            if showsCareer {      // two sections under headings, as the Mac's list has
+                Section {
+                    CareerFeedRow(feed: career).tag(Feed.careerTag).ruledRow(endsSection: true).paperRow()
+                } header: { sectionHeading(Feed.careerSection) }
+                Section { topicRows(topics) } header: { sectionHeading(Feed.topicsSection) }
+            } else {
+                topicRows(topics)
             }
         }
         .listStyle(.plain)
         .paperPage()
         .contentMargins(.bottom, PhoneLayout.sectionGap, for: .scrollContent)      // the last row does not butt up against the tab bar
+        .listSectionSpacing(.custom(HeadingRowRoom.afterSection))      // the room above a heading that every list and page of the phone leaves
         .navigationTitle(RightSidebarTab.feed.title)
         .toolbar { SearchToolbarItem() }
         .overlay {
-            if topics.isEmpty && !workspace.isIndexing {
+            if topics.isEmpty && !showsCareer && !workspace.isIndexing {
                 EmptyState("No Summaries Yet", systemImage: RightSidebarTab.feed.symbol) {
                     Text("Each topic is a folder in “\(workspace.state.feed.folder)” with a note of its own called “<Topic> Summary”. They are listed here once there are some.")
                 }
             }
         }
+    }
+
+    /// A row for each topic, as the notes of a folder have: its name, and under it the date its summary was last changed.
+    @ViewBuilder private func topicRows(_ topics: [FeedTopic]) -> some View {
+        ForEach(Array(topics.enumerated()), id: \.element.id) { index, topic in
+            FeedTopicRow(name: topic.name, date: workspace.index.notesByID[topic.noteID]?.modified)
+                .tag(topic.name)
+                .ruledRow(endsSection: index == topics.count - 1)
+                .paperRow()
+        }
+    }
+
+    /// A section's heading, as a list's are (not one that rolls up).
+    private func sectionHeading(_ title: String) -> some View {
+        FoldableHeader(name: title, isCollapsed: false, canFold: false, tap: {}, fold: {}) { Text(title).sidebarHeadingFont().foregroundStyle(Color.primary) }
+    }
+
+    /// Career Discovery's page, the cards in one column.
+    private var careerReader: some View {
+        ScrollView {
+            CareerPage(feed: career)
+                .padding(.horizontal)
+                .padding(.bottom, SectionCard.gap)
+        }
+        .paperPage()
+        .navigationTitle(Feed.careerTitle)
     }
 
     @ViewBuilder private func reader(of topic: FeedTopic?) -> some View {

@@ -34,8 +34,8 @@ struct MoreMenu: View {
     }
 }
 
-/// A number in the accent colour with white text, as the tab bar draws its badges (`PhoneChrome`).
-private struct CountBadge: View {
+/// A number in the accent colour with white text, as the tab bar draws its badges (`PhoneChrome`): More's menu has the inbox's, the Feed's list Career Discovery's.
+struct CountBadge: View {
     @Environment(\.accentSolid) private var accentSolid
     let count: Int
 
