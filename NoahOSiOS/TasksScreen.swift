@@ -69,7 +69,9 @@ private struct TaskList: View {
                             Button("Today", systemImage: "plus") { tasks.add(suggestion, on: tasks.today) }.tint(accentSolid)
                         }
                         .swipeActions(edge: .trailing) {
-                            Button("Dismiss", systemImage: "xmark", role: .destructive) { tasks.dismiss(suggestion) }.destructiveTint()
+                            // Not `role: .destructive`: that has the list take the row away itself, at once, while a dismissed suggestion leaves the data a moment later (the workspace's state,
+                            // then `TaskSuggestionsFeed`), and the list, finding its rows fewer than its data says, aborts. The row goes when the data does; the red is the tint's.
+                            Button("Dismiss", systemImage: "xmark") { tasks.dismiss(suggestion) }.destructiveTint()
                         }
                 case .gap(_, let height):
                     Color.clear.frame(height: height)
