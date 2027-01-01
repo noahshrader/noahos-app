@@ -23,7 +23,8 @@ struct FeedTopicList: View {
                     NoteRow(model: NoteRowModel(content: store.rowContent(of: note), date: note.modified, showsFolder: false, typography: typography, onAccent: selected && isAccented, isSelected: selected, title: topic.name))
                         .equatable()
                         .listRowInsets(NoteRow.insets)
-                        .listRowSeparator(.hidden)
+                        .listRowSeparator(.hidden, edges: topic.id == topics.first?.id ? .top : [])      // as the note list's rows: the lines between rows stay,
+                        .listRowSeparator(.hidden, edges: topic.id == topics.last?.id ? .bottom : [])    // and none is above the first or under the last
                         .tag(topic.name)
                 }
             }
