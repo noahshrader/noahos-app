@@ -45,6 +45,9 @@ struct CareerSettingsSection: View {
                 Button("Run now") { model.runNow() }.disabled(model.isWorking)
             }
         }
+        if let reading = model.status?.model {
+            LabeledContent("Model") { Text(reading.line).foregroundStyle(.secondary) }
+        }
         if let problem = model.problem { Text(problem).settingsNote(.problem) }
     }
 

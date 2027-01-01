@@ -12,6 +12,30 @@ nonisolated struct CareerStatus: Codable, Equatable, Sendable {
     /// Roles found that are still listed and not dismissed; nil from a cloud that does not say.
     var roles: Int?
     var sources: [CareerSourceStatus]
+    /// The model that reads the roles; nil from a cloud that does not say.
+    var model: CareerModelStatus?
+}
+
+/// The model that reads the roles, as the cloud reports it: whether its key is set (never the key), the model's name, and this month's calls and estimated cost.
+nonisolated struct CareerModelStatus: Codable, Equatable, Sendable {
+    var configured: Bool
+    var name: String?
+    var calls: Int
+    var costUsd: Double
+    /// The provider has refused for the account's spend limit; roles are listed by the rules alone until a call works again.
+    var limitReached: Bool
+
+    /// One line for Settings: that the model is on with this month's use, or why it is off.
+    var line: String {
+        let use = calls == 0 ? "" : ", \(Plural.count(calls, "call")), \(Self.dollars(costUsd)) this month"
+        if !configured { return "Off: no key" }
+        if limitReached { return "Off: limit reached\(use)" }
+        return (name ?? "On") + use
+    }
+
+    static func dollars(_ amount: Double) -> String {
+        amount > 0 && amount < 0.01 ? "under $0.01" : String(format: "$%.2f", amount)
+    }
 }
 
 nonisolated struct CareerSourceStatus: Codable, Equatable, Sendable, Identifiable {

@@ -172,3 +172,24 @@ import Foundation
         do { _ = try await CareerSync(transport: cloud).status() } catch { #expect((error as? CloudError)?.message.contains("switched off") == true) }
     }
 }
+
+@Suite struct CareerModelStatusTests {
+    private func decode(_ json: String) throws -> CareerStatus {
+        try JSONDecoder().decode(CareerStatus.self, from: Data(json.utf8))
+    }
+
+    @Test func theStatusReadsWhatTheCloudSaysOfTheModelAndNothingIsRequiredOfAnOlderCloud() throws {
+        let old = try decode(#"{"ok":true,"enabled":true,"updatedAt":null,"lastRunAt":null,"watching":2,"sources":[]}"#)
+        #expect(old.model == nil)
+        let now = try decode(#"{"ok":true,"enabled":true,"updatedAt":null,"lastRunAt":null,"watching":2,"roles":3,"sources":[],"model":{"configured":true,"name":"gpt-5.4-nano","calls":12,"costUsd":0.0312,"limitReached":false}}"#)
+        #expect(now.model == CareerModelStatus(configured: true, name: "gpt-5.4-nano", calls: 12, costUsd: 0.0312, limitReached: false))
+    }
+
+    @Test func theLineSaysThatTheModelIsOnWithThisMonthsUseOrWhyItIsOff() {
+        #expect(CareerModelStatus(configured: false, name: nil, calls: 0, costUsd: 0, limitReached: false).line == "Off: no key")
+        #expect(CareerModelStatus(configured: true, name: "gpt-5.4-nano", calls: 0, costUsd: 0, limitReached: false).line == "gpt-5.4-nano")
+        #expect(CareerModelStatus(configured: true, name: "gpt-5.4-nano", calls: 1, costUsd: 0.0004, limitReached: false).line == "gpt-5.4-nano, 1 call, under $0.01 this month")
+        #expect(CareerModelStatus(configured: true, name: "gpt-5.4-nano", calls: 12, costUsd: 0.0312, limitReached: false).line == "gpt-5.4-nano, 12 calls, $0.03 this month")
+        #expect(CareerModelStatus(configured: true, name: "gpt-5.4-mini", calls: 400, costUsd: 5, limitReached: true).line == "Off: limit reached, 400 calls, $5.00 this month")
+    }
+}
